@@ -177,6 +177,19 @@ export function renderHelp(container) {
       ),
       capture('lista de movimientos con filtros'),
 
+      h('h3', {}, 'Elegir una fecha en el calendario'),
+      h(
+        'ul',
+        {},
+        li('El icono de calendario, a la derecha del campo, abre el calendario. Escribir en el campo lo cierra.'),
+        li(
+          'Las flechas a los lados del mes pasan al mes anterior o al siguiente. Para ir a otro año, por ejemplo a un vencimiento de 2029, hacer clic en el nombre del mes: aparecen los 12 meses del año, las flechas cambian de año y al elegir un mes vuelven los días.',
+        ),
+        li('Hoy pone la fecha de hoy. Borrar deja el campo vacío; en Movimientos eso quita el filtro de esa fecha.'),
+        li('Una fecha pegada con espacios al principio o al final entra sin ellos.'),
+      ),
+      capture('calendario abierto con la vista de meses'),
+
       h('h2', {}, 'Anular un movimiento'),
       p(
         'El cajero anula los movimientos de su sucursal con el botón Anular de Movimientos; el superadmin, los de cualquiera. El administrador no anula. Los movimientos no se borran: la anulación revierte la existencia y el movimiento queda marcado como anulado, con el motivo, la fecha y quién lo anuló.',
@@ -323,14 +336,14 @@ export function renderHelp(container) {
             h(
               'td',
               {},
-              'Cerrar una lista desplegable, el calendario, un formulario o el menú abierto en el celular. Si hay cambios sin guardar, pide confirmación. El calendario también se cierra al salir con Tab.',
+              'Cerrar una lista desplegable, el calendario, un formulario o el menú abierto en el celular. Si hay cambios sin guardar, pide confirmación. En la vista de meses del calendario, Esc vuelve a los días. El calendario también se cierra al salir con Tab.',
             ),
           ),
           h(
             'tr',
             {},
             h('td', {}, kbd('Enter'), ' o ', kbd('Espacio')),
-            h('td', {}, 'Abrir una lista desplegable y elegir la opción marcada o el día marcado del calendario.'),
+            h('td', {}, 'Abrir una lista desplegable y elegir la opción marcada, o el día o el mes marcado del calendario.'),
           ),
           h(
             'tr',
@@ -338,8 +351,25 @@ export function renderHelp(container) {
             h('td', {}, kbd('Alt'), ' + ', kbd('↓')),
             h('td', {}, 'Abrir el calendario desde un campo de fecha. Al cerrarlo con Esc, el cursor vuelve al campo.'),
           ),
-          h('tr', {}, h('td', {}, 'Flechas'), h('td', {}, 'Recorrer las opciones de una lista o los días del calendario.')),
-          h('tr', {}, h('td', {}, kbd('Re Pág'), ' y ', kbd('Av Pág')), h('td', {}, 'Cambiar de mes en el calendario.')),
+          h('tr', {}, h('td', {}, 'Flechas'), h('td', {}, 'Recorrer las opciones de una lista, o los días o los meses del calendario.')),
+          h(
+            'tr',
+            {},
+            h('td', {}, kbd('Re Pág'), ' y ', kbd('Av Pág')),
+            h('td', {}, 'Cambiar de mes en el calendario. En la vista de meses, cambiar de año.'),
+          ),
+          h(
+            'tr',
+            {},
+            h('td', {}, kbd('Shift'), ' + ', kbd('Re Pág'), ' y ', kbd('Shift'), ' + ', kbd('Av Pág')),
+            h('td', {}, 'Cambiar de año en el calendario sin salir de los días.'),
+          ),
+          h(
+            'tr',
+            {},
+            h('td', {}, kbd('Shift'), ' + ', kbd('Tab'), ' desde un día'),
+            h('td', {}, 'Llegar al nombre del mes; con Enter se abre la vista de los 12 meses.'),
+          ),
         ),
       ),
     ),

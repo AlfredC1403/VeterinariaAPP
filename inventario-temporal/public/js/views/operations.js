@@ -138,8 +138,8 @@ export async function renderOperations(container) {
   const filters = loadListState('operations-filters', { kind: null, from: '', to: '' });
   const save = () => saveListState('operations-filters', filters);
   const kind = createSelect({ options: KIND_OPTIONS, value: filters.kind, onChange: (v) => apply({ kind: v }) });
-  const from = createDatePicker({ value: filters.from, today: today(), onChange: (v) => applyDates({ from: v }) });
-  const to = createDatePicker({ value: filters.to, today: today(), onChange: (v) => applyDates({ to: v }) });
+  const from = createDatePicker({ label: 'Desde', value: filters.from, today: today(), onChange: (v) => applyDates({ from: v }) });
+  const to = createDatePicker({ label: 'Hasta', value: filters.to, today: today(), onChange: (v) => applyDates({ to: v }) });
   const fromField = field({ label: 'Desde', control: from });
   const toField = field({ label: 'Hasta', control: to });
 

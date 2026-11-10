@@ -93,7 +93,7 @@ export function openEntryModal({ product = null, onDone }) {
     pastNotice.hidden = !(value && !expires.error() && value < today());
     pastNotice.textContent = `La fecha de vencimiento ${value} ya pasó. La entrada se puede guardar; revisar que la fecha esté bien.`;
   };
-  const expires = createDatePicker({ today: today(), onChange: warnIfPast });
+  const expires = createDatePicker({ label: 'Fecha de vencimiento', today: today(), onChange: warnIfPast });
   expires.input.addEventListener('input', warnIfPast);
   const cost = textInput({ inputmode: 'decimal', maxlength: 16, placeholder: 'Opcional' });
   const reason = createSelect({ options: session.me.entryReasons.map((r) => ({ value: r, label: r })), value: 'Compra' });

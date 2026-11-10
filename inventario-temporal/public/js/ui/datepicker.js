@@ -1,49 +1,24 @@
 import { clear, h, uid } from './dom.js';
 import { icon } from './icons.js';
 import { createPopover } from './popover.js';
+import {
+  MONTHS,
+  addMonths,
+  addYears,
+  cleanPastedDate,
+  dayKeyTarget,
+  fromIso,
+  monthKeyTarget,
+  monthTitle,
+  toIso,
+} from '../shared/calendar.js';
 
-const MONTHS = [
-  'enero',
-  'febrero',
-  'marzo',
-  'abril',
-  'mayo',
-  'junio',
-  'julio',
-  'agosto',
-  'septiembre',
-  'octubre',
-  'noviembre',
-  'diciembre',
-];
 const DOW = ['lu', 'ma', 'mi', 'ju', 'vi', 'sá', 'do'];
-
-function pad(n) {
-  return String(n).padStart(2, '0');
-}
-function toIso(date) {
-  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
-}
-function fromIso(iso) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso ?? '');
-  if (!m) return null;
-  const date = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
-  return toIso(date) === iso ? date : null;
-}
-function addDays(date, days) {
-  return new Date(date.getTime() + days * 86_400_000);
-}
-function addMonths(date, months) {
-  const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + months, 1));
-  const lastDay = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
-  d.setUTCDate(Math.min(date.getUTCDate(), lastDay));
-  return d;
-}
 
 // Campo de fecha aaaa-mm-dd que se puede escribir o elegir en el calendario, que se abre
 // con el icono de la derecha o con Alt+Flecha abajo. `today` es la fecha local de la sucursal.
 // Un clic en el texto no abre el calendario: abrirlo mueve el foco a los días y cortaría lo que se escribe.
-export function createDatePicker({ id = uid('date'), value = '', today, onChange, ariaLabel } = {}) {
+export function createDatePicker({ id = uid('date'), value = '', today, onChange, ariaLabel, label } = {}) {
   const popupId = `${id}-calendar`;
   const input = h('input', {
     id,
@@ -61,70 +36,138 @@ export function createDatePicker({ id = uid('date'), value = '', today, onChange
     {
       type: 'button',
       class: 'datepicker-toggle',
-      'aria-label': 'Abrir calendario',
+      'aria-label': label ? `Abrir calendario de ${label}` : 'Abrir calendario',
       'aria-haspopup': 'dialog',
       'aria-expanded': 'false',
       'aria-controls': popupId,
     },
     icon('calendar'),
   );
-  const title = h('span', { 'aria-live': 'polite' });
-  const grid = h('div', { class: 'datepicker-grid', role: 'grid' });
-  const prev = h('button', { type: 'button', class: 'btn btn-small btn-link', 'aria-label': 'Mes anterior' }, 'Anterior');
-  const next = h('button', { type: 'button', class: 'btn btn-small btn-link', 'aria-label': 'Mes siguiente' }, 'Siguiente');
+  const titleText = h('span', { 'aria-live': 'polite' });
+  const titleHint = h('span', { class: 'visually-hidden' });
+  const title = h('button', { type: 'button', class: 'datepicker-title' }, titleHint, titleText);
+  const prev = h('button', { type: 'button', class: 'icon-button datepicker-nav' }, icon('chevronLeft'));
+  const next = h('button', { type: 'button', class: 'icon-button datepicker-nav' }, icon('chevronRight'));
+  const body = h('div', { class: 'datepicker-body', role: 'group' });
+  const todayButton = h('button', { type: 'button', class: 'btn btn-link' }, 'Hoy');
+  const clearButton = h('button', { type: 'button', class: 'btn btn-link' }, 'Borrar');
   const popup = h(
     'div',
     { id: popupId, class: 'datepicker-popup', role: 'dialog', 'aria-label': 'Elegir fecha', hidden: true },
     h('div', { class: 'datepicker-head' }, prev, title, next),
-    grid,
+    body,
+    h('div', { class: 'datepicker-foot' }, clearButton, todayButton),
   );
   const control = h('div', { class: 'datepicker-control' }, input, button);
   const root = h('div', { class: 'datepicker' }, control, popup);
   const popover = createPopover({ root, popup, onOutside: () => closePopup({ focusInput: false }) });
   let focusDate = null;
+  let view = 'days';
   let open = false;
 
-  function renderMonth() {
-    title.textContent = `${MONTHS[focusDate.getUTCMonth()]} ${focusDate.getUTCFullYear()}`;
-    clear(grid);
-    DOW.forEach((d) => grid.append(h('span', { class: 'dow', 'aria-hidden': 'true' }, d)));
-    const first = new Date(Date.UTC(focusDate.getUTCFullYear(), focusDate.getUTCMonth(), 1));
-    const offset = (first.getUTCDay() + 6) % 7;
-    for (let i = 0; i < offset; i += 1) grid.append(h('span'));
-    const days = new Date(Date.UTC(focusDate.getUTCFullYear(), focusDate.getUTCMonth() + 1, 0)).getUTCDate();
-    const selected = input.value;
-    for (let day = 1; day <= days; day += 1) {
-      const iso = `${focusDate.getUTCFullYear()}-${pad(focusDate.getUTCMonth() + 1)}-${pad(day)}`;
-      const isFocus = day === focusDate.getUTCDate();
-      grid.append(
+  function dayButton(date) {
+    const iso = toIso(date);
+    const isFocus = iso === toIso(focusDate);
+    return h(
+      'button',
+      {
+        type: 'button',
+        class: 'datepicker-day',
+        tabindex: isFocus ? '0' : '-1',
+        'aria-pressed': iso === input.value.trim() ? 'true' : 'false',
+        'aria-current': iso === today ? 'date' : null,
+        'aria-label': iso,
+        dataset: { iso },
+        onclick: () => setValue(iso),
+      },
+      String(date.getUTCDate()),
+    );
+  }
+
+  function renderDays() {
+    const year = focusDate.getUTCFullYear();
+    const month = focusDate.getUTCMonth();
+    titleHint.textContent = 'Elegir otro mes: ';
+    titleText.textContent = monthTitle(focusDate);
+    title.setAttribute('aria-expanded', 'false');
+    prev.setAttribute('aria-label', 'Mes anterior');
+    next.setAttribute('aria-label', 'Mes siguiente');
+    body.className = 'datepicker-body datepicker-days';
+    body.setAttribute('aria-label', monthTitle(focusDate));
+    clear(body);
+    DOW.forEach((d) => body.append(h('span', { class: 'dow', 'aria-hidden': 'true' }, d)));
+    const offset = (new Date(Date.UTC(year, month, 1)).getUTCDay() + 6) % 7;
+    for (let i = 0; i < offset; i += 1) body.append(h('span'));
+    const days = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+    for (let day = 1; day <= days; day += 1) body.append(dayButton(new Date(Date.UTC(year, month, day))));
+  }
+
+  function renderMonths() {
+    const year = focusDate.getUTCFullYear();
+    const selected = fromIso(input.value.trim());
+    titleHint.textContent = 'Volver a los días: ';
+    titleText.textContent = String(year);
+    title.setAttribute('aria-expanded', 'true');
+    prev.setAttribute('aria-label', 'Año anterior');
+    next.setAttribute('aria-label', 'Año siguiente');
+    body.className = 'datepicker-body datepicker-months';
+    body.setAttribute('aria-label', String(year));
+    clear(body);
+    MONTHS.forEach((name, month) => {
+      const isSelected = selected?.getUTCFullYear() === year && selected.getUTCMonth() === month;
+      body.append(
         h(
           'button',
           {
             type: 'button',
-            class: `datepicker-day${iso === today ? ' today' : ''}`,
-            tabindex: isFocus ? '0' : '-1',
-            'aria-selected': iso === selected ? 'true' : 'false',
-            'aria-label': iso,
-            dataset: { iso },
-            onclick: () => pick(iso),
+            class: 'datepicker-month',
+            tabindex: month === focusDate.getUTCMonth() ? '0' : '-1',
+            'aria-pressed': isSelected ? 'true' : 'false',
+            'aria-label': `${name} ${year}`,
+            onclick: () => showDays(addMonths(focusDate, month - focusDate.getUTCMonth())),
           },
-          String(day),
+          name,
         ),
       );
-    }
+    });
   }
 
-  function focusDay() {
-    grid.querySelector('[tabindex="0"]')?.focus();
+  function render() {
+    if (view === 'days') renderDays();
+    else renderMonths();
   }
 
-  function openPopup() {
-    focusDate = fromIso(input.value) ?? fromIso(today) ?? new Date();
+  function focusCurrent() {
+    body.querySelector('[tabindex="0"]')?.focus();
+  }
+
+  function move(date) {
+    focusDate = date;
+    render();
+    focusCurrent();
+  }
+
+  function showDays(date) {
+    view = 'days';
+    move(date);
+  }
+
+  function showMonths() {
+    view = 'months';
+    move(focusDate);
+  }
+
+  // Con el teclado se marca el popup para que el día con foco muestre el anillo aunque el navegador no lo marque.
+  function openPopup({ keyboard = false } = {}) {
+    focusDate = fromIso(input.value.trim()) ?? fromIso(today) ?? new Date();
+    view = 'days';
     open = true;
+    if (keyboard) popup.dataset.keyboard = 'true';
+    else delete popup.dataset.keyboard;
     button.setAttribute('aria-expanded', 'true');
-    renderMonth();
+    render();
     popover.show();
-    focusDay();
+    focusCurrent();
   }
 
   function closePopup({ focusInput = true } = {}) {
@@ -143,49 +186,51 @@ export function createDatePicker({ id = uid('date'), value = '', today, onChange
     });
   });
 
-  function pick(iso) {
+  function setValue(iso) {
     input.value = iso;
     closePopup();
     input.dispatchEvent(new Event('input', { bubbles: true }));
     onChange?.(iso);
   }
 
-  function move(date) {
-    focusDate = date;
-    renderMonth();
-    focusDay();
-  }
+  // Un solo Esc para todo el control, sin importar dónde está el foco, para que no llegue al modal.
+  root.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !open) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (view === 'months' && popup.contains(event.target)) showDays(focusDate);
+    else closePopup();
+  });
 
   popup.addEventListener('keydown', (event) => {
-    const keys = {
-      ArrowLeft: () => addDays(focusDate, -1),
-      ArrowRight: () => addDays(focusDate, 1),
-      ArrowUp: () => addDays(focusDate, -7),
-      ArrowDown: () => addDays(focusDate, 7),
-      PageUp: () => addMonths(focusDate, -1),
-      PageDown: () => addMonths(focusDate, 1),
-    };
-    if (keys[event.key] && event.target.classList.contains('datepicker-day')) {
-      event.preventDefault();
-      move(keys[event.key]());
-    } else if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      closePopup();
-    }
+    popup.dataset.keyboard = 'true';
+    if (!body.contains(event.target) || event.target === body) return;
+    const target = view === 'days' ? dayKeyTarget(focusDate, event) : monthKeyTarget(focusDate, event);
+    if (!target) return;
+    event.preventDefault();
+    move(target);
   });
-  prev.addEventListener('click', () => move(addMonths(focusDate, -1)));
-  next.addEventListener('click', () => move(addMonths(focusDate, 1)));
-  button.addEventListener('click', () => (open ? closePopup() : openPopup()));
+  popup.addEventListener('mousedown', () => delete popup.dataset.keyboard);
+  title.addEventListener('click', () => (view === 'days' ? showMonths() : showDays(focusDate)));
+  prev.addEventListener('click', () => move(view === 'days' ? addMonths(focusDate, -1) : addYears(focusDate, -1)));
+  next.addEventListener('click', () => move(view === 'days' ? addMonths(focusDate, 1) : addYears(focusDate, 1)));
+  todayButton.addEventListener('click', () => setValue(today));
+  clearButton.addEventListener('click', () => setValue(''));
+  // Al presionar el icono con Enter o Espacio el clic llega con detail 0.
+  button.addEventListener('click', (event) => (open ? closePopup() : openPopup({ keyboard: event.detail === 0 })));
   input.addEventListener('keydown', (event) => {
     if (event.key === 'ArrowDown' && event.altKey) {
       event.preventDefault();
-      openPopup();
-    } else if (event.key === 'Escape' && open) {
-      event.preventDefault();
-      event.stopPropagation();
-      closePopup();
+      openPopup({ keyboard: true });
     }
+  });
+  // Escribir en el campo con el calendario abierto lo cierra: el calendario mostraría otra fecha.
+  input.addEventListener('input', () => closePopup({ focusInput: false }));
+  // El texto pegado entra sin espacios; maxlength cortaría una fecha pegada con un espacio adelante.
+  // insertText lo inserta como si se escribiera, así el navegador dispara input y change al salir.
+  input.addEventListener('paste', (event) => {
+    event.preventDefault();
+    document.execCommand('insertText', false, cleanPastedDate(event.clipboardData?.getData('text')));
   });
   input.addEventListener('change', () => onChange?.(input.value.trim()));
 

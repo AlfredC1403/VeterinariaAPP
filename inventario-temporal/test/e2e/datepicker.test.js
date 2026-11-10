@@ -76,7 +76,7 @@ test('el icono de calendario va dentro del campo, tiene nombre y abre y cierra e
   const { context, page, errors } = await signIn(1440);
   await openOperations(page);
   const from = page.locator('.toolbar .field').filter({ hasText: 'Desde' });
-  const toggle = from.getByRole('button', { name: 'Abrir calendario' });
+  const toggle = from.getByRole('button', { name: 'Abrir calendario de Desde' });
   assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
   assert.equal(await page.getByRole('button', { name: 'Calendario', exact: true }).count(), 0);
 
@@ -124,7 +124,7 @@ test('el icono de calendario va dentro del campo, tiene nombre y abre y cierra e
 test('la fecha se escribe directo y un clic en el texto no abre el calendario', async () => {
   const { context, page } = await signIn(1440);
   await openOperations(page);
-  const input = page.getByLabel('Desde');
+  const input = page.getByRole('textbox', { name: 'Desde' });
   await input.click();
   assert.equal(await page.locator('.datepicker-popup:not([hidden])').count(), 0);
   await input.pressSequentially('2026-03-10');
@@ -148,13 +148,13 @@ test('la fecha se escribe directo y un clic en el texto no abre el calendario', 
 test('con el teclado: Alt+Flecha abajo abre, las flechas recorren los días, Enter elige y Esc devuelve el foco al campo', async () => {
   const { context, page, errors } = await signIn(1440);
   await openOperations(page);
-  const input = page.getByLabel('Hasta');
+  const input = page.getByRole('textbox', { name: 'Hasta' });
   await input.fill('2026-03-10');
   await input.press('Alt+ArrowDown');
   const calendar = page.getByRole('dialog', { name: 'Elegir fecha' });
   await calendar.waitFor();
   assert.equal((await focused(page)).label, '2026-03-10');
-  assert.equal(await calendar.locator('[aria-selected="true"]').getAttribute('aria-label'), '2026-03-10');
+  assert.equal(await calendar.locator('[aria-pressed="true"]').getAttribute('aria-label'), '2026-03-10');
 
   await page.keyboard.press('ArrowRight');
   assert.equal((await focused(page)).label, '2026-03-11');
@@ -175,15 +175,19 @@ test('con el teclado: Alt+Flecha abajo abre, las flechas recorren los días, Ent
   assert.equal((await focused(page)).id, await input.getAttribute('id'));
   assert.equal(await input.inputValue(), '2026-04-18');
 
+  // Tab pasa por Borrar y Hoy; el siguiente sale del calendario y lo cierra.
   await input.press('Alt+ArrowDown');
   await calendar.waitFor();
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Borrar');
+  await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
   await calendar.waitFor({ state: 'hidden' });
 
   // Tab desde el campo llega al icono y Enter lo abre.
   await input.focus();
   await page.keyboard.press('Tab');
-  assert.equal((await focused(page)).label, 'Abrir calendario');
+  assert.equal((await focused(page)).label, 'Abrir calendario de Hasta');
   await page.keyboard.press('Enter');
   await calendar.waitFor();
   await page.keyboard.press('Escape');
@@ -197,7 +201,7 @@ test('a 320 px el calendario no se sale de la pantalla en Movimientos ni en el f
   await openOperations(page);
   for (const label of ['Desde', 'Hasta']) {
     const field = page.locator('.toolbar .field').filter({ hasText: label });
-    await field.getByRole('button', { name: 'Abrir calendario' }).click();
+    await field.getByRole('button', { name: `Abrir calendario de ${label}` }).click();
     assert.deepEqual(await popupFits(page), { inside: true, scrolls: false }, label);
     await page.keyboard.press('Escape');
   }
@@ -206,7 +210,7 @@ test('a 320 px el calendario no se sale de la pantalla en Movimientos ni en el f
   await page.getByRole('button', { name: 'Registrar entrada' }).click();
   const entry = page.getByRole('dialog', { name: /Registrar entrada/ });
   await entry.waitFor();
-  await entry.getByRole('button', { name: 'Abrir calendario' }).click();
+  await entry.getByRole('button', { name: 'Abrir calendario de Fecha de vencimiento' }).click();
   await page.getByRole('dialog', { name: 'Elegir fecha' }).waitFor();
   assert.deepEqual(await popupFits(page), { inside: true, scrolls: false }, 'formulario de entrada');
 
@@ -223,14 +227,208 @@ test('en el formulario de entrada el día elegido queda en Fecha de vencimiento'
   await page.goto(`${server.baseUrl}/#/producto/${productId}`);
   await page.getByRole('button', { name: 'Registrar entrada' }).click();
   const entry = page.getByRole('dialog', { name: /Registrar entrada/ });
-  const input = entry.getByLabel(/Fecha de vencimiento/);
+  const input = entry.getByRole('textbox', { name: /Fecha de vencimiento/ });
   await input.fill('2027-01-31');
-  await entry.getByRole('button', { name: 'Abrir calendario' }).click();
+  await entry.getByRole('button', { name: 'Abrir calendario de Fecha de vencimiento' }).click();
   const calendar = page.getByRole('dialog', { name: 'Elegir fecha' });
   await calendar.getByRole('button', { name: '2027-01-15' }).click();
   await calendar.waitFor({ state: 'hidden' });
   assert.equal(await input.inputValue(), '2027-01-15');
   assert.equal(await entry.isVisible(), true);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+async function openEntry(page) {
+  await page.goto(`${server.baseUrl}/#/producto/${productId}`);
+  await page.getByRole('button', { name: 'Registrar entrada' }).click();
+  const entry = page.getByRole('dialog', { name: /Registrar entrada/ });
+  await entry.waitFor();
+  return entry;
+}
+
+const title = (page) => page.locator('.datepicker-popup:not([hidden]) .datepicker-title [aria-live]').textContent();
+
+test('Esc con el foco en el icono cierra solo el calendario; el formulario de entrada sigue abierto', async () => {
+  const { context, page, errors } = await signIn(1440);
+  const entry = await openEntry(page);
+  const toggle = entry.getByRole('button', { name: 'Abrir calendario de Fecha de vencimiento' });
+  await toggle.click();
+  const calendar = page.getByRole('dialog', { name: 'Elegir fecha' });
+  await calendar.waitFor();
+  await toggle.focus();
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+  await page.keyboard.press('Escape');
+  await calendar.waitFor({ state: 'hidden' });
+  assert.equal(await entry.isVisible(), true);
+  assert.equal((await focused(page)).tag, 'INPUT');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('con el mouse se llega a una fecha de 2029 desde la vista de meses, y Hoy y Borrar llenan o vacían el campo', async () => {
+  const { context, page, errors } = await signIn(1440);
+  await openOperations(page);
+  const input = page.getByRole('textbox', { name: 'Desde' });
+  await input.fill('2026-11-10');
+  await page.getByRole('button', { name: 'Abrir calendario de Desde' }).click();
+  const calendar = page.getByRole('dialog', { name: 'Elegir fecha' });
+  assert.equal(await calendar.getByRole('button', { name: 'Mes anterior' }).count(), 1);
+  assert.equal(await calendar.getByRole('button', { name: 'Mes siguiente' }).count(), 1);
+  assert.equal(await calendar.locator('[role="grid"]').count(), 0);
+  await calendar.getByRole('button', { name: /noviembre 2026/ }).click();
+  assert.equal(await title(page), '2026');
+  assert.equal(
+    await calendar
+      .getByRole('button', { name: /^(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre) 2026$/ })
+      .count(),
+    12,
+  );
+  assert.equal(await calendar.locator('[aria-pressed="true"]').getAttribute('aria-label'), 'noviembre 2026');
+  for (let i = 0; i < 3; i += 1) await calendar.getByRole('button', { name: 'Año siguiente' }).click();
+  assert.equal(await title(page), '2029');
+  await calendar.getByRole('button', { name: 'Año anterior' }).click();
+  await calendar.getByRole('button', { name: 'Año siguiente' }).click();
+  await calendar.getByRole('button', { name: 'junio 2029' }).click();
+  assert.equal(await title(page), 'junio 2029');
+  await calendar.getByRole('button', { name: '2029-06-15' }).click();
+  await calendar.waitFor({ state: 'hidden' });
+  assert.equal(await input.inputValue(), '2029-06-15');
+
+  await page.getByRole('button', { name: 'Abrir calendario de Desde' }).click();
+  await calendar.getByRole('button', { name: 'Borrar' }).click();
+  await calendar.waitFor({ state: 'hidden' });
+  assert.equal(await input.inputValue(), '');
+  await page.getByRole('button', { name: 'Abrir calendario de Desde' }).click();
+  const today = await calendar.locator('[aria-current="date"]').getAttribute('aria-label');
+  await calendar.getByRole('button', { name: 'Hoy' }).click();
+  await calendar.waitFor({ state: 'hidden' });
+  assert.equal(await input.inputValue(), today);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('con el teclado: Shift+Av Pág cambia de año y la vista de meses se recorre con flechas, Enter y Esc', async () => {
+  const { context, page, errors } = await signIn(1440);
+  await openOperations(page);
+  const input = page.getByRole('textbox', { name: 'Hasta' });
+  await input.fill('2026-11-30');
+  await input.press('Alt+ArrowDown');
+  const calendar = page.getByRole('dialog', { name: 'Elegir fecha' });
+  await calendar.waitFor();
+  await page.keyboard.press('Shift+PageDown');
+  await page.keyboard.press('Shift+PageDown');
+  assert.equal((await focused(page)).label, '2028-11-30');
+  await page.keyboard.press('Shift+PageUp');
+  assert.equal((await focused(page)).label, '2027-11-30');
+
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
+  assert.match((await focused(page)).tag, /BUTTON/);
+  await page.keyboard.press('Enter');
+  assert.equal((await focused(page)).label, 'noviembre 2027');
+  await page.keyboard.press('ArrowDown');
+  assert.equal((await focused(page)).label, 'febrero 2028');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('PageDown');
+  assert.equal((await focused(page)).label, 'enero 2029');
+  await page.keyboard.press('Escape');
+  assert.equal(await calendar.isVisible(), true, 'Esc en la vista de meses vuelve a los días');
+  assert.equal((await focused(page)).label, '2029-01-29');
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  assert.equal((await focused(page)).label, '2029-02-28');
+  await page.keyboard.press('Enter');
+  await calendar.waitFor({ state: 'hidden' });
+  assert.equal(await input.inputValue(), '2029-02-28');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('escribir en el campo con el calendario abierto lo cierra', async () => {
+  const { context, page } = await signIn(1440);
+  await openOperations(page);
+  await page.getByRole('button', { name: 'Abrir calendario de Desde' }).click();
+  const calendar = page.getByRole('dialog', { name: 'Elegir fecha' });
+  await calendar.waitFor();
+  const input = page.getByRole('textbox', { name: 'Desde' });
+  await input.click();
+  await page.keyboard.type('2');
+  await calendar.waitFor({ state: 'hidden' });
+  assert.equal(await input.inputValue(), '2');
+  assert.equal((await focused(page)).tag, 'INPUT');
+  await context.close();
+});
+
+test('después de un clic en el campo, Alt+Flecha abajo deja el anillo de foco visible en el día', async () => {
+  const { context, page } = await signIn(1440);
+  await openOperations(page);
+  const input = page.getByRole('textbox', { name: 'Desde' });
+  await input.click();
+  await page.keyboard.press('Alt+ArrowDown');
+  await page.getByRole('dialog', { name: 'Elegir fecha' }).waitFor();
+  const outline = await page.evaluate(() => {
+    const style = getComputedStyle(document.activeElement);
+    return { style: style.outlineStyle, width: style.outlineWidth, day: document.activeElement.classList.contains('datepicker-day') };
+  });
+  assert.deepEqual(outline, { style: 'solid', width: '3px', day: true });
+  await context.close();
+});
+
+test('el título del mes cabe en un renglón y las flechas de mes miden 44 px, a 320 y a 1440 px', async () => {
+  for (const width of [320, 1440]) {
+    const { context, page } = await signIn(width);
+    await openOperations(page);
+    await page.getByRole('textbox', { name: 'Desde' }).fill('2026-09-10');
+    await page.getByRole('button', { name: 'Abrir calendario de Desde' }).click();
+    const head = await page.locator('.datepicker-popup:not([hidden]) .datepicker-head').evaluate((el) => {
+      const text = el.querySelector('.datepicker-title [aria-live]');
+      return {
+        oneLine: text.getClientRects().length === 1,
+        text: text.textContent,
+        navs: [...el.querySelectorAll('.datepicker-nav')].map(
+          (b) => b.getBoundingClientRect().width >= 44 && b.getBoundingClientRect().height >= 44,
+        ),
+      };
+    });
+    assert.deepEqual(head, { oneLine: true, text: 'septiembre 2026', navs: [true, true] }, `${width} px`);
+    assert.deepEqual(await popupFits(page), { inside: true, scrolls: false }, `${width} px`);
+    await context.close();
+  }
+});
+
+test('una fecha pegada con espacios queda completa y se aplica al filtro', async () => {
+  const { context, page } = await signIn(1440);
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await openOperations(page);
+  await page.evaluate(() => navigator.clipboard.writeText('  2026-11-10 '));
+  const input = page.getByRole('textbox', { name: 'Desde' });
+  await input.click();
+  const request = page.waitForRequest((r) => r.url().includes('/api/operations') && r.url().includes('from=2026-11-10'));
+  await page.keyboard.press('Control+V');
+  assert.equal(await input.inputValue(), '2026-11-10');
+  await page.keyboard.press('Tab');
+  await request;
+  assert.equal(await page.locator('.toolbar .field-error').filter({ hasText: /\S/ }).count(), 0);
+  await context.close();
+});
+
+test('el calendario se vuelve a acomodar al cambiar el ancho de la ventana', async () => {
+  const { context, page, errors } = await signIn(320);
+  const entry = await openEntry(page);
+  await entry.getByRole('button', { name: 'Abrir calendario de Fecha de vencimiento' }).click();
+  await page.getByRole('dialog', { name: 'Elegir fecha' }).waitFor();
+  const popup = page.locator('.datepicker-popup:not([hidden])');
+  assert.notEqual(await popup.evaluate((el) => el.style.translate), '', 'a 320 px se corre a la izquierda');
+  await page.setViewportSize({ width: 600, height: 844 });
+  await page.waitForFunction(() => document.querySelector('.datepicker-popup:not([hidden])')?.style.translate === '');
+  assert.deepEqual(await popupFits(page), { inside: true, scrolls: false });
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.waitForFunction(() => document.querySelector('.datepicker-popup:not([hidden])')?.style.translate !== '');
+  assert.deepEqual(await popupFits(page), { inside: true, scrolls: false });
   assert.deepEqual(errors, []);
   await context.close();
 });

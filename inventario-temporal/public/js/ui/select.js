@@ -112,6 +112,10 @@ export function createSelect({
         if (token !== searchToken) return;
         visible = found;
         renderList(found.length ? null : query ? 'Sin resultados' : 'Escribir para buscar');
+        if (open) {
+          popover.place();
+          popover.reveal();
+        }
       } catch (error) {
         if (token === searchToken) renderList(error?.searchMessage ?? 'No se pudo buscar. Revisar la conexión.');
       }
@@ -128,8 +132,10 @@ export function createSelect({
     trigger.setAttribute('aria-expanded', 'true');
     filter.hidden = !usesFilter();
     filter.value = initialText;
-    popover.show();
     applyFilter();
+    popover.show();
+    // Con la lista oculta no se pudo llevar la opción elegida a la vista; ahora sí.
+    setActive(activeIndex);
     if (usesFilter()) filter.focus();
   }
 
