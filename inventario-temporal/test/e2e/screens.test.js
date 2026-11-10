@@ -255,3 +255,27 @@ test('cada sucursal tiene su catálogo: al cambiar de sucursal con un producto a
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('un usuario bloqueado en todos los equipos ve el aviso al entrar y el superadmin lo ve marcado en Usuarios', async () => {
+  const anonymous = client(server.baseUrl);
+  for (const ip of ['192.0.2.31', '192.0.2.32', '192.0.2.33']) {
+    for (let i = 0; i < 6; i += 1) await anonymous.post('/api/auth/login', { username: 'caja', password: 'mala' }, { 'X-Real-IP': ip });
+  }
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
+  const page = await context.newPage();
+  await page.goto(server.baseUrl);
+  await page.getByLabel('Usuario').fill('caja');
+  await page.getByLabel('Contraseña').fill('caja12345');
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await page.getByText(/bloqueado en todos los equipos por intentos fallidos/).waitFor();
+  await context.close();
+
+  const { page: admin, context: adminContext, errors } = await open('super', 'super12345');
+  await admin.goto(`${server.baseUrl}/#/admin/usuarios`);
+  await admin.getByText('Bloqueado en todos los equipos').waitFor();
+  const superadmin = client(server.baseUrl);
+  await superadmin.login('super', 'super12345');
+  await superadmin.post(`/api/users/${data.cashierId}/password`, { password: 'caja12345' });
+  assert.deepEqual(errors, []);
+  await adminContext.close();
+});

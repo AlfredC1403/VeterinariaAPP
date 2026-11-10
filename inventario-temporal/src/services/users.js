@@ -6,7 +6,8 @@ import { requireBranch } from './catalog.js';
 import { queryPage } from './paging.js';
 
 const PUBLIC_COLUMNS = `u.id, u.username, u.full_name, u.role, u.branch_id, u.active, u.created_at,
-  EXISTS (SELECT 1 FROM login_locks l WHERE l.username = lower(u.username) AND l.locked_until > now()) AS locked, b.name AS branch_name`;
+  EXISTS (SELECT 1 FROM login_locks l WHERE l.username = lower(u.username) AND l.locked_until > now()) AS locked,
+  EXISTS (SELECT 1 FROM login_blocks lb WHERE lb.username = lower(u.username)) AS blocked, b.name AS branch_name`;
 
 function toPublic(row) {
   return {
@@ -18,6 +19,7 @@ function toPublic(row) {
     branchName: row.branch_name,
     active: row.active,
     locked: row.locked,
+    blocked: row.blocked,
     createdAt: row.created_at,
   };
 }
@@ -91,6 +93,19 @@ export async function updateUser(db, actor, id, input) {
   return after;
 }
 
+async function unblock(db, username) {
+  await db.query('DELETE FROM login_locks WHERE username = lower($1)', [username]);
+  await db.query('DELETE FROM login_blocks WHERE username = lower($1)', [username]);
+}
+
+// Desde la terminal del servidor: para el superadmin bloqueado, que no tiene quien le cambie la contraseña.
+export async function unblockUser(db, username) {
+  const { rows } = await db.query('SELECT id, branch_id FROM users WHERE lower(username) = lower($1)', [String(username)]);
+  if (!rows[0]) throw new HttpError(404, 'El usuario no existe.');
+  await unblock(db, username);
+  await audit(db, { branchId: rows[0].branch_id, action: 'user_unblocked', entity: 'user', entityId: rows[0].id });
+}
+
 // Cambiar la contraseña también desbloquea al usuario y cierra sus sesiones abiertas.
 export async function setPassword(db, actor, id, password) {
   const user = await findUser(db, id);
@@ -98,7 +113,7 @@ export async function setPassword(db, actor, id, password) {
   const error = validatePassword(password);
   if (error) throw new ValidationError({ password: error });
   await db.query(`UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1`, [id, await hashPassword(password)]);
-  await db.query('DELETE FROM login_locks WHERE username = lower($1)', [user.username]);
+  await unblock(db, user.username);
   await db.query('UPDATE sessions SET ended_at = now() WHERE user_id = $1 AND ended_at IS NULL', [id]);
   await audit(db, { userId: actor.id, branchId: user.branchId, action: 'user_password_changed', entity: 'user', entityId: id });
 }

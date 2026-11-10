@@ -453,3 +453,66 @@ test('un usuario muy largo no se guarda entero en la auditoría', async () => {
   const { rows } = await db.pool.query(`SELECT max(length(entity_id)) AS longest FROM audit_log WHERE action = 'login_failed'`);
   assert.ok(rows[0].longest <= 40, String(rows[0].longest));
 });
+
+async function lockFrom(c, username, ip) {
+  for (let i = 0; i < 6; i += 1) await c.post('/api/auth/login', { username, password: 'mala' }, { 'X-Real-IP': ip });
+}
+
+test('bloqueado en 3 equipos, el usuario se bloquea en todos hasta que el superadmin le cambia la contraseña', async () => {
+  const superadmin = client(server.baseUrl);
+  await superadmin.login('super', 'super12345');
+  const user = await createCashier(superadmin, 'tresequipos');
+  const c = client(server.baseUrl);
+  await lockFrom(c, 'tresequipos', '192.0.2.1');
+  await lockFrom(c, 'tresequipos', '192.0.2.2');
+  // Con 2 equipos bloqueados, desde otro todavía entra.
+  assert.equal(
+    (await c.post('/api/auth/login', { username: 'tresequipos', password: 'clave1234' }, { 'X-Real-IP': '192.0.2.50' })).status,
+    200,
+  );
+  await lockFrom(c, 'tresequipos', '192.0.2.3');
+
+  const blocked = await c.post('/api/auth/login', { username: 'tresequipos', password: 'clave1234' }, { 'X-Real-IP': '198.51.100.20' });
+  assert.equal(blocked.status, 423);
+  assert.equal(blocked.data.code, 'blocked');
+  assert.match(blocked.data.error, /bloqueado en todos los equipos/);
+  const listed = (await superadmin.get('/api/users?pageSize=50')).data.items.find((u) => u.id === user.id);
+  assert.equal(listed.blocked, true);
+  const audit = await db.pool.query(`SELECT action FROM audit_log WHERE entity_id = $1 AND action IN ('user_blocked', 'login_blocked')`, [
+    user.id,
+  ]);
+  assert.deepEqual(audit.rows.map((r) => r.action).sort(), ['login_blocked', 'user_blocked']);
+
+  assert.equal((await superadmin.post(`/api/users/${user.id}/password`, { password: 'nueva12345' })).status, 200);
+  assert.equal(
+    (await c.post('/api/auth/login', { username: 'tresequipos', password: 'nueva12345' }, { 'X-Real-IP': '192.0.2.1' })).status,
+    200,
+  );
+});
+
+test('un usuario que no existe también se bloquea en todos los equipos', async () => {
+  const c = client(server.baseUrl);
+  for (const ip of ['192.0.2.11', '192.0.2.12', '192.0.2.13']) await lockFrom(c, 'fantasma', ip);
+  const res = await c.post('/api/auth/login', { username: 'fantasma', password: 'mala' }, { 'X-Real-IP': '198.51.100.21' });
+  assert.equal(res.status, 423);
+  assert.equal(res.data.code, 'blocked');
+});
+
+test('unblock-user desbloquea desde la terminal al superadmin bloqueado en todos los equipos', async () => {
+  const c = client(server.baseUrl);
+  for (const ip of ['192.0.2.21', '192.0.2.22', '192.0.2.23']) await lockFrom(c, 'super', ip);
+  assert.equal(
+    (await c.post('/api/auth/login', { username: 'super', password: 'super12345' }, { 'X-Real-IP': '198.51.100.22' })).status,
+    423,
+  );
+  const cli = (...args) =>
+    promisify(execFile)(process.execPath, ['src/cli.js', ...args], { env: { ...process.env, DATABASE_URL: db.url } });
+  const { stdout } = await cli('unblock-user', 'SUPER');
+  assert.match(stdout, /desbloqueado/);
+  assert.equal((await c.post('/api/auth/login', { username: 'super', password: 'super12345' }, { 'X-Real-IP': '192.0.2.21' })).status, 200);
+  const audit = await db.pool.query(`SELECT user_id FROM audit_log WHERE action = 'user_unblocked' AND entity_id = $1`, [
+    data.superadminId,
+  ]);
+  assert.deepEqual(audit.rows, [{ user_id: null }]);
+  await assert.rejects(cli('unblock-user', 'noexiste'), /El usuario no existe/);
+});

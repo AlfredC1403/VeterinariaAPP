@@ -186,8 +186,8 @@ function usersTab() {
         render: (u) =>
           h(
             'span',
-            { class: `chip ${u.active ? 'chip-green' : 'chip-neutral'}` },
-            !u.active ? 'Inactivo' : u.locked ? 'Bloqueado' : 'Activo',
+            { class: `chip ${!u.active ? 'chip-neutral' : u.blocked || u.locked ? 'chip-red' : 'chip-green'}` },
+            !u.active ? 'Inactivo' : u.blocked ? 'Bloqueado en todos los equipos' : u.locked ? 'Bloqueado' : 'Activo',
           ),
       },
       {
@@ -365,6 +365,9 @@ const ACTION_LABELS = {
   logout: 'Cierre de sesión',
   login_failed: 'Intento de inicio fallido',
   login_locked: 'Intento con usuario bloqueado',
+  login_blocked: 'Intento con usuario bloqueado en todos los equipos',
+  user_blocked: 'Usuario bloqueado en todos los equipos',
+  user_unblocked: 'Usuario desbloqueado desde la terminal',
   login_branch_inactive: 'Intento con sucursal desactivada',
   session_expired: 'Sesión cerrada por inactividad',
   user_created: 'Usuario creado',

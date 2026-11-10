@@ -7,6 +7,8 @@ import { audit } from './audit.js';
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCK_MINUTES = 15;
+// Equipos bloqueados en un día que bloquean al usuario en todos.
+const MAX_LOCKED_DEVICES = 3;
 // Igual que el máximo de validateUser: un nombre más largo no puede existir.
 const MAX_USERNAME_LENGTH = 40;
 // Hash fijo para que un usuario inexistente tarde lo mismo que una contraseña errónea.
@@ -63,6 +65,22 @@ async function countAttempt(db, lockKey) {
   return rows[0].locked_until;
 }
 
+// Con el bloqueo de un equipo nuevo, si ya van 3 equipos en el último día el usuario queda
+// bloqueado en todos. Devuelve true si el usuario está bloqueado en todos los equipos.
+async function blockIfManyDevices(db, username) {
+  const { rows } = await db.query(
+    `INSERT INTO login_blocks (username)
+     SELECT $1 WHERE (SELECT count(*) FROM login_locks WHERE username = $1 AND locked_until > now() - interval '1 day') >= $2
+     ON CONFLICT (username) DO NOTHING
+     RETURNING username`,
+    [username, MAX_LOCKED_DEVICES],
+  );
+  return rows.length > 0;
+}
+
+const BLOCKED_MESSAGE =
+  'Usuario bloqueado en todos los equipos por intentos fallidos en varios equipos. Pedir al superadmin que le cambie la contraseña.';
+
 export async function login(db, { username, password, ip, timeZone }) {
   const invalid = new HttpError(401, 'Usuario o contraseña incorrectos.', { code: 'invalid_credentials' });
   const name = cleanText(username, 200).toLowerCase();
@@ -81,8 +99,31 @@ export async function login(db, { username, password, ip, timeZone }) {
           [name],
         );
   const row = rows[0];
+  const blocked = (await db.query('SELECT 1 FROM login_blocks WHERE username = $1', [shortName])).rows.length > 0;
+  if (blocked) {
+    await audit(db, {
+      userId: row?.id ?? null,
+      branchId: row?.branch_id,
+      action: 'login_blocked',
+      entity: 'user',
+      entityId: row?.id ?? shortName,
+      ip,
+    });
+    throw new HttpError(423, BLOCKED_MESSAGE, { code: 'blocked' });
+  }
   // Vale igual para un nombre que no existe, así el bloqueo no revela qué usuarios existen.
   const lockedUntil = await countAttempt(db, lockKey);
+  if (lockedUntil && (await blockIfManyDevices(db, shortName))) {
+    await audit(db, {
+      userId: row?.id ?? null,
+      branchId: row?.branch_id,
+      action: 'user_blocked',
+      entity: 'user',
+      entityId: row?.id ?? shortName,
+      ip,
+    });
+    throw new HttpError(423, BLOCKED_MESSAGE, { code: 'blocked' });
+  }
   if (lockedUntil) {
     await audit(db, {
       userId: row?.id ?? null,
