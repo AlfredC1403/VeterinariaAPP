@@ -1,4 +1,4 @@
-import { api } from '../api.js';
+import { api, notifySessionExpired } from '../api.js';
 import { h } from '../ui/dom.js';
 import { field } from '../ui/field.js';
 import { createSelect } from '../ui/select.js';
@@ -126,8 +126,7 @@ export function operationsList({ listKey, productId = null, filtersEl = null, ge
 async function download(path, filename) {
   try {
     const response = await fetch(`${path}?branchId=${encodeURIComponent(session.branchId)}`, { credentials: 'same-origin' });
-    // Con la sesión vencida, al recargar aparece la pantalla de entrada en vez de un aviso de conexión.
-    if (response.status === 401) return location.reload();
+    if (response.status === 401) return notifySessionExpired();
     if (!response.ok) throw new Error();
     const blob = await response.blob();
     const link = h('a', { href: URL.createObjectURL(blob), download: filename });

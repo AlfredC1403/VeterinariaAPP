@@ -94,7 +94,7 @@ export async function renderInventory(container, { query }) {
       });
     } catch (error) {
       if (token !== loadToken) return;
-      if (error.offline) return renderSaved();
+      if (error.offline) return renderSaved(token);
       results.replaceChildren(errorState(error, load));
       return;
     }
@@ -182,8 +182,9 @@ export async function renderInventory(container, { query }) {
   }
 
   // Sin conexión muestra la existencia que el navegador guardó la última vez que hubo internet.
-  async function renderSaved() {
+  async function renderSaved(token) {
     const catalog = await cachedCatalog(session.branchId);
+    if (token !== loadToken) return;
     if (!catalog) {
       results.replaceChildren(
         errorState(

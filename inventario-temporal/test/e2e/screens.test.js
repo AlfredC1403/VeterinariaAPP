@@ -61,10 +61,13 @@ test('una respuesta lenta de un filtro anterior no reemplaza la del filtro elegi
     if (!new URL(route.request().url()).searchParams.get('kind')) await new Promise((resolve) => setTimeout(resolve, 1500));
     await route.continue();
   });
+  const slow = page.waitForResponse((r) => r.url().includes('/api/operations?') && !new URL(r.url()).searchParams.get('kind'));
   await page.goto(`${server.baseUrl}/#/movimientos`);
   await page.getByRole('combobox', { name: 'Tipo' }).click();
   await page.getByRole('option', { name: 'Salidas' }).click();
-  await page.waitForTimeout(2000);
+  await slow;
+  // Margen para que la respuesta lenta termine de pintarse si no se descartara.
+  await page.waitForTimeout(200);
   const kinds = await page.locator('table tbody tr').allInnerTexts();
   assert.ok(kinds.length > 0);
   assert.ok(
@@ -81,10 +84,12 @@ test('al cambiar de sección mientras carga un producto, no aparece el detalle e
     await new Promise((resolve) => setTimeout(resolve, 1500));
     await route.continue();
   });
+  const slow = page.waitForResponse((r) => r.url().includes(`/api/products/${productId}`));
   await page.goto(`${server.baseUrl}/#/producto/${productId}`);
   await page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: 'Movimientos' }).click();
   await page.getByRole('heading', { name: 'Movimientos', level: 1 }).waitFor();
-  await page.waitForTimeout(2000);
+  await slow;
+  await page.waitForTimeout(200);
   assert.equal(await page.getByRole('heading', { name: LONG_NAME }).count(), 0);
   assert.equal(await page.getByRole('heading', { level: 1 }).count(), 1);
   assert.deepEqual(errors, []);
@@ -184,6 +189,17 @@ test('Movimientos: al corregir Desde se aplica también el Hasta que antes se re
   assert.equal(await page.getByText('La fecha Hasta tiene que ser igual o posterior a Desde.').count(), 0);
   const saved = await page.evaluate(() => JSON.parse(sessionStorage.getItem('list:operations-filters')));
   assert.equal(saved.to, '2099-01-01');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('al descargar un CSV con la sesión vencida aparece la entrada con el aviso de sesión terminada', async () => {
+  const { page, context, errors } = await open('caja', 'caja12345');
+  await page.goto(`${server.baseUrl}/#/movimientos`);
+  await page.route('**/api/export/**', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }));
+  await page.getByRole('button', { name: /Descargar movimientos/ }).click();
+  await page.getByText('La sesión terminó. Iniciar sesión de nuevo.').waitFor();
+  await page.getByLabel('Usuario').waitFor();
   assert.deepEqual(errors, []);
   await context.close();
 });

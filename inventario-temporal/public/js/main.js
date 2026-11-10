@@ -8,7 +8,6 @@ import { discardModal, isModalOpen, openModal, resumeModal, suspendModal } from 
 import { toast } from './ui/toast.js';
 import { errorState, loadingState } from './ui/states.js';
 import { can, currentBranch, onMeChange, session, setBranch, setMe } from './state.js';
-import { todayLocal } from './shared/format.js';
 import { ROLE_LABELS } from './shared/constants.js';
 import { idleExpired } from './shared/idle.js';
 import { initials } from './shared/text.js';
@@ -426,7 +425,7 @@ async function start() {
     }
     // Excepción a RD-31: sin conexión se entra con el usuario guardado en el navegador, como pidió Moises.
     session.offline = true;
-    setMe({ ...saved, today: todayLocal(saved.timeZone) });
+    setMe(saved);
   }
   lastActivitySavedAt = 0;
   recordActivity();

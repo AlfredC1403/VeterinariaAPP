@@ -18,6 +18,11 @@ function emit(name, value) {
   listeners[name].forEach((listener) => listener(value));
 }
 
+// Para las descargas, que no pasan por api(): una sesión vencida lleva a la pantalla de entrada con el mismo aviso.
+export function notifySessionExpired() {
+  emit('unauthenticated');
+}
+
 const GATEWAY_STATUSES = new Set([502, 503, 504]);
 
 function offlineError() {
