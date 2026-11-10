@@ -117,7 +117,7 @@ function buildRoutes() {
     const settings = await getSettings(ctx.pool);
     const filters = {
       branchId,
-      q: ctx.query.get('q') ?? '',
+      q: cleanText(ctx.query.get('q'), 200),
       categoryId: ctx.query.get('categoryId'),
       status: ctx.query.get('status') ?? 'all',
       includeInactive: ctx.query.get('includeInactive') === 'true' && can(user, 'products.edit'),
@@ -219,7 +219,7 @@ function buildRoutes() {
 
   r.get('/api/users', async (ctx) => {
     requirePermission(ctx, 'users.manage');
-    return { body: await listUsers(ctx.pool, parsePage(ctx.query), { q: (ctx.query.get('q') ?? '').slice(0, 100) }) };
+    return { body: await listUsers(ctx.pool, parsePage(ctx.query), { q: cleanText(ctx.query.get('q'), 100) }) };
   });
   r.post('/api/users', async (ctx) => {
     const user = requirePermission(ctx, 'users.manage');
@@ -376,9 +376,12 @@ export function createApp({ pool, config }) {
       if (error instanceof HttpError) {
         return sendJson(res, error.status, { error: error.message, code: error.code, fields: error.fields });
       }
-      // Un texto que PostgreSQL no acepta (por ejemplo, en una búsqueda) es un dato inválido, no una falla del servidor.
+      // Respaldo por si algún texto llega sin limpiar: es un dato inválido, no una falla del servidor.
       if (error.code === '22021') {
-        return sendJson(res, 400, { error: 'El texto tiene caracteres no válidos. Borrarlos y volver a intentar.', code: 'invalid_text' });
+        return sendJson(res, 400, {
+          error: 'El texto tiene caracteres que no se pueden guardar. Volver a escribirlo en vez de pegarlo.',
+          code: 'invalid_text',
+        });
       }
       logEvent('error', 'request_failed', {
         method: req.method,

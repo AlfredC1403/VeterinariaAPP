@@ -90,29 +90,39 @@ describe('reintento de una operación ya guardada', () => {
     const body = entryBody(data.b1, productId, '4');
     assert.equal((await cashier.post('/api/operations/entry', body)).status, 201);
 
-    const moved = await superadmin.put(`/api/users/${data.cashierId}`, {
-      username: 'caja',
-      fullName: 'Cajero A',
-      role: 'cashier',
-      branchId: data.b2,
-    });
+    const moveCashier = (branchId) =>
+      superadmin.put(`/api/users/${data.cashierId}`, { username: 'caja', fullName: 'Cajero A', role: 'cashier', branchId });
+    const moved = await moveCashier(data.b2);
     assert.equal(moved.status, 200, JSON.stringify(moved.data));
-    const again = client(server.baseUrl);
-    await again.login('caja', 'caja12345');
+    try {
+      const again = client(server.baseUrl);
+      await again.login('caja', 'caja12345');
 
-    const replay = await again.post('/api/operations/entry', body);
-    assert.equal(replay.status, 200, JSON.stringify(replay.data));
-    assert.equal(replay.data.duplicate, true);
-    const { rows } = await db.pool.query('SELECT count(*)::int AS n FROM operations WHERE id = $1', [body.id]);
-    assert.equal(rows[0].n, 1);
+      const replay = await again.post('/api/operations/entry', body);
+      assert.equal(replay.status, 200, JSON.stringify(replay.data));
+      assert.equal(replay.data.duplicate, true);
+      const { rows } = await db.pool.query('SELECT count(*)::int AS n FROM operations WHERE id = $1', [body.id]);
+      assert.equal(rows[0].n, 1);
 
-    // Una operación nueva de la sucursal anterior se sigue rechazando.
-    const fresh = await again.post('/api/operations/entry', entryBody(data.b1, productId, '1'));
-    assert.equal(fresh.status, 409);
-    assert.equal(fresh.data.code, 'branch_changed');
+      // Una operación nueva de la sucursal anterior se sigue rechazando.
+      const fresh = await again.post('/api/operations/entry', entryBody(data.b1, productId, '1'));
+      assert.equal(fresh.status, 409);
+      assert.equal(fresh.data.code, 'branch_changed');
+    } finally {
+      await moveCashier(data.b1);
+      await cashier.login('caja', 'caja12345');
+    }
+  });
 
-    await superadmin.put(`/api/users/${data.cashierId}`, { username: 'caja', fullName: 'Cajero A', role: 'cashier', branchId: data.b1 });
-    await cashier.login('caja', 'caja12345');
+  test('un reintento con los uuid en mayúsculas cuenta como el mismo', async () => {
+    const productId = await createProduct(cashier, data.b1);
+    const body = { ...entryBody(data.b1, productId.toUpperCase(), '1') };
+    assert.equal((await cashier.post('/api/operations/entry', body)).status, 201);
+    assert.equal((await cashier.post('/api/operations/entry', body)).status, 200);
+    const voidBody = { id: newId(), reason: 'Error' };
+    assert.equal((await cashier.post(`/api/operations/${body.id}/void`, voidBody)).status, 201);
+    const again = await cashier.post(`/api/operations/${body.id.toUpperCase()}/void`, voidBody);
+    assert.equal(again.status, 200, JSON.stringify(again.data));
   });
 
   test('un id reutilizado en otro producto se rechaza', async () => {
@@ -161,8 +171,21 @@ describe('caracteres de control en los textos', () => {
     assert.deepEqual(rows[0], { note: 'Caja dañada', lot_code: 'L1' });
   });
 
-  test('un carácter nulo en la búsqueda responde 400 con un mensaje, no 500', async () => {
-    const res = await cashier.get(`/api/inventory?branchId=${data.b1}&q=a%00b`);
+  test('la búsqueda también los quita y encuentra el producto', async () => {
+    const productId = await createProduct(cashier, data.b1);
+    const name = (await cashier.get(`/api/products/${productId}?branchId=${data.b1}`)).data.name;
+    const q = encodeURIComponent(`${name.slice(0, 5)}\u0000${name.slice(5)}`);
+    const res = await cashier.get(`/api/inventory?branchId=${data.b1}&q=${q}`);
+    assert.equal(res.status, 200);
+    assert.deepEqual(
+      res.data.items.map((i) => i.id),
+      [productId],
+    );
+    assert.equal((await superadmin.get('/api/users?q=caj%00a')).status, 200);
+  });
+
+  test('un texto que PostgreSQL no acepta responde 400 con un mensaje, no 500', async () => {
+    const res = await cashier.post('/api/auth/login', { username: 'caja\u0000', password: 'x' });
     assert.equal(res.status, 400);
     assert.equal(res.data.code, 'invalid_text');
   });

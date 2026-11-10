@@ -116,6 +116,8 @@ test('validaciones básicas de formato', () => {
   assert.equal(cleanText('  hola  ', 10), 'hola');
   assert.equal(cleanText('abcdef', 3), 'abc');
   assert.equal(cleanText(5, 3), '');
+  assert.equal(cleanText('Caja\u0000 da\u0007ñada\u007f\t', 20), 'Caja dañada');
+  assert.equal(cleanText('línea 1\nlínea 2', 20), 'línea 1\nlínea 2');
 });
 
 const CATEGORY = '3f2b8c1e-1d2a-4b3c-8d4e-5f6a7b8c9d0e';

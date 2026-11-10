@@ -21,7 +21,9 @@ async function lockProduct(db, productId) {
 // Un id repetido solo cuenta como reintento si es del mismo usuario, del mismo tipo y sobre el
 // mismo producto u operación; si no, es otra operación con un id reutilizado y se rechaza.
 function duplicateResult(row, actor, kind, target) {
-  const sameTarget = kind === 'void' ? row.voids_operation_id === target : row.product_id === target;
+  // PostgreSQL devuelve los uuid en minúsculas; el cliente los puede mandar en mayúsculas.
+  const expected = typeof target === 'string' ? target.toLowerCase() : target;
+  const sameTarget = kind === 'void' ? row.voids_operation_id === expected : row.product_id === expected;
   if (row.kind !== kind || row.user_id !== actor.id || !sameTarget) {
     throw new HttpError(409, 'Esta operación ya se registró. Recargar la pantalla para ver el estado actual.', { code: 'conflict' });
   }
