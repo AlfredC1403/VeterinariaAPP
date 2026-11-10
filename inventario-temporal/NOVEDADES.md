@@ -18,6 +18,7 @@
 - Un usuario que no existe se bloquea igual que uno que sí existe, así los intentos no muestran qué usuarios hay.
 - Si se intenta entrar muchas veces seguidas desde el mismo equipo, la pantalla de entrada pide esperar un minuto.
 - Al cambiar la contraseña de un usuario se le quita el bloqueo.
+- Si un usuario queda bloqueado en 3 equipos distintos en un mismo día, se bloquea en todos los equipos hasta que el superadmin le cambie la contraseña. En Usuarios aparece como «Bloqueado en todos los equipos». Si el bloqueado es el superadmin, se desbloquea desde el servidor.
 - La prueba diaria de que el respaldo se puede restaurar ya no puede usarse para dar permisos de más a la base de datos.
 - En Movimientos, al corregir la fecha Desde se aplica también la fecha Hasta que antes se había rechazado. Antes la lista seguía filtrando con la Hasta anterior.
 - Al cambiar rápido un filtro o la búsqueda, la lista muestra siempre el resultado del último elegido. Antes una respuesta lenta del filtro anterior podía llegar después y reemplazarlo.

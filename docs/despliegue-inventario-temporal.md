@@ -475,3 +475,14 @@ sudo -u inventario node --env-file=.env src/cli.js create-superadmin <usuario-su
 ```
 
 Los usuarios con rol **Administrador** se crean desde **Administración**, **Usuarios**; la terminal solo crea superadmin.
+
+### Desbloquear un usuario bloqueado en todos los equipos
+
+Un usuario que queda bloqueado en 3 equipos distintos en un día se bloquea en todos los equipos. El superadmin lo desbloquea al cambiarle la contraseña en **Administración**, **Usuarios**. Si el bloqueado es el superadmin, desbloquéalo desde el servidor:
+
+```bash
+cd /opt/inventario/app/inventario-temporal
+sudo -u inventario node --env-file=.env src/cli.js unblock-user <usuario>
+```
+
+`<usuario>` es el nombre con el que entra el usuario bloqueado. El comando quita el bloqueo en todos los equipos y queda en la auditoría.

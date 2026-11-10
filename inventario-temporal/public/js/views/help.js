@@ -31,7 +31,7 @@ export function renderHelp(container) {
           'La pestaña del navegador lleva el icono de Veterinaria Castro: la herradura con la vaca sobre un cuadro crema con borde rojo. Con muchas pestañas abiertas, el icono ayuda a encontrar la herramienta.',
         ),
         li(
-          'Después de 5 intentos con la contraseña equivocada desde un mismo equipo, el usuario queda bloqueado 15 minutos en ese equipo; desde otro equipo puede entrar. En Administración, Usuarios, aparece como Bloqueado mientras esté bloqueado en algún equipo. El superadmin lo desbloquea al cambiarle la contraseña.',
+          'Después de 5 intentos con la contraseña equivocada desde un mismo equipo, el usuario queda bloqueado 15 minutos en ese equipo; desde otro equipo puede entrar. Si queda bloqueado en 3 equipos distintos en un mismo día, se bloquea en todos los equipos, aunque después escriba la contraseña correcta, y se cierran sus sesiones abiertas. Sigue así hasta que el superadmin le cambie la contraseña. En Administración, Usuarios, aparece como Bloqueado mientras esté bloqueado en algún equipo, y como Bloqueado en todos los equipos en el otro caso. Cambiar la contraseña quita los dos bloqueos. Si el bloqueado en todos los equipos es el superadmin, se desbloquea desde la terminal del servidor con el comando unblock-user.',
         ),
         li(
           'Si desde un mismo equipo se intenta entrar muchas veces seguidas, aparece el aviso «Demasiados intentos desde este equipo». Hay que esperar un minuto.',

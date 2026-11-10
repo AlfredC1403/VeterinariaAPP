@@ -7,6 +7,8 @@ import { audit } from './audit.js';
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCK_MINUTES = 15;
+// Equipos bloqueados en un día que bloquean al usuario en todos.
+const MAX_LOCKED_DEVICES = 3;
 // Igual que el máximo de validateUser: un nombre más largo no puede existir.
 const MAX_USERNAME_LENGTH = 40;
 // Hash fijo para que un usuario inexistente tarde lo mismo que una contraseña errónea.
@@ -57,11 +59,28 @@ async function countAttempt(db, lockKey) {
                            WHEN login_locks.failed_attempts + 1 > $3 THEN now() + make_interval(mins => $4)
                            ELSE NULL END,
        updated_at = now()
-     RETURNING locked_until`,
+     RETURNING locked_until, locked_until = now() + make_interval(mins => $4) AS just_locked`,
     [...lockKey, MAX_FAILED_ATTEMPTS, LOCK_MINUTES],
   );
+  if (rows[0].just_locked) await db.query('INSERT INTO login_lock_events (username, ip) VALUES ($1, $2)', lockKey);
   return rows[0].locked_until;
 }
+
+// Con el bloqueo de un equipo nuevo, si ya van 3 equipos en el último día el usuario queda
+// bloqueado en todos. Devuelve true si el usuario está bloqueado en todos los equipos.
+async function blockIfManyDevices(db, username) {
+  const { rows } = await db.query(
+    `INSERT INTO login_blocks (username)
+     SELECT $1 WHERE (SELECT count(DISTINCT ip) FROM login_lock_events WHERE username = $1 AND locked_at > now() - interval '1 day') >= $2
+     ON CONFLICT (username) DO NOTHING
+     RETURNING username`,
+    [username, MAX_LOCKED_DEVICES],
+  );
+  return rows.length > 0;
+}
+
+const BLOCKED_MESSAGE =
+  'Usuario bloqueado en todos los equipos por intentos fallidos en varios equipos. Pedir al superadmin que le cambie la contraseña o que lo desbloquee desde el servidor.';
 
 export async function login(db, { username, password, ip, timeZone }) {
   const invalid = new HttpError(401, 'Usuario o contraseña incorrectos.', { code: 'invalid_credentials' });
@@ -81,8 +100,32 @@ export async function login(db, { username, password, ip, timeZone }) {
           [name],
         );
   const row = rows[0];
+  const blocked = (await db.query('SELECT 1 FROM login_blocks WHERE username = $1', [shortName])).rows.length > 0;
+  if (blocked) {
+    await audit(db, {
+      userId: row?.id ?? null,
+      branchId: row?.branch_id,
+      action: 'login_blocked',
+      entity: 'user',
+      entityId: row?.id ?? shortName,
+      ip,
+    });
+    throw new HttpError(423, BLOCKED_MESSAGE, { code: 'blocked' });
+  }
   // Vale igual para un nombre que no existe, así el bloqueo no revela qué usuarios existen.
   const lockedUntil = await countAttempt(db, lockKey);
+  if (lockedUntil && (await blockIfManyDevices(db, shortName))) {
+    if (row) await db.query('UPDATE sessions SET ended_at = now() WHERE user_id = $1 AND ended_at IS NULL', [row.id]);
+    await audit(db, {
+      userId: row?.id ?? null,
+      branchId: row?.branch_id,
+      action: 'user_blocked',
+      entity: 'user',
+      entityId: row?.id ?? shortName,
+      ip,
+    });
+    throw new HttpError(423, BLOCKED_MESSAGE, { code: 'blocked' });
+  }
   if (lockedUntil) {
     await audit(db, {
       userId: row?.id ?? null,
@@ -109,6 +152,7 @@ export async function login(db, { username, password, ip, timeZone }) {
   }
   // Contraseña correcta: se borra la cuenta de intentos de este equipo y, de paso, las viejas.
   await db.query("DELETE FROM login_locks WHERE (username = $1 AND ip = $2) OR updated_at < now() - interval '1 day'", lockKey);
+  await db.query("DELETE FROM login_lock_events WHERE locked_at < now() - interval '1 day'");
   if (row.role === 'cashier' && !row.branch_active) {
     await audit(db, { userId: row.id, branchId: row.branch_id, action: 'login_branch_inactive', entity: 'user', entityId: row.id, ip });
     throw new HttpError(403, 'La sucursal de este usuario está desactivada. Pedir al superadmin que la active.', {

@@ -965,6 +965,10 @@ td.cell-wrap {
   min-width: var(--cell-wrap-min);
   overflow-wrap: anywhere;
 }
+/* Un estado largo, como Bloqueado en todos los equipos, se parte en dos líneas en vez de ensanchar la tabla. */
+td.cell-wrap .chip {
+  white-space: normal;
+}
 thead th {
   position: sticky;
   top: 0;
