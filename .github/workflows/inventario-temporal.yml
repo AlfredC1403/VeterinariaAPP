@@ -43,9 +43,9 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - name: Respaldo y restauración
+        # Las herramientas de PostgreSQL salen de la imagen 16, igual que en el VPS.
         run: |
-          sudo apt-get install -y postgresql-client-16
-          export PATH=/usr/lib/postgresql/16/bin:$PATH
-          PGPASSWORD=postgres psql -h localhost -U postgres -c "CREATE DATABASE inventario"
+          PG="docker run --rm --network host -v $PWD:/app -e PGHOST=localhost -e PGUSER=postgres -e PGPASSWORD=postgres postgres:16"
+          $PG psql -c "CREATE DATABASE inventario"
           DATABASE_URL=postgres://postgres:postgres@localhost:5432/inventario node src/cli.js migrate
-          PGHOST=localhost PGUSER=postgres PGPASSWORD=postgres DB_NAME=inventario BACKUP_DIR=/tmp/respaldos ./scripts/backup.sh
+          $PG env DB_NAME=inventario BACKUP_DIR=/tmp/respaldos /app/scripts/backup.sh
