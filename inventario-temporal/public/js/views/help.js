@@ -31,10 +31,10 @@ export function renderHelp(container) {
           'La pestaña del navegador lleva el icono de Veterinaria Castro: la herradura con la vaca sobre un cuadro crema con borde rojo. Con muchas pestañas abiertas, el icono ayuda a encontrar la herramienta.',
         ),
         li(
-          'Después de 5 intentos con la contraseña equivocada desde un mismo equipo, el usuario queda bloqueado 15 minutos en ese equipo; desde otro equipo puede entrar. El superadmin lo desbloquea al cambiarle la contraseña.',
+          'Después de 5 intentos con la contraseña equivocada desde un mismo equipo, el usuario queda bloqueado 15 minutos en ese equipo; desde otro equipo puede entrar. En Administración, Usuarios, aparece como Bloqueado mientras esté bloqueado en algún equipo. El superadmin lo desbloquea al cambiarle la contraseña.',
         ),
         li(
-          'Si desde un mismo equipo se intenta entrar muchas veces seguidas, aparece el aviso Demasiados intentos desde este equipo. Hay que esperar un minuto.',
+          'Si desde un mismo equipo se intenta entrar muchas veces seguidas, aparece el aviso «Demasiados intentos desde este equipo». Hay que esperar un minuto.',
         ),
         li(
           `La sesión se cierra sola después de ${session.me.idleMinutes} minutos sin usar la herramienta. Si había un formulario abierto, se oculta y aparece la pantalla de entrada; al entrar de nuevo con el mismo usuario, el formulario vuelve con lo escrito y falta hacer clic en Guardar. Si entra otro usuario, el formulario se descarta.`,

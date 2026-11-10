@@ -43,17 +43,24 @@ export function lockAddress(ip) {
     .join(':')}::/64`;
 }
 
-// Incremento atómico: con intentos en paralelo cada uno suma sobre el valor ya guardado.
-async function recordFailure(db, lockKey) {
-  await db.query(
+// Cada intento se cuenta antes de revisar la contraseña, en una sola sentencia: con intentos en
+// paralelo, el que pasa del límite queda bloqueado aunque los anteriores no hayan terminado.
+// El sexto intento activa el bloqueo; un acierto antes de eso borra la cuenta.
+async function countAttempt(db, lockKey) {
+  const { rows } = await db.query(
     `INSERT INTO login_locks (username, ip, failed_attempts) VALUES ($1, $2, 1)
      ON CONFLICT (username, ip) DO UPDATE SET
-       failed_attempts = CASE WHEN login_locks.failed_attempts + 1 >= $3 THEN 0 ELSE login_locks.failed_attempts + 1 END,
-       locked_until = CASE WHEN login_locks.failed_attempts + 1 >= $3 THEN now() + make_interval(mins => $4)
-                           ELSE login_locks.locked_until END,
-       updated_at = now()`,
+       failed_attempts = CASE WHEN login_locks.locked_until > now() THEN login_locks.failed_attempts
+                              WHEN login_locks.failed_attempts + 1 > $3 THEN 0
+                              ELSE login_locks.failed_attempts + 1 END,
+       locked_until = CASE WHEN login_locks.locked_until > now() THEN login_locks.locked_until
+                           WHEN login_locks.failed_attempts + 1 > $3 THEN now() + make_interval(mins => $4)
+                           ELSE NULL END,
+       updated_at = now()
+     RETURNING locked_until`,
     [...lockKey, MAX_FAILED_ATTEMPTS, LOCK_MINUTES],
   );
+  return rows[0].locked_until;
 }
 
 export async function login(db, { username, password, ip, timeZone }) {
@@ -74,9 +81,9 @@ export async function login(db, { username, password, ip, timeZone }) {
           [name],
         );
   const row = rows[0];
-  // Se revisa antes que la contraseña y vale igual para un nombre que no existe.
-  const lock = await db.query('SELECT locked_until FROM login_locks WHERE username = $1 AND ip = $2 AND locked_until > now()', lockKey);
-  if (lock.rows[0]) {
+  // Vale igual para un nombre que no existe, así el bloqueo no revela qué usuarios existen.
+  const lockedUntil = await countAttempt(db, lockKey);
+  if (lockedUntil) {
     await audit(db, {
       userId: row?.id ?? null,
       branchId: row?.branch_id,
@@ -87,28 +94,27 @@ export async function login(db, { username, password, ip, timeZone }) {
     });
     throw new HttpError(
       423,
-      `Usuario bloqueado en este equipo por varios intentos fallidos. Probar de nuevo después de las ${formatTime(lock.rows[0].locked_until, timeZone)}.`,
+      `Usuario bloqueado en este equipo por varios intentos fallidos. Probar de nuevo después de las ${formatTime(lockedUntil, timeZone)}.`,
       { code: 'locked' },
     );
   }
   if (!row || !row.active) {
     await verifyPassword(password, DUMMY_HASH);
-    await recordFailure(db, lockKey);
     await audit(db, { userId: row?.id ?? null, action: 'login_failed', entity: 'user', entityId: shortName, ip });
     throw invalid;
   }
   if (!(await verifyPassword(password, row.password_hash))) {
-    await recordFailure(db, lockKey);
     await audit(db, { userId: row.id, branchId: row.branch_id, action: 'login_failed', entity: 'user', entityId: row.id, ip });
     throw invalid;
   }
+  // Contraseña correcta: se borra la cuenta de intentos de este equipo y, de paso, las viejas.
+  await db.query("DELETE FROM login_locks WHERE (username = $1 AND ip = $2) OR updated_at < now() - interval '1 day'", lockKey);
   if (row.role === 'cashier' && !row.branch_active) {
     await audit(db, { userId: row.id, branchId: row.branch_id, action: 'login_branch_inactive', entity: 'user', entityId: row.id, ip });
     throw new HttpError(403, 'La sucursal de este usuario está desactivada. Pedir al superadmin que la active.', {
       code: 'branch_inactive',
     });
   }
-  await db.query("DELETE FROM login_locks WHERE (username = $1 AND ip = $2) OR updated_at < now() - interval '1 day'", lockKey);
   const token = newToken();
   await db.query('INSERT INTO sessions (token_hash, user_id) VALUES ($1, $2)', [hashToken(token), row.id]);
   await audit(db, { userId: row.id, branchId: row.branch_id, action: 'login', entity: 'user', entityId: row.id, ip });

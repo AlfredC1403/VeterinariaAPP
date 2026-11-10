@@ -419,14 +419,22 @@ sudo systemctl restart inventario
 
    Si no muestra las líneas `gzip on;`, `gzip_comp_level 6;` y `gzip_types text/css text/javascript image/svg+xml;`, agrégalas debajo de `client_max_body_size 1m;` en el bloque `server` que escucha en el puerto 443, y recarga con `sudo nginx -t` y `sudo systemctl reload nginx`.
 
-5. Reinicia. Las migraciones nuevas se aplican solas al arrancar:
+5. Comprueba que Nginx limita los intentos de inicio de sesión y obliga a usar HTTPS:
+
+   ```bash
+   grep -E 'limit_req|Strict-Transport-Security' /etc/nginx/sites-available/<dominio>
+   ```
+
+   Si no aparece `limit_req_zone`, agrega la línea `limit_req_zone` y el bloque `location = /api/auth/login` del paso 2 de la sección 8: la línea va arriba de todo el archivo y el bloque va dentro del `server` que escucha en el puerto 443, antes de `location /`. Si no aparece `Strict-Transport-Security`, agrega la línea del paso 6 de la sección 8. Recarga con `sudo nginx -t` y `sudo systemctl reload nginx`.
+
+6. Reinicia. Las migraciones nuevas se aplican solas al arrancar:
 
    ```bash
    sudo systemctl restart inventario
    sudo systemctl status inventario
    ```
 
-6. Entra como superadmin y revisa los roles en **Administración**, **Usuarios**. Si la base todavía no tenía el rol **Superadmin**, las migraciones pasan a **Superadmin** a todos los usuarios con rol **Administrador**. En ese caso, edita el usuario del dueño y cámbiale el rol a **Administrador**, que es de solo consulta.
+7. Entra como superadmin y revisa los roles en **Administración**, **Usuarios**. Si la base todavía no tenía el rol **Superadmin**, las migraciones pasan a **Superadmin** a todos los usuarios con rol **Administrador**. En ese caso, edita el usuario del dueño y cámbiale el rol a **Administrador**, que es de solo consulta.
 
 ### Restaurar un respaldo
 

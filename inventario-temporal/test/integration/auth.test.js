@@ -302,6 +302,8 @@ test('intentos fallidos en paralelo también bloquean al usuario', async () => {
     Array.from({ length: 20 }, () => c.post('/api/auth/login', { username: 'paralelo', password: 'mala' })),
   );
   assert.ok(results.every((r) => r.status === 401 || r.status === 423));
+  // Solo 5 contraseñas se llegan a revisar, aunque los intentos lleguen todos a la vez.
+  assert.equal(results.filter((r) => r.status === 401).length, 5);
   const { rows } = await db.pool.query(`SELECT locked_until > now() AS locked FROM login_locks WHERE username = 'paralelo'`);
   assert.equal(rows[0].locked, true);
   assert.equal((await c.post('/api/auth/login', { username: 'paralelo', password: 'clave1234' })).status, 423);
