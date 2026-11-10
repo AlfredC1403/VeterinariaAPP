@@ -1,6 +1,6 @@
 /* Único archivo con colores, tipografía y medidas (RD-15). Base: diseño de Veterinaria Castro aprobado por el cliente. */
 
-/* Nunito y Rye (SIL OFL 1.1, licencias en /fonts). Van en el servidor porque la app abre sin internet. */
+/* Nunito (SIL OFL 1.1, licencia en /fonts). Van en el servidor porque la app abre sin internet. */
 @font-face {
   font-family: 'Nunito';
   font-style: normal;
@@ -29,17 +29,12 @@
   font-display: swap;
   src: url('/fonts/nunito-latin-800-normal.woff2') format('woff2');
 }
-@font-face {
-  font-family: 'Rye';
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url('/fonts/rye-latin-400-normal.woff2') format('woff2');
-}
 
 :root {
   /* Rojo de la marca, crema de fondo y ámbar de acento. Contraste medido con la fórmula WCAG. */
-  /* public/favicon.svg (la marca) repite --color-brand, --color-ink y --color-paper: si cambian, cambiarlos también ahí. */
+  /* public/img/logo.svg y public/favicon.svg traen los colores del logo oficial del cliente (#000000, #902310, #4a0a05),
+     no los de esta paleta. El fondo crema del favicon sale de --color-paper: si cambia, volver a generar
+     los SVG con docs/marca/vectorizar.py. */
   --color-brand: #8b2821;
   --color-brand-light: #a3332a;
   --color-brand-soft: #f8ebe8;
@@ -86,20 +81,17 @@
   --icon-warning: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cpath d='M256 0c14.7 0 28.2 8.1 35.2 21l216 400c6.7 12.4 6.4 27.4-.8 39.5S486.1 480 472 480L40 480c-14.1 0-27.2-7.4-34.4-19.5s-7.5-27.1-.8-39.5l216-400c7-12.9 20.5-21 35.2-21zm0 352a32 32 0 1 0 0 64 32 32 0 1 0 0-64zm0-192c-18.2 0-32.7 15.5-31.4 33.7l7.4 104c.9 12.5 11.4 22.3 23.9 22.3 12.6 0 23-9.7 23.9-22.3l7.4-104c1.3-18.2-13.1-33.7-31.4-33.7z'/%3E%3C/svg%3E");
 
   --font-family: 'Nunito', 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif;
-  --font-family-brand: 'Rye', Georgia, serif;
   --font-size-xs: 0.8125rem;
   --font-size-sm: 0.875rem;
   --font-size-md: 1rem;
   --font-size-lg: 1.25rem;
   --font-size-xl: 1.625rem;
   --font-size-xxl: 2rem;
-  --font-size-brand: 1.5rem;
   --font-weight-semibold: 600;
   --font-weight-bold: 700;
   --font-weight-black: 800;
   --line-height: 1.5;
   --line-height-tight: 1.25;
-  --letter-spacing-brand: 0.05em;
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -156,7 +148,9 @@
   --icon-size: 1.125rem;
   --icon-size-lg: 1.5rem;
   --icon-tile-size: 3.5rem;
-  --logo-size: 4rem;
+  --logo-width-login: 20rem;
+  --logo-width-login-compact: 12rem;
+  --brand-rule-width: 4px;
   --avatar-size: 2.5rem;
   --user-meta-max: 14rem;
 

@@ -50,7 +50,7 @@ El cajero trabaja solo en su sucursal; el administrador consulta todas sin poder
 
 ## Diseño
 
-Colores, tipografías y medidas están en `public/css/tokens.css`; ningún componente los escribe directo. Nunito (interfaz) y Rye (nombre de la marca) se sirven desde `public/fonts/` con licencia SIL OFL 1.1, para que la app abra sin internet; los archivos woff2 salen de los paquetes `@fontsource/nunito@5.3.0` y `@fontsource/rye@5.3.0`. Los iconos son trazos de Font Awesome Free 7.3.1 (licencia CC BY 4.0) copiados en `public/js/ui/icons.js`. La marca, una herradura con un corazón y una huella, está en `public/favicon.svg` y sirve de icono de la pestaña y de logo del menú y del inicio de sesión; su origen está en [../docs/marca/README.md](../docs/marca/README.md).
+Colores, tipografías y medidas están en `public/css/tokens.css`; ningún componente los escribe directo. Nunito se sirve desde `public/fonts/` con licencia SIL OFL 1.1, para que la app abra sin internet; los archivos woff2 salen del paquete `@fontsource/nunito@5.3.0`. Los iconos son trazos de Font Awesome Free 7.3.1 (licencia CC BY 4.0) copiados en `public/js/ui/icons.js`. El logo oficial de la veterinaria está en `public/img/logo.svg` (menú e inicio de sesión) y el icono de la pestaña en `public/favicon.svg`. Los dos se generan desde el JPG del cliente con `docs/marca/vectorizar.py`; el proceso está en [../docs/marca/README.md](../docs/marca/README.md).
 
 ## Trabajo sin conexión
 
@@ -80,7 +80,8 @@ src/app.js       Rutas de la API y archivos estáticos
 public/js/shared Formatos, cantidades, dinero, permisos y la cola sin conexión; los usan el servidor y el navegador
 public/js/offline Guardado en el navegador (IndexedDB) de la cola, el usuario y el catálogo
 public/js/ui     Componentes propios: select, calendario, modal, paginación, menú lateral e iconos
-public/fonts     Tipografías Nunito y Rye con sus licencias
+public/fonts     Tipografía Nunito con su licencia
+public/img       Logo de la veterinaria
 public/js/views  Pantallas
 public/sw.js     Service worker que guarda los archivos de la app para abrirla sin conexión
 scripts/         Respaldo diario con prueba de restauración

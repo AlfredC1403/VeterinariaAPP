@@ -25,6 +25,9 @@ export function renderHelp(container) {
         'ul',
         {},
         li(
+          'La pantalla de entrada muestra arriba el logo de Veterinaria Castro. En pantallas bajas, como una portátil con la escala de Windows al 125 %, el logo se ve más pequeño para que Usuario, Contraseña y Entrar quepan sin desplazarse.',
+        ),
+        li(
           'Después de 5 intentos con la contraseña equivocada, el usuario queda bloqueado 15 minutos. El superadmin lo desbloquea al cambiarle la contraseña.',
         ),
         li(
@@ -39,13 +42,13 @@ export function renderHelp(container) {
         'ul',
         {},
         li(
-          'El menú de la izquierda lleva a Inicio, Inventario, Movimientos, Administración (o Auditoría, para el administrador) y Ayuda. La pantalla abierta aparece resaltada en blanco. El logo de arriba también lleva a Inicio. Abajo está Cerrar sesión.',
+          'El menú de la izquierda lleva a Inicio, Inventario, Movimientos, Administración (o Auditoría, para el administrador) y Ayuda. La pantalla abierta aparece resaltada en blanco. Arriba está el logo de Veterinaria Castro, que también lleva a Inicio. Abajo está Cerrar sesión.',
         ),
         li(
           'El encabezado de arriba muestra la sucursal a la izquierda y, a la derecha, el estado de sincronización y el nombre y el tipo de usuario. Un nombre muy largo se corta en dos líneas con puntos suspensivos. Quien ve todas las sucursales cambia de sucursal con el selector Sucursal del encabezado; en el celular ese selector ocupa su propia fila, debajo del botón Menú.',
         ),
         li(
-          'En el celular, la tableta y las pantallas de menos de 1280 px de ancho el menú se oculta. Se abre con el botón Menú, arriba a la izquierda, y se cierra con la X, con Esc, tocando fuera del menú o al elegir una pantalla. Al elegir una pantalla con el teclado, el foco queda al inicio de esa pantalla. En el celular el encabezado muestra solo las iniciales del usuario; el nombre y el tipo de usuario aparecen dentro del menú, sobre Cerrar sesión.',
+          'En el celular, la tableta y las pantallas de menos de 1280 px de ancho el menú se oculta. Se abre con el botón Menú, arriba a la izquierda, y se cierra con la X que está arriba del logo, con Esc, tocando fuera del menú o al elegir una pantalla. Al elegir una pantalla con el teclado, el foco queda al inicio de esa pantalla. En el celular el encabezado muestra solo las iniciales del usuario; el nombre y el tipo de usuario aparecen dentro del menú, sobre Cerrar sesión.',
         ),
         li('Con el teclado, el primer Tab muestra Ir al contenido, que salta el menú y lleva directo a la pantalla abierta.'),
       ),

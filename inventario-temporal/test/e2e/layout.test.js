@@ -291,18 +291,105 @@ test('al elegir una pantalla o un atajo desde el cajón, el foco queda en el con
   await context.close();
 });
 
-test('la marca de la herradura se ve en el inicio de sesión y en el menú, y es el icono de la pestaña', async () => {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 844 } });
-  const page = await context.newPage();
-  await page.goto(server.baseUrl);
-  const loaded = (selector) => page.locator(selector).evaluate((img) => img.complete && img.naturalWidth > 0);
-  await page.getByLabel('Usuario').waitFor();
-  assert.equal(await loaded('.login-brand .brand-logo'), true);
-  assert.equal(await page.locator('link[rel="icon"]').getAttribute('href'), '/favicon.svg');
-  await page.getByLabel('Usuario').fill('caja');
-  await page.getByLabel('Contraseña').fill('caja12345');
-  await page.getByRole('button', { name: 'Entrar' }).click();
-  await page.locator('#main h1').first().waitFor();
-  assert.equal(await loaded('.sidebar .brand-logo'), true);
-  await context.close();
+async function logoLoaded(page, selector) {
+  return page.locator(selector).evaluate((img) => img.complete && img.naturalWidth > 0 && img.getBoundingClientRect().width > 0);
+}
+
+for (const width of [1440, 1024, 390]) {
+  test(`a ${width} px el logo oficial se ve en el inicio de sesión y en el menú, sin desbordar`, async () => {
+    const context = await browser.newContext({ viewport: { width, height: 844 } });
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.goto(server.baseUrl);
+    await page.getByLabel('Usuario').waitFor();
+    assert.equal(await logoLoaded(page, '.login-brand .brand-logo'), true);
+    assert.equal(await page.locator('.login-brand').getByRole('img', { name: 'Veterinaria Castro' }).count(), 1);
+    assert.equal(await page.locator('link[rel="icon"]').getAttribute('href'), '/favicon.svg');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+
+    await page.getByLabel('Usuario').fill('caja');
+    await page.getByLabel('Contraseña').fill('caja12345');
+    await page.getByRole('button', { name: 'Entrar' }).click();
+    await page.locator('#main h1').first().waitFor();
+    const menu = page.getByRole('button', { name: 'Menú', exact: true });
+    if (await menu.isVisible()) await menu.click();
+    const home = page.locator('.sidebar').getByRole('link', { name: 'Veterinaria Castro', exact: true });
+    await home.waitFor();
+    assert.equal(await logoLoaded(page, '.sidebar .brand-logo'), true);
+    // La tarjeta del logo cabe en el ancho del menú.
+    const fits = await page.locator('.sidebar-brand .brand').evaluate((card) => {
+      const bar = card.closest('.sidebar').getBoundingClientRect();
+      const r = card.getBoundingClientRect();
+      return r.left >= bar.left && r.right <= bar.right;
+    });
+    assert.equal(fits, true);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+
+    // El logo lleva a Inicio y se ve el foco al llegar con el teclado.
+    await page.goto(`${server.baseUrl}/#/movimientos`);
+    await page.getByRole('heading', { name: 'Movimientos', level: 1 }).waitFor();
+    if (await menu.isVisible()) await menu.click();
+    await home.focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    const outline = await home.evaluate((el) => el.matches(':focus-visible') && getComputedStyle(el).outlineStyle);
+    assert.equal(outline, 'solid');
+    await page.keyboard.press('Enter');
+    await page.getByRole('heading', { name: 'Inicio', level: 1 }).waitFor();
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
+
+test('en pantallas bajas el logo del inicio de sesión se achica y Entrar queda a la vista', async () => {
+  for (const [width, height] of [
+    [1440, 900],
+    [1366, 657],
+    [1280, 609],
+    [1093, 526],
+  ]) {
+    const context = await browser.newContext({ viewport: { width, height } });
+    const page = await context.newPage();
+    await page.goto(server.baseUrl);
+    await page.getByLabel('Usuario').waitFor();
+    const bottoms = [];
+    for (const control of [page.getByLabel('Usuario'), page.getByLabel('Contraseña'), page.getByRole('button', { name: 'Entrar' })]) {
+      bottoms.push(await control.evaluate((el) => el.getBoundingClientRect().bottom));
+    }
+    assert.ok(
+      bottoms.every((bottom) => bottom <= height),
+      `a ${width}x${height} los controles terminan en ${bottoms.map(Math.round).join(', ')}`,
+    );
+    // En pantallas normales el logo conserva el tamaño aprobado.
+    if (height > 704) assert.equal(await page.locator('.login-brand .brand').evaluate((el) => el.getBoundingClientRect().width), 320);
+    await context.close();
+  }
+});
+
+test('en el cajón la tarjeta del logo no tapa la X', async () => {
+  for (const width of [320, 390, 1024]) {
+    const { context, page } = await signIn(width, 'caja', 'caja12345');
+    await page.getByRole('button', { name: 'Menú', exact: true }).click();
+    const close = page.getByRole('button', { name: 'Cerrar menú' });
+    await close.waitFor();
+    // Esperar a que termine la animación del cajón antes de medir.
+    await page.waitForFunction(() => {
+      const r = document.getElementById('sidebar').getBoundingClientRect();
+      return r.left === 0;
+    });
+    const onTop = await close.evaluate((button) => {
+      const r = button.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      const card = document.querySelector('.sidebar-brand .brand').getBoundingClientRect();
+      return {
+        hit: button.contains(hit),
+        overlap: r.bottom > card.top && r.top < card.bottom && r.right > card.left && r.left < card.right,
+      };
+    });
+    assert.deepEqual(onTop, { hit: true, overlap: false }, `a ${width} px`);
+    await close.click();
+    await page.getByRole('navigation', { name: 'Secciones' }).waitFor({ state: 'hidden' });
+    await context.close();
+  }
 });

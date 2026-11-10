@@ -158,39 +158,31 @@ a {
   outline-color: var(--color-focus-on-brand);
 }
 .sidebar-brand {
-  position: relative;
-  display: flex;
-  justify-content: center;
-  padding: var(--space-5) var(--space-4);
-  border-bottom: var(--border-width) solid var(--color-brand-light);
-}
-.brand-link {
-  color: inherit;
-  text-decoration: none;
-  border-radius: var(--radius-md);
-}
-.brand {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4) var(--space-5);
+  border-bottom: var(--border-width) solid var(--color-brand-light);
+}
+/* La X va en su propia fila, arriba de la tarjeta, para que el logo nunca la tape. */
+.drawer-close {
+  align-self: flex-end;
+}
+.brand-link {
+  display: block;
+  border-radius: var(--radius-md);
 }
 .brand-logo {
-  width: var(--logo-size);
-  height: var(--logo-size);
+  display: block;
+  width: 100%;
+  height: auto;
 }
-.brand-name {
-  font-family: var(--font-family-brand);
-  font-size: var(--font-size-brand);
-  letter-spacing: var(--letter-spacing-brand);
-  line-height: var(--line-height-tight);
-  text-align: center;
-  text-transform: uppercase;
-}
-.drawer-close {
-  position: absolute;
-  top: var(--space-2);
-  right: var(--space-2);
+/* Tarjeta crema: el logo es negro y rojo oscuro, y sobre el rojo del menú no se leería. */
+.sidebar-brand .brand {
+  display: block;
+  padding: var(--space-3);
+  background: var(--color-paper);
+  border-radius: var(--radius-md);
 }
 
 .nav {
@@ -412,6 +404,9 @@ main:focus-visible {
   .menu-button,
   .drawer-close {
     display: none;
+  }
+  .sidebar-brand {
+    padding-top: var(--space-5);
   }
   /* La columna roja sigue hasta abajo aunque la página sea más alta que la pantalla. */
   .shell {
@@ -1352,12 +1347,26 @@ tr.row-error td {
 .login-brand {
   display: flex;
   justify-content: center;
-  padding: var(--space-6) var(--space-4) var(--space-5);
-  background: var(--color-brand);
-  color: var(--color-on-brand);
+  padding: var(--space-5) var(--space-4) var(--space-4);
+  background: var(--color-paper);
+  border-bottom: var(--brand-rule-width) solid var(--color-brand);
+}
+.login-brand .brand {
+  display: block;
+  width: var(--logo-width-login);
+  max-width: 100%;
 }
 .login-body {
   padding: var(--space-5);
+}
+/* En pantallas bajas (portátil con escala de Windows al 125 %) el logo se achica para que Entrar quede a la vista. */
+@media (max-height: 44rem) {
+  .login-brand {
+    padding: var(--space-3) var(--space-4);
+  }
+  .login-brand .brand {
+    width: var(--logo-width-login-compact);
+  }
 }
 .login h1 {
   color: var(--color-brand);

@@ -284,7 +284,7 @@ function decodePath(pathname) {
   }
 }
 
-async function serveStatic(res, pathname) {
+async function serveStatic(req, res, pathname) {
   if (pathname === `/${SERVICE_WORKER_FILE}`) {
     res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': CONTENT_TYPES['.js'], 'Cache-Control': 'no-cache' });
     return res.end(await serviceWorkerSource(PUBLIC_DIR));
@@ -297,13 +297,16 @@ async function serveStatic(res, pathname) {
     file = join(PUBLIC_DIR, 'index.html');
     info = await stat(file);
   }
-  const content = await readFile(file);
-  res.writeHead(200, {
-    ...SECURITY_HEADERS,
-    'Content-Type': CONTENT_TYPES[extname(file)],
-    'Cache-Control': 'no-cache',
-  });
-  res.end(content);
+  // ETag débil porque Nginx convierte los fuertes en débiles al comprimir con gzip.
+  const etag = `W/"${info.size.toString(16)}-${Math.trunc(info.mtimeMs).toString(16)}"`;
+  const headers = { ...SECURITY_HEADERS, 'Content-Type': CONTENT_TYPES[extname(file)], 'Cache-Control': 'no-cache', ETag: etag };
+  const known = (req.headers['if-none-match'] ?? '').split(',').map((tag) => tag.trim());
+  if (known.includes(etag)) {
+    res.writeHead(304, headers);
+    return res.end();
+  }
+  res.writeHead(200, headers);
+  res.end(await readFile(file));
 }
 
 // Rechaza peticiones de escritura que vengan de otro sitio. Nginx pasa el Host
@@ -326,7 +329,7 @@ export function createApp({ pool, config }) {
     const url = new URL(req.url, 'http://localhost');
     if (!url.pathname.startsWith('/api/')) {
       if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, 405, { error: 'Método no permitido.' });
-      return serveStatic(res, url.pathname).catch((error) => {
+      return serveStatic(req, res, url.pathname).catch((error) => {
         logEvent('error', 'static_error', { path: url.pathname, error: error.message });
         sendJson(res, 500, { error: 'No se pudo cargar la página.' });
       });

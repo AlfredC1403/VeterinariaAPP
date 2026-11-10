@@ -240,6 +240,9 @@ Deberías ver algo como `v22.19.0`.
        listen 80;
        server_name <dominio>;
        client_max_body_size 1m;
+       gzip on;
+       gzip_comp_level 6;
+       gzip_types text/css text/javascript image/svg+xml;
 
        location / {
            proxy_pass http://127.0.0.1:3000;
@@ -263,6 +266,14 @@ Deberías ver algo como `v22.19.0`.
    ```
 
    `nginx -t` termina con `syntax is ok` y `test is successful`.
+
+   Para comprobar la compresión, pide el logo:
+
+   ```bash
+   curl -s -o /dev/null -D - -H 'Host: <dominio>' -H 'Accept-Encoding: gzip' http://127.0.0.1/img/logo.svg
+   ```
+
+   La respuesta incluye `Content-Encoding: gzip` y una línea `ETag`.
 
 4. Abre el firewall. Abre SSH antes de activarlo para no perder la conexión:
 
@@ -385,14 +396,22 @@ sudo systemctl restart inventario
 
    El primer comando lista los archivos de `deploy/` que cambiaron con el `git pull`; si no muestra nada, salta este paso.
 
-4. Reinicia. Las migraciones nuevas se aplican solas al arrancar:
+4. Comprueba que Nginx comprime los archivos:
+
+   ```bash
+   grep gzip /etc/nginx/sites-available/<dominio>
+   ```
+
+   Si no muestra las líneas `gzip on;`, `gzip_comp_level 6;` y `gzip_types text/css text/javascript image/svg+xml;`, agrégalas debajo de `client_max_body_size 1m;` en el bloque `server` que escucha en el puerto 443, y recarga con `sudo nginx -t` y `sudo systemctl reload nginx`.
+
+5. Reinicia. Las migraciones nuevas se aplican solas al arrancar:
 
    ```bash
    sudo systemctl restart inventario
    sudo systemctl status inventario
    ```
 
-5. Entra como superadmin y revisa los roles en **Administración**, **Usuarios**. Si la base todavía no tenía el rol **Superadmin**, las migraciones pasan a **Superadmin** a todos los usuarios con rol **Administrador**. En ese caso, edita el usuario del dueño y cámbiale el rol a **Administrador**, que es de solo consulta.
+6. Entra como superadmin y revisa los roles en **Administración**, **Usuarios**. Si la base todavía no tenía el rol **Superadmin**, las migraciones pasan a **Superadmin** a todos los usuarios con rol **Administrador**. En ese caso, edita el usuario del dueño y cámbiale el rol a **Administrador**, que es de solo consulta.
 
 ### Restaurar un respaldo
 

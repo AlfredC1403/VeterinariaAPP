@@ -1,5 +1,14 @@
 # Novedades
 
+## Versión 0.4.1
+
+- El menú y la pantalla de entrada muestran el logo oficial de Veterinaria Castro: el caballo, la herradura con la vaca, el perro, las cercas rojas y el nombre. En el menú va sobre una tarjeta crema y también lleva a Inicio.
+- La pantalla de entrada tiene el logo grande sobre fondo crema, con una línea roja debajo.
+- La pestaña del navegador muestra la herradura con la vaca del logo oficial. Es un icono provisional.
+- En el celular, la tableta y las pantallas de menos de 1280 px de ancho, la X para cerrar el menú quedó arriba del logo, en su propia fila.
+- En pantallas bajas, como una portátil con la escala de Windows al 125 %, el logo de la pantalla de entrada se ve más pequeño para que Usuario, Contraseña y Entrar quepan sin desplazarse.
+- El logo y los demás archivos de la herramienta se descargan comprimidos, y el navegador no vuelve a descargar los que ya tiene si no cambiaron.
+
 ## Versión 0.4
 
 - La herramienta tiene el diseño nuevo de Veterinaria Castro: el rojo de la marca, fondo crema con huellas, letra Nunito y, arriba del menú, el logo de la herradura con el corazón y la huella junto al nombre VETERINARIA CASTRO. El mismo logo aparece en la pestaña del navegador.
