@@ -36,9 +36,9 @@ Copia `.env.example` a `.env` y rellena las variables:
 ```bash
 npm install
 node --env-file=.env src/cli.js create-superadmin <usuario> "<Nombre completo>"
-node --env-file=.env src/cli.js create-branch "Sucursal Principal"
-node --env-file=.env src/cli.js create-branch "Sucursal Culuco"
-node --env-file=.env src/cli.js create-branch "Sucursal El Carbón"
+node --env-file=.env src/cli.js create-branch "Principal"
+node --env-file=.env src/cli.js create-branch "Culuco"
+node --env-file=.env src/cli.js create-branch "El Carbón"
 npm run dev
 ```
 

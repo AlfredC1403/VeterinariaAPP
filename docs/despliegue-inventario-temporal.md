@@ -183,12 +183,12 @@ Deberías ver algo como `v22.19.0`.
 3. Crea las tres sucursales de Veterinaria Castro, un comando por cada una:
 
    ```bash
-   sudo -u inventario node --env-file=.env src/cli.js create-branch "Sucursal Principal"
-   sudo -u inventario node --env-file=.env src/cli.js create-branch "Sucursal Culuco"
-   sudo -u inventario node --env-file=.env src/cli.js create-branch "Sucursal El Carbón"
+   sudo -u inventario node --env-file=.env src/cli.js create-branch "Principal"
+   sudo -u inventario node --env-file=.env src/cli.js create-branch "Culuco"
+   sudo -u inventario node --env-file=.env src/cli.js create-branch "El Carbón"
    ```
 
-   Cada comando muestra `Sucursal creada: <nombre> (...)`, por ejemplo `Sucursal creada: Sucursal Principal (...)`. Las sucursales también se pueden crear después entrando como superadmin, en **Administración**, **Sucursales**.
+   Cada comando muestra `Sucursal creada: <nombre> (...)`, por ejemplo `Sucursal creada: Principal (...)`. Las sucursales también se pueden crear después entrando como superadmin, en **Administración**, **Sucursales**.
 
 ## 7. Arrancar como servicio
 
