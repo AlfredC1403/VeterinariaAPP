@@ -1,6 +1,6 @@
 {
   "name": "inventario-temporal",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "private": true,
   "description": "Web temporal de control de inventario por sucursal",
   "type": "module",

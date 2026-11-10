@@ -3,6 +3,7 @@
 Uso, desde la raíz del repositorio: python3 -m unittest discover -s docs/marca
 """
 
+import re
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -81,17 +82,23 @@ class OutsideTest(unittest.TestCase):
             self.assertFalse(v.outside(box, self.CLIP), box)
 
 
-class ReadPaperTest(unittest.TestCase):
-    def test_reads_paper_color_from_tokens(self):
-        self.assertEqual(v.read_paper(':root {\n  --color-paper: #FDFBF7;\n}'), '#fdfbf7')
+class ReadColorTest(unittest.TestCase):
+    def test_reads_colors_from_tokens(self):
+        css = ':root {\n  --color-brand: #8B2821;\n  --color-brand-light: #a3332a;\n  --color-paper: #FDFBF7;\n}'
+        self.assertEqual(v.read_color(css, 'color-paper'), '#fdfbf7')
+        self.assertEqual(v.read_color(css, 'color-brand'), '#8b2821')
 
     def test_reads_the_real_tokens_file(self):
-        tokens = Path(__file__).resolve().parents[2] / 'inventario-temporal/public/css/tokens.css'
-        self.assertRegex(v.read_paper(tokens.read_text()), r'^#[0-9a-f]{6}$')
+        tokens = (Path(__file__).resolve().parents[2] / 'inventario-temporal/public/css/tokens.css').read_text()
+        for name in ('color-paper', 'color-brand'):
+            self.assertRegex(v.read_color(tokens, name), r'^#[0-9a-f]{6}$')
 
     def test_missing_token_is_an_error(self):
+        with self.assertRaises(ValueError) as error:
+            v.read_color(':root { --color-paper-dark: #000000; --color-brand: var(--x); }', 'color-brand')
+        self.assertIn('--color-brand', str(error.exception))
         with self.assertRaises(ValueError):
-            v.read_paper(':root { --color-paper-dark: #000000; }')
+            v.read_color(':root { --color-paper-dark: #000000; }', 'color-paper')
 
 
 class BuildTest(unittest.TestCase):
@@ -102,6 +109,60 @@ class BuildTest(unittest.TestCase):
         self.assertIn('<title>Veterinaria Castro</title>', svg)
         self.assertEqual(svg.count('<path '), 2)
 
+
+class BuildIconTest(unittest.TestCase):
+    PAPER, BRAND = '#fdfbf7', '#8b2821'
+    # Alto del JPG de prueba: con 700 px de alto el recorte del isotipo cabe entero.
+    JPG_HEIGHT = 700
+
+    def icon(self, black):
+        def to_potrace(px, py):
+            return px * SCALE, (self.JPG_HEIGHT - py) * SCALE
+
+        subpaths = [
+            {'start': to_potrace(x, y), 'segments': [('l', [to_potrace(x + 4, y)]), ('l', [to_potrace(x + 4, y + 4)])]}
+            for x, y in black
+        ]
+        layers = [('#000000', subpaths), ('#902310', subpaths)]
+        return v.build_icon(layers, self.JPG_HEIGHT, self.PAPER, self.BRAND)
+
+    def test_red_square_with_cream_square_inside(self):
+        svg = self.icon([(500, 300)])
+        self.assertTrue(svg.startswith('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">'))
+        self.assertIn('<rect width="256" height="256" rx="56" fill="#8b2821"/>', svg)
+        # Borde rojo de 16 de 256 en cada lado.
+        self.assertIn('<rect x="16" y="16" width="224" height="224" rx="42" fill="#fdfbf7"/>', svg)
+        self.assertIn('<title>Veterinaria Castro</title>', svg)
+
+    def test_isotype_is_centered_in_its_176_box(self):
+        svg = self.icon([(500, 300)])
+        transform = re.search(r'translate\(([-\d.]+) ([-\d.]+)\) scale\(([\d.]+)\)', svg)
+        tx, ty, scale = (float(g) for g in transform.groups())
+        x0, y0, x1, y1 = v.ISOTYPE_VIEW
+        k = v.UNITS_PER_PX
+
+        def place(px, py):
+            return tx + px * k * scale, ty + py * k * scale
+
+        left, top = place(x0, y0)
+        right, bottom = place(x1, y1)
+        # El alto ocupa los 176 de la caja y el ancho queda centrado; el margen cubre el redondeo de scale.
+        self.assertAlmostEqual(top, 36, delta=0.01)
+        self.assertAlmostEqual(bottom, 212, delta=0.01)
+        self.assertAlmostEqual((left + right) / 2, 128, delta=0.01)
+
+    def test_only_black_paths_inside_the_clip_are_kept(self):
+        svg = self.icon([(500, 300), (100, 300), (1000, 300)])
+        self.assertEqual(svg.count('<path '), 1)
+        self.assertEqual(svg.count('M'), 1)
+        self.assertNotIn('#902310', svg)
+        self.assertIn('<g clip-path="url(#c)">', svg)
+        self.assertIn('<rect x="636" y="-8" width="1288" height="1352"/>', svg)
+
+    def test_number_trims_trailing_zeros(self):
+        self.assertEqual(v.number(-38.6272189), '-38.627219')
+        self.assertEqual(v.number(2.5), '2.5')
+        self.assertEqual(v.number(36.0), '36')
 
 
 class MainTest(unittest.TestCase):

@@ -33,8 +33,8 @@
 :root {
   /* Rojo de la marca, crema de fondo y ámbar de acento. Contraste medido con la fórmula WCAG. */
   /* public/img/logo.svg y public/favicon.svg traen los colores del logo oficial del cliente (#000000, #902310, #4a0a05),
-     no los de esta paleta. El fondo crema del favicon sale de --color-paper: si cambia, volver a generar
-     los SVG con docs/marca/vectorizar.py. */
+     no los de esta paleta. El rojo y el crema del favicon salen de --color-brand y --color-paper: si cambian,
+     volver a generar los SVG con docs/marca/vectorizar.py y los PNG con docs/marca/rasterizar-icono.mjs. */
   --color-brand: #8b2821;
   --color-brand-light: #a3332a;
   --color-brand-soft: #f8ebe8;
