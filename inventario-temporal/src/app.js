@@ -6,6 +6,7 @@ import { ENTRY_REASONS, OUTPUT_REASONS, UNITS, ValidationError, cleanText } from
 import { withTransaction } from './db/pool.js';
 import { HttpError, createRouter, pageResult, parseCookies, parsePage, readJson, sendCsv, sendJson, serializeCookie } from './http/http.js';
 import { logEvent } from './log.js';
+import { SERVICE_WORKER_FILE, serviceWorkerSource } from './http/shell.js';
 import { todayLocal } from '../public/js/shared/format.js';
 import { listAudit } from './services/audit.js';
 import {
@@ -20,7 +21,7 @@ import {
 } from './services/catalog.js';
 import { inventoryCsv, operationsCsv } from './services/export.js';
 import { listOperations, registerEntry, registerOutput, voidOperation } from './services/inventory.js';
-import { createProduct, getProduct, inventoryAlerts, listInventory, setPrice, updateProduct } from './services/products.js';
+import { createProduct, getProduct, inventoryAlerts, listInventory, offlineCatalog, setPrice, updateProduct } from './services/products.js';
 import { login, logout, resolveSession } from './services/sessions.js';
 import { createUser, listUsers, setPassword, updateUser } from './services/users.js';
 
@@ -56,6 +57,18 @@ function buildRoutes() {
   const branchFor = async (ctx, user, requested) => {
     const branch = await requireBranch(ctx.pool, resolveBranch(user, requested));
     return branch.id;
+  };
+  // Al escribir, una sucursal que ya no es la del cajero se rechaza: una operación guardada sin
+  // conexión antes de que lo cambiaran de sucursal no debe aplicarse en la nueva.
+  const writeBranchFor = (ctx, user, requested) => {
+    if (requested && !can(user, 'branches.all') && requested !== user.branchId) {
+      throw new HttpError(
+        409,
+        'Este usuario ya no está asignado a la sucursal de esta operación, así que no se registró. Si hace falta, registrarla de nuevo en la sucursal actual.',
+        { code: 'branch_changed' },
+      );
+    }
+    return branchFor(ctx, user, requested);
   };
   const tx = (ctx, work) => withTransaction(ctx.pool, work);
   const today = (ctx) => todayLocal(ctx.config.timeZone);
@@ -121,6 +134,12 @@ function buildRoutes() {
     return { body: await inventoryAlerts(ctx.pool, branchId, await getSettings(ctx.pool), today(ctx)) };
   });
 
+  r.get('/api/inventory/catalog', async (ctx) => {
+    const user = requirePermission(ctx, 'inventory.view');
+    const branchId = await branchFor(ctx, user, ctx.query.get('branchId'));
+    return { body: { items: await offlineCatalog(ctx.pool, branchId, await getSettings(ctx.pool), today(ctx)) } };
+  });
+
   r.get('/api/products/:id', async (ctx) => {
     const user = requirePermission(ctx, 'inventory.view');
     const branchId = await branchFor(ctx, user, ctx.query.get('branchId'));
@@ -130,7 +149,7 @@ function buildRoutes() {
   r.post('/api/products', async (ctx) => {
     const user = requirePermission(ctx, 'products.create');
     const body = await ctx.body();
-    const branchId = await branchFor(ctx, user, body.branchId);
+    const branchId = await writeBranchFor(ctx, user, body.branchId);
     const result = await tx(ctx, (db) => createProduct(db, user, branchId, body));
     return { status: result.duplicate ? 200 : 201, body: result };
   });
@@ -146,7 +165,7 @@ function buildRoutes() {
   r.put('/api/products/:id/price', async (ctx) => {
     const user = requirePermission(ctx, 'prices.edit');
     const body = await ctx.body();
-    const branchId = await branchFor(ctx, user, body.branchId);
+    const branchId = await writeBranchFor(ctx, user, body.branchId);
     await tx(ctx, (db) => setPrice(db, user, branchId, ctx.params.id, body));
     return { body: { ok: true } };
   });
@@ -154,7 +173,7 @@ function buildRoutes() {
   r.post('/api/operations/entry', async (ctx) => {
     const user = requirePermission(ctx, 'inventory.entry');
     const body = await ctx.body();
-    const branchId = await branchFor(ctx, user, body.branchId);
+    const branchId = await writeBranchFor(ctx, user, body.branchId);
     const result = await tx(ctx, (db) => registerEntry(db, user, branchId, body));
     return { status: result.duplicate ? 200 : 201, body: result };
   });
@@ -162,7 +181,7 @@ function buildRoutes() {
   r.post('/api/operations/output', async (ctx) => {
     const user = requirePermission(ctx, 'inventory.output');
     const body = await ctx.body();
-    const branchId = await branchFor(ctx, user, body.branchId);
+    const branchId = await writeBranchFor(ctx, user, body.branchId);
     const result = await tx(ctx, (db) => registerOutput(db, user, branchId, body, today(ctx)));
     return { status: result.duplicate ? 200 : 201, body: result };
   });
@@ -277,6 +296,10 @@ function decodePath(pathname) {
 }
 
 async function serveStatic(res, pathname) {
+  if (pathname === `/${SERVICE_WORKER_FILE}`) {
+    res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': CONTENT_TYPES['.js'], 'Cache-Control': 'no-cache' });
+    return res.end(await serviceWorkerSource(PUBLIC_DIR));
+  }
   const relative = normalize(decodePath(pathname)).replace(/^([/\\])+/, '');
   let file = join(PUBLIC_DIR, relative);
   if (!file.startsWith(PUBLIC_DIR)) file = join(PUBLIC_DIR, 'index.html');

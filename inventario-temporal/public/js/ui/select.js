@@ -1,13 +1,11 @@
 import { clear, h, uid } from './dom.js';
+import { normalizeText } from '../shared/text.js';
 
 const FILTER_THRESHOLD = 7;
 
-function normalize(text) {
-  return String(text).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-}
-
 // Select propio con teclado (RD-20, RD-21).
-// options: [{ value, label, detail? }]. search: función async opcional que devuelve opciones.
+// options: [{ value, label, detail? }]. search: función async opcional que devuelve opciones;
+// si falla con un error que trae searchMessage, la lista muestra ese texto.
 export function createSelect({
   id = uid('select'),
   options = [],
@@ -112,13 +110,13 @@ export function createSelect({
         if (token !== searchToken) return;
         visible = found;
         renderList(found.length ? null : query ? 'Sin resultados' : 'Escribir para buscar');
-      } catch {
-        if (token === searchToken) renderList('No se pudo buscar. Revisar la conexión.');
+      } catch (error) {
+        if (token === searchToken) renderList(error?.searchMessage ?? 'No se pudo buscar. Revisar la conexión.');
       }
       return;
     }
-    const q = normalize(query);
-    visible = q ? items.filter((o) => normalize(o.label).includes(q)) : items;
+    const q = normalizeText(query);
+    visible = q ? items.filter((o) => normalizeText(o.label).includes(q)) : items;
     renderList();
   }
 
@@ -203,8 +201,8 @@ export function createSelect({
       event.preventDefault();
       if (visible[activeIndex]) choose(visible[activeIndex]);
     } else if (event.key.length === 1) {
-      const start = normalize(event.key);
-      const index = visible.findIndex((o) => normalize(o.label).startsWith(start));
+      const start = normalizeText(event.key);
+      const index = visible.findIndex((o) => normalizeText(o.label).startsWith(start));
       if (index >= 0) setActive(index);
     }
   });

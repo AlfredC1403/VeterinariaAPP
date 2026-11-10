@@ -100,30 +100,31 @@ test('el cajero crea un producto, registra entradas por lote y una salida que to
   await context.close();
 });
 
-test('sin conexión el formulario conserva lo escrito y al reintentar guarda una sola vez', async () => {
+test('sin conexión un formulario que no es entrada ni salida conserva lo escrito y al reintentar guarda', async () => {
   const { page, context, errors } = await openPage();
   await login(page, 'caja', 'caja12345');
   await page.goto(`${server.baseUrl}/#/inventario`);
   await page.getByRole('link', { name: 'Alimento cachorro' }).click();
-  await page.getByRole('button', { name: 'Registrar entrada' }).click();
-  const entry = page.getByRole('dialog');
-  await entry.getByLabel(/Cantidad/).fill('2');
-  await entry.getByLabel(/Fecha de vencimiento/).fill('2027-08-01');
-  await entry.getByLabel('Lote').fill('L-B');
+  await page.getByRole('button', { name: 'Cambiar precio' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Precio de venta').fill('41.25');
 
   await context.setOffline(true);
-  await entry.getByRole('button', { name: 'Guardar entrada' }).click();
-  await entry.getByText(/Sin conexión con el servidor/).waitFor();
-  assert.equal(await entry.getByLabel(/Cantidad/).inputValue(), '2');
-  await page
-    .getByText(/Lo escrito no se pierde/)
-    .first()
+  await dialog.getByRole('button', { name: 'Guardar precio' }).click();
+  await dialog
+    .getByText('Sin conexión con el servidor. Lo escrito sigue en el formulario; volver a guardar cuando regrese el internet.')
     .waitFor();
+  assert.equal(await dialog.getByLabel('Precio de venta').inputValue(), '41.25');
+  await page.getByText(/Las entradas y salidas se guardan en este navegador/).waitFor();
 
   await context.setOffline(false);
-  await entry.getByRole('button', { name: 'Guardar entrada' }).click();
-  await entry.waitFor({ state: 'detached' });
-  assert.equal(await stock('Alimento cachorro'), '11.500');
+  await dialog.getByRole('button', { name: 'Guardar precio' }).click();
+  await dialog.waitFor({ state: 'detached' });
+  const { rows } = await db.pool.query(
+    `SELECT pp.sale_price_cents FROM product_prices pp JOIN products p ON p.id = pp.product_id WHERE p.name = 'Alimento cachorro' AND pp.branch_id = $1`,
+    [data.b1],
+  );
+  assert.equal(Number(rows[0].sale_price_cents), 4125);
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -141,7 +142,7 @@ test('el administrador anula una salida desde Movimientos y la existencia vuelve
   await dialog.getByRole('button', { name: 'Anular' }).click();
   await dialog.waitFor({ state: 'detached' });
   await page.getByText(/Anulada \d{4}-\d{2}-\d{2}/).waitFor();
-  assert.equal(await stock('Alimento cachorro'), '16.500');
+  assert.equal(await stock('Alimento cachorro'), '14.500');
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -187,7 +188,7 @@ test('si la sesión vence con un formulario abierto, el login queda al frente y 
   await entry.getByRole('button', { name: 'Guardar entrada' }).click();
   await entry.waitFor({ state: 'detached' });
   await page.getByText('Entrada guardada: 1,000 libras de Alimento cachorro.').waitFor();
-  assert.equal(await stock('Alimento cachorro'), '1016.500');
+  assert.equal(await stock('Alimento cachorro'), '1014.500');
   assert.deepEqual(errors, []);
   await context.close();
 });

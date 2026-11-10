@@ -1,6 +1,7 @@
 // Validación de la capa de datos. Devuelve errores por campo con un mensaje que
 // dice cómo corregirlo.
 import { parseMoney } from '../../public/js/shared/money.js';
+import { OCCURRED_AT_MAX_AGE_DAYS, OCCURRED_AT_MAX_FUTURE_MINUTES } from '../../public/js/shared/constants.js';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -25,6 +26,34 @@ export function isIsoDate(value) {
   const [y, m, d] = value.split('-').map(Number);
   const date = new Date(Date.UTC(y, m - 1, d));
   return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+}
+
+const ISO_DATE_TIME = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
+const MAX_FUTURE_MS = OCCURRED_AT_MAX_FUTURE_MINUTES * 60 * 1000;
+const MAX_AGE_MS = OCCURRED_AT_MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
+
+// Date.parse acepta fechas imposibles (31 de noviembre pasa a 1 de diciembre); por eso se revisan aparte.
+function parseOccurredAt(value) {
+  const match = typeof value === 'string' ? ISO_DATE_TIME.exec(value) : null;
+  if (!match || !isIsoDate(match[1]) || Number(match[2]) > 23 || Number(match[3]) > 59) return NaN;
+  return Date.parse(value);
+}
+
+// Hora real de una operación registrada sin conexión. Vacía significa "ahora".
+export function validateOccurredAt(value, now = new Date()) {
+  if (value === undefined || value === null || value === '') return { ok: true, value: null };
+  const time = parseOccurredAt(value);
+  if (Number.isNaN(time)) return { ok: false, error: 'La hora de la operación no es válida. Registrarla de nuevo.' };
+  if (time > now.getTime() + MAX_FUTURE_MS) {
+    return { ok: false, error: 'La hora de la operación está adelantada. Revisar la fecha y la hora del equipo y registrarla de nuevo.' };
+  }
+  if (time < now.getTime() - MAX_AGE_MS) {
+    return {
+      ok: false,
+      error: `La operación se registró hace más de ${OCCURRED_AT_MAX_AGE_DAYS} días y ya no se puede subir. Registrarla de nuevo con la fecha de hoy.`,
+    };
+  }
+  return { ok: true, value: new Date(time).toISOString() };
 }
 
 function text(value) {

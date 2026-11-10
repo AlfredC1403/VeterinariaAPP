@@ -381,8 +381,8 @@ function auditTab() {
       // Sin usuario: un intento con un nombre que no existe (se muestra lo escrito) o un comando del servidor.
       { label: 'Usuario', render: (a) => a.userName ?? (a.action === 'login_failed' ? a.entityId : 'Terminal del servidor') },
       { label: 'Sucursal', render: (a) => a.branchName ?? '' },
-      { label: 'Antes', render: (a) => h('span', { class: 'small' }, describeAuditValue(a.before)) },
-      { label: 'Después', render: (a) => h('span', { class: 'small' }, describeAuditValue(a.after)) },
+      { label: 'Antes', render: (a) => h('span', { class: 'small' }, describeAuditValue(a.before, { timeZone: session.me.timeZone })) },
+      { label: 'Después', render: (a) => h('span', { class: 'small' }, describeAuditValue(a.after, { timeZone: session.me.timeZone })) },
     ],
   });
   return { actions: [], el: list.el, load: list.load };

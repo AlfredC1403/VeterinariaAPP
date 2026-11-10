@@ -18,7 +18,7 @@ export function errorState(error, retry) {
       'p',
       {},
       offline
-        ? 'Sin conexión con el servidor. Revisar el internet y volver a intentar.'
+        ? 'Sin conexión con el servidor. Esta pantalla necesita internet; las entradas y salidas se pueden registrar igual.'
         : error?.message || 'No se pudo cargar la información.',
     ),
     retry ? h('button', { type: 'button', class: 'btn', onclick: retry }, 'Volver a intentar') : null,

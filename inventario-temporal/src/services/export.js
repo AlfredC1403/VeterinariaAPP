@@ -50,7 +50,7 @@ export async function inventoryCsv(db, branchId) {
 
 export async function operationsCsv(db, branchId, timeZone) {
   const { rows } = await db.query(
-    `SELECT o.id, o.kind, o.reason, o.note, o.created_at, o.voids_operation_id, p.code, p.name, p.unit,
+    `SELECT o.id, o.kind, o.reason, o.note, o.occurred_at, o.created_at, o.voids_operation_id, p.code, p.name, p.unit,
             u.full_name, b.lot_code, to_char(b.expires_on, 'YYYY-MM-DD') AS expires_on, m.quantity::text AS quantity, m.unit_cost_cents
        FROM operations o
        JOIN movements m ON m.operation_id = o.id
@@ -58,7 +58,7 @@ export async function operationsCsv(db, branchId, timeZone) {
        JOIN products p ON p.id = o.product_id
        JOIN users u ON u.id = o.user_id
       WHERE o.branch_id = $1
-      ORDER BY o.created_at, o.id`,
+      ORDER BY o.occurred_at, o.created_at, o.id`,
     [branchId],
   );
   return toCsv(
@@ -77,9 +77,10 @@ export async function operationsCsv(db, branchId, timeZone) {
       'Nota',
       'Operación',
       'Anula a',
+      'Subida al servidor',
     ],
     rows.map((r) => [
-      formatDateTime(r.created_at, timeZone),
+      formatDateTime(r.occurred_at, timeZone),
       KIND_LABELS[r.kind],
       r.reason,
       r.code,
@@ -93,6 +94,7 @@ export async function operationsCsv(db, branchId, timeZone) {
       r.note,
       r.id,
       r.voids_operation_id,
+      formatDateTime(r.created_at, timeZone),
     ]),
   );
 }

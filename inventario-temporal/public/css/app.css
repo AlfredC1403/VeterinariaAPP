@@ -593,6 +593,9 @@ tr.row-voided td {
   table.responsive td.num {
     text-align: right;
   }
+  table.responsive td:empty {
+    display: none;
+  }
   .cell-actions {
     justify-content: flex-end;
   }
@@ -688,6 +691,59 @@ tr.row-voided td {
 }
 .chip-low::before {
   display: none;
+}
+
+/* Sincronización: la forma y el texto dicen el estado; el color solo refuerza. */
+
+.chip-sync-pending {
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+}
+.chip-sync-pending::before,
+.sync-status[data-tone='pending'] .sync-mark {
+  background: var(--color-warning);
+  transform: rotate(45deg);
+}
+.chip-sync-error {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+.chip-sync-error::before,
+.sync-status[data-tone='error'] .sync-mark {
+  background: var(--color-danger);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.sync-mark {
+  width: var(--chip-mark-size);
+  height: var(--chip-mark-size);
+  flex: none;
+}
+.sync-status[data-tone='ok'] .sync-mark {
+  background: var(--color-success);
+  border-radius: 50%;
+}
+.sync-status[data-tone='pending'] {
+  background: var(--color-warning-soft);
+  border-color: var(--color-warning);
+  color: var(--color-warning);
+}
+.sync-status[data-tone='error'] {
+  background: var(--color-danger-soft);
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+tr.row-error td {
+  background: var(--color-danger-soft);
+}
+.queue-list td {
+  overflow-wrap: break-word;
+}
+.queue-confirm {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+  text-align: right;
 }
 
 /* Inicio */
@@ -881,6 +937,19 @@ tr.row-voided td {
 }
 .toast-error {
   background: var(--color-danger);
+}
+.modal-toasts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-5) 0;
+}
+.modal-toasts:empty {
+  display: none;
+}
+.modal-toasts .toast {
+  max-width: none;
+  box-shadow: none;
 }
 .toast button {
   font: inherit;

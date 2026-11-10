@@ -10,18 +10,61 @@ import { session } from '../state.js';
 import { parseQuantity } from '../shared/quantity.js';
 import { centsToPlain, parseMoney } from '../shared/money.js';
 import { EXPIRY_LABELS } from '../shared/expiry.js';
+import { filterCatalog } from '../shared/offline-catalog.js';
+import { pendingStockChange } from '../shared/sync-queue.js';
+import { cachedCatalog, queue, queueItems, refreshCatalog } from '../offline/sync.js';
 import { money, qty, today } from './common.js';
 
+const SEARCH_LIMIT = 10;
+
+function productOption(p) {
+  const stockLabel = p.fromCache ? 'Existencia guardada' : 'Existencia';
+  return {
+    value: p.id,
+    label: p.name,
+    detail: `${stockLabel}: ${qty(p.stock, p.unit)}${p.code ? ` · Código ${p.code}` : ''}`,
+    product: p,
+  };
+}
+
+// Sin conexión busca en el catálogo que el navegador guardó la última vez que hubo internet.
 function productSearch() {
   return async (q) => {
-    const result = await api('/api/inventory', { query: { branchId: session.branchId, q, pageSize: 10 } });
-    return result.items.map((p) => ({
-      value: p.id,
-      label: p.name,
-      detail: `Existencia: ${qty(p.stock, p.unit)}${p.code ? ` · Código ${p.code}` : ''}`,
-      product: p,
-    }));
+    try {
+      const result = await api('/api/inventory', { query: { branchId: session.branchId, q, pageSize: SEARCH_LIMIT } });
+      return result.items.map(productOption);
+    } catch (error) {
+      if (!error.offline) throw error;
+      const catalog = await cachedCatalog(session.branchId);
+      if (!catalog) {
+        error.searchMessage =
+          'Sin conexión, y este equipo no tiene guardados los productos de esta sucursal. Para registrar sin internet, abrir antes esta sucursal con conexión.';
+        throw error;
+      }
+      return filterCatalog(catalog.items, { q })
+        .slice(0, SEARCH_LIMIT)
+        .map((p) => productOption({ ...p, fromCache: true }));
+    }
   };
+}
+
+async function saveOffline(modal, { kind, body, product, quantity }) {
+  try {
+    await queue.add({
+      id: body.id,
+      kind,
+      branchId: body.branchId,
+      userId: session.me.user.id,
+      body,
+      summary: { productName: product.name, unit: product.unit, quantity, userName: session.me.user.fullName },
+      recordedAt: new Date().toISOString(),
+    });
+  } catch {
+    modal.setFormError('Sin conexión, y este navegador no permitió guardar la operación. Volver a guardar cuando regrese el internet.');
+    return false;
+  }
+  toast(`${kind === 'entry' ? 'Entrada' : 'Salida'} guardada sin conexión. Se subirá al volver internet.`);
+  return true;
 }
 
 function productPicker(product, onPick) {
@@ -95,25 +138,27 @@ export function openEntryModal({ product = null, onDone }) {
       const c = parseMoney(cost.value, { required: false });
       if (!c.ok) errors.unitCost = c.error;
       if (applyFieldErrors(fields, errors)) return false;
+      const body = {
+        id: operationId,
+        branchId: session.branchId,
+        productId: selected.id,
+        quantity: quantity.value,
+        lotCode: lot.value,
+        expiresOn: expires.value || null,
+        unitCost: cost.value,
+        reason: reason.value,
+        note: note.value,
+      };
       try {
-        await api('/api/operations/entry', {
-          method: 'POST',
-          body: {
-            id: operationId,
-            branchId: session.branchId,
-            productId: selected.id,
-            quantity: quantity.value,
-            lotCode: lot.value,
-            expiresOn: expires.value || null,
-            unitCost: cost.value,
-            reason: reason.value,
-            note: note.value,
-          },
-        });
+        await api('/api/operations/entry', { method: 'POST', body });
       } catch (error) {
-        return showServerError(modal, fields, error);
+        if (!error.offline) return showServerError(modal, fields, error);
+        if (!(await saveOffline(modal, { kind: 'entry', body, product: selected, quantity: q.value }))) return false;
+        onDone?.();
+        return;
       }
       toast(`Entrada guardada: ${qty(q.value, selected.unit)} de ${selected.name}.`);
+      refreshCatalog(session.branchId);
       onDone?.();
     },
   });
@@ -124,11 +169,15 @@ export function openOutputModal({ product = null, onDone }) {
   let selected = product;
   const stockInfo = h('p', { class: 'field-hint', 'aria-live': 'polite' });
   const expiredNotice = h('p', { class: 'form-notice span-2', role: 'status', hidden: true });
+  const overNotice = h('p', { class: 'form-notice span-2', role: 'status', hidden: true });
+  // Con el catálogo guardado la existencia puede estar desactualizada: se avisa y el servidor decide al subirla.
+  let cachedAvailable = null;
   const picker = productPicker(product, (p) => {
     selected = p;
     describeStock();
   });
   const quantity = textInput({ inputmode: 'decimal', maxlength: 16 });
+  quantity.addEventListener('input', warnIfOver);
   const reason = createSelect({ options: session.me.outputReasons.map((r) => ({ value: r, label: r })), value: 'Venta' });
   const note = textArea({ maxlength: 300 });
   const fields = {
@@ -140,10 +189,28 @@ export function openOutputModal({ product = null, onDone }) {
   if (!fields.productId) delete fields.productId;
   fields.quantity.el.insertBefore(stockInfo, fields.quantity.el.querySelector('.field-error'));
 
+  function warnIfOver() {
+    const q = parseQuantity(quantity.value, { allowFraction: selected?.allowsFraction ?? true });
+    overNotice.hidden = !(cachedAvailable !== null && q.ok && q.value > cachedAvailable);
+    if (!overNotice.hidden) {
+      overNotice.textContent = `La cantidad supera lo disponible según lo guardado en este equipo (${qty(cachedAvailable, selected.unit)}). La salida se puede guardar; al subirla, el servidor revisa la existencia real.`;
+    }
+  }
+
   async function describeStock() {
     if (!selected) return;
     fields.quantity.el.querySelector('.field-label').textContent = `Cantidad (${selected.unit})`;
-    stockInfo.textContent = `Disponible: ${qty(selected.stock, selected.unit)}`;
+    cachedAvailable = null;
+    if (selected.fromCache) {
+      const current = selected;
+      const change = pendingStockChange(await queueItems(), { productId: current.id, branchId: session.branchId });
+      if (selected !== current) return;
+      cachedAvailable = current.stock + change;
+      stockInfo.textContent = `Disponible según lo guardado en este equipo: ${qty(cachedAvailable, current.unit)}`;
+    } else {
+      stockInfo.textContent = `Disponible: ${qty(selected.stock, selected.unit)}`;
+    }
+    warnIfOver();
     expiredNotice.hidden = true;
     if (selected.expiryStatus === 'expired') {
       expiredNotice.textContent = `El lote que sale primero está ${EXPIRY_LABELS.expired.toLowerCase()} (${selected.nextExpiry}). La salida se puede guardar; revisar el producto antes de entregarlo.`;
@@ -161,31 +228,34 @@ export function openOutputModal({ product = null, onDone }) {
       { class: 'form-grid' },
       expiredNotice,
       Object.values(fields).map((f) => f.el),
+      overNotice,
     ),
     onSubmit: async (modal) => {
       const errors = {};
       if (!selected) errors.productId = 'Seleccionar un producto.';
       const q = parseQuantity(quantity.value, { allowFraction: selected?.allowsFraction ?? true });
       if (!q.ok) errors.quantity = q.error;
-      else if (selected && q.value > selected.stock)
+      else if (selected && !selected.fromCache && q.value > selected.stock)
         errors.quantity = `No hay suficiente existencia. Disponible: ${qty(selected.stock, selected.unit)}.`;
       if (applyFieldErrors(fields, errors)) return false;
+      const body = {
+        id: operationId,
+        branchId: session.branchId,
+        productId: selected.id,
+        quantity: quantity.value,
+        reason: reason.value,
+        note: note.value,
+      };
       let result;
       try {
-        result = await api('/api/operations/output', {
-          method: 'POST',
-          body: {
-            id: operationId,
-            branchId: session.branchId,
-            productId: selected.id,
-            quantity: quantity.value,
-            reason: reason.value,
-            note: note.value,
-          },
-        });
+        result = await api('/api/operations/output', { method: 'POST', body });
       } catch (error) {
-        return showServerError(modal, fields, error);
+        if (!error.offline) return showServerError(modal, fields, error);
+        if (!(await saveOffline(modal, { kind: 'output', body, product: selected, quantity: q.value }))) return false;
+        onDone?.();
+        return;
       }
+      refreshCatalog(session.branchId);
       toast(
         result.usedExpired
           ? `Salida guardada. Incluye producto vencido de ${selected.name}.`

@@ -6,6 +6,10 @@ import { hashToken, newToken } from '../../src/auth/tokens.js';
 import { toCsv } from '../../src/services/export.js';
 import { loadConfig } from '../../src/config.js';
 import { likePattern } from '../../src/domain/validation.js';
+import { serviceWorkerSource, shellManifest } from '../../src/http/shell.js';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 test('parsePage solo admite 10, 25 y 50 por página', () => {
   assert.deepEqual(parsePage(new URLSearchParams('page=3&pageSize=10')), { page: 3, pageSize: 10, offset: 20 });
@@ -90,4 +94,26 @@ test('configuración con valores por defecto y DATABASE_URL obligatoria', () => 
   assert.equal(config.sessionIdleMinutes, 30);
   assert.equal(config.timeZone, 'America/Tegucigalpa');
   assert.equal(loadConfig({ DATABASE_URL: 'x', SECURE_COOKIES: 'false' }).secureCookies, false);
+});
+
+test('el service worker lleva la lista de archivos de la app y una versión que cambia con el contenido', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'shell-'));
+  try {
+    await mkdir(join(dir, 'js'));
+    await writeFile(join(dir, 'index.html'), '<!doctype html>');
+    await writeFile(join(dir, 'js', 'main.js'), 'export {};');
+    await writeFile(join(dir, 'notas.txt'), 'no va');
+    await writeFile(join(dir, 'sw.js'), "const VERSION = '__SHELL_VERSION__';\nconst FILES = ['__SHELL_FILES__'];\n");
+    const first = await shellManifest(dir);
+    assert.deepEqual(first.files, ['/index.html', '/js/main.js']);
+    const source = await serviceWorkerSource(dir);
+    assert.equal(source, `const VERSION = "${first.version}";\nconst FILES = ["/index.html","/js/main.js"];\n`);
+    assert.equal(await serviceWorkerSource(dir), source);
+    await writeFile(join(dir, 'js', 'main.js'), 'export const cambio = 1;');
+    const changed = await shellManifest(dir);
+    assert.notEqual(changed.version, first.version);
+    assert.match(await serviceWorkerSource(dir), new RegExp(changed.version));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

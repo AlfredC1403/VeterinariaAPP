@@ -1,6 +1,6 @@
 import { HttpError } from '../http/http.js';
 import { allocateOutput } from '../domain/fefo.js';
-import { ENTRY_REASONS, OUTPUT_REASONS, ValidationError, cleanText, isIsoDate, isUuid } from '../domain/validation.js';
+import { ENTRY_REASONS, OUTPUT_REASONS, ValidationError, cleanText, isIsoDate, isUuid, validateOccurredAt } from '../domain/validation.js';
 import { parseMoney, centsFromDb } from '../../public/js/shared/money.js';
 import { parseQuantity, quantityFromDb, quantityToDb } from '../../public/js/shared/quantity.js';
 import { formatQuantityWithUnit } from '../../public/js/shared/format.js';
@@ -29,12 +29,21 @@ async function existingOperation(db, id, actor, kind) {
   return { id, duplicate: true };
 }
 
-async function insertOperation(db, { id, branchId, productId, kind, reason, note = null, voidsOperationId = null, userId }) {
+async function insertOperation(
+  db,
+  { id, branchId, productId, kind, reason, note = null, voidsOperationId = null, userId, occurredAt = null },
+) {
   await db.query(
-    `INSERT INTO operations (id, branch_id, product_id, kind, reason, note, voids_operation_id, user_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-    [id, branchId, productId, kind, reason, note, voidsOperationId, userId],
+    `INSERT INTO operations (id, branch_id, product_id, kind, reason, note, voids_operation_id, user_id, occurred_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, coalesce($9::timestamptz, now()))`,
+    [id, branchId, productId, kind, reason, note, voidsOperationId, userId, occurredAt],
   );
+}
+
+function validateTime(value, fields) {
+  const result = validateOccurredAt(value);
+  if (!result.ok) fields.occurredAt = result.error;
+  return result.value ?? null;
 }
 
 async function lockBatches(db, productId, branchId) {
@@ -68,6 +77,7 @@ export async function registerEntry(db, actor, branchId, input) {
   if (!cost.ok) fields.unitCost = cost.error;
   if (!ENTRY_REASONS.includes(input.reason)) fields.reason = 'Seleccionar el motivo de la entrada.';
   const note = validateNote(input.note, fields);
+  const occurredAt = validateTime(input.occurredAt, fields);
   if (Object.keys(fields).length) throw new ValidationError(fields);
 
   await db.query(
@@ -89,6 +99,7 @@ export async function registerEntry(db, actor, branchId, input) {
     reason: input.reason,
     note: note || null,
     userId: actor.id,
+    occurredAt,
   });
   await db.query(`INSERT INTO movements (operation_id, batch_id, quantity, unit_cost_cents) VALUES ($1, $2, $3, $4)`, [
     input.id,
@@ -110,6 +121,7 @@ export async function registerEntry(db, actor, branchId, input) {
       unitCostCents: cost.value,
       reason: input.reason,
       note,
+      occurredAt,
     },
   });
   return { id: input.id, duplicate: false };
@@ -137,6 +149,7 @@ export async function registerOutput(db, actor, branchId, input, today) {
   if (!qty.ok) fields.quantity = qty.error;
   if (!OUTPUT_REASONS.includes(input.reason)) fields.reason = 'Seleccionar el motivo de la salida.';
   const note = validateNote(input.note, fields);
+  const occurredAt = validateTime(input.occurredAt, fields);
   if (Object.keys(fields).length) throw new ValidationError(fields);
 
   const batches = await lockedBatchStock(db, product.id, branchId);
@@ -154,6 +167,7 @@ export async function registerOutput(db, actor, branchId, input, today) {
     reason: input.reason,
     note: note || null,
     userId: actor.id,
+    occurredAt,
   });
   for (const a of result.allocations) {
     await db.query('INSERT INTO movements (operation_id, batch_id, quantity) VALUES ($1, $2, $3)', [
@@ -169,7 +183,7 @@ export async function registerOutput(db, actor, branchId, input, today) {
     action: 'inventory_output',
     entity: 'operation',
     entityId: input.id,
-    after: { product: product.name, quantity: quantityToDb(qty.value), reason: input.reason, note, usedExpired },
+    after: { product: product.name, quantity: quantityToDb(qty.value), reason: input.reason, note, usedExpired, occurredAt },
   });
   return { id: input.id, duplicate: false, usedExpired };
 }
@@ -242,11 +256,11 @@ export async function voidOperation(db, actor, operationId, input) {
 
 const KINDS = ['entry', 'output', 'void'];
 
-// `from` y `to` son fechas locales; se comparan contra la fecha local de la operación.
+// `from` y `to` son fechas locales; se comparan contra la fecha local en que ocurrió la operación.
 export async function listOperations(db, { branchId, productId = null, kind = null, from = null, to = null, timeZone }, paging) {
   return queryPage(
     db,
-    `SELECT o.id, o.kind, o.reason, o.note, o.created_at, o.voids_operation_id,
+    `SELECT o.id, o.kind, o.reason, o.note, o.occurred_at, o.created_at, o.voids_operation_id,
             p.id AS product_id, p.name AS product_name, p.unit, u.full_name AS user_name,
             (SELECT sum(m.quantity) FROM movements m WHERE m.operation_id = o.id)::text AS quantity,
             (SELECT max(m.unit_cost_cents) FROM movements m WHERE m.operation_id = o.id) AS unit_cost_cents,
@@ -262,9 +276,9 @@ export async function listOperations(db, { branchId, productId = null, kind = nu
       WHERE o.branch_id = $1
         AND ($2::uuid IS NULL OR o.product_id = $2)
         AND ($3::text IS NULL OR o.kind = $3)
-        AND ($4::date IS NULL OR (o.created_at AT TIME ZONE $6)::date >= $4)
-        AND ($5::date IS NULL OR (o.created_at AT TIME ZONE $6)::date <= $5)
-      ORDER BY o.created_at DESC, o.id
+        AND ($4::date IS NULL OR (o.occurred_at AT TIME ZONE $6)::date >= $4)
+        AND ($5::date IS NULL OR (o.occurred_at AT TIME ZONE $6)::date <= $5)
+      ORDER BY o.occurred_at DESC, o.created_at DESC, o.id
       LIMIT $7 OFFSET $8`,
     [
       branchId,
@@ -280,6 +294,7 @@ export async function listOperations(db, { branchId, productId = null, kind = nu
       kind: r.kind,
       reason: r.reason,
       note: r.note,
+      occurredAt: r.occurred_at,
       createdAt: r.created_at,
       productId: r.product_id,
       productName: r.product_name,

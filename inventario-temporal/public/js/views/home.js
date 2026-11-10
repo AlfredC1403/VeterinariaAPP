@@ -29,7 +29,21 @@ export async function renderHome(container, { refresh }) {
   try {
     alerts = await api('/api/inventory/alerts', { query: { branchId: session.branchId } });
   } catch (error) {
-    body.replaceChildren(errorState(error, refresh));
+    body.replaceChildren(
+      error.offline
+        ? h(
+            'section',
+            { class: 'panel stack', role: 'status' },
+            h('h2', {}, 'Sin conexión'),
+            h(
+              'p',
+              {},
+              'Las entradas y salidas se pueden registrar: quedan guardadas en este navegador y se suben solas al volver internet. Las alertas, los movimientos, los productos nuevos y la administración necesitan conexión.',
+            ),
+            h('p', {}, h('a', { href: '#/inventario' }, 'Ver el inventario guardado en este equipo')),
+          )
+        : errorState(error, refresh),
+    );
     return;
   }
   if (alerts.products === 0) {

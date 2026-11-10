@@ -9,7 +9,8 @@ import { hashPassword } from '../src/auth/password.js';
 
 // Base de datos desechable por archivo de prueba. TEST_DATABASE_URL apunta a un
 // usuario con permiso para crear bases (por ejemplo postgres://postgres@localhost/postgres).
-export async function createTestDatabase() {
+// Con `migrations: false` la base queda vacía para probar una migración desde un estado anterior.
+export async function createTestDatabase({ migrations = true } = {}) {
   const adminUrl = process.env.TEST_DATABASE_URL ?? 'postgres://postgres@localhost:5432/postgres';
   const name = `inv_test_${randomUUID().replaceAll('-', '').slice(0, 12)}`;
   const admin = new pg.Client({ connectionString: adminUrl });
@@ -19,7 +20,7 @@ export async function createTestDatabase() {
   const url = new URL(adminUrl);
   url.pathname = `/${name}`;
   const pool = createPool(url.toString());
-  await migrate(pool);
+  if (migrations) await migrate(pool);
   return {
     pool,
     url: url.toString(),

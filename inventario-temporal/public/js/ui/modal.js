@@ -1,4 +1,5 @@
 import { h, uid } from './dom.js';
+import { moveToastsInto, moveToastsOut } from './toast.js';
 
 let current = null;
 
@@ -27,7 +28,16 @@ const FOCUSABLE =
 // Modal con tamaño según contenido (RD-16) y comportamiento de RD-17: no se cierra
 // con clic afuera si hay datos escritos, Esc o Cancelar piden confirmación, y no
 // se abre uno encima de otro.
-export function openModal({ title, size = 'md', body, submitLabel = 'Guardar', busyLabel = 'Guardando...', danger = false, onSubmit }) {
+export function openModal({
+  title,
+  size = 'md',
+  body,
+  submitLabel = 'Guardar',
+  busyLabel = 'Guardando...',
+  danger = false,
+  onSubmit,
+  onClose,
+}) {
   if (current) return null;
   const titleId = uid('modal-title');
   let dirty = false;
@@ -35,6 +45,7 @@ export function openModal({ title, size = 'md', body, submitLabel = 'Guardar', b
   const previousFocus = document.activeElement;
 
   const formError = h('div', { class: 'form-error', role: 'alert', hidden: true });
+  const toasts = h('div', { class: 'modal-toasts', role: 'status', 'aria-live': 'polite' });
   const submit = onSubmit ? h('button', { type: 'submit', class: `btn ${danger ? 'btn-danger' : 'btn-primary'}` }, submitLabel) : null;
   const cancel = h('button', { type: 'button', class: 'btn', onclick: () => requestClose() }, onSubmit ? 'Cancelar' : 'Cerrar');
   const keepEditing = h('button', { type: 'button', class: 'btn btn-small', onclick: () => hideDiscard() }, 'Seguir editando');
@@ -53,6 +64,7 @@ export function openModal({ title, size = 'md', body, submitLabel = 'Guardar', b
     'form',
     { class: `modal modal-${size}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId, novalidate: true },
     h('div', { class: 'modal-head' }, h('h2', { id: titleId }, title)),
+    toasts,
     discard,
     h('div', { class: 'modal-body stack' }, formError, body),
     h('div', { class: 'modal-foot' }, cancel, submit),
@@ -79,9 +91,11 @@ export function openModal({ title, size = 'md', body, submitLabel = 'Guardar', b
 
   function close() {
     if (!current) return;
+    moveToastsOut(toasts);
     backdrop.remove();
     document.removeEventListener('keydown', onKeys);
     current = null;
+    onClose?.();
     if (previousFocus && document.contains(previousFocus)) previousFocus.focus();
   }
 
@@ -132,8 +146,9 @@ export function openModal({ title, size = 'md', body, submitLabel = 'Guardar', b
     },
   };
 
+  // Un modal sin Guardar solo muestra información: sus controles (como la paginación) no son cambios.
   form.addEventListener('input', () => {
-    dirty = true;
+    if (onSubmit) dirty = true;
   });
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -154,6 +169,7 @@ export function openModal({ title, size = 'md', body, submitLabel = 'Guardar', b
 
   document.addEventListener('keydown', onKeys);
   document.body.append(backdrop);
+  moveToastsInto(toasts);
   current = api;
   focusFirst();
   return api;

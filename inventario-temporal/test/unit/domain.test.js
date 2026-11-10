@@ -10,6 +10,7 @@ import {
   validatePassword,
   validateProduct,
   validateUser,
+  validateOccurredAt,
 } from '../../src/domain/validation.js';
 
 const batch = (id, expiresOn, stock, createdAt = '2026-01-01T00:00:00Z') => ({ id, expiresOn, stock, createdAt });
@@ -157,4 +158,27 @@ test('validatePassword y validateUser', () => {
     () => validateUser({ username: 'caja1', fullName: 'Caja', role: 'cashier' }, { requirePassword: false }),
     (e) => Boolean(e.fields.branchId),
   );
+});
+
+test('la hora real de una operación sin conexión: hasta 5 minutos adelantada y hasta 7 días atrás', () => {
+  const now = new Date('2026-11-10T18:00:00.000Z');
+  assert.deepEqual(validateOccurredAt(undefined, now), { ok: true, value: null });
+  assert.deepEqual(validateOccurredAt('', now), { ok: true, value: null });
+  assert.deepEqual(validateOccurredAt('2026-11-10T11:30:00-06:00', now), { ok: true, value: '2026-11-10T17:30:00.000Z' });
+  assert.equal(validateOccurredAt('2026-11-10T18:05:00.000Z', now).ok, true);
+  assert.equal(validateOccurredAt('2026-11-03T18:00:00.000Z', now).ok, true);
+  assert.match(validateOccurredAt('2026-11-10T18:05:01.000Z', now).error, /adelantada/);
+  assert.match(validateOccurredAt('2026-11-03T17:59:59.000Z', now).error, /más de 7 días/);
+  for (const bad of [
+    '2026-11-10',
+    'ayer',
+    '2026-13-40T10:00:00Z',
+    12345,
+    '2026-11-10 10:00:00',
+    '2026-11-31T10:00:00Z',
+    '2026-11-10T24:00:00Z',
+    '2026-11-10T10:60:00Z',
+  ]) {
+    assert.match(validateOccurredAt(bad, now).error, /no es válida/);
+  }
 });
