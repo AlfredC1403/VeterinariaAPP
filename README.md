@@ -17,4 +17,5 @@ Sistema de ventas, inventario y reportes para una veterinaria con 3 sucursales.
 | [`01_resumen_requerimientos.md`](docs/01_resumen_requerimientos.md) | Requisitos numerados (R-01 a R-20) con su fuente: audios, llamada o indicación de Moises. |
 | [`03_propuesta.md`](docs/03_propuesta.md) | Referencia técnica: alcance, reglas de negocio, modelo de datos, arquitectura con sincronización, fases, riesgos y criterios de aceptación. |
 | [`02_preguntas_cliente.md`](docs/02_preguntas_cliente.md) | Lista larga de preguntas con el porqué de cada una (respaldo del 04). |
+| [`05_reglas_desarrollo.md`](docs/05_reglas_desarrollo.md) | Reglas de desarrollo que siguen todos los cambios (código, pantallas, pruebas, guías). |
 | [`00_transcripciones.md`](docs/00_transcripciones.md) | Transcripción automática de los 6 audios del cliente (WA0012 a WA0017). |
