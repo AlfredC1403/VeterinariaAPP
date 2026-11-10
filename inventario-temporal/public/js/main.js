@@ -275,12 +275,7 @@ function renderShell() {
   const sidebar = h(
     'div',
     { class: 'sidebar', id: 'sidebar' },
-    h(
-      'div',
-      { class: 'sidebar-brand' },
-      h('a', { href: '#/inicio', class: 'brand-link', 'aria-label': 'Veterinaria Castro' }, brandMark()),
-      closeButton,
-    ),
+    h('div', { class: 'sidebar-brand' }, closeButton, h('a', { href: '#/inicio', class: 'brand-link' }, brandMark())),
     h(
       'nav',
       { class: 'nav', 'aria-label': 'Secciones' },

@@ -250,7 +250,14 @@ describe('archivos para abrir la app sin conexión', () => {
     const source = await res.text();
     assert.doesNotMatch(source, /__SHELL_/);
     const files = JSON.parse(/const FILES = (\[.*\]);/.exec(source)[1]);
-    for (const file of ['/index.html', '/js/main.js', '/css/tokens.css', '/js/offline/store.js', '/fonts/rye-latin-400-normal.woff2'])
+    for (const file of [
+      '/index.html',
+      '/js/main.js',
+      '/css/tokens.css',
+      '/js/offline/store.js',
+      '/fonts/nunito-latin-400-normal.woff2',
+      '/img/logo.svg',
+    ])
       assert.ok(files.includes(file), file);
     assert.ok(!files.includes('/sw.js'));
     assert.ok(files.every((file) => !file.startsWith('/api/')));

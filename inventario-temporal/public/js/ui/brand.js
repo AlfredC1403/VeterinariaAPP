@@ -1,11 +1,10 @@
 import { h } from './dom.js';
 
-// Herradura con corazón y huella, simplificada del logo no oficial (docs/marca). Es el mismo archivo que el favicon.
+// Logo oficial del cliente. El nombre ya está dibujado en él, así que no va texto aparte. Origen en docs/marca.
 export function brandMark() {
   return h(
     'span',
     { class: 'brand' },
-    h('img', { class: 'brand-logo', src: '/favicon.svg', alt: '', width: 64, height: 64 }),
-    h('span', { class: 'brand-name' }, 'Veterinaria', h('br'), 'Castro'),
+    h('img', { class: 'brand-logo', src: '/img/logo.svg', alt: 'Veterinaria Castro', width: 1280, height: 944 }),
   );
 }
