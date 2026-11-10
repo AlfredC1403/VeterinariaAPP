@@ -33,7 +33,7 @@ export async function api(path, { method = 'GET', body, query } = {}) {
     });
   } catch {
     emit('connection', false);
-    throw new ApiError('Sin conexión con el servidor. Revisar el internet y volver a intentar; lo escrito no se pierde.', {
+    throw new ApiError('Sin conexión con el servidor. Lo escrito sigue en el formulario; volver a guardar cuando regrese el internet.', {
       offline: true,
     });
   }

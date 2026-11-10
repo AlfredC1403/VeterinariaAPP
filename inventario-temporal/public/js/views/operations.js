@@ -56,7 +56,18 @@ export function operationsList({ listKey, productId = null, filtersEl = null, ge
     }
     if (state.page > data.pages) return update({ page: data.pages });
     const columns = [
-      { label: 'Fecha', render: (op) => h('span', { class: 'nowrap' }, dateTime(op.createdAt)) },
+      {
+        label: 'Fecha',
+        render: (op) =>
+          h(
+            'div',
+            {},
+            h('span', { class: 'nowrap' }, dateTime(op.occurredAt)),
+            dateTime(op.occurredAt) !== dateTime(op.createdAt)
+              ? h('div', { class: 'muted small nowrap' }, `Subida ${dateTime(op.createdAt)}`)
+              : null,
+          ),
+      },
       { label: 'Tipo', render: (op) => h('span', { class: 'cell-title' }, KIND_LABELS[op.kind]) },
       productId ? null : { label: 'Producto', render: (op) => rowLink(`#/producto/${op.productId}`, op.productName) },
       { label: 'Cantidad', num: true, render: (op) => qty(op.quantity, op.unit) },

@@ -27,6 +27,27 @@ export function isIsoDate(value) {
   return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
 }
 
+const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
+export const OCCURRED_AT_MAX_FUTURE_MS = 5 * 60 * 1000;
+export const OCCURRED_AT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+// Hora real de una operación registrada sin conexión. Vacía significa "ahora".
+export function validateOccurredAt(value, now = new Date()) {
+  if (value === undefined || value === null || value === '') return { ok: true, value: null };
+  const time = typeof value === 'string' && ISO_DATE_TIME.test(value) ? Date.parse(value) : NaN;
+  if (Number.isNaN(time)) return { ok: false, error: 'La hora de la operación no es válida. Registrarla de nuevo.' };
+  if (time > now.getTime() + OCCURRED_AT_MAX_FUTURE_MS) {
+    return { ok: false, error: 'La hora de la operación está adelantada. Revisar la fecha y la hora del equipo y registrarla de nuevo.' };
+  }
+  if (time < now.getTime() - OCCURRED_AT_MAX_AGE_MS) {
+    return {
+      ok: false,
+      error: 'La operación se registró hace más de 7 días y ya no se puede subir. Registrarla de nuevo con la fecha de hoy.',
+    };
+  }
+  return { ok: true, value: new Date(time).toISOString() };
+}
+
 function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }

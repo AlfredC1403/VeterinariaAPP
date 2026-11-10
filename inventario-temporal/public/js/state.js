@@ -1,9 +1,11 @@
 // Estado de la sesión y de las listas. Las listas guardan página, filtros y
 // búsqueda en sessionStorage para conservarlos al volver de un detalle (RD-19).
 
+// `offline` es true cuando la app abrió sin conexión con el usuario guardado en el navegador.
 export const session = {
   me: null,
   branchId: null,
+  offline: false,
 };
 
 function storage() {

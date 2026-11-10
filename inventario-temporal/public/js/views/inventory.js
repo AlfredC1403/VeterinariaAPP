@@ -7,8 +7,10 @@ import { pagination } from '../ui/pagination.js';
 import { emptyState, errorState, loadingState } from '../ui/states.js';
 import { can, loadListState, saveListState, session } from '../state.js';
 import { DEFAULT_PAGE_SIZE } from '../shared/constants.js';
+import { filterCatalog, pageOf } from '../shared/offline-catalog.js';
+import { cachedCatalog } from '../offline/sync.js';
 import { openEntryModal, openOutputModal, openProductModal } from './forms.js';
-import { dataTable, expiryChip, money, pageHead, qty, rowLink } from './common.js';
+import { dataTable, dateTime, expiryChip, money, pageHead, qty, rowLink } from './common.js';
 
 const STATUS_OPTIONS = [
   { value: 'all', label: 'Todos' },
@@ -85,6 +87,7 @@ export async function renderInventory(container, { query }) {
         },
       });
     } catch (error) {
+      if (error.offline) return renderSaved();
       results.replaceChildren(errorState(error, load));
       return;
     }
@@ -153,6 +156,85 @@ export async function renderInventory(container, { query }) {
                     disabled: p.stock <= 0,
                     onclick: () => openOutputModal({ product: p, onDone: load }),
                   },
+                  'Salida',
+                ),
+              ),
+          },
+        ],
+      }),
+      pagination({ ...data, onChange: (changes) => update(changes) }),
+    );
+  }
+
+  // Sin conexión muestra la existencia que el navegador guardó la última vez que hubo internet.
+  async function renderSaved() {
+    const catalog = await cachedCatalog(session.branchId);
+    if (!catalog) {
+      results.replaceChildren(
+        errorState(
+          { message: 'Sin conexión, y este equipo no tiene el inventario guardado. Volver a intentar cuando regrese el internet.' },
+          load,
+        ),
+      );
+      return;
+    }
+    const categories = new Map(session.me.categories.map((c) => [c.id, c.name]));
+    const data = pageOf(filterCatalog(catalog.items, state), state);
+    const notice = h(
+      'p',
+      { class: 'form-notice', role: 'status' },
+      `Sin conexión. Existencia guardada en este equipo el ${dateTime(catalog.savedAt)}; no incluye lo que falta subir. Los productos y su detalle necesitan conexión.`,
+    );
+    if (data.total === 0) {
+      results.replaceChildren(
+        notice,
+        emptyState(
+          'Ningún producto guardado coincide con la búsqueda o los filtros.',
+          h('button', { type: 'button', class: 'btn', onclick: () => resetFilters() }, 'Quitar filtros'),
+        ),
+      );
+      return;
+    }
+    const saved = (p) => ({ ...p, fromCache: true });
+    results.replaceChildren(
+      notice,
+      dataTable({
+        caption: 'Inventario guardado en este equipo',
+        rows: data.items,
+        columns: [
+          {
+            label: 'Producto',
+            render: (p) =>
+              h('div', {}, h('span', { class: 'cell-title' }, p.name), p.code ? h('div', { class: 'muted small' }, p.code) : null),
+          },
+          { label: 'Categoría', render: (p) => categories.get(p.categoryId) ?? '' },
+          {
+            label: 'Existencia guardada',
+            num: true,
+            render: (p) =>
+              h(
+                'span',
+                {},
+                qty(p.stock, p.unit),
+                ' ',
+                p.lowStock ? h('span', { class: 'chip chip-low' }, p.stock <= 0 ? 'Agotado' : 'Baja') : null,
+              ),
+          },
+          { label: 'Vencimiento', render: (p) => expiryChip(p.expiryStatus, p.nextExpiry) },
+          {
+            label: 'Acciones',
+            render: (p) =>
+              h(
+                'div',
+                { class: 'cell-actions' },
+                h(
+                  'button',
+                  { type: 'button', class: 'btn btn-small', onclick: () => openEntryModal({ product: saved(p), onDone: load }) },
+                  'Entrada',
+                ),
+                h(
+                  'button',
+                  { type: 'button', class: 'btn btn-small', onclick: () => openOutputModal({ product: saved(p), onDone: load }) },
                   'Salida',
                 ),
               ),

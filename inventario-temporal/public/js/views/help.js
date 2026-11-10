@@ -121,7 +121,7 @@ export function renderHelp(container) {
       ),
       p('La salida descuenta primero del lote que vence antes. Si una salida necesita más de un lote, se reparte sola.'),
       p(
-        'No se puede sacar más de lo que hay. Si el número no cuadra con lo que hay en el estante, registrar una entrada o una salida con el motivo Ajuste por conteo.',
+        'No se puede sacar más de lo que hay. Si el número no cuadra con lo que hay en el estante, registrar una entrada o una salida con el motivo Ajuste por conteo. Sin conexión, el formulario solo avisa y el servidor lo revisa al subir la salida (ver Trabajar sin internet).',
       ),
       capture('formulario de salida con la existencia disponible'),
 
@@ -162,9 +162,74 @@ export function renderHelp(container) {
         ),
       ),
 
-      h('h2', {}, 'Sin conexión'),
+      h('h2', {}, 'Trabajar sin internet'),
       p(
-        'La herramienta necesita internet. Si se corta, aparece el aviso Sin conexión con el servidor. Lo escrito en un formulario abierto no se pierde: al volver el internet, hacer clic otra vez en Guardar. Un movimiento nunca se guarda dos veces aunque se repita el clic.',
+        'Las entradas y las salidas se pueden registrar aunque se corte el internet. Se guardan en este navegador y se suben solas al servidor cuando vuelve la conexión, en el orden en que se registraron y con la hora real en que se hicieron.',
+      ),
+      h(
+        'ul',
+        {},
+        li(
+          'Al guardar sin conexión, el formulario se cierra y aparece el aviso Entrada guardada sin conexión o Salida guardada sin conexión. No hace falta volver a guardar.',
+        ),
+        li(
+          'Sin conexión, el buscador de productos usa el catálogo que este equipo guardó la última vez que hubo internet. La existencia que muestra es la de ese momento, sumando y restando lo que falta subir.',
+        ),
+        li(
+          'Si una salida pide más de lo que hay según lo guardado, el formulario lo avisa pero deja guardarla. Al subirla, el servidor revisa la existencia real y sigue descontando primero del lote que vence antes.',
+        ),
+        li(
+          'Si la página se recarga o el navegador se cierra sin internet, la herramienta vuelve a abrir con el último usuario que entró en este equipo, con el aviso Sin conexión con el servidor.',
+        ),
+        li(
+          'Sin internet solo se puede registrar entradas y salidas, ver el inventario guardado en este equipo y revisar lo que falta subir. Crear o editar productos, cambiar precios, anular, ver movimientos y la administración necesitan conexión; esas pantallas lo avisan, y un formulario abierto conserva lo escrito para volver a guardar cuando regrese el internet.',
+        ),
+        li('Para entrar por primera vez en un equipo hace falta internet.'),
+      ),
+      capture('aviso de sin conexión en la barra superior y el formulario de salida con la existencia guardada'),
+
+      h('h3', {}, 'Estado de sincronización'),
+      p('Arriba a la derecha, junto al nombre del usuario, un botón muestra si falta algo por subir. El texto siempre dice el estado:'),
+      h(
+        'ul',
+        {},
+        li('Sincronizado: todo lo registrado en este equipo ya está en el servidor.'),
+        li(
+          'N pendientes: hay operaciones guardadas en este navegador que todavía no se subieron. Se intentan subir cada 30 segundos y en cuanto vuelve el internet.',
+        ),
+        li(
+          'N con error: el servidor no aceptó esas operaciones, por ejemplo porque ya no hay existencia suficiente para una salida. Las demás se siguen subiendo.',
+        ),
+        li(
+          'N de otro usuario: hay operaciones de otra persona que trabajó en este equipo. Se suben cuando esa persona vuelva a entrar aquí.',
+        ),
+      ),
+      p(
+        'Al hacer clic en el botón se abre la lista con el tipo, el producto, la cantidad, la hora en que se registró, el estado y el mensaje del servidor. Para una operación con error:',
+      ),
+      h(
+        'ul',
+        {},
+        li('Reintentar la vuelve a enviar. Sirve si se corrigió el problema, por ejemplo después de registrar la entrada que faltaba.'),
+        li('Descartar la borra de este navegador sin subirla. Pide confirmar antes.'),
+      ),
+      p(
+        'En Movimientos, una operación registrada sin conexión muestra la hora en que se hizo y, debajo, la hora en que se subió. Los filtros de fecha y la descarga en CSV usan la hora en que se hizo.',
+      ),
+      p(
+        'El servidor no acepta operaciones con una hora adelantada más de 5 minutos ni registradas hace más de 7 días; quedan con error y el mensaje dice qué hacer.',
+      ),
+      capture('lista de operaciones sin subir con una salida con error'),
+
+      h('h3', {}, 'Lo que falta subir puede perderse'),
+      p(
+        'Lo pendiente queda guardado solo en el navegador de este equipo, no en el servidor. Se pierde si se borran los datos de navegación (historial, cookies o datos de sitios), si se usa una ventana privada o de incógnito, o si se cambia de equipo o de navegador antes de que se suba. Antes de limpiar el navegador, revisar que el botón diga Sincronizado.',
+      ),
+      p(
+        'Al cerrar sesión con operaciones sin subir, la herramienta avisa y las conserva: se suben cuando ese mismo usuario vuelva a entrar en este equipo. Si entra otra persona, las de la primera esperan.',
+      ),
+      p(
+        'Si la sesión venció mientras no había internet, al volver la conexión aparece la pantalla de entrada; al entrar de nuevo con el mismo usuario se sube lo pendiente.',
       ),
 
       h('h2', {}, 'Atajos de teclado'),

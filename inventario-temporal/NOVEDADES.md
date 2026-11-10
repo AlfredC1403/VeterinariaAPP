@@ -1,5 +1,15 @@
 # Novedades
 
+## Versión 0.2
+
+- Las entradas y salidas se pueden registrar aunque se corte el internet. Quedan guardadas en el navegador de ese equipo y se suben solas cuando vuelve la conexión, con la fecha y hora en que se hicieron.
+- Si la página se recarga o el navegador se cierra sin internet, la herramienta vuelve a abrir con el último usuario que entró en ese equipo y permite seguir registrando entradas y salidas y ver el inventario que tenía guardado.
+- Arriba a la derecha se ve siempre si todo está subido (Sincronizado) o cuántas operaciones faltan. Al hacer clic se ve la lista, y las que el servidor no aceptó, por ejemplo una salida de un producto que ya se agotó, se pueden reintentar o descartar.
+- Sin internet, el formulario de salida avisa si la cantidad supera lo que había según lo guardado en el equipo, pero deja guardarla; al subirla se revisa la existencia real.
+- En Movimientos, una operación registrada sin internet muestra la hora en que se hizo y la hora en que se subió. Los filtros por fecha y el archivo para Excel usan la hora en que se hizo; el archivo trae además una columna con la hora de subida.
+- Al cerrar sesión con operaciones sin subir, la herramienta avisa y las conserva para cuando esa persona vuelva a entrar en el mismo equipo.
+- Importante: lo que falta subir está solo en ese navegador. Si se borran los datos del navegador o se cambia de equipo antes de que se suba, se pierde. Antes de limpiar el navegador, revisar que diga Sincronizado.
+
 ## Versión 0.1
 
 Primera versión de la herramienta de inventario, para dejar de llevarlo en Excel mientras se termina el sistema completo.

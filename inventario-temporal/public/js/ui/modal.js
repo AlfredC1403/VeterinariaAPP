@@ -27,7 +27,16 @@ const FOCUSABLE =
 // Modal con tamaño según contenido (RD-16) y comportamiento de RD-17: no se cierra
 // con clic afuera si hay datos escritos, Esc o Cancelar piden confirmación, y no
 // se abre uno encima de otro.
-export function openModal({ title, size = 'md', body, submitLabel = 'Guardar', busyLabel = 'Guardando...', danger = false, onSubmit }) {
+export function openModal({
+  title,
+  size = 'md',
+  body,
+  submitLabel = 'Guardar',
+  busyLabel = 'Guardando...',
+  danger = false,
+  onSubmit,
+  onClose,
+}) {
   if (current) return null;
   const titleId = uid('modal-title');
   let dirty = false;
@@ -82,6 +91,7 @@ export function openModal({ title, size = 'md', body, submitLabel = 'Guardar', b
     backdrop.remove();
     document.removeEventListener('keydown', onKeys);
     current = null;
+    onClose?.();
     if (previousFocus && document.contains(previousFocus)) previousFocus.focus();
   }
 
@@ -132,8 +142,9 @@ export function openModal({ title, size = 'md', body, submitLabel = 'Guardar', b
     },
   };
 
+  // Un modal sin Guardar solo muestra información: sus controles (como la paginación) no son cambios.
   form.addEventListener('input', () => {
-    dirty = true;
+    if (onSubmit) dirty = true;
   });
   form.addEventListener('submit', async (event) => {
     event.preventDefault();

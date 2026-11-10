@@ -1,10 +1,13 @@
 import { api, onApiEvent } from './api.js';
 import { h } from './ui/dom.js';
 import { createSelect } from './ui/select.js';
-import { discardModal, isModalOpen, resumeModal, suspendModal } from './ui/modal.js';
+import { discardModal, isModalOpen, openModal, resumeModal, suspendModal } from './ui/modal.js';
 import { toast } from './ui/toast.js';
 import { errorState, loadingState } from './ui/states.js';
 import { can, currentBranch, onMeChange, session, setBranch, setMe } from './state.js';
+import { todayLocal } from './shared/format.js';
+import { SYNC_INTERVAL_MS, cacheMe, cachedMe, clearOfflineCache, countsFor, queue, refreshCatalog } from './offline/sync.js';
+import { createSyncIndicator, openQueuePanel } from './views/sync-status.js';
 import { renderLogin } from './views/login.js';
 import { renderHome } from './views/home.js';
 import { renderInventory } from './views/inventory.js';
@@ -18,6 +21,7 @@ const app = document.getElementById('app');
 let main;
 let offlineBanner;
 let branchSlot;
+let syncIndicator;
 let currentScreen = 'inicio';
 // Usuario que tenía un formulario abierto cuando venció la sesión.
 let suspendedFormUserId = null;
@@ -47,8 +51,90 @@ async function logout() {
   } catch {
     // Si no hay conexión igual se vuelve a la pantalla de entrada.
   }
+  await clearOfflineCache();
   session.me = null;
+  session.offline = false;
   showLogin();
+}
+
+// Lo que falta subir no se borra al salir: queda para cuando ese usuario vuelva a entrar.
+async function requestLogout() {
+  const { user } = session.me;
+  const counts = await countsFor(user.id);
+  const left = counts.pending + counts.failed;
+  if (!left) return logout();
+  openModal({
+    title: 'Cerrar sesión',
+    size: 'sm',
+    submitLabel: 'Cerrar sesión',
+    busyLabel: 'Cerrando...',
+    body: h(
+      'p',
+      {},
+      left === 1
+        ? `Queda 1 operación de ${user.fullName} sin subir. Sigue guardada en este navegador y se sube cuando ${user.fullName} vuelva a entrar en este equipo con internet.`
+        : `Quedan ${left} operaciones de ${user.fullName} sin subir. Siguen guardadas en este navegador y se suben cuando ${user.fullName} vuelva a entrar en este equipo con internet.`,
+    ),
+    onSubmit: async () => {
+      await logout();
+    },
+  });
+}
+
+function isOffline() {
+  return session.offline || navigator.onLine === false;
+}
+
+function showConnection(online) {
+  if (offlineBanner) offlineBanner.hidden = online && !session.offline;
+}
+
+// Con la app abierta sin conexión, al volver internet se confirma la sesión con el servidor.
+async function reconnect() {
+  let me;
+  try {
+    me = await api('/api/auth/me');
+  } catch {
+    return false;
+  }
+  session.offline = false;
+  setMe(me);
+  showConnection(true);
+  refreshCatalog(session.branchId);
+  if (!isModalOpen()) route();
+  return true;
+}
+
+let syncing = false;
+async function syncTick() {
+  if (!session.me || syncing) return;
+  syncing = true;
+  try {
+    if (session.offline && !(await reconnect())) return;
+    const userId = session.me?.user.id;
+    if (!userId || !(await countsFor(userId)).pending) return;
+    const result = await queue.sync(userId);
+    if (result.sent) {
+      toast(
+        result.sent === 1
+          ? '1 operación guardada sin conexión ya se subió.'
+          : `${result.sent} operaciones guardadas sin conexión ya se subieron.`,
+      );
+      refreshCatalog(session.branchId);
+    }
+    if (result.failed) {
+      toast(
+        result.failed === 1
+          ? '1 operación no se pudo subir. Revisarla en el estado de sincronización, arriba a la derecha.'
+          : `${result.failed} operaciones no se pudieron subir. Revisarlas en el estado de sincronización, arriba a la derecha.`,
+        { type: 'error' },
+      );
+    }
+  } catch (error) {
+    reportError(error);
+  } finally {
+    syncing = false;
+  }
 }
 
 function branchControl() {
@@ -59,6 +145,7 @@ function branchControl() {
         value: session.branchId,
         onChange: (value) => {
           setBranch(value);
+          refreshCatalog(value);
           route();
         },
       }).el
@@ -67,10 +154,16 @@ function branchControl() {
 
 function renderShell() {
   branchSlot = h('span', { class: 'branch-slot' }, branchControl());
+  syncIndicator?.destroy();
+  const userId = session.me.user.id;
+  syncIndicator = createSyncIndicator({
+    userId,
+    onOpen: () => openQueuePanel({ userId, isOffline, syncNow: syncTick }),
+  });
   offlineBanner = h(
     'div',
-    { class: 'banner banner-offline', role: 'status', hidden: true },
-    'Sin conexión con el servidor. Lo escrito no se pierde; volver a guardar cuando regrese el internet.',
+    { class: 'banner banner-offline', role: 'status', hidden: !isOffline() },
+    'Sin conexión con el servidor. Las entradas y salidas se guardan en este navegador y se suben solas al volver internet. Lo demás necesita conexión.',
   );
   main = h('main', { id: 'main', tabindex: '-1' });
   app.replaceChildren(
@@ -86,8 +179,9 @@ function renderShell() {
           { class: 'topbar-tools' },
           h('span', { class: 'visually-hidden' }, 'Sucursal:'),
           branchSlot,
+          syncIndicator.el,
           h('span', { class: 'small' }, session.me.user.fullName),
-          h('button', { type: 'button', class: 'btn btn-small', onclick: logout }, 'Cerrar sesión'),
+          h('button', { type: 'button', class: 'btn btn-small', onclick: requestLogout }, 'Cerrar sesión'),
         ),
       ),
       h(
@@ -145,12 +239,26 @@ async function start() {
   app.replaceChildren(loadingState('Abriendo...'));
   try {
     const me = await api('/api/auth/me');
+    session.offline = false;
     setMe(me);
   } catch (error) {
     if (error.status === 401) return showLogin();
-    app.replaceChildren(errorState(error, start));
-    return;
+    const saved = error.offline ? await cachedMe() : null;
+    if (!saved) {
+      app.replaceChildren(
+        errorState(
+          error.offline ? { message: 'Sin conexión con el servidor. Para entrar en este equipo hace falta internet.' } : error,
+          start,
+        ),
+      );
+      return;
+    }
+    // Excepción a RD-31: sin conexión se entra con el usuario guardado en el navegador, como pidió Moises.
+    session.offline = true;
+    setMe({ ...saved, today: todayLocal(saved.timeZone) });
   }
+  if (!session.offline) refreshCatalog(session.branchId);
+  queue.resume();
   renderShell();
   if (!location.hash || location.hash === '#/') history.replaceState(null, '', '#/inicio');
   await route();
@@ -162,6 +270,7 @@ async function start() {
     }
     suspendedFormUserId = null;
   }
+  syncTick();
 }
 
 function showLogin(message) {
@@ -188,14 +297,22 @@ onApiEvent('unauthenticated', (message) => {
   );
 });
 // Al crear o desactivar sucursales desde Administración, el selector se actualiza sin recargar.
-onMeChange(() => {
+onMeChange((me) => {
   if (branchSlot && session.me) branchSlot.replaceChildren(branchControl());
+  if (!session.offline) cacheMe(me);
 });
 onApiEvent('connection', (online) => {
-  if (offlineBanner) offlineBanner.hidden = online;
+  showConnection(online);
+  if (online && session.offline) syncTick();
 });
-window.addEventListener('offline', () => offlineBanner && (offlineBanner.hidden = false));
-window.addEventListener('online', () => offlineBanner && (offlineBanner.hidden = true));
+window.addEventListener('offline', () => showConnection(false));
+window.addEventListener('online', () => {
+  showConnection(true);
+  syncTick();
+});
+setInterval(syncTick, SYNC_INTERVAL_MS);
+// El service worker guarda los archivos de la app para poder abrirla sin conexión.
+navigator.serviceWorker?.register('/sw.js').catch((error) => reportError(error));
 
 window.addEventListener('error', (event) => {
   reportError(event.error ?? event.message);

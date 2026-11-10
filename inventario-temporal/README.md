@@ -42,6 +42,12 @@ npm run dev
 
 Escucha en `http://localhost:3000`. Las migraciones de `migrations/` se aplican al arrancar.
 
+## Trabajo sin conexión
+
+Las entradas y salidas registradas sin internet se guardan en IndexedDB del navegador y se suben solas al volver la conexión (al cargar la app, al iniciar sesión, al volver el internet y cada 30 segundos mientras haya pendientes). El service worker (`public/sw.js`) guarda los archivos de la app; el servidor le agrega la lista de archivos y una versión calculada con su contenido, así cada cambio publicado reemplaza la caché. Las llamadas a `/api/` nunca se guardan en esa caché.
+
+El service worker solo funciona en `https://` o en `localhost`. Lo pendiente vive solo en el navegador de cada equipo: es una excepción a RD-31 registrada en [../docs/excepciones.md](../docs/excepciones.md).
+
 ## Comandos disponibles
 
 | Comando            | Qué hace                                                    |
@@ -61,9 +67,11 @@ migrations/      Cambios de la base de datos, uno por archivo
 src/domain/      Reglas de negocio sin base de datos (lotes, permisos, validación)
 src/services/    Consultas y operaciones sobre la base de datos
 src/app.js       Rutas de la API y archivos estáticos
-public/js/shared Formatos, cantidades y dinero; los usan el servidor y el navegador
+public/js/shared Formatos, cantidades, dinero y la cola sin conexión; los usan el servidor y el navegador
+public/js/offline Guardado en el navegador (IndexedDB) de la cola, el usuario y el catálogo
 public/js/ui     Componentes propios: select, calendario, modal, paginación
 public/js/views  Pantallas
+public/sw.js     Service worker que guarda los archivos de la app para abrirla sin conexión
 scripts/         Respaldo diario con prueba de restauración
 deploy/          Servicios de systemd
 ```

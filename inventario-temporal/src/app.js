@@ -6,6 +6,7 @@ import { ENTRY_REASONS, OUTPUT_REASONS, UNITS, ValidationError, cleanText } from
 import { withTransaction } from './db/pool.js';
 import { HttpError, createRouter, pageResult, parseCookies, parsePage, readJson, sendCsv, sendJson, serializeCookie } from './http/http.js';
 import { logEvent } from './log.js';
+import { SERVICE_WORKER_FILE, serviceWorkerSource } from './http/shell.js';
 import { todayLocal } from '../public/js/shared/format.js';
 import { listAudit } from './services/audit.js';
 import {
@@ -20,7 +21,7 @@ import {
 } from './services/catalog.js';
 import { inventoryCsv, operationsCsv } from './services/export.js';
 import { listOperations, registerEntry, registerOutput, voidOperation } from './services/inventory.js';
-import { createProduct, getProduct, inventoryAlerts, listInventory, setPrice, updateProduct } from './services/products.js';
+import { createProduct, getProduct, inventoryAlerts, listInventory, offlineCatalog, setPrice, updateProduct } from './services/products.js';
 import { login, logout, resolveSession } from './services/sessions.js';
 import { createUser, listUsers, setPassword, updateUser } from './services/users.js';
 
@@ -119,6 +120,12 @@ function buildRoutes() {
     const user = requirePermission(ctx, 'inventory.view');
     const branchId = await branchFor(ctx, user, ctx.query.get('branchId'));
     return { body: await inventoryAlerts(ctx.pool, branchId, await getSettings(ctx.pool), today(ctx)) };
+  });
+
+  r.get('/api/inventory/catalog', async (ctx) => {
+    const user = requirePermission(ctx, 'inventory.view');
+    const branchId = await branchFor(ctx, user, ctx.query.get('branchId'));
+    return { body: { items: await offlineCatalog(ctx.pool, branchId, await getSettings(ctx.pool), today(ctx)) } };
   });
 
   r.get('/api/products/:id', async (ctx) => {
@@ -277,6 +284,10 @@ function decodePath(pathname) {
 }
 
 async function serveStatic(res, pathname) {
+  if (pathname === `/${SERVICE_WORKER_FILE}`) {
+    res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': CONTENT_TYPES['.js'], 'Cache-Control': 'no-cache' });
+    return res.end(await serviceWorkerSource(PUBLIC_DIR));
+  }
   const relative = normalize(decodePath(pathname)).replace(/^([/\\])+/, '');
   let file = join(PUBLIC_DIR, relative);
   if (!file.startsWith(PUBLIC_DIR)) file = join(PUBLIC_DIR, 'index.html');

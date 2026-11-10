@@ -118,6 +118,35 @@ export async function inventoryAlerts(db, branchId, settings, today) {
   };
 }
 
+// Catálogo mínimo que el navegador guarda para registrar entradas y salidas sin conexión.
+export async function offlineCatalog(db, branchId, settings, today) {
+  const { rows } = await db.query(
+    `${STOCK_CTE}
+     SELECT p.id, p.code, p.name, p.category_id, p.unit, p.allows_fraction, p.tracks_expiry,
+            coalesce(ps.stock, 0)::text AS stock, to_char(ps.next_expiry, 'YYYY-MM-DD') AS next_expiry
+       FROM products p LEFT JOIN product_stock ps ON ps.product_id = p.id
+      WHERE p.active
+      ORDER BY lower(p.name)`,
+    [branchId],
+  );
+  return rows.map((r) => {
+    const stock = quantityFromDb(r.stock);
+    return {
+      id: r.id,
+      code: r.code,
+      name: r.name,
+      categoryId: r.category_id,
+      unit: r.unit,
+      allowsFraction: r.allows_fraction,
+      tracksExpiry: r.tracks_expiry,
+      stock,
+      lowStock: stock <= settings.lowStockMin,
+      nextExpiry: r.next_expiry,
+      expiryStatus: expiryStatus(r.next_expiry, today, { yellowDays: settings.expiryYellowDays, redDays: settings.expiryRedDays }),
+    };
+  });
+}
+
 export async function getProduct(db, id, branchId, settings, today) {
   if (!isUuid(id)) throw new HttpError(404, 'El producto no existe.');
   const { rows } = await db.query(

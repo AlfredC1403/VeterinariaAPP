@@ -1,0 +1,7 @@
+# Registro de excepciones
+
+Cada excepción a una regla de [05_reglas_desarrollo.md](05_reglas_desarrollo.md) pedida por Moises (RD-03, RD-04). El código afectado lleva además un comentario de una línea que empieza con `Excepción a RD-xx`.
+
+| Regla | Archivo                                                                                   | Qué se pidió                                                                                                                                                                                                                                                                                                         | Fecha      | Quién lo pidió |
+| ----- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | -------------- |
+| RD-31 | `inventario-temporal/public/js/offline/store.js`, `inventario-temporal/public/js/main.js` | En la web temporal de inventario, guardar en el navegador (IndexedDB) las entradas y salidas registradas sin conexión y subirlas solas al volver internet, en lugar de una base local. Se acepta que si se borran los datos del navegador, se usa una ventana privada o se cambia de equipo, lo pendiente se pierde. | 2026-11-10 | Moises         |

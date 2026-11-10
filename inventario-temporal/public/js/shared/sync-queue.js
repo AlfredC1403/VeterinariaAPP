@@ -1,0 +1,162 @@
+// Cola de entradas y salidas registradas sin conexión. El almacenamiento se inyecta
+// (IndexedDB en el navegador, memoria en las pruebas) y debe ofrecer all(), put(item) y delete(id).
+import { parseQuantity } from './quantity.js';
+
+export const QUEUE_ENDPOINTS = { entry: '/api/operations/entry', output: '/api/operations/output' };
+export const QUEUE_STATUS = { pending: 'pending', error: 'error' };
+
+const RETRY_LATER_STATUSES = new Set([0, 408, 429]);
+const DEFAULT_ERROR = 'El servidor no aceptó la operación.';
+
+// Qué hacer con un envío fallido: esperar y reintentar, pausar hasta volver a entrar, o marcarlo con error.
+export function classifyFailure(error) {
+  const status = error?.status ?? 0;
+  if (error?.offline || RETRY_LATER_STATUSES.has(status) || status >= 500) return 'retry-later';
+  if (status === 401) return 'paused';
+  return 'failed';
+}
+
+export function failureMessage(error) {
+  const fieldMessages = Object.values(error?.fields ?? {}).filter(Boolean);
+  if (fieldMessages.length) return fieldMessages.join(' ');
+  return error?.message || DEFAULT_ERROR;
+}
+
+export function sortQueue(items) {
+  return [...items].sort((a, b) => a.seq - b.seq);
+}
+
+export function queueCounts(items, userId) {
+  const counts = { pending: 0, failed: 0, others: 0 };
+  for (const item of items) {
+    if (item.userId !== userId) counts.others += 1;
+    else if (item.status === QUEUE_STATUS.error) counts.failed += 1;
+    else counts.pending += 1;
+  }
+  return counts;
+}
+
+// Texto del indicador de la barra superior; el tono solo refuerza lo que dice el texto.
+export function syncStatusLabel({ pending, failed, others }) {
+  const parts = [];
+  if (pending) parts.push(`${pending} ${pending === 1 ? 'pendiente' : 'pendientes'}`);
+  if (failed) parts.push(`${failed} con error`);
+  if (parts.length) return { tone: failed ? 'error' : 'pending', text: parts.join(', ') };
+  if (others) return { tone: 'pending', text: `${others} de otro usuario` };
+  return { tone: 'ok', text: 'Sincronizado' };
+}
+
+// Cuánto cambia la existencia de un producto por lo que falta subir, en milésimas.
+// Las que quedaron con error no cuentan: el servidor ya las rechazó.
+export function pendingStockChange(items, { productId, branchId }) {
+  let change = 0;
+  for (const item of items) {
+    if (item.status !== QUEUE_STATUS.pending || item.body.productId !== productId || item.branchId !== branchId) continue;
+    const parsed = parseQuantity(item.body.quantity, { allowFraction: true });
+    if (!parsed.ok) continue;
+    change += item.kind === 'entry' ? parsed.value : -parsed.value;
+  }
+  return change;
+}
+
+export function createSyncQueue({ store, send }) {
+  const listeners = new Set();
+  let paused = false;
+  let running = null;
+
+  const notify = () => listeners.forEach((listener) => listener());
+
+  async function list() {
+    return sortQueue(await store.all());
+  }
+
+  async function find(id) {
+    return (await store.all()).find((item) => item.id === id) ?? null;
+  }
+
+  async function add({ id, kind, branchId, userId, body, summary, recordedAt }) {
+    if (!QUEUE_ENDPOINTS[kind]) throw new Error(`Tipo de operación sin cola: ${kind}`);
+    const items = await store.all();
+    if (items.some((item) => item.id === id)) return items.find((item) => item.id === id);
+    const seq = items.reduce((max, item) => Math.max(max, item.seq), 0) + 1;
+    const item = {
+      id,
+      seq,
+      kind,
+      branchId,
+      userId,
+      body: { ...body, id, occurredAt: recordedAt },
+      summary,
+      recordedAt,
+      status: QUEUE_STATUS.pending,
+      error: null,
+    };
+    await store.put(item);
+    notify();
+    return item;
+  }
+
+  // Envía en orden de registro, de uno en uno, solo lo del usuario con sesión.
+  async function run(userId) {
+    const result = { status: 'done', sent: 0, failed: 0 };
+    const items = (await list()).filter((item) => item.userId === userId && item.status === QUEUE_STATUS.pending);
+    for (const item of items) {
+      try {
+        await send(item);
+      } catch (error) {
+        const action = classifyFailure(error);
+        if (action === 'retry-later') return { ...result, status: 'offline' };
+        if (action === 'paused') {
+          paused = true;
+          notify();
+          return { ...result, status: 'paused' };
+        }
+        await store.put({ ...item, status: QUEUE_STATUS.error, error: failureMessage(error) });
+        result.failed += 1;
+        notify();
+        continue;
+      }
+      await store.delete(item.id);
+      result.sent += 1;
+      notify();
+    }
+    return result;
+  }
+
+  return {
+    list,
+    add,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    get paused() {
+      return paused;
+    },
+    get running() {
+      return running !== null;
+    },
+    resume() {
+      paused = false;
+    },
+    sync(userId) {
+      if (paused) return Promise.resolve({ status: 'paused', sent: 0, failed: 0 });
+      if (!running) running = run(userId).finally(() => (running = null));
+      return running;
+    },
+    async retry(id) {
+      const item = await find(id);
+      if (!item || item.status !== QUEUE_STATUS.error) return false;
+      await store.put({ ...item, status: QUEUE_STATUS.pending, error: null });
+      notify();
+      return true;
+    },
+    async discard(id) {
+      const item = await find(id);
+      if (!item || item.status !== QUEUE_STATUS.error) return false;
+      await store.delete(id);
+      notify();
+      return true;
+    },
+  };
+}
