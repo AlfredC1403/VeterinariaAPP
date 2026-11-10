@@ -336,7 +336,7 @@ function checkOrigin(req) {
 // otra pestaña se entró con otro usuario, lo que esta pestaña envíe quedaría a nombre de ese otro.
 function checkExpectedUser(req, pathname, session) {
   const expected = req.headers['x-user-id'];
-  if (!expected || !session || pathname.startsWith('/api/auth/') || expected === session.user.id) return;
+  if (!expected || !session || pathname === '/api/auth/login' || pathname === '/api/auth/logout' || expected === session.user.id) return;
   throw new HttpError(409, 'En este navegador se entró con otro usuario. Iniciar sesión de nuevo para seguir.', {
     code: 'user_changed',
   });

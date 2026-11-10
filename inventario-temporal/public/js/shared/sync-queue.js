@@ -157,7 +157,13 @@ export function createSyncQueue({ store, send, withLock = (work) => work(), chan
           notify();
           continue;
         }
-        await store.put({ ...item, status: QUEUE_STATUS.error, error: failureMessage(error), retryable: isRetryable(error) });
+        await store.put({
+          ...item,
+          status: QUEUE_STATUS.error,
+          error: failureMessage(error),
+          retryable: isRetryable(error),
+          serverFailures: 0,
+        });
         result.failed += 1;
         notify();
         continue;
@@ -187,7 +193,7 @@ export function createSyncQueue({ store, send, withLock = (work) => work(), chan
     async retry(id) {
       const item = await find(id);
       if (!item || item.status !== QUEUE_STATUS.error || !item.retryable) return false;
-      await store.put({ ...item, status: QUEUE_STATUS.pending, error: null, retryable: false });
+      await store.put({ ...item, status: QUEUE_STATUS.pending, error: null, retryable: false, serverFailures: 0 });
       notify();
       return true;
     },

@@ -439,6 +439,7 @@ async function start() {
 }
 
 function showLogin(message) {
+  setApiUser(null);
   main = null;
   drawer?.destroy();
   drawer = null;
@@ -467,12 +468,12 @@ onApiEvent('unauthenticated', (message) => {
     'La sesión terminó. Al iniciar sesión de nuevo con el mismo usuario, el formulario vuelve con lo escrito.',
   );
 });
-// Al crear o desactivar sucursales desde Administración, el selector se actualiza sin recargar.
 // La cookie de sesión no se borra aquí: es del otro usuario, que sigue trabajando en otra pestaña.
 onApiEvent('userChanged', (message) => {
   if (!session.me) return;
   expireSession(message ?? USER_CHANGED_MESSAGE, USER_CHANGED_FORM_MESSAGE);
 });
+// Al crear o desactivar sucursales desde Administración, el selector se actualiza sin recargar.
 onMeChange((me) => {
   setApiUser(me.user.id);
   if (branchSlot && session.me) branchSlot.replaceChildren(branchControl());

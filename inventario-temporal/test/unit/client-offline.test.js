@@ -6,10 +6,11 @@ import vm from 'node:vm';
 const realFetch = globalThis.fetch;
 let api;
 let onApiEvent;
+let setApiUser;
 
 before(async () => {
   globalThis.location = { origin: 'http://inventario.test' };
-  ({ api, onApiEvent } = await import('../../public/js/api.js'));
+  ({ api, onApiEvent, setApiUser } = await import('../../public/js/api.js'));
 });
 
 after(() => {
@@ -33,6 +34,34 @@ test('un 502, 503 o 504 de nginx cuenta como sin conexión, igual que una red ca
   globalThis.fetch = async () => Response.json({ error: 'No se pudo completar la acción.' }, { status: 500 });
   await assert.rejects(api('/api/inventory'), (error) => error.offline === false && error.status === 500);
   assert.deepEqual(events, [false, false, false, false, true]);
+});
+
+test('cada petición dice qué usuario espera; la cola puede pedir otro y solo la pestaña reacciona al cambio', async () => {
+  const seen = [];
+  const changed = [];
+  onApiEvent('userChanged', (message) => changed.push(message));
+  globalThis.fetch = async (url, options) => {
+    seen.push(options.headers['X-User-Id'] ?? null);
+    return Response.json({ error: 'En este navegador se entró con otro usuario.', code: 'user_changed' }, { status: 409 });
+  };
+  setApiUser(null);
+  await assert.rejects(api('/api/inventory'));
+  setApiUser('u-a');
+  await assert.rejects(api('/api/inventory'), (error) => error.code === 'user_changed' && error.status === 409);
+  await assert.rejects(api('/api/operations/entry', { method: 'POST', body: {}, userId: 'u-b' }));
+  setApiUser(null);
+  assert.deepEqual(seen, [null, 'u-a', 'u-b']);
+  // Con `userId` (la cola) no se avisa: esa operación es de otro usuario, no de esta pestaña.
+  assert.equal(changed.length, 2);
+});
+
+test('una petición con tiempo límite que no responde cuenta como sin conexión', async () => {
+  globalThis.fetch = (url, options) =>
+    new Promise((resolve, reject) => options.signal.addEventListener('abort', () => reject(options.signal.reason)));
+  // El temporizador de AbortSignal.timeout no mantiene vivo a Node; este sí, mientras dura la prueba.
+  const keepAlive = setTimeout(() => {}, 1000);
+  await assert.rejects(api('/api/operations/entry', { method: 'POST', body: {}, timeoutMs: 20 }), (error) => error.offline === true);
+  clearTimeout(keepAlive);
 });
 
 // Carga public/sw.js con caché y red simuladas y devuelve lo que responde a una navegación.

@@ -399,7 +399,10 @@ test('una petición que espera a otro usuario que el de la cookie se rechaza sin
   assert.equal(other.data.code, 'user_changed');
   assert.match(other.data.error, /otro usuario/);
 
-  // Las rutas de sesión no se rechazan: hay que poder cerrar sesión y volver a entrar.
+  // Los datos de la sesión también: así una pestaña que se quedó con el usuario anterior no lo toma por el nuevo.
+  assert.equal((await c.get('/api/auth/me', { 'X-User-Id': data.superadminId })).status, 409);
+
+  // Entrar y cerrar sesión no se rechazan: hay que poder salir y volver a entrar.
   const logout = await c.post('/api/auth/logout', {}, { 'X-User-Id': data.superadminId });
   assert.equal(logout.status, 200);
 });

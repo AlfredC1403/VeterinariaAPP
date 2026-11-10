@@ -27,6 +27,14 @@ function offlineError() {
   });
 }
 
+// AbortSignal.timeout no existe en navegadores anteriores a 2022.
+function timeoutSignal(ms) {
+  if (typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(ms);
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), ms);
+  return controller.signal;
+}
+
 // Usuario con el que se abrió esta pestaña; el servidor rechaza la petición si la cookie es de otro.
 let sessionUserId = null;
 
@@ -52,7 +60,7 @@ export async function api(path, { method = 'GET', body, query, userId, timeoutMs
       credentials: 'same-origin',
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
-      signal: timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined,
+      signal: timeoutMs ? timeoutSignal(timeoutMs) : undefined,
     });
   } catch {
     throw offlineError();

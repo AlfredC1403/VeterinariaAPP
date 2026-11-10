@@ -337,6 +337,18 @@ describe('fallas del servidor y cambio de usuario', () => {
     assert.equal((await queue.list())[0].status, QUEUE_STATUS.pending);
   });
 
+  test('un rechazo por los datos y su reintento empiezan la cuenta de fallas de cero', async () => {
+    const answers = [httpError(500, 'x'), httpError(422, 'x', { quantity: 'No hay suficiente existencia.' })];
+    const { queue } = setup({ a: () => answers.shift() ?? httpError(500, 'x') });
+    await queue.add(operation({ id: 'a' }));
+    await queue.sync('u1');
+    await queue.sync('u1');
+    assert.equal((await queue.list())[0].serverFailures, 0);
+    assert.equal(await queue.retry('a'), true);
+    for (let i = 1; i < MAX_SERVER_FAILURES; i += 1) assert.equal((await queue.sync('u1')).status, 'offline');
+    assert.equal((await queue.sync('u1')).failed, 1);
+  });
+
   test('si la sesión ya es de otro usuario, la operación sigue pendiente y la cola no se pausa', async () => {
     let changed = true;
     const { queue } = setup({
