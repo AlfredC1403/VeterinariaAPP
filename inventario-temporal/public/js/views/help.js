@@ -28,6 +28,9 @@ export function renderHelp(container) {
           'La pantalla de entrada muestra arriba el logo de Veterinaria Castro. En pantallas bajas, como una portátil con la escala de Windows al 125 %, el logo se ve más pequeño para que Usuario, Contraseña y Entrar quepan sin desplazarse.',
         ),
         li(
+          'La pestaña del navegador lleva el icono de Veterinaria Castro: la herradura con la vaca sobre un cuadro crema con borde rojo. Con muchas pestañas abiertas, el icono ayuda a encontrar la herramienta.',
+        ),
+        li(
           'Después de 5 intentos con la contraseña equivocada, el usuario queda bloqueado 15 minutos. El superadmin lo desbloquea al cambiarle la contraseña.',
         ),
         li(

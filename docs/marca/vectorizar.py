@@ -1,4 +1,4 @@
-"""Genera los SVG de la web temporal a partir de logo-oficial.jpg.
+"""Genera el logo y el icono en SVG a partir de logo-oficial.jpg.
 
 Uso, desde la raíz del repositorio: python3 docs/marca/vectorizar.py
 Requiere potrace, Pillow y numpy (instalación en docs/marca/README.md).
@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / 'docs/marca/logo-oficial.jpg'
 LOGO_OUT = ROOT / 'inventario-temporal/public/img/logo.svg'
 FAVICON_OUT = ROOT / 'inventario-temporal/public/favicon.svg'
+ICON_OUT = ROOT / 'docs/marca/icono-app/icono.svg'
 TOKENS = ROOT / 'inventario-temporal/public/css/tokens.css'
 
 UPSCALE = 3
@@ -22,15 +23,21 @@ UPSCALE = 3
 UNITS_PER_PX = 2
 # Recorte del isotipo (herradura con la vaca), en píxeles del JPG: x0, y0, x1, y1.
 ISOTYPE_CLIP = (318, -4, 962, 672)
-FAVICON_PADDING = 20
-FAVICON_RADIUS = 110
+# Zona del JPG que se encaja en el icono, con un poco de aire a los lados del recorte.
+ISOTYPE_VIEW = (316, -4, 964, 672)
+# Icono de 256 unidades: cuadro rojo, cuadro crema dentro y la herradura en un cuadro de 176 (x, y, lado).
+ICON_SIZE = 256
+ICON_RADIUS = 56
+ICON_BORDER = 16
+ICON_INNER_RADIUS = 42
+ICON_ISOTYPE_BOX = (40, 36, 176)
 
 
-def read_paper(tokens_css):
-    """El crema del favicon sale de --color-paper, para que siga a la paleta de la web."""
-    match = re.search(r'--color-paper:\s*(#[0-9a-fA-F]{6})\s*;', tokens_css)
+def read_color(tokens_css, name):
+    """Los colores del icono salen de tokens.css, para que sigan a la paleta de la web."""
+    match = re.search(rf'--{name}:\s*(#[0-9a-fA-F]{{6}})\s*;', tokens_css)
     if not match:
-        raise ValueError('tokens.css no define --color-paper con un color #rrggbb')
+        raise ValueError(f'tokens.css no define --{name} con un color #rrggbb')
     return match.group(1).lower()
 
 
@@ -143,18 +150,29 @@ def build_logo(layers, width, height):
     )
 
 
-def build_favicon(layers, height, paper):
-    """Capa negra recortada a la herradura, sobre un cuadrado crema para que se vea en pestañas oscuras."""
+def number(value):
+    return f'{value:.6f}'.rstrip('0').rstrip('.')
+
+
+def build_icon(layers, height, paper, brand):
+    """Cuadro rojo con un cuadro crema dentro y la capa negra recortada a la herradura, centrada."""
     k = UNITS_PER_PX
     x0, y0, x1, y1 = ISOTYPE_CLIP
+    vx0, vy0, vx1, vy1 = ISOTYPE_VIEW
+    box_x, box_y, box_side = ICON_ISOTYPE_BOX
+    scale = box_side / max(vx1 - vx0, vy1 - vy0)
+    tx = box_x + (box_side - (vx1 - vx0) * scale) / 2 - vx0 * scale
+    ty = box_y + (box_side - (vy1 - vy0) * scale) / 2 - vy0 * scale
     black = [s for s in layers[0][1] if not outside(bounding_box(s, height), ISOTYPE_CLIP)]
-    side = (y1 - y0 + 2 * FAVICON_PADDING) * k
-    left, top = (x0 + x1) // 2 * k - side // 2, (y0 - FAVICON_PADDING) * k
+    inner = ICON_SIZE - 2 * ICON_BORDER
     return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{left} {top} {side} {side}">'
-        f'<rect x="{left}" y="{top}" width="{side}" height="{side}" rx="{FAVICON_RADIUS * k}" fill="{paper}"/>'
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {ICON_SIZE} {ICON_SIZE}">'
+        f'<title>Veterinaria Castro</title>'
+        f'<rect width="{ICON_SIZE}" height="{ICON_SIZE}" rx="{ICON_RADIUS}" fill="{brand}"/>'
+        f'<rect x="{ICON_BORDER}" y="{ICON_BORDER}" width="{inner}" height="{inner}" rx="{ICON_INNER_RADIUS}" fill="{paper}"/>'
         f'<clipPath id="c"><rect x="{x0 * k}" y="{y0 * k}" width="{(x1 - x0) * k}" height="{(y1 - y0) * k}"/></clipPath>'
-        f'<g clip-path="url(#c)"><path fill="#000000" d="{path_data(black, height)}"/></g></svg>\n'
+        f'<g transform="translate({number(tx)} {number(ty)}) scale({number(scale / k)})">'
+        f'<g clip-path="url(#c)"><path fill="#000000" d="{path_data(black, height)}"/></g></g></svg>\n'
     )
 
 
@@ -166,14 +184,18 @@ def main():
         import numpy  # noqa: F401
     except ImportError:
         sys.exit('Faltan Pillow o numpy. Instalarlos en un entorno virtual como indica docs/marca/README.md.')
-    paper = read_paper(TOKENS.read_text())
+    tokens = TOKENS.read_text()
+    paper, brand = read_color(tokens, 'color-paper'), read_color(tokens, 'color-brand')
     image = Image.open(SOURCE).convert('RGB')
     width, height = image.size
     layers = trace_layers(image)
     LOGO_OUT.parent.mkdir(parents=True, exist_ok=True)
     LOGO_OUT.write_text(build_logo(layers, width, height))
-    FAVICON_OUT.write_text(build_favicon(layers, height, paper))
-    for path in (LOGO_OUT, FAVICON_OUT):
+    icon = build_icon(layers, height, paper, brand)
+    ICON_OUT.parent.mkdir(parents=True, exist_ok=True)
+    for path in (FAVICON_OUT, ICON_OUT):
+        path.write_text(icon)
+    for path in (LOGO_OUT, FAVICON_OUT, ICON_OUT):
         print(path.relative_to(ROOT), path.stat().st_size, 'bytes')
 
 

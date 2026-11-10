@@ -1,5 +1,10 @@
 # Novedades
 
+## Versión 0.4.2
+
+- La pestaña del navegador muestra el icono definitivo de Veterinaria Castro: la herradura con la vaca sobre un cuadro crema con borde rojo. En las pestañas oscuras, el borde rojo lo separa del fondo. En los tamaños más pequeños la vaca casi no se distingue, pero la herradura y el borde rojo sí.
+- El mismo icono queda listo para la aplicación de escritorio.
+
 ## Versión 0.4.1
 
 - El menú y la pantalla de entrada muestran el logo oficial de Veterinaria Castro: el caballo, la herradura con la vaca, el perro, las cercas rojas y el nombre. En el menú va sobre una tarjeta crema y también lleva a Inicio.
