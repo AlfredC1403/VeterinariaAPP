@@ -89,7 +89,7 @@ La carpeta `icono-app/` tiene los archivos para la aplicación de escritorio:
    python3 -B -m unittest discover -s docs/marca -v
    ```
 
-5. Ejecuta las pruebas de la web temporal (`npm test` en `inventario-temporal`). `test/unit/brand-assets.test.js` revisa que los SVG solo tengan elementos de dibujo, la proporción del logo, los colores del icono contra `tokens.css`, los tamaños de los PNG y del `.ico`, y el peso máximo.
+5. Ejecuta las pruebas de la web temporal (`npm test` en `inventario-temporal`). `test/unit/brand-assets.test.js` revisa que los SVG solo tengan elementos de dibujo, la proporción del logo, los colores del icono y de los PNG contra `tokens.css`, los tamaños de los PNG y del `.ico`, y el peso máximo.
 
 El script hace lo siguiente:
 
@@ -108,7 +108,7 @@ Pesos medidos al generarlos:
 
 ## Cómo se generan los PNG y el .ico
 
-`rasterizar-icono.mjs` dibuja `icono-app/icono.svg` con el Chromium de Playwright que usa la web temporal y escribe los PNG y `icono.ico`. El `.ico` lo arma el mismo script, sin otra herramienta. Versiones probadas:
+`inventario-temporal/scripts/rasterizar-icono.mjs` dibuja `icono-app/icono.svg` con el Chromium de Playwright que usa la web temporal y escribe los PNG y `icono.ico` en `icono-app/`. El `.ico` lo arma el mismo script, sin otra herramienta. Versiones probadas:
 
 | Herramienta | Versión probada |
 | --- | --- |
@@ -118,19 +118,18 @@ Pesos medidos al generarlos:
 
 1. Genera antes los SVG con `vectorizar.py`.
 
-2. Instala las dependencias de la web temporal y el Chromium de Playwright:
+2. Desde la raíz del repositorio, entra en la web temporal e instala sus dependencias y el Chromium de Playwright:
 
    ```bash
    cd inventario-temporal
    npm ci
    npx playwright install chromium
-   cd ..
    ```
 
-3. Desde la raíz del repositorio, genera los PNG y el `.ico`:
+3. Genera los PNG y el `.ico`:
 
    ```bash
-   node docs/marca/rasterizar-icono.mjs
+   node scripts/rasterizar-icono.mjs
    ```
 
    La salida termina con:
@@ -141,7 +140,13 @@ Pesos medidos al generarlos:
 
    Con la misma versión de Chromium, los archivos salen iguales byte por byte. Otra versión puede cambiar algunos píxeles del suavizado de bordes.
 
-4. Ejecuta `npm test` en `inventario-temporal` para revisar los tamaños.
+   Si falta `icono-app/icono.svg`, el script termina con `Falta docs/marca/icono-app/icono.svg.` Si falta Playwright, termina con `Falta Playwright.` y los comandos del paso 2.
+
+4. Ejecuta las pruebas para revisar los tamaños y los colores de los PNG y del `.ico`:
+
+   ```bash
+   npm test
+   ```
 
 ## Logo anterior
 

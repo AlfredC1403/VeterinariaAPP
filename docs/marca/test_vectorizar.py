@@ -154,7 +154,8 @@ class BuildIconTest(unittest.TestCase):
     def test_only_black_paths_inside_the_clip_are_kept(self):
         svg = self.icon([(500, 300), (100, 300), (1000, 300)])
         self.assertEqual(svg.count('<path '), 1)
-        self.assertEqual(svg.count('M'), 1)
+        path_data = ''.join(re.findall(r' d="([^"]*)"', svg))
+        self.assertEqual(path_data.count('M'), 1)
         self.assertNotIn('#902310', svg)
         self.assertIn('<g clip-path="url(#c)">', svg)
         self.assertIn('<rect x="636" y="-8" width="1288" height="1352"/>', svg)

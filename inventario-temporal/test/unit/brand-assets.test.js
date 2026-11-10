@@ -1,12 +1,45 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { inflateSync } from 'node:zlib';
 
 const read = (path) => readFile(new URL(`../../public/${path}`, import.meta.url), 'utf8');
 const ICON_DIR = new URL('../../../docs/marca/icono-app/', import.meta.url);
 const token = async (name) => new RegExp(`--${name}: (#[0-9a-f]{6});`).exec(await read('css/tokens.css'))[1];
 // Ancho y alto del encabezado IHDR de un PNG.
 const pngSize = (png) => [png.readUInt32BE(16), png.readUInt32BE(20)];
+// Color #rrggbb del píxel (x, y) de un PNG RGBA de 8 bits, deshaciendo los filtros de cada fila.
+function pngPixel(png, x, y) {
+  const [width, height] = pngSize(png);
+  assert.deepEqual([png.readUInt8(24), png.readUInt8(25), png.readUInt8(28)], [8, 6, 0], 'PNG RGBA de 8 bits sin entrelazado');
+  const idat = [];
+  for (let at = 8; at < png.length; ) {
+    const length = png.readUInt32BE(at);
+    if (png.toString('latin1', at + 4, at + 8) === 'IDAT') idat.push(png.subarray(at + 8, at + 8 + length));
+    at += 12 + length;
+  }
+  const raw = inflateSync(Buffer.concat(idat));
+  const stride = width * 4;
+  let previous = Buffer.alloc(stride);
+  let row;
+  for (let r = 0; r <= y && r < height; r++) {
+    const filter = raw[r * (stride + 1)];
+    row = Buffer.from(raw.subarray(r * (stride + 1) + 1, (r + 1) * (stride + 1)));
+    for (let i = 0; i < stride; i++) {
+      const left = i >= 4 ? row[i - 4] : 0;
+      const up = previous[i];
+      const upLeft = i >= 4 ? previous[i - 4] : 0;
+      const p = left + up - upLeft;
+      const [pa, pb, pc] = [Math.abs(p - left), Math.abs(p - up), Math.abs(p - upLeft)];
+      const paeth = pa <= pb && pa <= pc ? left : pb <= pc ? up : upLeft;
+      row[i] = (row[i] + [0, left, up, (left + up) >> 1, paeth][filter]) & 0xff;
+    }
+    previous = row;
+  }
+  const [red, green, blue, alpha] = row.subarray(x * 4, x * 4 + 4);
+  assert.equal(alpha, 255, `píxel ${x},${y} opaco`);
+  return `#${[red, green, blue].map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+}
 const viewBox = (svg) => /viewBox="([^"]+)"/.exec(svg)[1].split(' ').map(Number);
 
 // brandMark() usa document; basta un DOM mínimo para leer los atributos que pone.
@@ -26,7 +59,9 @@ class FakeNode {
 globalThis.Node = FakeNode;
 globalThis.document = { createElement: (tag) => new FakeNode(tag), createTextNode: (text) => new FakeNode(text) };
 const { brandMark } = await import('../../public/js/ui/brand.js');
-const { packIco, PNG_SIZES, ICO_SIZES } = await import('../../../docs/marca/rasterizar-icono.mjs');
+const { packIco, readIconSvg, loadChromium, SetupError, MISSING_SVG, MISSING_PLAYWRIGHT, PNG_SIZES, ICO_SIZES } = await import(
+  '../../scripts/rasterizar-icono.mjs'
+);
 
 const ALLOWED_ELEMENTS = new Set(['svg', 'title', 'path', 'rect', 'clipPath', 'g']);
 
@@ -79,6 +114,17 @@ test('los PNG del icono de escritorio tienen el tamaño de su nombre', async () 
   }
 });
 
+test('los PNG del icono tienen el borde rojo y el crema de tokens.css', async () => {
+  const [brand, paper] = [await token('color-brand'), await token('color-paper')];
+  for (const size of PNG_SIZES) {
+    const png = await readFile(new URL(`icono-${size}.png`, ICON_DIR));
+    // En el lienzo de 256: el borde rojo va de 0 a 16 y el crema de 16 a 40 antes de la herradura.
+    const at = (units) => Math.floor((units * size) / 256);
+    assert.equal(pngPixel(png, at(8), at(128)), brand, `borde de icono-${size}.png`);
+    assert.equal(pngPixel(png, at(28), at(128)), paper, `crema de icono-${size}.png`);
+  }
+});
+
 test('icono.ico trae los PNG de 16, 24, 32, 48, 64 y 256 px', async () => {
   const ico = await readFile(new URL('icono.ico', ICON_DIR));
   assert.deepEqual([ico.readUInt16LE(0), ico.readUInt16LE(2), ico.readUInt16LE(4)], [0, 1, ICO_SIZES.length]);
@@ -102,6 +148,23 @@ test('packIco escribe el directorio con 0 para 256 px y los PNG uno detrás de o
   );
   assert.deepEqual([ico.readUInt8(22), ico.readUInt8(23), ico.readUInt32LE(30), ico.readUInt32LE(34)], [0, 0, 5, 41]);
   assert.equal(ico.subarray(38).toString(), 'aaabbbbb');
+});
+
+test('packIco rechaza tamaños mayores que 256 px', () => {
+  assert.throws(() => packIco([{ size: 512, png: Buffer.from('x') }]), RangeError);
+});
+
+test('sin icono.svg o sin Playwright, el script termina con un mensaje que dice qué hacer', async () => {
+  const emptyDir = new URL('../../../docs/marca/no-existe/', import.meta.url);
+  await assert.rejects(readIconSvg(emptyDir), (error) => error instanceof SetupError && error.message === MISSING_SVG);
+  await assert.rejects(
+    loadChromium(() => import('paquete-que-no-existe')),
+    (error) => error instanceof SetupError && error.message === MISSING_PLAYWRIGHT,
+  );
+  await assert.rejects(
+    loadChromium(() => Promise.reject(new Error('otro fallo'))),
+    (error) => !(error instanceof SetupError),
+  );
 });
 
 test('los SVG de la marca no superan el peso máximo', async () => {
