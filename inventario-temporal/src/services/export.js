@@ -1,13 +1,7 @@
 import { formatDate, formatDateTime, formatQuantity } from '../../public/js/shared/format.js';
-import { centsFromDb } from '../../public/js/shared/money.js';
+import { KIND_LABELS } from '../../public/js/shared/constants.js';
+import { centsFromDb, centsToPlain } from '../../public/js/shared/money.js';
 import { quantityFromDb } from '../../public/js/shared/quantity.js';
-
-// Montos en el CSV sin "L" ni separador de miles, para que Excel los lea como números.
-function plainMoney(cents) {
-  if (cents === null) return '';
-  const abs = Math.abs(cents);
-  return `${cents < 0 ? '-' : ''}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
-}
 
 function plainQuantity(milli) {
   return formatQuantity(milli).replaceAll(',', '');
@@ -16,8 +10,8 @@ function plainQuantity(milli) {
 export function toCsv(header, rows) {
   const escape = (value) => {
     const text = value === null || value === undefined ? '' : String(value);
-    // Evita que Excel interprete el texto como fórmula.
-    const safe = /^[=+\-@\t\r]/.test(text) && !/^-?\d/.test(text) ? `'${text}` : text;
+    // Evita que Excel interprete el texto como fórmula; un número negativo completo se deja como número.
+    const safe = /^[=+\-@\t\r]/.test(text) && !/^-?\d+(\.\d+)?$/.test(text) ? `'${text}` : text;
     return /[",;\n\r]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
   };
   return [header, ...rows].map((row) => row.map(escape).join(',')).join('\r\n') + '\r\n';
@@ -48,13 +42,11 @@ export async function inventoryCsv(db, branchId) {
       r.lot_code,
       r.expires_on,
       plainQuantity(quantityFromDb(r.stock)),
-      plainMoney(centsFromDb(r.sale_price_cents)),
-      plainMoney(centsFromDb(r.cost_cents)),
+      centsToPlain(centsFromDb(r.sale_price_cents)),
+      centsToPlain(centsFromDb(r.cost_cents)),
     ]),
   );
 }
-
-const KIND_LABELS = { entry: 'Entrada', output: 'Salida', void: 'Anulación' };
 
 export async function operationsCsv(db, branchId, timeZone) {
   const { rows } = await db.query(
@@ -96,7 +88,7 @@ export async function operationsCsv(db, branchId, timeZone) {
       r.lot_code,
       r.expires_on ? formatDate(r.expires_on) : '',
       plainQuantity(quantityFromDb(r.quantity)),
-      plainMoney(centsFromDb(r.unit_cost_cents)),
+      centsToPlain(centsFromDb(r.unit_cost_cents)),
       r.full_name,
       r.note,
       r.id,

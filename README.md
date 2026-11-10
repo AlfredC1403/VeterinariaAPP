@@ -7,7 +7,7 @@ Sistema de ventas, inventario y reportes para una veterinaria con 3 sucursales.
 - Cada sucursal **trabaja sin internet** y sincroniza con un **servidor central** donde la oficina ve todo.
 - **No imprime ni emite factura fiscal**: es de uso interno, para control y reportes.
 
-**Estado:** diseño. Todavía no hay código.
+**Estado:** el sistema completo está en diseño. Ya funciona la web temporal de inventario (`inventario-temporal/`).
 
 ## Inventario temporal (`inventario-temporal/`)
 

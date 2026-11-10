@@ -9,7 +9,7 @@ const LOCK_MINUTES = 15;
 // Hash fijo para que un usuario inexistente tarde lo mismo que una contraseña errónea.
 const DUMMY_HASH = await hashPassword('usuario-inexistente');
 
-export function userFromRow(row) {
+function userFromRow(row) {
   return {
     id: row.id,
     username: row.username,
@@ -48,18 +48,18 @@ export async function login(db, { username, password, ip, timeZone }) {
     );
   }
   if (!(await verifyPassword(password, row.password_hash))) {
-    const attempts = row.failed_attempts + 1;
-    const lock = attempts >= MAX_FAILED_ATTEMPTS;
+    // Incremento atómico: con intentos en paralelo cada uno suma sobre el valor ya guardado.
     await db.query(
-      `UPDATE users SET failed_attempts = $2,
-              locked_until = CASE WHEN $3 THEN now() + make_interval(mins => $4) ELSE locked_until END
+      `UPDATE users SET failed_attempts = CASE WHEN failed_attempts + 1 >= $2 THEN 0 ELSE failed_attempts + 1 END,
+              locked_until = CASE WHEN failed_attempts + 1 >= $2 THEN now() + make_interval(mins => $3) ELSE locked_until END
         WHERE id = $1`,
-      [row.id, lock ? 0 : attempts, lock, LOCK_MINUTES],
+      [row.id, MAX_FAILED_ATTEMPTS, LOCK_MINUTES],
     );
     await audit(db, { userId: row.id, branchId: row.branch_id, action: 'login_failed', entity: 'user', entityId: row.id, ip });
     throw invalid;
   }
   if (row.role === 'cashier' && !row.branch_active) {
+    await audit(db, { userId: row.id, branchId: row.branch_id, action: 'login_branch_inactive', entity: 'user', entityId: row.id, ip });
     throw new HttpError(403, 'La sucursal de este usuario está desactivada. Pedir al administrador que la active.', {
       code: 'branch_inactive',
     });

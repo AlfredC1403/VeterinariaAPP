@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseQuantity, quantityFromDb, quantityToDb } from '../../public/js/shared/quantity.js';
-import { centsFromDb, parseMoney } from '../../public/js/shared/money.js';
+import { centsFromDb, centsToPlain, parseMoney } from '../../public/js/shared/money.js';
+import { describeAuditValue } from '../../public/js/shared/audit-format.js';
 import {
   formatDate,
   formatDateTime,
@@ -13,11 +14,25 @@ import {
 } from '../../public/js/shared/format.js';
 import { daysBetween, expiryStatus } from '../../public/js/shared/expiry.js';
 
-test('parseQuantity acepta enteros y hasta 3 decimales, con punto o coma', () => {
+test('parseQuantity acepta enteros y hasta 3 decimales con punto', () => {
   assert.deepEqual(parseQuantity('2'), { ok: true, value: 2000 });
   assert.deepEqual(parseQuantity('2.5'), { ok: true, value: 2500 });
-  assert.deepEqual(parseQuantity('0,125'), { ok: true, value: 125 });
+  assert.deepEqual(parseQuantity('0.125'), { ok: true, value: 125 });
   assert.deepEqual(parseQuantity(' 10.050 '), { ok: true, value: 10050 });
+});
+
+test('parseQuantity toma la coma como separador de miles, igual que parseMoney y formatQuantity', () => {
+  assert.deepEqual(parseQuantity('1,000'), { ok: true, value: 1_000_000 });
+  assert.deepEqual(parseQuantity('1,500.25'), { ok: true, value: 1_500_250 });
+  assert.deepEqual(parseQuantity('2,5'), { ok: true, value: 25_000 });
+  assert.equal(parseMoney('2,5').value, 2500);
+  assert.equal(parseQuantity(formatQuantity(1234567)).value, 1234567);
+});
+
+test('parseQuantity admite 0 solo si se pide (existencia mínima)', () => {
+  assert.deepEqual(parseQuantity('0', { allowZero: true }), { ok: true, value: 0 });
+  assert.deepEqual(parseQuantity('0.000', { allowZero: true }), { ok: true, value: 0 });
+  assert.equal(parseQuantity('0').ok, false);
 });
 
 test('parseQuantity rechaza cero, negativos, vacío, texto y más de 3 decimales', () => {
@@ -85,8 +100,41 @@ test('formatQuantity quita ceros sobrantes y agrupa miles', () => {
   assert.equal(formatQuantity(3000), '3');
   assert.equal(formatQuantity(1234567), '1,234.567');
   assert.equal(formatQuantity(-125), '-0.125');
-  assert.equal(formatQuantityWithUnit(2500, 'libra'), '2.5 libra');
   assert.equal(formatQuantityWithUnit(2500, ''), '2.5');
+});
+
+test('la unidad va en singular solo para 1', () => {
+  assert.equal(formatQuantityWithUnit(1000, 'libra'), '1 libra');
+  assert.equal(formatQuantityWithUnit(-1000, 'unidad'), '-1 unidad');
+  assert.equal(formatQuantityWithUnit(2500, 'libra'), '2.5 libras');
+  assert.equal(formatQuantityWithUnit(500, 'tableta'), '0.5 tabletas');
+  assert.equal(formatQuantityWithUnit(3000, 'unidad'), '3 unidades');
+  assert.equal(formatQuantityWithUnit(2000, 'dosis'), '2 dosis');
+  assert.equal(formatQuantityWithUnit(0, 'frasco'), '0 frascos');
+});
+
+test('centsToPlain da el monto sin L ni miles para el CSV y los formularios', () => {
+  assert.equal(centsToPlain(125050), '1250.50');
+  assert.equal(centsToPlain(5), '0.05');
+  assert.equal(centsToPlain(-150), '-1.50');
+  assert.equal(centsToPlain(null), '');
+  assert.equal(centsToPlain(undefined), '');
+});
+
+test('la auditoría muestra montos, cantidades, roles y tipos con el formato de pantalla', () => {
+  assert.equal(
+    describeAuditValue({ product: 'Gasa', quantity: '1250.500', unitCostCents: 125050, reason: 'Compra', usedExpired: false }),
+    'producto: Gasa · cantidad: 1,250.5 · costo: L 1,250.50 · motivo: Compra · incluye vencido: no',
+  );
+  assert.equal(describeAuditValue({ sale_price_cents: '4550', cost_cents: null, category_id: 'x' }), 'precio: L 45.50');
+  assert.equal(
+    describeAuditValue({ username: 'caja', role: 'cashier', active: true, id: 'x' }),
+    'usuario: caja · rol: Cajero · activo: sí',
+  );
+  assert.equal(describeAuditValue({ kind: 'output', voidId: 'x' }), 'tipo: Salida');
+  assert.equal(describeAuditValue({ lowStockMin: 2500, expiryRedDays: 30 }), 'existencia mínima: 2.5 · aviso rojo (días): 30');
+  assert.equal(describeAuditValue({ otro: 'x' }), 'otro: x');
+  assert.equal(describeAuditValue(null), '');
 });
 
 test('fechas aaaa-mm-dd en la hora local de la sucursal', () => {

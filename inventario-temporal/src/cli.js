@@ -7,6 +7,7 @@ import { loadConfig } from './config.js';
 import { migrate } from './db/migrate.js';
 import { createPool } from './db/pool.js';
 import { ValidationError } from './domain/validation.js';
+import { createBranch } from './services/catalog.js';
 import { createInitialAdmin } from './services/users.js';
 
 async function readPassword() {
@@ -31,8 +32,8 @@ try {
     const id = await createInitialAdmin(pool, { username: args[0], fullName: args[1], password: await readPassword() });
     console.log(`Administrador creado: ${args[0]} (${id})`);
   } else if (command === 'create-branch' && args.length === 1) {
-    const { rows } = await pool.query('INSERT INTO branches (name) VALUES ($1) RETURNING id', [args[0].trim()]);
-    console.log(`Sucursal creada: ${args[0]} (${rows[0].id})`);
+    const branch = await createBranch(pool, { id: null }, { name: args[0] });
+    console.log(`Sucursal creada: ${branch.name} (${branch.id})`);
   } else {
     console.log(
       'Uso:\n  node src/cli.js migrate\n  node src/cli.js create-admin <usuario> "<Nombre completo>"\n  node src/cli.js create-branch "<Nombre>"',

@@ -1,6 +1,6 @@
 import { api, newOperationId } from '../api.js';
 import { h } from '../ui/dom.js';
-import { applyFieldErrors, field, textArea, textInput } from '../ui/field.js';
+import { applyFieldErrors, field, showServerError, textArea, textInput } from '../ui/field.js';
 import { createSelect } from '../ui/select.js';
 import { createDatePicker } from '../ui/datepicker.js';
 import { createCheckbox } from '../ui/checkbox.js';
@@ -8,20 +8,9 @@ import { openModal } from '../ui/modal.js';
 import { toast } from '../ui/toast.js';
 import { session } from '../state.js';
 import { parseQuantity } from '../shared/quantity.js';
-import { parseMoney } from '../shared/money.js';
+import { centsToPlain, parseMoney } from '../shared/money.js';
 import { EXPIRY_LABELS } from '../shared/expiry.js';
 import { money, qty, today } from './common.js';
-
-function centsToInput(cents) {
-  if (cents === null || cents === undefined) return '';
-  return `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, '0')}`;
-}
-
-// Muestra el error del servidor: por campo si los trae, si no arriba del formulario.
-function showServerError(modal, fields, error) {
-  if (error.fields && applyFieldErrors(fields, error.fields)) return;
-  modal.setFormError(error.message);
-}
 
 function productSearch() {
   return async (q) => {
@@ -54,7 +43,15 @@ export function openEntryModal({ product = null, onDone }) {
   });
   const quantity = textInput({ inputmode: 'decimal', maxlength: 16 });
   const lot = textInput({ maxlength: 40 });
-  const expires = createDatePicker({ today: today() });
+  const pastNotice = h('p', { class: 'form-notice span-2', role: 'status', hidden: true });
+  // Avisa sin bloquear: una entrada vencida puede ser real (devolución, conteo).
+  const warnIfPast = () => {
+    const value = expires.value;
+    pastNotice.hidden = !(value && !expires.error() && value < today());
+    pastNotice.textContent = `La fecha de vencimiento ${value} ya pasó. La entrada se puede guardar; revisar que la fecha esté bien.`;
+  };
+  const expires = createDatePicker({ today: today(), onChange: warnIfPast });
+  expires.input.addEventListener('input', warnIfPast);
   const cost = textInput({ inputmode: 'decimal', maxlength: 16, placeholder: 'Opcional' });
   const reason = createSelect({ options: session.me.entryReasons.map((r) => ({ value: r, label: r })), value: 'Compra' });
   const note = textArea({ maxlength: 300 });
@@ -86,13 +83,14 @@ export function openEntryModal({ product = null, onDone }) {
       'div',
       { class: 'form-grid' },
       Object.values(fields).map((f) => f.el),
+      pastNotice,
     ),
     onSubmit: async (modal) => {
       const errors = {};
       if (!selected) errors.productId = 'Seleccionar un producto.';
       const q = parseQuantity(quantity.value, { allowFraction: selected?.allowsFraction ?? true });
       if (!q.ok) errors.quantity = q.error;
-      if (!expires.isValid()) errors.expiresOn = 'Escribir la fecha como aaaa-mm-dd o elegirla en el calendario.';
+      if (expires.error()) errors.expiresOn = expires.error();
       else if (selected?.tracksExpiry && !expires.value) errors.expiresOn = 'Este producto vence: seleccionar la fecha de vencimiento.';
       const c = parseMoney(cost.value, { required: false });
       if (!c.ok) errors.unitCost = c.error;
@@ -113,10 +111,9 @@ export function openEntryModal({ product = null, onDone }) {
           },
         });
       } catch (error) {
-        showServerError(modal, fields, error);
-        return false;
+        return showServerError(modal, fields, error);
       }
-      toast(`Entrada guardada: ${quantity.value} ${selected.unit} de ${selected.name}.`);
+      toast(`Entrada guardada: ${qty(q.value, selected.unit)} de ${selected.name}.`);
       onDone?.();
     },
   });
@@ -187,13 +184,12 @@ export function openOutputModal({ product = null, onDone }) {
           },
         });
       } catch (error) {
-        showServerError(modal, fields, error);
-        return false;
+        return showServerError(modal, fields, error);
       }
       toast(
         result.usedExpired
           ? `Salida guardada. Incluye producto vencido de ${selected.name}.`
-          : `Salida guardada: ${quantity.value} ${selected.unit} de ${selected.name}.`,
+          : `Salida guardada: ${qty(q.value, selected.unit)} de ${selected.name}.`,
       );
       onDone?.();
     },
@@ -202,6 +198,7 @@ export function openOutputModal({ product = null, onDone }) {
 
 export function openProductModal({ product = null, onDone }) {
   const editing = Boolean(product);
+  const newId = editing ? null : newOperationId();
   const name = textInput({ value: product?.name, maxlength: 120 });
   const code = textInput({ value: product?.code, maxlength: 40, placeholder: 'Opcional' });
   const category = createSelect({
@@ -209,8 +206,8 @@ export function openProductModal({ product = null, onDone }) {
     value: product?.categoryId ?? null,
   });
   const unit = createSelect({ options: session.me.units.map((u) => ({ value: u, label: u })), value: product?.unit ?? 'unidad' });
-  const price = textInput({ value: centsToInput(product?.salePriceCents), inputmode: 'decimal', maxlength: 16 });
-  const cost = textInput({ value: centsToInput(product?.costCents), inputmode: 'decimal', maxlength: 16, placeholder: 'Opcional' });
+  const price = textInput({ value: centsToPlain(product?.salePriceCents), inputmode: 'decimal', maxlength: 16 });
+  const cost = textInput({ value: centsToPlain(product?.costCents), inputmode: 'decimal', maxlength: 16, placeholder: 'Opcional' });
   const fraction = createCheckbox({ label: 'Se vende por fracción (libras, pastillas sueltas)', checked: product?.allowsFraction });
   const expiry = createCheckbox({ label: 'Tiene fecha de vencimiento', checked: product?.tracksExpiry });
   const active = editing ? createCheckbox({ label: 'Producto activo', checked: product.active }) : null;
@@ -219,7 +216,11 @@ export function openProductModal({ product = null, onDone }) {
     code: field({ label: 'Código', control: code }),
     categoryId: field({ label: 'Categoría', control: category }),
     unit: field({ label: 'Unidad de medida', control: unit }),
-    salePrice: field({ label: 'Precio de venta en esta sucursal', control: price, hint: 'En lempiras. Opcional.' }),
+    salePrice: field({
+      label: 'Precio de venta en esta sucursal',
+      control: price,
+      hint: editing && product.salePriceCents !== null ? 'En lempiras.' : 'En lempiras. Opcional.',
+    }),
     cost: field({ label: 'Costo en esta sucursal', control: cost }),
   };
   openModal({
@@ -250,8 +251,12 @@ export function openProductModal({ product = null, onDone }) {
       const c = parseMoney(cost.value, { required: false });
       if (!c.ok) errors.cost = c.error;
       if (c.ok && c.value !== null && p.ok && p.value === null) errors.salePrice = 'Ingresar el precio de venta para guardar el costo.';
+      if (editing && p.ok && p.value === null && product.salePriceCents !== null) {
+        errors.salePrice = 'El precio de venta no se puede dejar vacío. Escribir el precio de esta sucursal.';
+      }
       if (applyFieldErrors(fields, errors)) return false;
       const body = {
+        id: newId ?? undefined,
         branchId: session.branchId,
         name: name.value,
         code: code.value,
@@ -268,8 +273,7 @@ export function openProductModal({ product = null, onDone }) {
         if (editing) await api(`/api/products/${product.id}`, { method: 'PUT', body });
         else id = (await api('/api/products', { method: 'POST', body })).id;
       } catch (error) {
-        showServerError(modal, fields, error);
-        return false;
+        return showServerError(modal, fields, error);
       }
       toast(editing ? 'Producto actualizado.' : `Producto creado: ${name.value.trim()}.`);
       onDone?.(id);
@@ -278,8 +282,8 @@ export function openProductModal({ product = null, onDone }) {
 }
 
 export function openPriceModal({ product, onDone }) {
-  const price = textInput({ value: centsToInput(product.salePriceCents), inputmode: 'decimal', maxlength: 16 });
-  const cost = textInput({ value: centsToInput(product.costCents), inputmode: 'decimal', maxlength: 16, placeholder: 'Opcional' });
+  const price = textInput({ value: centsToPlain(product.salePriceCents), inputmode: 'decimal', maxlength: 16 });
+  const cost = textInput({ value: centsToPlain(product.costCents), inputmode: 'decimal', maxlength: 16, placeholder: 'Opcional' });
   const fields = {
     salePrice: field({ label: 'Precio de venta', control: price, hint: `Actual: ${money(product.salePriceCents)}` }),
     cost: field({ label: 'Costo', control: cost, hint: `Actual: ${money(product.costCents)}` }),
@@ -302,8 +306,7 @@ export function openPriceModal({ product, onDone }) {
           body: { branchId: session.branchId, salePrice: price.value, cost: cost.value },
         });
       } catch (error) {
-        showServerError(modal, fields, error);
-        return false;
+        return showServerError(modal, fields, error);
       }
       toast('Precio guardado.');
       onDone?.();
@@ -340,8 +343,7 @@ export function openVoidModal({ operation, onDone }) {
       try {
         await api(`/api/operations/${operation.id}/void`, { method: 'POST', body: { id: voidId, reason: reason.value } });
       } catch (error) {
-        showServerError(modal, fields, error);
-        return false;
+        return showServerError(modal, fields, error);
       }
       toast('Operación anulada.');
       onDone?.();

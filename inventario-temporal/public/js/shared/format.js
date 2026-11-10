@@ -1,7 +1,7 @@
 // Única fuente de formato para moneda, fechas, horas y cantidades (RD-25).
 import { QUANTITY_SCALE } from './quantity.js';
 
-export const DEFAULT_TIME_ZONE = 'America/Tegucigalpa';
+const DEFAULT_TIME_ZONE = 'America/Tegucigalpa';
 
 function groupThousands(digits) {
   return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
@@ -26,8 +26,14 @@ export function formatQuantity(milli) {
   return `${negative ? '-' : ''}${whole}${fraction ? `.${fraction}` : ''}`;
 }
 
+// "1 libra", "2.5 libras", "3 unidades", "2 dosis".
+function pluralUnit(unit, milli) {
+  if (Math.abs(milli) === QUANTITY_SCALE || /s$/.test(unit)) return unit;
+  return /[aeiou]$/.test(unit) ? `${unit}s` : `${unit}es`;
+}
+
 export function formatQuantityWithUnit(milli, unit) {
-  return unit ? `${formatQuantity(milli)} ${unit}` : formatQuantity(milli);
+  return unit ? `${formatQuantity(milli)} ${pluralUnit(unit, milli)}` : formatQuantity(milli);
 }
 
 function parts(date, timeZone) {

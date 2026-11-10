@@ -1,4 +1,4 @@
-import { pageResult } from '../http/http.js';
+import { queryPage } from './paging.js';
 
 export async function audit(
   db,
@@ -12,7 +12,8 @@ export async function audit(
 }
 
 export async function listAudit(db, paging) {
-  const { rows } = await db.query(
+  return queryPage(
+    db,
     `SELECT a.id, a.action, a.entity, a.entity_id, a.before_value, a.after_value, a.created_at,
             u.full_name AS user_name, b.name AS branch_name, count(*) OVER () AS total
        FROM audit_log a
@@ -20,11 +21,9 @@ export async function listAudit(db, paging) {
        LEFT JOIN branches b ON b.id = a.branch_id
       ORDER BY a.id DESC
       LIMIT $1 OFFSET $2`,
-    [paging.pageSize, paging.offset],
-  );
-  const total = rows.length ? Number(rows[0].total) : 0;
-  return pageResult(
-    rows.map((r) => ({
+    [],
+    paging,
+    (r) => ({
       id: Number(r.id),
       action: r.action,
       entity: r.entity,
@@ -34,8 +33,6 @@ export async function listAudit(db, paging) {
       createdAt: r.created_at,
       userName: r.user_name,
       branchName: r.branch_name,
-    })),
-    total,
-    paging,
+    }),
   );
 }

@@ -78,7 +78,7 @@ export async function renderProduct(container, { params }) {
             'dd',
             {},
             qty(product.stock, product.unit),
-            product.lowStock ? h('span', { class: 'chip chip-low' }, product.stock <= 0 ? ' Agotado' : ' Existencia baja') : null,
+            product.lowStock ? [' ', h('span', { class: 'chip chip-low' }, product.stock <= 0 ? 'Agotado' : 'Existencia baja')] : null,
           ),
         ),
         h('div', {}, h('dt', {}, 'Próximo vencimiento'), h('dd', {}, expiryChip(product.expiryStatus, product.nextExpiry))),

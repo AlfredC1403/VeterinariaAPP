@@ -18,6 +18,13 @@ export function parseMoney(input, { required = true } = {}) {
   return { ok: true, value: cents };
 }
 
+// Monto sin "L" ni separador de miles: para el CSV y para llenar un campo de formulario.
+export function centsToPlain(cents) {
+  if (cents === null || cents === undefined) return '';
+  const abs = Math.abs(cents);
+  return `${cents < 0 ? '-' : ''}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
+}
+
 export function centsFromDb(value) {
   if (value === null || value === undefined) return null;
   const cents = Number(value);

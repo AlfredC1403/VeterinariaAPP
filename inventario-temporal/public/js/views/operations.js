@@ -8,7 +8,8 @@ import { emptyState, errorState, loadingState } from '../ui/states.js';
 import { toast } from '../ui/toast.js';
 import { can, loadListState, saveListState, session } from '../state.js';
 import { openVoidModal } from './forms.js';
-import { KIND_LABELS, dataTable, date, dateTime, money, pageHead, qty, rowLink, today } from './common.js';
+import { DEFAULT_PAGE_SIZE, KIND_LABELS } from '../shared/constants.js';
+import { dataTable, date, dateTime, money, pageHead, qty, rowLink, today } from './common.js';
 
 const KIND_OPTIONS = [
   { value: null, label: 'Todos' },
@@ -25,7 +26,7 @@ function statusText(op) {
 
 // Lista paginada de operaciones. Con `productId` se usa dentro del detalle del producto.
 export function operationsList({ listKey, productId = null, filtersEl = null, getFilters = () => ({}), onChanged }) {
-  const state = loadListState(listKey, { page: 1, pageSize: 25, branchId: null, productId: null });
+  const state = loadListState(listKey, { page: 1, pageSize: DEFAULT_PAGE_SIZE, branchId: null, productId: null });
   if (state.branchId !== session.branchId || state.productId !== productId)
     Object.assign(state, { page: 1, branchId: session.branchId, productId });
   const results = h('div', {});
@@ -120,19 +121,26 @@ export async function renderOperations(container) {
   const filters = loadListState('operations-filters', { kind: null, from: '', to: '' });
   const save = () => saveListState('operations-filters', filters);
   const kind = createSelect({ options: KIND_OPTIONS, value: filters.kind, onChange: (v) => apply({ kind: v }) });
-  const from = createDatePicker({ value: filters.from, today: today(), onChange: (v) => apply({ from: v }, fromField, from) });
-  const to = createDatePicker({ value: filters.to, today: today(), onChange: (v) => apply({ to: v }, toField, to) });
+  const from = createDatePicker({ value: filters.from, today: today(), onChange: (v) => applyDates({ from: v }) });
+  const to = createDatePicker({ value: filters.to, today: today(), onChange: (v) => applyDates({ to: v }) });
   const fromField = field({ label: 'Desde', control: from });
   const toField = field({ label: 'Hasta', control: to });
 
-  function apply(changes, f, picker) {
-    if (picker) {
-      if (!picker.isValid()) return f.setError('Escribir la fecha como aaaa-mm-dd.');
-      f.setError('');
-    }
+  function apply(changes) {
     Object.assign(filters, changes);
     save();
     list.resetPage();
+  }
+
+  function applyDates(changes) {
+    fromField.setError(from.error());
+    toField.setError(to.error());
+    if (from.error() || to.error()) return;
+    if (from.value && to.value && from.value > to.value) {
+      toField.setError('La fecha Hasta tiene que ser igual o posterior a Desde.');
+      return;
+    }
+    apply(changes);
   }
 
   const list = operationsList({

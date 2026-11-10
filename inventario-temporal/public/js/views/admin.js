@@ -1,14 +1,16 @@
 import { api } from '../api.js';
 import { h } from '../ui/dom.js';
-import { applyFieldErrors, field, textInput } from '../ui/field.js';
+import { applyFieldErrors, field, showServerError, textInput } from '../ui/field.js';
 import { createSelect } from '../ui/select.js';
 import { createCheckbox } from '../ui/checkbox.js';
 import { openModal } from '../ui/modal.js';
 import { pagination } from '../ui/pagination.js';
 import { emptyState, errorState, loadingState } from '../ui/states.js';
 import { toast } from '../ui/toast.js';
-import { loadListState, saveListState, session } from '../state.js';
+import { loadListState, saveListState, session, setMe } from '../state.js';
 import { dataTable, dateTime, pageHead } from './common.js';
+import { describeAuditValue } from '../shared/audit-format.js';
+import { DEFAULT_PAGE_SIZE, ROLE_LABELS } from '../shared/constants.js';
 import { formatQuantity } from '../shared/format.js';
 import { parseQuantity } from '../shared/quantity.js';
 
@@ -18,17 +20,10 @@ const TABS = [
   { key: 'ajustes', label: 'Alertas y categorías' },
   { key: 'auditoria', label: 'Auditoría' },
 ];
-const ROLE_LABELS = { cashier: 'Cajero', admin: 'Administrador' };
-
-function serverError(modal, fields, error) {
-  if (error.fields && applyFieldErrors(fields, error.fields)) return false;
-  modal.setFormError(error.message);
-  return false;
-}
 
 // Lista paginada genérica para las pestañas de administración.
 function pagedList({ key, path, columns, emptyText }) {
-  const state = loadListState(key, { page: 1, pageSize: 25 });
+  const state = loadListState(key, { page: 1, pageSize: DEFAULT_PAGE_SIZE });
   const el = h('div', {});
   async function load() {
     el.replaceChildren(loadingState());
@@ -40,6 +35,11 @@ function pagedList({ key, path, columns, emptyText }) {
       return;
     }
     if (data.total === 0) return el.replaceChildren(emptyState(emptyText));
+    if (state.page > data.pages) {
+      state.page = data.pages;
+      saveListState(key, state);
+      return load();
+    }
     el.replaceChildren(
       dataTable({ rows: data.items, columns }),
       pagination({
@@ -55,8 +55,13 @@ function pagedList({ key, path, columns, emptyText }) {
   return { el, load };
 }
 
-function branchOptions() {
-  return session.me.branches.map((b) => ({ value: b.id, label: b.name }));
+// La sucursal desactivada de un cajero se muestra para poder editarlo o desactivarlo.
+function branchOptions(user) {
+  const options = session.me.branches.map((b) => ({ value: b.id, label: b.name }));
+  if (user?.branchId && !options.some((o) => o.value === user.branchId)) {
+    options.push({ value: user.branchId, label: `${user.branchName} (desactivada)` });
+  }
+  return options;
 }
 
 function openUserModal({ user = null, onDone }) {
@@ -70,7 +75,7 @@ function openUserModal({ user = null, onDone }) {
       fields.branchId.el.hidden = value !== 'cashier';
     },
   });
-  const branch = createSelect({ options: branchOptions(), value: user?.branchId ?? null });
+  const branch = createSelect({ options: branchOptions(user), value: user?.branchId ?? null });
   const password = editing ? null : textInput({ type: 'password', maxlength: 128, autocomplete: 'new-password' });
   const active = editing ? createCheckbox({ label: 'Usuario activo', checked: user.active }) : null;
   const fields = {
@@ -116,7 +121,7 @@ function openUserModal({ user = null, onDone }) {
         if (editing) await api(`/api/users/${user.id}`, { method: 'PUT', body });
         else await api('/api/users', { method: 'POST', body });
       } catch (error) {
-        return serverError(modal, fields, error);
+        return showServerError(modal, fields, error);
       }
       toast(editing ? 'Usuario actualizado.' : `Usuario creado: ${username.value.trim().toLowerCase()}.`);
       onDone();
@@ -146,7 +151,7 @@ function openPasswordModal({ user }) {
       try {
         await api(`/api/users/${user.id}/password`, { method: 'POST', body: { password: password.value } });
       } catch (error) {
-        return serverError(modal, fields, error);
+        return showServerError(modal, fields, error);
       }
       toast('Contraseña cambiada. El usuario ya puede entrar con la nueva.');
     },
@@ -194,8 +199,7 @@ function usersTab() {
 }
 
 async function refreshMe() {
-  const me = await api('/api/auth/me');
-  session.me = me;
+  setMe(await api('/api/auth/me'));
 }
 
 function openBranchModal({ branch = null, onDone }) {
@@ -218,7 +222,7 @@ function openBranchModal({ branch = null, onDone }) {
         else await api('/api/branches', { method: 'POST', body });
         await refreshMe();
       } catch (error) {
-        return serverError(modal, fields, error);
+        return showServerError(modal, fields, error);
       }
       toast(branch ? 'Sucursal actualizada.' : 'Sucursal creada.');
       onDone();
@@ -272,7 +276,7 @@ function settingsTab() {
     lowStockMin: field({
       label: 'Existencia mínima',
       control: min,
-      hint: 'Un producto con esta cantidad o menos aparece como existencia baja.',
+      hint: 'Un producto con esta cantidad o menos aparece como existencia baja. Con 0 solo avisa de los agotados.',
     }),
   };
   const save = h('button', { type: 'submit', class: 'btn btn-primary' }, 'Guardar alertas');
@@ -290,7 +294,8 @@ function settingsTab() {
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     const errors = {};
-    if (!parseQuantity(min.value).ok) errors.lowStockMin = parseQuantity(min.value).error;
+    const minimum = parseQuantity(min.value, { allowZero: true });
+    if (!minimum.ok) errors.lowStockMin = minimum.error;
     if (applyFieldErrors(fields, errors)) return;
     save.disabled = true;
     try {
@@ -347,6 +352,7 @@ const ACTION_LABELS = {
   logout: 'Cierre de sesión',
   login_failed: 'Intento de inicio fallido',
   login_locked: 'Intento con usuario bloqueado',
+  login_branch_inactive: 'Intento con sucursal desactivada',
   session_expired: 'Sesión cerrada por inactividad',
   user_created: 'Usuario creado',
   user_updated: 'Usuario modificado',
@@ -364,45 +370,6 @@ const ACTION_LABELS = {
   operation_voided: 'Operación anulada',
 };
 
-const FIELD_LABELS = {
-  product: 'producto',
-  name: 'nombre',
-  code: 'código',
-  quantity: 'cantidad',
-  lotCode: 'lote',
-  expiresOn: 'vence',
-  unitCostCents: 'costo (centavos)',
-  salePriceCents: 'precio (centavos)',
-  costCents: 'costo (centavos)',
-  sale_price_cents: 'precio (centavos)',
-  cost_cents: 'costo (centavos)',
-  reason: 'motivo',
-  note: 'nota',
-  usedExpired: 'incluye vencido',
-  kind: 'tipo',
-  username: 'usuario',
-  fullName: 'nombre',
-  role: 'rol',
-  branchName: 'sucursal',
-  active: 'activo',
-  locked: 'bloqueado',
-  unit: 'unidad',
-  allows_fraction: 'por fracción',
-  tracks_expiry: 'tiene vencimiento',
-  expiryYellowDays: 'aviso amarillo',
-  expiryRedDays: 'aviso rojo',
-  lowStockMin: 'mínimo (milésimas)',
-};
-const HIDDEN_FIELDS = new Set(['id', 'branchId', 'category_id', 'categoryId', 'createdAt', 'voidId']);
-
-function describe(value) {
-  if (!value) return '';
-  return Object.entries(value)
-    .filter(([k, v]) => v !== null && v !== '' && !HIDDEN_FIELDS.has(k))
-    .map(([k, v]) => `${FIELD_LABELS[k] ?? k}: ${v === true ? 'sí' : v === false ? 'no' : v}`)
-    .join(' · ');
-}
-
 function auditTab() {
   const list = pagedList({
     key: 'admin-audit',
@@ -411,10 +378,11 @@ function auditTab() {
     columns: [
       { label: 'Fecha', render: (a) => h('span', { class: 'nowrap' }, dateTime(a.createdAt)) },
       { label: 'Acción', render: (a) => ACTION_LABELS[a.action] ?? a.action },
-      { label: 'Usuario', render: (a) => a.userName ?? (a.entityId && a.entity === 'user' ? a.entityId : '') },
+      // Sin usuario: un intento con un nombre que no existe (se muestra lo escrito) o un comando del servidor.
+      { label: 'Usuario', render: (a) => a.userName ?? (a.action === 'login_failed' ? a.entityId : 'Terminal del servidor') },
       { label: 'Sucursal', render: (a) => a.branchName ?? '' },
-      { label: 'Antes', render: (a) => h('span', { class: 'small' }, describe(a.before)) },
-      { label: 'Después', render: (a) => h('span', { class: 'small' }, describe(a.after)) },
+      { label: 'Antes', render: (a) => h('span', { class: 'small' }, describeAuditValue(a.before)) },
+      { label: 'Después', render: (a) => h('span', { class: 'small' }, describeAuditValue(a.after)) },
     ],
   });
   return { actions: [], el: list.el, load: list.load };

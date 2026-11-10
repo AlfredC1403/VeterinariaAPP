@@ -124,6 +124,14 @@ export function createDatePicker({ id = uid('date'), value = '', today, onChange
     if (!root.contains(event.target)) closePopup({ focusInput: false });
   }
 
+  // Al salir con Tab el calendario se cierra. Se revisa después del evento porque
+  // cambiar de mes vuelve a dibujar los días y el foco pasa un momento por fuera.
+  root.addEventListener('focusout', () => {
+    setTimeout(() => {
+      if (open && !root.contains(document.activeElement)) closePopup({ focusInput: false });
+    });
+  });
+
   function pick(iso) {
     input.value = iso;
     closePopup();
@@ -162,6 +170,10 @@ export function createDatePicker({ id = uid('date'), value = '', today, onChange
     if (event.key === 'ArrowDown' && event.altKey) {
       event.preventDefault();
       openPopup();
+    } else if (event.key === 'Escape' && open) {
+      event.preventDefault();
+      event.stopPropagation();
+      closePopup();
     }
   });
   input.addEventListener('change', () => onChange?.(input.value.trim()));
@@ -175,8 +187,13 @@ export function createDatePicker({ id = uid('date'), value = '', today, onChange
     set value(v) {
       input.value = v ?? '';
     },
-    isValid() {
-      return input.value.trim() === '' || fromIso(input.value.trim()) !== null;
+    // Mensaje de validación, o '' si la fecha está vacía o es válida.
+    error() {
+      const text = input.value.trim();
+      if (text === '' || fromIso(text)) return '';
+      return /^\d{4}-\d{2}-\d{2}$/.test(text)
+        ? `La fecha ${text} no existe. Revisar el día y el mes.`
+        : 'Escribir la fecha como aaaa-mm-dd o elegirla en el calendario.';
     },
     setInvalid(invalid) {
       if (invalid) input.setAttribute('aria-invalid', 'true');

@@ -1,10 +1,14 @@
 // Cantidades en milésimas enteras (1 libra = 1000) para no usar decimales flotantes.
 
 export const QUANTITY_SCALE = 1000;
-const QUANTITY_PATTERN = /^(\d{1,11})(?:[.,](\d{1,3}))?$/;
+const QUANTITY_PATTERN = /^(\d{1,11})(?:\.(\d{1,3}))?$/;
 
-export function parseQuantity(input, { allowFraction = true } = {}) {
-  const text = String(input ?? '').trim();
+// El punto separa los decimales y la coma los miles, igual que en parseMoney y en
+// lo que muestra formatQuantity: "1,500" son mil quinientos.
+export function parseQuantity(input, { allowFraction = true, allowZero = false } = {}) {
+  const text = String(input ?? '')
+    .trim()
+    .replaceAll(',', '');
   if (text === '') return { ok: false, error: 'Ingresar la cantidad.' };
   const match = QUANTITY_PATTERN.exec(text);
   if (!match) {
@@ -20,7 +24,7 @@ export function parseQuantity(input, { allowFraction = true } = {}) {
     return { ok: false, error: 'Este producto se maneja por unidad: la cantidad tiene que ser entera.' };
   }
   const value = Number(match[1]) * QUANTITY_SCALE + Number(fraction);
-  if (value <= 0) return { ok: false, error: 'La cantidad tiene que ser mayor que 0.' };
+  if (value === 0 && !allowZero) return { ok: false, error: 'La cantidad tiene que ser mayor que 0.' };
   return { ok: true, value };
 }
 

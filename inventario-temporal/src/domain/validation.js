@@ -31,6 +31,11 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+// Escapa los comodines de LIKE para que % y _ escritos en una búsqueda se busquen tal cual.
+export function likePattern(value) {
+  return value.replace(/[\\%_]/g, '\\$&');
+}
+
 export function cleanText(value, maxLength) {
   const t = text(value);
   return t.length > maxLength ? t.slice(0, maxLength) : t;
@@ -49,6 +54,9 @@ export function validateProduct(input) {
   if (!price.ok) fields.salePrice = price.error;
   const cost = parseMoney(input.cost, { required: false });
   if (!cost.ok) fields.cost = cost.error;
+  if (price.ok && cost.ok && price.value === null && cost.value !== null) {
+    fields.salePrice = 'Ingresar el precio de venta para guardar el costo.';
+  }
   if (Object.keys(fields).length) throw new ValidationError(fields);
   return {
     name,

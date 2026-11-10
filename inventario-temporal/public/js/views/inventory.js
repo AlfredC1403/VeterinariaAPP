@@ -2,15 +2,18 @@ import { api } from '../api.js';
 import { h } from '../ui/dom.js';
 import { field, textInput } from '../ui/field.js';
 import { createSelect } from '../ui/select.js';
+import { createCheckbox } from '../ui/checkbox.js';
 import { pagination } from '../ui/pagination.js';
 import { emptyState, errorState, loadingState } from '../ui/states.js';
-import { loadListState, saveListState, session } from '../state.js';
+import { can, loadListState, saveListState, session } from '../state.js';
+import { DEFAULT_PAGE_SIZE } from '../shared/constants.js';
 import { openEntryModal, openOutputModal, openProductModal } from './forms.js';
 import { dataTable, expiryChip, money, pageHead, qty, rowLink } from './common.js';
 
 const STATUS_OPTIONS = [
   { value: 'all', label: 'Todos' },
-  { value: 'expiring', label: 'Por vencer' },
+  { value: 'red', label: 'Vence pronto' },
+  { value: 'yellow', label: 'Por vencer' },
   { value: 'expired', label: 'Con lotes vencidos' },
   { value: 'low', label: 'Existencia baja' },
   { value: 'out', label: 'Agotados' },
@@ -18,8 +21,17 @@ const STATUS_OPTIONS = [
 const LIST_KEY = 'inventory';
 
 export async function renderInventory(container, { query }) {
-  const state = loadListState(LIST_KEY, { q: '', categoryId: null, status: 'all', page: 1, pageSize: 25, branchId: null });
+  const state = loadListState(LIST_KEY, {
+    q: '',
+    categoryId: null,
+    status: 'all',
+    includeInactive: false,
+    page: 1,
+    pageSize: DEFAULT_PAGE_SIZE,
+    branchId: null,
+  });
   if (state.branchId !== session.branchId) Object.assign(state, { page: 1, branchId: session.branchId });
+  if (!STATUS_OPTIONS.some((o) => o.value === state.status)) state.status = 'all';
   if (query.get('estado')) {
     Object.assign(state, { status: query.get('estado'), page: 1, q: '', categoryId: null });
     saveListState(LIST_KEY, state);
@@ -35,6 +47,14 @@ export async function renderInventory(container, { query }) {
     onChange: (value) => update({ categoryId: value, page: 1 }),
   });
   const status = createSelect({ options: STATUS_OPTIONS, value: state.status, onChange: (value) => update({ status: value, page: 1 }) });
+  // Solo quien edita productos puede ver los desactivados para volver a activarlos.
+  const inactive = can('products.edit')
+    ? createCheckbox({
+        label: 'Incluir productos desactivados',
+        checked: state.includeInactive,
+        onChange: (checked) => update({ includeInactive: checked, page: 1 }),
+      })
+    : null;
   const results = h('div', {});
 
   let timer;
@@ -59,6 +79,7 @@ export async function renderInventory(container, { query }) {
           q: state.q,
           categoryId: state.categoryId,
           status: state.status,
+          includeInactive: inactive && state.includeInactive ? 'true' : null,
           page: state.page,
           pageSize: state.pageSize,
         },
@@ -88,7 +109,14 @@ export async function renderInventory(container, { query }) {
         columns: [
           {
             label: 'Producto',
-            render: (p) => h('div', {}, rowLink(`#/producto/${p.id}`, p.name), p.code ? h('div', { class: 'muted small' }, p.code) : null),
+            render: (p) =>
+              h(
+                'div',
+                {},
+                rowLink(`#/producto/${p.id}`, p.name),
+                p.code ? h('div', { class: 'muted small' }, p.code) : null,
+                p.active ? null : [' ', h('span', { class: 'chip chip-neutral' }, 'Desactivado')],
+              ),
           },
           { label: 'Categoría', render: (p) => p.categoryName },
           {
@@ -158,6 +186,7 @@ export async function renderInventory(container, { query }) {
       field({ label: 'Buscar', control: search, className: 'field-search' }).el,
       field({ label: 'Categoría', control: category }).el,
       field({ label: 'Estado', control: status }).el,
+      inactive?.el,
     ),
     results,
   );

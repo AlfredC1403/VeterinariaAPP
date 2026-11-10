@@ -5,6 +5,7 @@ import { hashPassword, verifyPassword } from '../../src/auth/password.js';
 import { hashToken, newToken } from '../../src/auth/tokens.js';
 import { toCsv } from '../../src/services/export.js';
 import { loadConfig } from '../../src/config.js';
+import { likePattern } from '../../src/domain/validation.js';
 
 test('parsePage solo admite 10, 25 y 50 por página', () => {
   assert.deepEqual(parsePage(new URLSearchParams('page=3&pageSize=10')), { page: 3, pageSize: 10, offset: 20 });
@@ -49,6 +50,24 @@ test('tokens de sesión aleatorios y guardados como hash', () => {
   assert.notEqual(token, newToken());
   assert.equal(hashToken(token).length, 64);
   assert.equal(hashToken(token), hashToken(token));
+});
+
+test('CSV antepone comilla a todo texto que Excel tomaría como fórmula, salvo números completos', () => {
+  const csv = toCsv(['A'], [["-2+3+cmd|' /C calc'!A0"], ['+1'], ['@SUMA(A1)'], ['-12.5'], ['-7'], ['-1e5'], ['\tx']]);
+  assert.equal(csv, "A\r\n'-2+3+cmd|' /C calc'!A0\r\n'+1\r\n'@SUMA(A1)\r\n-12.5\r\n-7\r\n'-1e5\r\n'\tx\r\n");
+});
+
+test('cookies y parámetros mal codificados no rompen la petición', () => {
+  assert.deepEqual(parseCookies('sid=%E0%A4%A; otra=ok'), { otra: 'ok' });
+  const r = createRouter();
+  r.get('/api/products/:id', () => 'ok');
+  assert.equal(r.match('GET', '/api/products/%E0%A4%A').handler, null);
+});
+
+test('likePattern escapa los comodines de LIKE', () => {
+  assert.equal(likePattern('100%'), '100\\%');
+  assert.equal(likePattern('a_b\\c'), 'a\\_b\\\\c');
+  assert.equal(likePattern('gasa'), 'gasa');
 });
 
 test('CSV escapa comas, comillas y fórmulas', () => {

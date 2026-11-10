@@ -28,7 +28,7 @@ export async function updateSettings(db, actor, input) {
   if (!fields.expiryYellowDays && !fields.expiryRedDays && red >= yellow) {
     fields.expiryRedDays = 'Los días del aviso rojo tienen que ser menos que los del amarillo.';
   }
-  const min = parseQuantity(input.lowStockMin);
+  const min = parseQuantity(input.lowStockMin, { allowZero: true });
   if (!min.ok) fields.lowStockMin = min.error;
   if (Object.keys(fields).length) throw new ValidationError(fields);
   const before = await getSettings(db);

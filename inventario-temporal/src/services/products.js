@@ -1,11 +1,13 @@
-import { HttpError, pageResult } from '../http/http.js';
-import { ValidationError, isUuid, validateProduct } from '../domain/validation.js';
+import { HttpError } from '../http/http.js';
+import { ValidationError, isUuid, likePattern, validateProduct } from '../domain/validation.js';
 import { parseMoney, centsFromDb } from '../../public/js/shared/money.js';
 import { quantityFromDb, quantityToDb } from '../../public/js/shared/quantity.js';
 import { expiryStatus } from '../../public/js/shared/expiry.js';
 import { audit } from './audit.js';
+import { queryPage } from './paging.js';
 
-const STATUS_FILTERS = ['all', 'low', 'expiring', 'expired', 'out'];
+// red: vence en los días del aviso rojo o menos; yellow: después del rojo y hasta los del amarillo.
+const STATUS_FILTERS = ['all', 'low', 'red', 'yellow', 'expired', 'out'];
 
 function productRow(row, settings, today) {
   const stock = quantityFromDb(row.stock);
@@ -51,7 +53,8 @@ export async function listInventory(
   today,
 ) {
   const filter = STATUS_FILTERS.includes(status) ? status : 'all';
-  const { rows } = await db.query(
+  return queryPage(
+    db,
     `${STOCK_CTE}
      SELECT p.id, p.code, p.name, p.category_id, c.name AS category_name, p.unit, p.allows_fraction,
             p.tracks_expiry, p.active, coalesce(ps.stock, 0)::text AS stock, to_char(ps.next_expiry, 'YYYY-MM-DD') AS next_expiry,
@@ -66,29 +69,26 @@ export async function listInventory(
         AND CASE $5
               WHEN 'low' THEN coalesce(ps.stock, 0) <= $6::numeric
               WHEN 'out' THEN coalesce(ps.stock, 0) <= 0
-              WHEN 'expiring' THEN ps.next_expiry IS NOT NULL AND ps.next_expiry >= $7::date AND ps.next_expiry <= $7::date + $8::int
-              WHEN 'expired' THEN ps.next_expiry IS NOT NULL AND ps.next_expiry < $7::date
+              WHEN 'red' THEN ps.next_expiry >= $7::date AND ps.next_expiry <= $7::date + $9::int
+              WHEN 'yellow' THEN ps.next_expiry > $7::date + $9::int AND ps.next_expiry <= $7::date + $8::int
+              WHEN 'expired' THEN ps.next_expiry < $7::date
               ELSE true
             END
       ORDER BY lower(p.name)
-      LIMIT $9 OFFSET $10`,
+      LIMIT $10 OFFSET $11`,
     [
       branchId,
       includeInactive,
-      q.trim().slice(0, 100),
+      likePattern(q.trim().slice(0, 100)),
       isUuid(categoryId) ? categoryId : null,
       filter,
       quantityToDb(settings.lowStockMin),
       today,
       settings.expiryYellowDays,
-      paging.pageSize,
-      paging.offset,
+      settings.expiryRedDays,
     ],
-  );
-  return pageResult(
-    rows.map((r) => productRow(r, settings, today)),
-    rows.length ? Number(rows[0].total) : 0,
     paging,
+    (r) => productRow(r, settings, today),
   );
 }
 
@@ -184,14 +184,27 @@ async function upsertPrice(db, productId, branchId, salePriceCents, costCents) {
   );
 }
 
+// El id lo genera el navegador para que reintentar después de una respuesta perdida no
+// termine en "ya existe un producto con ese nombre".
 export async function createProduct(db, actor, branchId, input) {
+  if (input.id !== undefined && !isUuid(input.id)) {
+    throw new HttpError(400, 'Falta el identificador del producto. Recargar la pantalla y volver a intentar.');
+  }
+  if (input.id) {
+    await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [input.id]);
+    const existing = (await db.query('SELECT created_by FROM products WHERE id = $1', [input.id])).rows[0];
+    if (existing && existing.created_by !== actor.id) {
+      throw new HttpError(409, 'Este producto ya se registró. Recargar la pantalla para ver el estado actual.', { code: 'conflict' });
+    }
+    if (existing) return { id: input.id, duplicate: true };
+  }
   const data = validateProduct(input);
   let id;
   try {
     const { rows } = await db.query(
-      `INSERT INTO products (code, name, category_id, unit, allows_fraction, tracks_expiry, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-      [data.code, data.name, data.categoryId, data.unit, data.allowsFraction, data.tracksExpiry, actor.id],
+      `INSERT INTO products (id, code, name, category_id, unit, allows_fraction, tracks_expiry, created_by)
+       VALUES (coalesce($1::uuid, gen_random_uuid()), $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+      [input.id ?? null, data.code, data.name, data.categoryId, data.unit, data.allowsFraction, data.tracksExpiry, actor.id],
     );
     id = rows[0].id;
   } catch (error) {
@@ -206,14 +219,42 @@ export async function createProduct(db, actor, branchId, input) {
     entityId: id,
     after: await snapshot(db, id, branchId),
   });
-  return id;
+  return { id, duplicate: false };
+}
+
+// Sucursales donde la existencia del producto tiene decimales.
+async function branchesWithFractionalStock(db, productId) {
+  const { rows } = await db.query(
+    `SELECT br.name
+       FROM batches b
+       JOIN movements m ON m.batch_id = b.id
+       JOIN branches br ON br.id = b.branch_id
+      WHERE b.product_id = $1
+      GROUP BY br.id, br.name
+     HAVING sum(m.quantity) <> trunc(sum(m.quantity))
+      ORDER BY lower(br.name)`,
+    [productId],
+  );
+  return rows.map((r) => r.name);
 }
 
 export async function updateProduct(db, actor, branchId, id, input) {
   if (!isUuid(id)) throw new HttpError(404, 'El producto no existe.');
+  // Bloquea el producto para que una salida no cambie la existencia mientras se revisa la fracción.
+  await db.query('SELECT id FROM products WHERE id = $1 FOR UPDATE', [id]);
   const before = await snapshot(db, id, branchId);
   if (!before) throw new HttpError(404, 'El producto no existe.');
   const data = validateProduct(input);
+  if (data.salePriceCents === null && before.sale_price_cents !== null) {
+    throw new ValidationError({ salePrice: 'El precio de venta no se puede dejar vacío. Escribir el precio de esta sucursal.' });
+  }
+  if (before.allows_fraction && !data.allowsFraction) {
+    const branches = await branchesWithFractionalStock(db, id);
+    if (branches.length) {
+      const message = `No se puede quitar Se vende por fracción: hay existencia con decimales en ${branches.join(', ')}. Ajustarla a un número entero antes.`;
+      throw new ValidationError({ allowsFraction: message }, message);
+    }
+  }
   const active = input.active !== false;
   try {
     await db.query(

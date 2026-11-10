@@ -58,7 +58,13 @@ Deberías ver algo como `v22.19.0`.
    sudo apt install -y postgresql
    ```
 
-2. Crea el usuario y la base de datos de la aplicación. Cambia `<contraseña-db>` por una contraseña larga y guárdala; se usa en el paso 5:
+2. Crea el usuario y la base de datos de la aplicación. Cambia `<contraseña-db>` por una contraseña larga de solo letras y números y guárdala; se usa en el paso 5. Una comilla rompe el comando y los caracteres `@`, `:`, `/` o `#` rompen `DATABASE_URL`. Este comando genera una de 32 caracteres:
+
+   ```bash
+   openssl rand -hex 16
+   ```
+
+   Crea el usuario y la base:
 
    ```bash
    sudo -u postgres psql -c "CREATE USER inventario WITH PASSWORD '<contraseña-db>';"
@@ -265,7 +271,7 @@ Deberías ver algo como `v22.19.0`.
    sudo ufw enable
    ```
 
-   `sudo ufw status` muestra `Status: active` y las tres reglas.
+   `ufw enable` avisa que puede cortar las conexiones SSH y pregunta si continuar. Responde `y`: la regla de OpenSSH ya está abierta. `sudo ufw status` muestra `Status: active` y las tres reglas.
 
 5. Obtén el certificado:
 
@@ -276,12 +282,23 @@ Deberías ver algo como `v22.19.0`.
 
    Certbot pide un correo, acepta los términos y modifica la configuración de Nginx para servir HTTPS. La renovación queda programada.
 
+6. Opcional: obliga al navegador a usar siempre HTTPS (HSTS). En el bloque `server` que escucha en el puerto 443, el que agregó Certbot, añade esta línea y recarga Nginx con `sudo systemctl reload nginx`:
+
+   ```nginx
+   add_header Strict-Transport-Security "max-age=31536000" always;
+   ```
+
+   Hazlo solo cuando HTTPS ya funcione: durante un año el navegador no vuelve a abrir el sitio por `http://`.
+
 > [!NOTE]
 > Con `SECURE_COOKIES=true` el inicio de sesión solo funciona por `https://`. Por `http://` la página carga, pero el navegador no guarda la sesión.
 
 ## 9. Programar el respaldo diario
 
-El respaldo se ejecuta todos los días a las 02:30 de la hora del servidor. Cada respaldo se restaura en una base aparte para comprobar que sirve antes de guardarlo, y se conservan los de los últimos 30 días en `/var/backups/inventario`.
+El respaldo se ejecuta todos los días a las 02:30 hora de Honduras (`America/Tegucigalpa`), sin importar la zona horaria del servidor. Cada respaldo se restaura en una base aparte para comprobar que sirve antes de guardarlo, y se conservan los de los últimos 30 días en `/var/backups/inventario`.
+
+> [!WARNING]
+> Los respaldos quedan en el mismo VPS. Sirven si se borran o dañan datos, pero no si se pierde el servidor completo. Para tener una copia fuera, descarga de vez en cuando el último archivo a otro equipo, por ejemplo con `scp <usuario>@<dominio>:/var/backups/inventario/<archivo> .` después de copiarlo a una carpeta que ese usuario pueda leer.
 
 1. Crea la carpeta de respaldos:
 
@@ -313,7 +330,7 @@ El respaldo se ejecuta todos los días a las 02:30 de la hora del servidor. Cada
    systemctl list-timers inventario-backup.timer
    ```
 
-   La columna `NEXT` muestra la próxima ejecución a las 02:30.
+   La columna `NEXT` muestra la próxima ejecución a las 02:30 de Honduras. Si el servidor está en UTC, aparece como 08:30 UTC.
 
 ## 10. Verificar
 
@@ -354,7 +371,17 @@ sudo systemctl restart inventario
    sudo -u inventario npm ci --omit=dev
    ```
 
-3. Reinicia. Las migraciones nuevas se aplican solas al arrancar:
+3. Si la versión cambió algún archivo de `deploy/`, vuelve a copiar los servicios y el temporizador:
+
+   ```bash
+   sudo -u inventario git -C /opt/inventario/app diff --stat HEAD@{1} -- inventario-temporal/deploy
+   sudo cp /opt/inventario/app/inventario-temporal/deploy/*.service /opt/inventario/app/inventario-temporal/deploy/*.timer /etc/systemd/system/
+   sudo systemctl daemon-reload
+   ```
+
+   El primer comando lista los archivos de `deploy/` que cambiaron con el `git pull`; si no muestra nada, salta este paso.
+
+4. Reinicia. Las migraciones nuevas se aplican solas al arrancar:
 
    ```bash
    sudo systemctl restart inventario

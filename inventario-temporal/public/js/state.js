@@ -14,11 +14,19 @@ function storage() {
   }
 }
 
+const meListeners = new Set();
+
+export function onMeChange(listener) {
+  meListeners.add(listener);
+}
+
+// Conserva la sucursal elegida si sigue activa; si se desactivó, pasa a otra.
 export function setMe(me) {
   session.me = me;
-  const saved = storage()?.getItem('branchId');
   const allowed = me.branches.map((b) => b.id);
-  session.branchId = allowed.includes(saved) ? saved : (me.user.branchId ?? allowed[0] ?? null);
+  const preferred = [session.branchId, storage()?.getItem('branchId'), me.user.branchId].find((id) => allowed.includes(id));
+  session.branchId = preferred ?? allowed[0] ?? null;
+  meListeners.forEach((listener) => listener(me));
 }
 
 export function setBranch(branchId) {

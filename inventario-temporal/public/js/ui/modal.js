@@ -6,23 +6,28 @@ export function isModalOpen() {
   return current !== null;
 }
 
+// Si la sesión vence con un formulario abierto, el formulario se oculta con lo escrito
+// mientras se vuelve a entrar. Devuelve true si había uno.
+export function suspendModal() {
+  current?.suspend();
+  return current !== null;
+}
+
+export function resumeModal(message) {
+  current?.resume(message);
+}
+
+export function discardModal() {
+  current?.close();
+}
+
 const FOCUSABLE =
   'button:not([disabled]), [href], input:not([disabled]):not([hidden]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 // Modal con tamaño según contenido (RD-16) y comportamiento de RD-17: no se cierra
 // con clic afuera si hay datos escritos, Esc o Cancelar piden confirmación, y no
 // se abre uno encima de otro.
-export function openModal({
-  title,
-  size = 'md',
-  body,
-  submitLabel = 'Guardar',
-  busyLabel = 'Guardando...',
-  danger = false,
-  onSubmit,
-  cancelLabel = 'Cancelar',
-  initialFocus,
-}) {
+export function openModal({ title, size = 'md', body, submitLabel = 'Guardar', busyLabel = 'Guardando...', danger = false, onSubmit }) {
   if (current) return null;
   const titleId = uid('modal-title');
   let dirty = false;
@@ -31,7 +36,7 @@ export function openModal({
 
   const formError = h('div', { class: 'form-error', role: 'alert', hidden: true });
   const submit = onSubmit ? h('button', { type: 'submit', class: `btn ${danger ? 'btn-danger' : 'btn-primary'}` }, submitLabel) : null;
-  const cancel = h('button', { type: 'button', class: 'btn', onclick: () => requestClose() }, onSubmit ? cancelLabel : 'Cerrar');
+  const cancel = h('button', { type: 'button', class: 'btn', onclick: () => requestClose() }, onSubmit ? 'Cancelar' : 'Cerrar');
   const keepEditing = h('button', { type: 'button', class: 'btn btn-small', onclick: () => hideDiscard() }, 'Seguir editando');
   const discard = h(
     'div',
@@ -53,6 +58,10 @@ export function openModal({
     h('div', { class: 'modal-foot' }, cancel, submit),
   );
   const backdrop = h('div', { class: 'modal-backdrop' }, form);
+
+  function focusFirst() {
+    (form.querySelector('.modal-body ' + FOCUSABLE) ?? cancel).focus();
+  }
 
   function hideDiscard() {
     discard.hidden = true;
@@ -98,12 +107,20 @@ export function openModal({
   const api = {
     root: form,
     close,
-    markDirty() {
-      dirty = true;
-    },
     setFormError(message) {
       formError.textContent = message ?? '';
       formError.hidden = !message;
+    },
+    suspend() {
+      backdrop.hidden = true;
+      document.removeEventListener('keydown', onKeys);
+    },
+    resume(message) {
+      backdrop.hidden = false;
+      document.addEventListener('keydown', onKeys);
+      hideDiscard();
+      api.setFormError(message);
+      focusFirst();
     },
     setBusy(value) {
       busy = value;
@@ -138,32 +155,6 @@ export function openModal({
   document.addEventListener('keydown', onKeys);
   document.body.append(backdrop);
   current = api;
-  (initialFocus ?? form.querySelector('.modal-body ' + FOCUSABLE) ?? cancel).focus();
+  focusFirst();
   return api;
-}
-
-// Confirmación con la acción principal a la derecha; en rojo si borra o anula.
-export function confirmDialog({ title, message, confirmLabel, danger = false }) {
-  return new Promise((resolve) => {
-    let confirmed = false;
-    const modal = openModal({
-      title,
-      size: 'sm',
-      body: h('p', {}, message),
-      submitLabel: confirmLabel,
-      busyLabel: confirmLabel,
-      danger,
-      onSubmit: () => {
-        confirmed = true;
-      },
-    });
-    if (!modal) return resolve(false);
-    const observer = new MutationObserver(() => {
-      if (!document.body.contains(modal.root)) {
-        observer.disconnect();
-        resolve(confirmed);
-      }
-    });
-    observer.observe(document.body, { childList: true });
-  });
 }

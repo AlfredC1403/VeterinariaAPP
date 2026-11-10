@@ -1,6 +1,8 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { client, createTestDatabase, seed, startServer } from '../helpers.js';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { migrate } from '../../src/db/migrate.js';
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -160,14 +162,16 @@ test('sucursales, categorías y alertas desde administración', async () => {
   assert.equal((await admin.get(`/api/inventory?branchId=${branch.data.id}`)).status, 404);
   assert.equal((await admin.post('/api/categories', { name: 'Higiene' })).status, 201);
   assert.equal((await admin.post('/api/categories', { name: '' })).status, 422);
-  const bad = await admin.put('/api/settings', { expiryYellowDays: 10, expiryRedDays: 20, lowStockMin: '0' });
+  const bad = await admin.put('/api/settings', { expiryYellowDays: 10, expiryRedDays: 20, lowStockMin: 'abc' });
   assert.ok(bad.data.fields.expiryRedDays);
   assert.ok(bad.data.fields.lowStockMin);
+  assert.equal((await admin.put('/api/settings', { expiryYellowDays: 60, expiryRedDays: 15, lowStockMin: '0' })).data.lowStockMin, 0);
   const ok = await admin.put('/api/settings', { expiryYellowDays: 60, expiryRedDays: 15, lowStockMin: '2.5' });
   assert.deepEqual(ok.data, { expiryYellowDays: 60, expiryRedDays: 15, lowStockMin: 2500 });
   const audit = await admin.get('/api/audit?pageSize=10');
   assert.equal(audit.data.items[0].action, 'settings_updated');
-  assert.equal(audit.data.items[0].before.expiryYellowDays, 90);
+  assert.equal(audit.data.items[0].before.lowStockMin, 0);
+  assert.equal(audit.data.items[1].before.expiryYellowDays, 90);
 });
 
 test('rechaza escrituras desde otro sitio y cuerpos que no son JSON', async () => {
@@ -214,4 +218,80 @@ test('una migración aplicada que cambió detiene el arranque', async () => {
   assert.deepEqual(await migrate(db.pool, dir + '/'), []);
   await writeFile(join(dir, '900_x.sql'), 'CREATE TABLE prueba_mig (id bigint);');
   await assert.rejects(migrate(db.pool, dir + '/'), /ya estaba aplicada/);
+});
+
+async function createCashier(admin, username, branchId = data.b1) {
+  const res = await admin.post('/api/users', { username, fullName: username, role: 'cashier', branchId, password: 'clave1234' });
+  assert.equal(res.status, 201, JSON.stringify(res.data));
+  return res.data;
+}
+
+test('intentos fallidos en paralelo también bloquean al usuario', async () => {
+  const admin = client(server.baseUrl);
+  await admin.login('admin', 'admin12345');
+  await createCashier(admin, 'paralelo');
+  const c = client(server.baseUrl);
+  const results = await Promise.all(
+    Array.from({ length: 20 }, () => c.post('/api/auth/login', { username: 'paralelo', password: 'mala' })),
+  );
+  assert.ok(results.every((r) => r.status === 401 || r.status === 423));
+  const { rows } = await db.pool.query(`SELECT locked_until > now() AS locked FROM users WHERE username = 'paralelo'`);
+  assert.equal(rows[0].locked, true);
+  assert.equal((await c.post('/api/auth/login', { username: 'paralelo', password: 'clave1234' })).status, 423);
+});
+
+test('Origin null, cookies y rutas mal codificadas responden sin error 500', async () => {
+  const c = client(server.baseUrl);
+  const nullOrigin = await c.post('/api/auth/login', { username: 'admin', password: 'admin12345' }, { Origin: 'null' });
+  assert.equal(nullOrigin.status, 403);
+  const spoofed = await c.post(
+    '/api/auth/login',
+    { username: 'admin', password: 'admin12345' },
+    { Origin: 'https://otro-sitio.example', 'X-Forwarded-Host': 'otro-sitio.example' },
+  );
+  assert.equal(spoofed.status, 403);
+  const host = new URL(server.baseUrl).host;
+  assert.equal((await c.post('/api/auth/login', { username: 'admin', password: 'admin12345' }, { Origin: `http://${host}` })).status, 200);
+  assert.equal((await fetch(`${server.baseUrl}/api/auth/me`, { headers: { Cookie: 'sid=%E0%A4%A' } })).status, 401);
+  assert.equal((await c.get('/api/products/%E0%A4%A')).status, 404);
+  assert.equal((await fetch(`${server.baseUrl}/%E0%A4%A`)).status, 200);
+});
+
+test('el cajero de una sucursal desactivada no entra, queda auditado y se puede editar y desactivar', async () => {
+  const admin = client(server.baseUrl);
+  await admin.login('admin', 'admin12345');
+  const branch = await admin.post('/api/branches', { name: 'Sucursal por cerrar' });
+  const cashier = await createCashier(admin, 'cajero.cierre', branch.data.id);
+  await admin.put(`/api/branches/${branch.data.id}`, { name: 'Sucursal por cerrar', active: false });
+  const c = client(server.baseUrl);
+  assert.equal((await c.post('/api/auth/login', { username: 'cajero.cierre', password: 'clave1234' })).status, 403);
+  assert.ok((await auditActions()).includes('login_branch_inactive'));
+  const body = { username: 'cajero.cierre', fullName: 'Cajero cierre', role: 'cashier', branchId: branch.data.id };
+  assert.equal((await admin.put(`/api/users/${cashier.id}`, body)).status, 200);
+  assert.equal((await admin.put(`/api/users/${cashier.id}`, { ...body, active: false })).data.active, false);
+  assert.equal((await admin.put(`/api/users/${cashier.id}`, { ...body, active: true })).status, 404);
+  const other = await createCashier(admin, 'cajero.mover');
+  assert.equal((await admin.put(`/api/users/${other.id}`, { ...body, username: 'cajero.mover' })).status, 404);
+});
+
+test('la lista de usuarios después de la última página dice el total real', async () => {
+  const admin = client(server.baseUrl);
+  await admin.login('admin', 'admin12345');
+  const res = await admin.get('/api/users?page=50&pageSize=10');
+  assert.deepEqual(res.data.items, []);
+  assert.ok(res.data.total > 0);
+});
+
+test('crear una sucursal desde la terminal valida el nombre y queda en la auditoría', async () => {
+  const run = (...args) =>
+    promisify(execFile)(process.execPath, ['src/cli.js', ...args], { env: { ...process.env, DATABASE_URL: db.url } });
+  const { stdout } = await run('create-branch', '  Sucursal Terminal  ');
+  assert.match(stdout, /Sucursal creada: Sucursal Terminal \(/);
+  const { rows } = await db.pool.query(
+    `SELECT user_id, after_value FROM audit_log WHERE action = 'branch_created' ORDER BY id DESC LIMIT 1`,
+  );
+  assert.equal(rows[0].user_id, null);
+  assert.equal(rows[0].after_value.name, 'Sucursal Terminal');
+  await assert.rejects(run('create-branch', 'sucursal terminal'), (error) => /Ya existe una sucursal/.test(error.stderr));
+  await assert.rejects(run('create-branch', ' '), (error) => /Ingresar el nombre/.test(error.stderr));
 });

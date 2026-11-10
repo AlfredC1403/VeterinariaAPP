@@ -1,7 +1,7 @@
 import { h, uid } from './dom.js';
 
 // Etiqueta + control + mensaje de error junto al campo (RD-22).
-// `control` es un elemento o un componente con `.el`; `invalidTarget` recibe aria-invalid.
+// `control` es un elemento o un componente con `.el`; su `trigger` o `input` recibe el foco y aria-invalid.
 export function field({ label, control, hint, span2 = false, className = '' }) {
   const element = control.el ?? control;
   const target = control.trigger ?? control.input ?? element;
@@ -49,4 +49,11 @@ export function applyFieldErrors(fields, errors = {}) {
   }
   first?.el.querySelector('input, textarea, button')?.focus();
   return Boolean(first);
+}
+
+// Muestra el error del servidor: por campo si los trae, si no arriba del formulario.
+// Devuelve false para que el modal quede abierto.
+export function showServerError(modal, fields, error) {
+  if (!error.fields || !applyFieldErrors(fields, error.fields)) modal.setFormError(error.message);
+  return false;
 }

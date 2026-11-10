@@ -1,10 +1,10 @@
 import { api, onApiEvent } from './api.js';
 import { h } from './ui/dom.js';
 import { createSelect } from './ui/select.js';
-import { isModalOpen } from './ui/modal.js';
+import { discardModal, isModalOpen, resumeModal, suspendModal } from './ui/modal.js';
 import { toast } from './ui/toast.js';
 import { errorState, loadingState } from './ui/states.js';
-import { can, currentBranch, session, setBranch, setMe } from './state.js';
+import { can, currentBranch, onMeChange, session, setBranch, setMe } from './state.js';
 import { renderLogin } from './views/login.js';
 import { renderHome } from './views/home.js';
 import { renderInventory } from './views/inventory.js';
@@ -17,7 +17,10 @@ import { openEntryModal, openOutputModal } from './views/forms.js';
 const app = document.getElementById('app');
 let main;
 let offlineBanner;
+let branchSlot;
 let currentScreen = 'inicio';
+// Usuario que tenía un formulario abierto cuando venció la sesión.
+let suspendedFormUserId = null;
 
 const ROUTES = [
   { pattern: /^#\/inicio$/, nav: 'inicio', render: renderHome },
@@ -48,8 +51,8 @@ async function logout() {
   showLogin();
 }
 
-function renderShell() {
-  const branchControl = can('branches.all')
+function branchControl() {
+  return can('branches.all')
     ? createSelect({
         ariaLabel: 'Sucursal',
         options: session.me.branches.map((b) => ({ value: b.id, label: b.name })),
@@ -60,6 +63,10 @@ function renderShell() {
         },
       }).el
     : h('span', { class: 'muted' }, currentBranch()?.name ?? '');
+}
+
+function renderShell() {
+  branchSlot = h('span', { class: 'branch-slot' }, branchControl());
   offlineBanner = h(
     'div',
     { class: 'banner banner-offline', role: 'status', hidden: true },
@@ -78,7 +85,7 @@ function renderShell() {
           'div',
           { class: 'topbar-tools' },
           h('span', { class: 'visually-hidden' }, 'Sucursal:'),
-          branchControl,
+          branchSlot,
           h('span', { class: 'small' }, session.me.user.fullName),
           h('button', { type: 'button', class: 'btn btn-small', onclick: logout }, 'Cerrar sesión'),
         ),
@@ -147,6 +154,14 @@ async function start() {
   renderShell();
   if (!location.hash || location.hash === '#/') history.replaceState(null, '', '#/inicio');
   await route();
+  if (suspendedFormUserId) {
+    if (suspendedFormUserId === session.me.user.id) {
+      resumeModal('Sesión iniciada de nuevo. Lo escrito sigue aquí; revisar los datos y volver a guardar.');
+    } else {
+      discardModal();
+    }
+    suspendedFormUserId = null;
+  }
 }
 
 function showLogin(message) {
@@ -162,10 +177,19 @@ function reportError(error) {
 }
 
 onApiEvent('unauthenticated', (message) => {
-  if (session.me) {
-    session.me = null;
-    showLogin(message ?? 'La sesión terminó. Iniciar sesión de nuevo.');
-  }
+  if (!session.me) return;
+  const hadForm = suspendModal();
+  suspendedFormUserId = hadForm ? session.me.user.id : null;
+  session.me = null;
+  showLogin(
+    hadForm
+      ? 'La sesión terminó. Al iniciar sesión de nuevo con el mismo usuario, el formulario vuelve con lo escrito.'
+      : (message ?? 'La sesión terminó. Iniciar sesión de nuevo.'),
+  );
+});
+// Al crear o desactivar sucursales desde Administración, el selector se actualiza sin recargar.
+onMeChange(() => {
+  if (branchSlot && session.me) branchSlot.replaceChildren(branchControl());
 });
 onApiEvent('connection', (online) => {
   if (offlineBanner) offlineBanner.hidden = online;

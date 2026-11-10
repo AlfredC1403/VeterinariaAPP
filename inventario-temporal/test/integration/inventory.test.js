@@ -63,7 +63,7 @@ describe('entradas y salidas', () => {
     await entry(cashier, { productId: id, quantity: '2.5', expiresOn: '2027-01-01' });
     const res = await output(cashier, { productId: id, quantity: '2.501' });
     assert.equal(res.status, 422);
-    assert.equal(res.data.fields.quantity, 'No hay suficiente existencia. Disponible: 2.5 libra.');
+    assert.equal(res.data.fields.quantity, 'No hay suficiente existencia. Disponible: 2.5 libras.');
     assert.equal((await product(cashier, id, data.b1)).stock, 2500);
   });
 
@@ -251,5 +251,160 @@ describe('listas, alertas y exportación', () => {
     assert.ok(all.data.items.every((o) => o.kind === 'void'));
     const none = await admin.get(`/api/operations?branchId=${data.b1}&from=2000-01-01&to=2000-01-02`);
     assert.equal(none.data.total, 0);
+  });
+});
+
+describe('operaciones simultáneas', () => {
+  test('salidas en paralelo no sacan más de lo que hay', async () => {
+    const id = await createProduct(cashier, data.b1, { tracksExpiry: false });
+    await entry(cashier, { productId: id, quantity: '5' });
+    const results = await Promise.all(Array.from({ length: 8 }, () => output(cashier, { productId: id, quantity: '1' })));
+    assert.equal(results.filter((r) => r.status === 201).length, 5);
+    assert.ok(results.filter((r) => r.status !== 201).every((r) => r.status === 422));
+    assert.equal((await product(cashier, id, data.b1)).stock, 0);
+  });
+
+  test('dos anulaciones simultáneas de la misma operación: una se guarda y la otra dice que ya estaba anulada', async () => {
+    const id = await createProduct(admin, data.b1, { tracksExpiry: false });
+    await entry(admin, { branchId: data.b1, productId: id, quantity: '4' });
+    const out = await output(admin, { branchId: data.b1, productId: id, quantity: '3' });
+    const results = await Promise.all(
+      [1, 2, 3].map(() => admin.post(`/api/operations/${out.data.id}/void`, { id: newId(), reason: 'Doble clic' })),
+    );
+    assert.deepEqual(results.map((r) => r.status).sort(), [201, 409, 409]);
+    assert.ok(results.filter((r) => r.status === 409).every((r) => r.data.code === 'already_voided'));
+    assert.equal((await product(admin, id, data.b1)).stock, 4000);
+  });
+
+  test('la misma operación enviada varias veces a la vez se guarda una sola vez y todas responden bien', async () => {
+    const id = await createProduct(cashier, data.b1, { tracksExpiry: false });
+    const body = { id: newId(), reason: 'Compra', productId: id, quantity: '2' };
+    const results = await Promise.all([1, 2, 3, 4].map(() => cashier.post('/api/operations/entry', body)));
+    assert.deepEqual(results.map((r) => r.status).sort(), [200, 200, 200, 201]);
+    assert.equal((await product(cashier, id, data.b1)).stock, 2000);
+    const outBody = { id: newId(), reason: 'Venta', productId: id, quantity: '1' };
+    const outs = await Promise.all([1, 2, 3].map(() => cashier.post('/api/operations/output', outBody)));
+    assert.deepEqual(outs.map((r) => r.status).sort(), [200, 200, 201]);
+    assert.equal((await product(cashier, id, data.b1)).stock, 1000);
+  });
+
+  test('crear el mismo producto otra vez con su id responde como ya creado', async () => {
+    const body = { id: newId(), branchId: data.b1, name: 'Reintento de producto', categoryId: data.categoryId, unit: 'unidad' };
+    const results = await Promise.all([1, 2].map(() => cashier.post('/api/products', body)));
+    assert.deepEqual(results.map((r) => r.status).sort(), [200, 201]);
+    assert.ok(results.every((r) => r.data.id === body.id));
+    assert.equal((await admin.post('/api/products', body)).status, 409);
+    assert.equal((await cashier.post('/api/products', { ...body, id: 'x' })).status, 400);
+  });
+});
+
+describe('correcciones de la validación', () => {
+  test('la cantidad con coma de miles se guarda como mil, no como uno', async () => {
+    const id = await createProduct(cashier, data.b1, { tracksExpiry: false, allowsFraction: false, unit: 'unidad' });
+    assert.equal((await entry(cashier, { productId: id, quantity: '1,000' })).status, 201);
+    assert.equal((await product(cashier, id, data.b1)).stock, 1_000_000);
+  });
+
+  test('una página después de la última dice el total real para volver a la última', async () => {
+    const res = await admin.get(`/api/inventory?branchId=${data.b1}&page=999`);
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.data.items, []);
+    assert.ok(res.data.total > 0);
+    assert.equal(res.data.pages, Math.ceil(res.data.total / 25));
+    const ops = await admin.get(`/api/operations?branchId=${data.b1}&page=999`);
+    assert.ok(ops.data.total > 0);
+    const audit = await admin.get('/api/audit?page=99999');
+    assert.ok(audit.data.total > 0);
+    const empty = await admin.get(`/api/inventory?branchId=${data.b1}&q=no-existe-nada&page=3`);
+    assert.equal(empty.data.total, 0);
+  });
+
+  test('% y _ en la búsqueda se buscan tal cual', async () => {
+    await createProduct(admin, data.b1, { name: 'Descuento 100% gasa' });
+    await createProduct(admin, data.b1, { name: 'Gasa 1000 piezas' });
+    const res = await admin.get(`/api/inventory?branchId=${data.b1}&q=${encodeURIComponent('100%')}`);
+    assert.deepEqual(
+      res.data.items.map((p) => p.name),
+      ['Descuento 100% gasa'],
+    );
+    const users = await admin.get(`/api/users?q=${encodeURIComponent('_')}`);
+    assert.equal(users.data.total, 0);
+  });
+
+  test('el administrador puede listar los productos desactivados; el cajero no', async () => {
+    const id = await createProduct(admin, data.b2, { name: 'Desactivado para listar' });
+    await admin.put(`/api/products/${id}`, {
+      branchId: data.b2,
+      name: 'Desactivado para listar',
+      categoryId: data.categoryId,
+      unit: 'libra',
+      salePrice: '45.50',
+      allowsFraction: true,
+      active: false,
+    });
+    const q = `q=${encodeURIComponent('Desactivado para listar')}`;
+    assert.equal((await admin.get(`/api/inventory?branchId=${data.b2}&${q}`)).data.total, 0);
+    const withInactive = await admin.get(`/api/inventory?branchId=${data.b2}&${q}&includeInactive=true`);
+    assert.equal(withInactive.data.items[0].active, false);
+    assert.equal((await cashier.get(`/api/inventory?${q}&includeInactive=true`)).data.total, 0);
+  });
+
+  test('filtros Vence pronto y Por vencer separan los días del aviso rojo y del amarillo', async () => {
+    const soon = await createProduct(admin, data.b2, { name: 'Vence en 10 días' });
+    const later = await createProduct(admin, data.b2, { name: 'Vence en 60 días' });
+    const today = (await admin.get('/api/auth/me')).data.today;
+    const plus = (days) => new Date(Date.parse(`${today}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+    await entry(admin, { branchId: data.b2, productId: soon, quantity: '1', expiresOn: plus(10) });
+    await entry(admin, { branchId: data.b2, productId: later, quantity: '1', expiresOn: plus(60) });
+    const red = await admin.get(`/api/inventory?branchId=${data.b2}&status=red&pageSize=50`);
+    const yellow = await admin.get(`/api/inventory?branchId=${data.b2}&status=yellow&pageSize=50`);
+    assert.ok(red.data.items.some((p) => p.id === soon));
+    assert.ok(!red.data.items.some((p) => p.id === later));
+    assert.ok(yellow.data.items.some((p) => p.id === later));
+    assert.ok(!yellow.data.items.some((p) => p.id === soon));
+    const alerts = await admin.get(`/api/inventory/alerts?branchId=${data.b2}`);
+    assert.equal(alerts.data.red, red.data.total);
+    assert.equal(alerts.data.yellow, yellow.data.total);
+  });
+
+  test('no deja quitar la venta por fracción mientras haya existencia con decimales', async () => {
+    const id = await createProduct(admin, data.b2, { name: 'Fracción a entero', tracksExpiry: false });
+    await entry(admin, { branchId: data.b2, productId: id, quantity: '2.5' });
+    const body = {
+      branchId: data.b1,
+      name: 'Fracción a entero',
+      categoryId: data.categoryId,
+      unit: 'libra',
+      salePrice: '45.50',
+      allowsFraction: false,
+    };
+    const res = await admin.put(`/api/products/${id}`, body);
+    assert.equal(res.status, 422);
+    assert.match(res.data.error, /decimales en Sucursal B/);
+    await output(admin, { branchId: data.b2, productId: id, quantity: '0.5' });
+    assert.equal((await admin.put(`/api/products/${id}`, body)).status, 200);
+  });
+
+  test('editar un producto no deja vaciar el precio ni guardar costo sin precio', async () => {
+    const id = await createProduct(admin, data.b1, { name: 'Precio obligatorio' });
+    const base = { branchId: data.b1, name: 'Precio obligatorio', categoryId: data.categoryId, unit: 'libra', allowsFraction: true };
+    const empty = await admin.put(`/api/products/${id}`, { ...base, salePrice: '', cost: '' });
+    assert.equal(empty.status, 422);
+    assert.match(empty.data.fields.salePrice, /no se puede dejar vacío/);
+    const noPrice = await admin.post('/api/products', {
+      branchId: data.b1,
+      name: 'Costo sin precio',
+      categoryId: data.categoryId,
+      unit: 'unidad',
+      cost: '5',
+    });
+    assert.equal(noPrice.data.fields.salePrice, 'Ingresar el precio de venta para guardar el costo.');
+    assert.equal((await product(admin, id, data.b1)).salePriceCents, 4550);
+  });
+
+  test('TRUNCATE tampoco borra movimientos, operaciones ni auditoría', async () => {
+    await assert.rejects(db.pool.query('TRUNCATE audit_log'), /no admite cambios/);
+    await assert.rejects(db.pool.query('TRUNCATE movements'), /no admite cambios/);
+    await assert.rejects(db.pool.query('TRUNCATE operations CASCADE'), /no admite cambios/);
   });
 });

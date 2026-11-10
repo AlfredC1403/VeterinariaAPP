@@ -1,8 +1,8 @@
 [Unit]
-Description=Respaldo diario del inventario temporal a las 02:30
+Description=Respaldo diario del inventario temporal a las 02:30 hora de Honduras
 
 [Timer]
-OnCalendar=*-*-* 02:30:00
+OnCalendar=*-*-* 02:30:00 America/Tegucigalpa
 Persistent=true
 
 [Install]

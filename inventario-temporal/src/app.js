@@ -131,8 +131,8 @@ function buildRoutes() {
     const user = requirePermission(ctx, 'products.create');
     const body = await ctx.body();
     const branchId = await branchFor(ctx, user, body.branchId);
-    const id = await tx(ctx, (db) => createProduct(db, user, branchId, body));
-    return { status: 201, body: { id } };
+    const result = await tx(ctx, (db) => createProduct(db, user, branchId, body));
+    return { status: result.duplicate ? 200 : 201, body: result };
   });
 
   r.put('/api/products/:id', async (ctx) => {
@@ -268,8 +268,16 @@ function buildRoutes() {
   return r;
 }
 
+function decodePath(pathname) {
+  try {
+    return decodeURIComponent(pathname);
+  } catch {
+    return '/';
+  }
+}
+
 async function serveStatic(res, pathname) {
-  const relative = normalize(decodeURIComponent(pathname)).replace(/^([/\\])+/, '');
+  const relative = normalize(decodePath(pathname)).replace(/^([/\\])+/, '');
   let file = join(PUBLIC_DIR, relative);
   if (!file.startsWith(PUBLIC_DIR)) file = join(PUBLIC_DIR, 'index.html');
   let info = await stat(file).catch(() => null);
@@ -286,12 +294,18 @@ async function serveStatic(res, pathname) {
   res.end(content);
 }
 
-// Rechaza peticiones de escritura que vengan de otro sitio.
+// Rechaza peticiones de escritura que vengan de otro sitio. Nginx pasa el Host
+// original; X-Forwarded-Host no se usa porque lo puede escribir cualquiera.
 function checkOrigin(req) {
   const origin = req.headers.origin;
   if (!origin) return;
-  const host = req.headers['x-forwarded-host'] ?? req.headers.host;
-  if (new URL(origin).host !== host) throw new HttpError(403, 'Petición rechazada.', { code: 'bad_origin' });
+  let originHost = null;
+  try {
+    originHost = new URL(origin).host;
+  } catch {
+    // "Origin: null" y valores mal formados se rechazan igual que otro sitio.
+  }
+  if (originHost !== req.headers.host) throw new HttpError(403, 'Petición rechazada.', { code: 'bad_origin' });
 }
 
 export function createApp({ pool, config }) {

@@ -13,8 +13,8 @@ html {
 }
 
 ::-webkit-scrollbar {
-  width: 12px;
-  height: 12px;
+  width: var(--scrollbar-size);
+  height: var(--scrollbar-size);
 }
 ::-webkit-scrollbar-track {
   background: var(--color-scrollbar-track);
@@ -22,7 +22,7 @@ html {
 ::-webkit-scrollbar-thumb {
   background: var(--color-scrollbar);
   border-radius: var(--radius-md);
-  border: 3px solid var(--color-scrollbar-track);
+  border: var(--scrollbar-thumb-inset) solid var(--color-scrollbar-track);
 }
 
 body {
@@ -38,7 +38,7 @@ h1,
 h2,
 h3 {
   margin: 0;
-  line-height: 1.25;
+  line-height: var(--line-height-tight);
 }
 h1 {
   font-size: var(--font-size-xl);
@@ -59,7 +59,7 @@ a {
 
 :focus-visible {
   outline: var(--focus-width) solid var(--color-focus);
-  outline-offset: 2px;
+  outline-offset: var(--focus-offset);
 }
 
 .visually-hidden {
@@ -107,6 +107,9 @@ a {
   color: var(--color-primary);
   text-decoration: none;
   margin-right: auto;
+}
+.branch-slot {
+  display: contents;
 }
 .topbar-tools {
   display: flex;
@@ -240,7 +243,7 @@ main {
   background: var(--color-primary-soft);
 }
 .btn-small {
-  min-height: 2.25rem;
+  min-height: var(--control-height-sm);
   padding: 0 var(--space-3);
   font-size: var(--font-size-sm);
 }
@@ -300,7 +303,7 @@ main {
   border-radius: var(--radius-sm);
 }
 textarea.input {
-  min-height: 5rem;
+  min-height: var(--textarea-min-height);
   resize: vertical;
 }
 .input[aria-invalid='true'],
@@ -317,10 +320,10 @@ textarea.input {
   margin-bottom: var(--space-4);
 }
 .toolbar .field {
-  flex: 1 1 12rem;
+  flex: 1 1 var(--toolbar-field-min);
 }
 .toolbar .field-search {
-  flex: 2 1 16rem;
+  flex: 2 1 var(--toolbar-search-min);
 }
 
 /* Select propio */
@@ -357,8 +360,8 @@ textarea.input {
   flex: none;
   width: 0;
   height: 0;
-  border-left: 5px solid transparent;
-  border-right: 5px solid transparent;
+  border-left: var(--caret-size) solid transparent;
+  border-right: var(--caret-size) solid transparent;
   border-top: 6px solid var(--color-ink-muted);
 }
 .select-popup {
@@ -367,7 +370,7 @@ textarea.input {
   top: calc(100% + var(--space-1));
   left: 0;
   right: 0;
-  min-width: 12rem;
+  min-width: var(--popover-min-width);
   background: var(--color-surface);
   border: var(--border-width) solid var(--color-border-strong);
   border-radius: var(--radius-sm);
@@ -381,7 +384,7 @@ textarea.input {
   list-style: none;
   margin: 0;
   padding: 0;
-  max-height: 16rem;
+  max-height: var(--popover-max-height);
   overflow-y: auto;
 }
 .select-option {
@@ -394,8 +397,8 @@ textarea.input {
 }
 .select-option.active {
   background: var(--color-primary-soft);
-  outline: 2px solid var(--color-primary);
-  outline-offset: -2px;
+  outline: var(--active-outline-width) solid var(--color-primary);
+  outline-offset: calc(-1 * var(--active-outline-width));
 }
 .select-option .option-detail {
   display: block;
@@ -424,8 +427,8 @@ textarea.input {
 }
 .checkbox-box {
   flex: none;
-  width: 1.375rem;
-  height: 1.375rem;
+  width: var(--checkbox-size);
+  height: var(--checkbox-size);
   border: 2px solid var(--color-border-strong);
   border-radius: var(--radius-sm);
   background: var(--color-surface);
@@ -439,11 +442,11 @@ textarea.input {
 }
 .checkbox[aria-checked='true'] .checkbox-box::after {
   content: '';
-  width: 0.375rem;
-  height: 0.75rem;
+  width: var(--checkmark-width);
+  height: var(--checkmark-height);
   border: solid var(--color-on-primary);
-  border-width: 0 3px 3px 0;
-  transform: translateY(-1px) rotate(45deg);
+  border-width: 0 var(--checkmark-stroke) var(--checkmark-stroke) 0;
+  transform: translateY(var(--checkmark-nudge)) rotate(45deg);
 }
 
 /* Selector de fecha */
@@ -461,7 +464,7 @@ textarea.input {
   z-index: var(--z-popover);
   top: calc(100% + var(--space-1));
   left: 0;
-  width: 19rem;
+  width: var(--datepicker-width);
   max-width: calc(100vw - 2 * var(--space-4));
   background: var(--color-surface);
   border: var(--border-width) solid var(--color-border-strong);
@@ -479,7 +482,7 @@ textarea.input {
 .datepicker-grid {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  gap: 2px;
+  gap: var(--gap-hairline);
   text-align: center;
 }
 .datepicker-grid .dow {
@@ -488,7 +491,7 @@ textarea.input {
   padding: var(--space-1) 0;
 }
 .datepicker-day {
-  min-height: 2.25rem;
+  min-height: var(--control-height-sm);
   font: inherit;
   font-size: var(--font-size-sm);
   border: none;
@@ -513,7 +516,7 @@ textarea.input {
 
 .table-wrap {
   overflow: auto;
-  max-height: 70vh;
+  max-height: var(--table-max-height);
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-sm);
   background: var(--color-surface);
@@ -525,6 +528,7 @@ table {
 th,
 td {
   padding: var(--space-3);
+  overflow-wrap: anywhere;
   text-align: left;
   vertical-align: top;
   border-bottom: var(--border-width) solid var(--color-border);
@@ -615,7 +619,7 @@ tr.row-voided td {
   gap: var(--space-2);
 }
 .pagination-size .select {
-  width: 5.5rem;
+  width: var(--page-size-width);
 }
 
 /* Semáforo de vencimiento: forma + texto, el color solo refuerza. */
@@ -625,7 +629,7 @@ tr.row-voided td {
   align-items: center;
   gap: var(--space-2);
   padding: 0 var(--space-2);
-  min-height: 1.75rem;
+  min-height: var(--chip-height);
   border-radius: var(--radius-sm);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
@@ -633,8 +637,8 @@ tr.row-voided td {
 }
 .chip::before {
   content: '';
-  width: 0.625rem;
-  height: 0.625rem;
+  width: var(--chip-mark-size);
+  height: var(--chip-mark-size);
   flex: none;
 }
 .chip-expired {
@@ -693,7 +697,7 @@ tr.row-voided td {
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(var(--alert-tile-min), 1fr));
   gap: var(--space-3);
 }
 .alert-item a {
@@ -756,12 +760,12 @@ tr.row-voided td {
 }
 .spinner {
   display: inline-block;
-  width: 1.5rem;
-  height: 1.5rem;
-  border: 3px solid var(--color-border);
+  width: var(--spinner-size);
+  height: var(--spinner-size);
+  border: var(--spinner-stroke) solid var(--color-border);
   border-top-color: var(--color-primary);
   border-radius: 50%;
-  animation: spin 0.8s linear infinite;
+  animation: spin var(--duration-spin) linear infinite;
   vertical-align: middle;
 }
 @keyframes spin {
@@ -771,7 +775,7 @@ tr.row-voided td {
 }
 @media (prefers-reduced-motion: reduce) {
   .spinner {
-    animation-duration: 3s;
+    animation-duration: var(--duration-spin-reduced);
   }
 }
 
@@ -865,7 +869,7 @@ tr.row-voided td {
 }
 .toast {
   pointer-events: auto;
-  max-width: 28rem;
+  max-width: var(--toast-max);
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-sm);
   background: var(--color-ink);
@@ -899,7 +903,7 @@ tr.row-voided td {
 }
 .login .panel {
   width: 100%;
-  max-width: 24rem;
+  max-width: var(--login-max);
 }
 .login h1 {
   color: var(--color-primary);
@@ -931,7 +935,7 @@ tr.row-voided td {
 }
 
 .help {
-  max-width: 48rem;
+  max-width: var(--help-max);
 }
 .help h2 {
   margin-top: var(--space-6);

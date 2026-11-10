@@ -18,7 +18,7 @@ export function createSelect({
   ariaLabel,
 } = {}) {
   let current = options.find((o) => o.value === value) ?? null;
-  let items = options;
+  const items = options;
   let visible = [];
   let activeIndex = -1;
   let open = false;
@@ -228,11 +228,6 @@ export function createSelect({
     },
     setValue(newValue, option) {
       current = option ?? items.find((o) => o.value === newValue) ?? null;
-      renderValue();
-    },
-    setOptions(newOptions) {
-      items = newOptions;
-      if (current && !search) current = items.find((o) => o.value === current.value) ?? null;
       renderValue();
     },
     setInvalid(invalid) {

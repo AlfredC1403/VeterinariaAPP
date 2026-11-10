@@ -1,8 +1,9 @@
 import { hashPassword } from '../auth/password.js';
-import { HttpError, pageResult } from '../http/http.js';
-import { ValidationError, isUuid, validatePassword, validateUser } from '../domain/validation.js';
+import { HttpError } from '../http/http.js';
+import { ValidationError, isUuid, likePattern, validatePassword, validateUser } from '../domain/validation.js';
 import { audit } from './audit.js';
 import { requireBranch } from './catalog.js';
+import { queryPage } from './paging.js';
 
 const PUBLIC_COLUMNS = `u.id, u.username, u.full_name, u.role, u.branch_id, u.active, u.locked_until, u.created_at, b.name AS branch_name`;
 
@@ -27,15 +28,17 @@ async function findUser(db, id) {
 }
 
 export async function listUsers(db, paging, { q = '' } = {}) {
-  const { rows } = await db.query(
+  return queryPage(
+    db,
     `SELECT ${PUBLIC_COLUMNS}, count(*) OVER () AS total
        FROM users u LEFT JOIN branches b ON b.id = u.branch_id
       WHERE $1 = '' OR u.username ILIKE '%' || $1 || '%' OR u.full_name ILIKE '%' || $1 || '%'
       ORDER BY u.active DESC, lower(u.full_name)
       LIMIT $2 OFFSET $3`,
-    [q, paging.pageSize, paging.offset],
+    [likePattern(q)],
+    paging,
+    toPublic,
   );
-  return pageResult(rows.map(toPublic), rows.length ? Number(rows[0].total) : 0, paging);
 }
 
 async function countActiveAdmins(db, exceptId) {
@@ -65,7 +68,8 @@ export async function updateUser(db, actor, id, input) {
   if (!before) throw new HttpError(404, 'El usuario no existe.');
   const data = validateUser({ ...input, password: undefined }, { requirePassword: false });
   const active = input.active !== false;
-  if (data.branchId) await requireBranch(db, data.branchId);
+  // Una sucursal desactivada no impide editar o desactivar a sus cajeros; solo asignarla o reactivarlos en ella.
+  if (data.branchId && (data.branchId !== before.branchId || (active && !before.active))) await requireBranch(db, data.branchId);
   if (before.role === 'admin' && (data.role !== 'admin' || !active) && (await countActiveAdmins(db, id)) === 0) {
     throw new ValidationError({ role: 'Tiene que quedar al menos un administrador activo.' });
   }

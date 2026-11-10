@@ -1,3 +1,5 @@
+import { DEFAULT_PAGE_SIZE, PAGE_SIZES } from '../../public/js/shared/constants.js';
+
 export class HttpError extends Error {
   constructor(status, message, { code = 'error', fields } = {}) {
     super(message);
@@ -37,7 +39,12 @@ export function parseCookies(header = '') {
     const index = part.indexOf('=');
     if (index < 0) continue;
     const name = part.slice(0, index).trim();
-    if (name) cookies[name] = decodeURIComponent(part.slice(index + 1).trim());
+    if (!name) continue;
+    try {
+      cookies[name] = decodeURIComponent(part.slice(index + 1).trim());
+    } catch {
+      // Una cookie mal codificada se ignora; sin sesión, la petición responde 401.
+    }
   }
   return cookies;
 }
@@ -96,7 +103,11 @@ export function createRouter() {
         pathMatched = true;
         if (route.method !== method) continue;
         const params = {};
-        route.keys.forEach((key, i) => (params[key] = decodeURIComponent(m[i + 1])));
+        try {
+          route.keys.forEach((key, i) => (params[key] = decodeURIComponent(m[i + 1])));
+        } catch {
+          return { handler: null, pathMatched: false };
+        }
         return { handler: route.handler, params };
       }
       return { handler: null, pathMatched };
@@ -104,10 +115,8 @@ export function createRouter() {
   };
 }
 
-const PAGE_SIZES = [10, 25, 50];
-
 export function parsePage(query) {
-  const pageSize = PAGE_SIZES.includes(Number(query.get('pageSize'))) ? Number(query.get('pageSize')) : 25;
+  const pageSize = PAGE_SIZES.includes(Number(query.get('pageSize'))) ? Number(query.get('pageSize')) : DEFAULT_PAGE_SIZE;
   const page = Math.max(1, Math.min(100_000, Number.parseInt(query.get('page') ?? '1', 10) || 1));
   return { page, pageSize, offset: (page - 1) * pageSize };
 }

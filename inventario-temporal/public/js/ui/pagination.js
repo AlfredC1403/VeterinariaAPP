@@ -1,7 +1,6 @@
 import { h } from './dom.js';
 import { createSelect } from './select.js';
-
-export const PAGE_SIZES = [10, 25, 50];
+import { PAGE_SIZES } from '../shared/constants.js';
 
 // Paginación con tamaños 10, 25 y 50 (RD-19).
 export function pagination({ total, page, pageSize, pages, onChange }) {

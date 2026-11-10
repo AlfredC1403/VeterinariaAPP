@@ -3,14 +3,12 @@ import { session } from '../state.js';
 import { formatDate, formatDateTime, formatMoney, formatQuantityWithUnit } from '../shared/format.js';
 import { EXPIRY_LABELS } from '../shared/expiry.js';
 
-export const tz = () => session.me?.timeZone;
+const tz = () => session.me?.timeZone;
 export const money = (cents) => formatMoney(cents);
 export const qty = (milli, unit) => formatQuantityWithUnit(milli, unit);
 export const date = (value) => formatDate(value, tz());
 export const dateTime = (value) => formatDateTime(value, tz());
 export const today = () => session.me?.today;
-
-export const KIND_LABELS = { entry: 'Entrada', output: 'Salida', void: 'Anulación' };
 
 export function expiryChip(status, expiresOn) {
   const label = EXPIRY_LABELS[status] ?? EXPIRY_LABELS.none;

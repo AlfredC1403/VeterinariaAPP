@@ -87,7 +87,7 @@ test('el cajero crea un producto, registra entradas por lote y una salida que to
   const out = page.getByRole('dialog');
   await out.getByLabel(/Cantidad/).fill('20');
   await out.getByRole('button', { name: 'Guardar salida' }).click();
-  await out.getByText('No hay suficiente existencia. Disponible: 14.5 libra.').waitFor();
+  await out.getByText('No hay suficiente existencia. Disponible: 14.5 libras.').waitFor();
   await out.getByLabel(/Cantidad/).fill('5');
   await out.getByRole('button', { name: 'Guardar salida' }).click();
   await out.waitFor({ state: 'detached' });
@@ -159,5 +159,54 @@ test('un formulario con datos pide confirmación antes de cerrarse con Esc', asy
   await page.keyboard.press('Escape');
   await dialog.getByRole('button', { name: 'Descartar cambios' }).click();
   await dialog.waitFor({ state: 'detached' });
+  await context.close();
+});
+
+test('si la sesión vence con un formulario abierto, el login queda al frente y al volver a entrar el formulario sigue con lo escrito', async () => {
+  const { page, context, errors } = await openPage();
+  await login(page, 'caja', 'caja12345');
+  await page.goto(`${server.baseUrl}/#/inventario`);
+  await page.getByRole('link', { name: 'Alimento cachorro' }).click();
+  await page.getByRole('button', { name: 'Registrar entrada' }).click();
+  const entry = page.getByRole('dialog');
+  await entry.getByLabel(/Cantidad/).fill('1,000');
+  await entry.getByLabel(/Fecha de vencimiento/).fill('2027-08-01');
+  await entry.getByLabel('Lote').fill('L-B');
+
+  await db.pool.query(`UPDATE sessions SET last_seen_at = now() - interval '31 minutes' WHERE ended_at IS NULL`);
+  await entry.getByRole('button', { name: 'Guardar entrada' }).click();
+  await page.getByText(/el formulario vuelve con lo escrito/).waitFor();
+  assert.equal(await entry.isVisible(), false);
+  assert.equal(await page.getByLabel('Usuario').evaluate((el) => el === document.activeElement), true);
+
+  await page.getByLabel('Usuario').fill('caja');
+  await page.getByLabel('Contraseña').fill('caja12345');
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await entry.getByText(/Sesión iniciada de nuevo/).waitFor();
+  assert.equal(await entry.getByLabel(/Cantidad/).inputValue(), '1,000');
+  await entry.getByRole('button', { name: 'Guardar entrada' }).click();
+  await entry.waitFor({ state: 'detached' });
+  await page.getByText('Entrada guardada: 1,000 libras de Alimento cachorro.').waitFor();
+  assert.equal(await stock('Alimento cachorro'), '1016.500');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('un nombre largo sin espacios no ensancha la página ni la tabla en el celular', async () => {
+  const name = 'X'.repeat(120);
+  await db.pool.query(
+    `INSERT INTO products (name, category_id, unit, created_by) VALUES ($1, $2, 'unidad', (SELECT id FROM users WHERE username = 'admin'))`,
+    [name, data.categoryId],
+  );
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
+  await login(page, 'caja', 'caja12345');
+  await page.goto(`${server.baseUrl}/#/inventario`);
+  await page.getByRole('link', { name }).waitFor();
+  const fits = await page.evaluate(() => {
+    const wrap = document.querySelector('.table-wrap');
+    return document.documentElement.scrollWidth <= window.innerWidth && wrap.scrollWidth <= wrap.clientWidth;
+  });
+  assert.equal(fits, true);
   await context.close();
 });
