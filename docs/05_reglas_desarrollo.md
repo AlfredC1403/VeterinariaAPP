@@ -48,8 +48,11 @@ El resultado de cada revisión se resume en la descripción del pull request.
 - Los tres revisores terminaron y el validador cerró sus hallazgos.
 - La guía de ayuda está actualizada si el cambio se ve en pantalla (RD-11).
 - No quedan `TODO` sin una tarea concreta.
+- El PR está fusionado (RD-44).
 
 **RD-08. Un pull request por cambio.** Cada PR resuelve una sola cosa, se describe en español y dice cómo probarlo. Un error corregido incluye la prueba que lo reproducía.
+
+**RD-44. Fusión automática.** Cuando el validador cerró sus hallazgos, las pruebas pasan y el CI está en verde, el agente fusiona el PR sin esperar aprobación. Moises revisa los PR fusionados por su cuenta y comenta lo que haya que cambiar, que se hace en un PR nuevo.
 
 ## 4. Pruebas
 
