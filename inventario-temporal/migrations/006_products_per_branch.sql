@@ -1,37 +1,45 @@
 -- Cada producto es de una sola sucursal: lo que se crea o se cambia en una no aparece en las otras.
--- Un producto que ya se usaba en varias sucursales se copia una vez por sucursal, y cada copia
--- se queda con los lotes, precios y operaciones de su sucursal.
+-- Cada producto existente se copia una vez por sucursal, y cada copia se queda con los lotes,
+-- precios y operaciones de su sucursal.
 ALTER TABLE products ADD COLUMN branch_id uuid REFERENCES branches (id);
 
--- Sucursales de cada producto: donde tiene lotes, precio u operaciones, y la del cajero que lo creó.
--- Uno sin uso creado por el superadmin estaba en todas las sucursales y sigue en todas las activas.
+-- Antes, cada producto se veía en todas las sucursales. Para que ninguna pierda un producto ni una
+-- operación guardada sin internet, cada producto queda en todas las sucursales activas y en las que
+-- tienen lotes, precio u operaciones suyas. Cada sucursal desactiva después los que no use.
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM movements m JOIN operations o ON o.id = m.operation_id JOIN batches b ON b.id = m.batch_id
+     WHERE o.branch_id <> b.branch_id OR o.product_id <> b.product_id
+  ) THEN
+    RAISE EXCEPTION 'Hay movimientos cuyo lote es de otra sucursal u otro producto que su operación. Revisarlos antes de migrar.';
+  END IF;
+END $$;
+
 CREATE TEMP TABLE product_branch_map ON COMMIT DROP AS
-WITH used AS (
+WITH pairs AS (
   SELECT product_id, branch_id FROM batches
   UNION SELECT product_id, branch_id FROM product_prices
   UNION SELECT product_id, branch_id FROM operations
-  UNION SELECT p.id, u.branch_id FROM products p JOIN users u ON u.id = p.created_by WHERE u.role = 'cashier'
-), unused AS (
-  SELECT p.id AS product_id, b.id AS branch_id
-    FROM products p CROSS JOIN branches b
-   WHERE NOT EXISTS (SELECT 1 FROM used WHERE used.product_id = p.id)
-     AND (b.active OR NOT EXISTS (SELECT 1 FROM branches WHERE active))
-), pairs AS (
-  SELECT * FROM used UNION SELECT * FROM unused
+  UNION SELECT p.id, b.id FROM products p CROSS JOIN branches b
+         WHERE b.active OR NOT EXISTS (SELECT 1 FROM branches WHERE active)
+), first_use AS (
+  SELECT product_id, branch_id, min(occurred_at) AS first_at FROM operations GROUP BY product_id, branch_id
 )
--- El id original se queda en la sucursal del cajero que lo creó, o en la primera que lo usó.
+-- El id original se queda en la sucursal que usó el producto primero; si nadie lo usó, en la del
+-- cajero que lo creó. Así lo ya registrado conserva su id en la sucursal donde más se usa.
 SELECT pairs.product_id, pairs.branch_id,
        CASE WHEN row_number() OVER (
               PARTITION BY pairs.product_id
-              ORDER BY (pairs.branch_id = u.branch_id) DESC NULLS LAST,
-                       (SELECT min(o.created_at) FROM operations o
-                         WHERE o.product_id = pairs.product_id AND o.branch_id = pairs.branch_id) NULLS LAST,
+              ORDER BY f.first_at NULLS LAST,
+                       (pairs.branch_id = u.branch_id) DESC NULLS LAST,
                        pairs.branch_id
             ) = 1
             THEN pairs.product_id ELSE gen_random_uuid() END AS new_id
   FROM pairs
   JOIN products p ON p.id = pairs.product_id
-  LEFT JOIN users u ON u.id = p.created_by AND u.role = 'cashier';
+  LEFT JOIN users u ON u.id = p.created_by AND u.role = 'cashier'
+  LEFT JOIN first_use f ON f.product_id = pairs.product_id AND f.branch_id = pairs.branch_id;
 
 -- El nombre y el código pasan a repetirse entre sucursales, así que su unicidad es por sucursal.
 DROP INDEX products_code_key;
@@ -46,6 +54,12 @@ INSERT INTO products (id, code, name, category_id, unit, allows_fraction, tracks
 SELECT m.new_id, p.code, p.name, p.category_id, p.unit, p.allows_fraction, p.tracks_expiry, p.active, p.created_by,
        p.created_at, p.updated_at, m.branch_id
   FROM product_branch_map m JOIN products p ON p.id = m.product_id
+ WHERE m.new_id <> m.product_id;
+
+-- Cada copia queda en la auditoría, con el producto del que salió.
+INSERT INTO audit_log (branch_id, action, entity, entity_id, after_value)
+SELECT m.branch_id, 'product_split', 'product', m.new_id::text, jsonb_build_object('copiedFrom', m.product_id, 'name', p.name)
+  FROM product_branch_map m JOIN products p ON p.id = m.new_id
  WHERE m.new_id <> m.product_id;
 
 UPDATE batches b SET product_id = m.new_id

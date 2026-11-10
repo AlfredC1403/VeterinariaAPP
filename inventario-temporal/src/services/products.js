@@ -162,7 +162,7 @@ export async function getProduct(db, id, branchId, settings, today) {
       WHERE p.id = $2 AND p.branch_id = $1`,
     [branchId, id],
   );
-  if (!rows[0]) throw new HttpError(404, 'El producto no existe.');
+  if (!rows[0]) throw new HttpError(404, 'El producto no existe en esta sucursal. Buscarlo en el inventario.');
   const product = productRow(rows[0], settings, today);
   const batches = await db.query(
     `SELECT b.id, b.lot_code, to_char(b.expires_on, 'YYYY-MM-DD') AS expires_on, b.created_at,
@@ -270,7 +270,7 @@ export async function updateProduct(db, actor, branchId, id, input) {
   // Bloquea el producto para que una salida no cambie la existencia mientras se revisa la fracción.
   await db.query('SELECT id FROM products WHERE id = $1 AND branch_id = $2 FOR UPDATE', [id, branchId]);
   const before = await snapshot(db, id, branchId);
-  if (!before) throw new HttpError(404, 'El producto no existe.');
+  if (!before) throw new HttpError(404, 'El producto no existe en esta sucursal. Buscarlo en el inventario.');
   const data = validateProduct(input);
   if (data.salePriceCents === null && before.sale_price_cents !== null) {
     throw new ValidationError({ salePrice: 'El precio de venta no se puede dejar vacío. Escribir el precio.' });

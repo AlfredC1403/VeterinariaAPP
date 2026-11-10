@@ -4,7 +4,8 @@ import { copyFile, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createTestDatabase, newId } from '../helpers.js';
+import { client, createTestDatabase, newId, startServer } from '../helpers.js';
+import { createInitialSuperadmin } from '../../src/services/users.js';
 import { migrate } from '../../src/db/migrate.js';
 import { withCurrentProductId } from '../../src/services/inventory.js';
 
@@ -24,7 +25,7 @@ test('migración 006: un producto usado en varias sucursales queda copiado en ca
     const a = await branch('A');
     const b = await branch('B');
     const c = await branch('C');
-    await branch('Cerrada', false);
+    const closed = await branch('Cerrada', false);
     const user = async (username, role, branchId = null) =>
       (
         await one(`INSERT INTO users (username, full_name, password_hash, role, branch_id) VALUES ($1, $1, 'x', $2, $3) RETURNING id`, [
@@ -80,13 +81,14 @@ test('migración 006: un producto usado en varias sucursales queda copiado en ca
 
     assert.equal((await migrate(legacy.pool))[0], '006_products_per_branch.sql');
 
-    const copies = (await q('SELECT id, branch_id FROM products WHERE name = $1 ORDER BY branch_id = $2 DESC', ['Compartido', b])).rows;
-    assert.equal(copies.length, 2);
-    // El id original se queda en la sucursal del cajero que lo creó.
-    assert.deepEqual(copies[0], { id: shared, branch_id: b });
-    const copyA = copies[1];
-    assert.equal(copyA.branch_id, a);
-    assert.notEqual(copyA.id, shared);
+    const copies = new Map(
+      (await q('SELECT branch_id, id FROM products WHERE name = $1', ['Compartido'])).rows.map((r) => [r.branch_id, r.id]),
+    );
+    // Queda en las tres sucursales activas. El id original se queda en A, la que lo usó primero.
+    assert.deepEqual([...copies.keys()].sort(), [a, b, c].sort());
+    assert.equal(copies.get(a), shared);
+    const copyB = copies.get(b);
+    assert.notEqual(copyB, shared);
     const stockOf = async (productId, branchId) =>
       (
         await one(
@@ -95,36 +97,57 @@ test('migración 006: un producto usado en varias sucursales queda copiado en ca
           [productId, branchId],
         )
       ).stock;
-    assert.equal(await stockOf(shared, b), '3.000');
-    assert.equal(await stockOf(copyA.id, a), '0.000');
-    assert.equal(await stockOf(shared, a), '0');
+    assert.equal(await stockOf(shared, a), '0.000');
+    assert.equal(await stockOf(copyB, b), '3.000');
+    assert.equal(await stockOf(copies.get(c), c), '0');
     const opsA = (await q('SELECT kind, product_id FROM operations WHERE branch_id = $1 ORDER BY kind', [a])).rows;
     assert.deepEqual(opsA, [
-      { kind: 'entry', product_id: copyA.id },
-      { kind: 'void', product_id: copyA.id },
+      { kind: 'entry', product_id: shared },
+      { kind: 'void', product_id: shared },
     ]);
     const prices = (await q('SELECT product_id, branch_id, sale_price_cents FROM product_prices ORDER BY sale_price_cents')).rows;
     assert.deepEqual(
       prices.map((p) => [p.product_id, p.branch_id, Number(p.sale_price_cents)]),
       [
-        [copyA.id, a, 1000],
-        [shared, b, 1200],
+        [shared, a, 1000],
+        [copyB, b, 1200],
       ],
     );
 
-    // Sin uso y creado por el superadmin: estaba en todas, queda en las tres activas.
-    const unusedCopies = (await q('SELECT branch_id FROM products WHERE name = $1', ['Sin uso'])).rows.map((r) => r.branch_id).sort();
-    assert.deepEqual(unusedCopies, [a, b, c].sort());
-    assert.ok((await q('SELECT 1 FROM products WHERE id = $1', [unused])).rows.length);
-    // Usado solo en C: no se copia.
-    assert.deepEqual((await q('SELECT id, branch_id FROM products WHERE name = $1', ['Solo en C'])).rows, [{ id: onlyC, branch_id: c }]);
+    // Sin uso o usado en una sola sucursal: antes se veía en todas y sigue en todas las activas.
+    for (const [name, id] of [
+      ['Sin uso', unused],
+      ['Solo en C', onlyC],
+    ]) {
+      const rows = (await q('SELECT id, branch_id FROM products WHERE name = $1', [name])).rows;
+      assert.deepEqual(rows.map((r) => r.branch_id).sort(), [a, b, c].sort(), name);
+      assert.ok(rows.some((r) => r.id === id));
+    }
+    assert.equal((await one('SELECT branch_id FROM products WHERE id = $1', [onlyC])).branch_id, c);
+    assert.equal((await one(`SELECT count(*)::int AS n FROM audit_log WHERE action = 'product_split'`)).n, 6);
 
     // Lo registrado sin internet antes del cambio, con el id viejo, pasa a la copia de su sucursal.
     const actor = { id: superadmin, branchId: null };
-    assert.equal((await withCurrentProductId(legacy.pool, actor, { productId: shared, branchId: a })).productId, copyA.id);
-    assert.equal((await withCurrentProductId(legacy.pool, actor, { productId: shared, branchId: b })).productId, shared);
+    assert.equal((await withCurrentProductId(legacy.pool, actor, { productId: shared, branchId: b })).productId, copyB);
+    assert.equal((await withCurrentProductId(legacy.pool, actor, { productId: shared, branchId: a })).productId, shared);
     const cashierActor = { id: cashierB, branchId: b };
-    assert.equal((await withCurrentProductId(legacy.pool, cashierActor, { productId: shared })).productId, shared);
+    assert.equal((await withCurrentProductId(legacy.pool, cashierActor, { productId: shared })).productId, copyB);
+
+    // Por la API: una entrada guardada sin internet antes del cambio se sube a la copia de B, y reenviarla no la repite.
+    const server = await startServer(legacy.pool);
+    try {
+      await createInitialSuperadmin(legacy.pool, { username: 'nuevo.super', fullName: 'Nuevo', password: 'clave12345' });
+      const api = client(server.baseUrl);
+      await api.login('nuevo.super', 'clave12345');
+      const pending = { id: newId(), branchId: b, productId: shared, quantity: '2', reason: 'Compra' };
+      assert.equal((await api.post('/api/operations/entry', pending)).status, 201);
+      const again = await api.post('/api/operations/entry', pending);
+      assert.equal(again.status, 200);
+      assert.equal(again.data.duplicate, true);
+      assert.equal(await stockOf(copyB, b), '5.000');
+    } finally {
+      await server.close();
+    }
 
     // Las operaciones siguen sin poder editarse y el nombre se puede repetir en otra sucursal, no en la misma.
     await assert.rejects(q(`UPDATE operations SET reason = 'x'`), /no admite cambios/);
@@ -139,7 +162,7 @@ test('migración 006: un producto usado en varias sucursales queda copiado en ca
     );
     await q(
       `INSERT INTO products (name, code, category_id, unit, created_by, branch_id) VALUES ('Compartido', 'C-1', $1, 'unidad', $2, $3)`,
-      [categoryId, superadmin, c],
+      [categoryId, superadmin, closed],
     );
   } finally {
     await rm(dir, { recursive: true, force: true });

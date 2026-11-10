@@ -34,7 +34,7 @@ const FIELD_LABELS = {
   occurredAt: 'registrada sin conexión el',
 };
 const MONEY_FIELDS = new Set(['unitCostCents', 'salePriceCents', 'costCents', 'sale_price_cents', 'cost_cents']);
-const HIDDEN_FIELDS = new Set(['id', 'branchId', 'category_id', 'categoryId', 'createdAt', 'voidId']);
+const HIDDEN_FIELDS = new Set(['copiedFrom', 'id', 'branchId', 'category_id', 'categoryId', 'createdAt', 'voidId']);
 
 function formatValue(key, value, timeZone) {
   if (value === true) return 'sí';

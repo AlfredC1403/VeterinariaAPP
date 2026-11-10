@@ -1,6 +1,6 @@
 # Inventario temporal
 
-Aplicación web para llevar el inventario de cada sucursal mientras se desarrolla el sistema completo. Registra productos, precios por sucursal, entradas por lote con fecha de vencimiento, salidas que descuentan primero el lote que vence antes, y anulaciones. Muestra alertas de vencimiento y de existencia baja, guarda una auditoría de cada cambio y exporta inventario y movimientos a CSV.
+Aplicación web para llevar el inventario de cada sucursal mientras se desarrolla el sistema completo. Registra el catálogo de productos de cada sucursal con sus precios, entradas por lote con fecha de vencimiento, salidas que descuentan primero el lote que vence antes, y anulaciones. Muestra alertas de vencimiento y de existencia baja, guarda una auditoría de cada cambio y exporta inventario y movimientos a CSV.
 
 ## Stack
 
