@@ -128,15 +128,15 @@ export function renderHelp(container) {
         li('Marcar Se vende por fracción si se vende por libra o por pastilla suelta. Así acepta cantidades como 2.5.'),
         li('Marcar Tiene fecha de vencimiento si el producto vence. Así cada entrada pide la fecha.'),
         li(
-          'El precio de venta y el costo son de esta sucursal; cada sucursal tiene los suyos. Para guardar el costo hace falta el precio. Una vez guardado, el precio se puede cambiar pero no dejar vacío.',
+          'El producto queda solo en esta sucursal. Para guardar el costo hace falta el precio. Una vez guardado, el precio se puede cambiar pero no dejar vacío.',
         ),
         li('Hacer clic en Crear producto.'),
       ),
       p(
-        'El mismo producto aparece en todas las sucursales. Se edita desde su detalle, con Editar producto; el nombre, la categoría, la unidad y la casilla Producto activo cambian para todas las sucursales, y el precio y el costo solo para la sucursal en la que se edita. Un producto desactivado deja de aparecer en las búsquedas de todas las sucursales.',
+        'Cada sucursal tiene su propio catálogo. Lo que se crea o se cambia en una sucursal no aparece en las otras, y otra sucursal puede tener un producto con el mismo nombre o código. Un producto se edita desde su detalle, con Editar producto. Un producto desactivado deja de aparecer en las búsquedas de su sucursal. Al cambiar de sucursal con el producto abierto, se vuelve al inventario de la sucursal elegida.',
       ),
       p(
-        'Se vende por fracción no se puede desmarcar mientras alguna sucursal tenga existencia con decimales de ese producto. El aviso dice en qué sucursal; primero se ajusta la existencia a un número entero con una entrada o una salida con el motivo Ajuste por conteo.',
+        'Se vende por fracción no se puede desmarcar mientras el producto tenga existencia con decimales. Primero se ajusta la existencia a un número entero con una entrada o una salida con el motivo Ajuste por conteo.',
       ),
       capture('formulario de nuevo producto'),
 

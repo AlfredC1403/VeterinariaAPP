@@ -196,8 +196,9 @@ test('si la sesión vence con un formulario abierto, el login queda al frente y 
 test('un nombre largo sin espacios no ensancha la página ni la tabla en el celular', async () => {
   const name = 'X'.repeat(120);
   await db.pool.query(
-    `INSERT INTO products (name, category_id, unit, created_by) VALUES ($1, $2, 'unidad', (SELECT id FROM users WHERE username = 'super'))`,
-    [name, data.categoryId],
+    `INSERT INTO products (name, category_id, unit, created_by, branch_id)
+     VALUES ($1, $2, 'unidad', (SELECT id FROM users WHERE username = 'super'), $3)`,
+    [name, data.categoryId, data.b1],
   );
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const page = await context.newPage();

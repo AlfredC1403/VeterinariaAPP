@@ -242,3 +242,16 @@ test('un CSV que el servidor no logra preparar no culpa a la conexión, y al ven
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('cada sucursal tiene su catálogo: al cambiar de sucursal con un producto abierto se vuelve al inventario', async () => {
+  const { page, context, errors } = await open('super', 'super12345');
+  await page.goto(`${server.baseUrl}/#/producto/${productId}`);
+  await page.getByRole('heading', { name: LONG_NAME }).waitFor();
+  await page.getByRole('combobox', { name: 'Sucursal' }).click();
+  await page.getByRole('option', { name: 'Sucursal B' }).click();
+  await page.getByRole('heading', { name: 'Inventario', level: 1 }).waitFor();
+  assert.equal(new URL(page.url()).hash.split('?')[0], '#/inventario');
+  assert.equal(await page.getByText(LONG_NAME).count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

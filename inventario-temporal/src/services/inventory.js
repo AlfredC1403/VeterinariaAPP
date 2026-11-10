@@ -8,11 +8,13 @@ import { formatQuantityWithUnit } from '../../public/js/shared/format.js';
 import { audit } from './audit.js';
 import { queryPage } from './paging.js';
 
-async function lockProduct(db, productId) {
+// Solo los productos de la sucursal: el catálogo de cada sucursal es propio.
+async function lockProduct(db, productId, branchId) {
   if (!isUuid(productId)) throw new ValidationError({ productId: 'Seleccionar un producto.' });
-  const { rows } = await db.query('SELECT id, name, unit, allows_fraction, tracks_expiry, active FROM products WHERE id = $1 FOR UPDATE', [
-    productId,
-  ]);
+  const { rows } = await db.query(
+    'SELECT id, name, unit, allows_fraction, tracks_expiry, active FROM products WHERE id = $1 AND branch_id = $2 FOR UPDATE',
+    [productId, branchId],
+  );
   if (!rows[0]) throw new ValidationError({ productId: 'Seleccionar un producto.' });
   if (!rows[0].active) throw new ValidationError({ productId: 'El producto está desactivado. Activarlo antes de moverlo.' });
   return rows[0];
@@ -50,6 +52,16 @@ export async function findOwnOperation(db, actor, kind, input, voidsOperationId)
   return duplicateResult(rows[0], actor, kind, kind === 'void' ? voidsOperationId : input.productId);
 }
 
+// Al pasar a un catálogo por sucursal, las copias de un producto compartido recibieron id nuevo.
+// Lo registrado sin internet antes de ese cambio llega con el id viejo y se pasa a la copia de su sucursal.
+export async function withCurrentProductId(db, actor, input) {
+  if (!isUuid(input?.productId)) return input;
+  const branchId = isUuid(input.branchId) ? input.branchId : actor.branchId;
+  if (!branchId) return input;
+  const { rows } = await db.query('SELECT new_id FROM product_id_moves WHERE old_id = $1 AND branch_id = $2', [input.productId, branchId]);
+  return rows[0] ? { ...input, productId: rows[0].new_id } : input;
+}
+
 async function insertOperation(
   db,
   { id, branchId, productId, kind, reason, note = null, voidsOperationId = null, userId, occurredAt = null },
@@ -85,7 +97,7 @@ export async function registerEntry(db, actor, branchId, input) {
   requireOperationId(input.id);
   const dup = await existingOperation(db, input.id, actor, 'entry', input.productId);
   if (dup) return dup;
-  const product = await lockProduct(db, input.productId);
+  const product = await lockProduct(db, input.productId, branchId);
   const fields = {};
   const qty = parseQuantity(input.quantity, { allowFraction: product.allows_fraction });
   if (!qty.ok) fields.quantity = qty.error;
@@ -164,7 +176,7 @@ export async function registerOutput(db, actor, branchId, input, today) {
   requireOperationId(input.id);
   const dup = await existingOperation(db, input.id, actor, 'output', input.productId);
   if (dup) return dup;
-  const product = await lockProduct(db, input.productId);
+  const product = await lockProduct(db, input.productId, branchId);
   const fields = {};
   const qty = parseQuantity(input.quantity, { allowFraction: product.allows_fraction });
   if (!qty.ok) fields.quantity = qty.error;

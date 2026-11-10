@@ -254,7 +254,9 @@ function branchControl() {
         onChange: (value) => {
           setBranch(value);
           refreshCatalog(value);
-          route();
+          // El producto abierto es de la sucursal anterior: cada sucursal tiene su propio catálogo.
+          if (location.hash.startsWith('#/producto/')) location.hash = '#/inventario';
+          else route();
         },
       }).el
     : h('span', { class: 'branch-name' }, currentBranch()?.name ?? '');

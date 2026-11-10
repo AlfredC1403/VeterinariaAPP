@@ -169,7 +169,6 @@ describe('hora real de las operaciones registradas sin conexión', () => {
   test('una salida guardada sin conexión no se aplica si el cajero cambió de sucursal antes de subirla', async () => {
     const id = await createProduct();
     await entry({ productId: id, quantity: '2' });
-    await superadmin.post('/api/operations/entry', { id: newId(), branchId: data.b2, productId: id, quantity: '2', reason: 'Compra' });
     const pending = { id: newId(), branchId: data.b1, productId: id, quantity: '0.5', reason: 'Venta', occurredAt: ago(MINUTE) };
     const cashierUser = { username: 'caja', fullName: 'Cajero A', role: 'cashier' };
     const moved = await superadmin.put(`/api/users/${data.cashierId}`, { ...cashierUser, branchId: data.b2 });
@@ -179,7 +178,6 @@ describe('hora real de las operaciones registradas sin conexión', () => {
       assert.equal(res.status, 409);
       assert.match(res.data.error, /no es la de este usuario/);
       assert.equal((await superadmin.get(`/api/products/${id}?branchId=${data.b1}`)).data.stock, 2000);
-      assert.equal((await superadmin.get(`/api/products/${id}?branchId=${data.b2}`)).data.stock, 2000);
     } finally {
       await superadmin.put(`/api/users/${data.cashierId}`, { ...cashierUser, branchId: data.b1 });
     }
@@ -236,7 +234,10 @@ describe('catálogo para trabajar sin conexión', () => {
     const res = await cashier.get(`/api/inventory/catalog?branchId=${data.b2}`);
     assert.equal(res.data.items.find((p) => p.id === id).stock, 3000);
     const other = await superadmin.get(`/api/inventory/catalog?branchId=${data.b2}`);
-    assert.equal(other.data.items.find((p) => p.id === id).stock, 0);
+    assert.equal(
+      other.data.items.find((p) => p.id === id),
+      undefined,
+    );
     assert.equal((await client(server.baseUrl).get(`/api/inventory/catalog?branchId=${data.b1}`)).status, 401);
   });
 });
