@@ -2,7 +2,7 @@
 
 Estas reglas aplican a todo el código, las pantallas y los textos del sistema, incluida la web temporal de inventario. Cada regla tiene un código (`RD-xx`) para poder citarla en revisiones, commits y excepciones.
 
-Las reglas marcadas con **(propuesta)** están en borrador y todavía no son obligatorias. Las demás ya las decidió Moises.
+Todas las reglas están aprobadas por Moises y son obligatorias.
 
 ## 1. Cómo se aplican
 
@@ -16,7 +16,7 @@ Las reglas marcadas con **(propuesta)** están en borrador y todavía no son obl
 // Excepción a RD-12: el usuario lo pidió de esta forma (lista sin paginación en esta pantalla).
 ```
 
-**RD-04 (propuesta). Registro de excepciones.** Además del comentario, cada excepción se anota en `docs/excepciones.md` con la regla, el archivo, qué se pidió y la fecha. Un comentario en el código se pierde si alguien refactoriza; el registro permite revisarlas todas juntas.
+**RD-04. Registro de excepciones.** Además del comentario, cada excepción se anota en `docs/excepciones.md` con la regla, el archivo, qué se pidió y la fecha. Un comentario en el código se pierde si alguien refactoriza; el registro permite revisarlas todas juntas.
 
 ## 2. Skills obligatorias
 
@@ -28,8 +28,8 @@ Las reglas marcadas con **(propuesta)** están en borrador y todavía no son obl
 | `antislop-copywriting` | Todo texto que lee una persona: mensajes de la interfaz, validaciones, guías de ayuda, documentación. |
 | `antislop-ui` | Toda pantalla, componente o cambio visual. |
 | `documentacion-tecnica-es` | README y guías de instalación o despliegue. |
-| `antislop` **(propuesta)** | Siempre. Las tres skills anteriores dicen que se cargan junto con esta, que tiene las reglas base. |
-| `antislop-human` **(propuesta)** | Toda pantalla. Cubre contraste, uso con teclado, foco visible y estados. |
+| `antislop` | Siempre. Las tres skills anteriores dicen que se cargan junto con esta, que tiene las reglas base. |
+| `antislop-human` | Toda pantalla. Cubre contraste, uso con teclado, foco visible y estados. |
 
 ## 3. Flujo de cada cambio
 
@@ -42,25 +42,26 @@ Las reglas marcadas con **(propuesta)** están en borrador y todavía no son obl
 
 El resultado de cada revisión se resume en la descripción del pull request.
 
-**RD-07 (propuesta). Definición de terminado.** Un cambio está terminado cuando:
+**RD-07. Definición de terminado.** Un cambio está terminado cuando:
 
 - Las pruebas pasan, incluidas las nuevas.
 - Los tres revisores terminaron y el validador cerró sus hallazgos.
 - La guía de ayuda está actualizada si el cambio se ve en pantalla (RD-11).
 - No quedan `TODO` sin una tarea concreta.
 
-**RD-08 (propuesta). Un pull request por cambio.** Cada PR resuelve una sola cosa, se describe en español y dice cómo probarlo. Un error corregido incluye la prueba que lo reproducía.
+**RD-08. Un pull request por cambio.** Cada PR resuelve una sola cosa, se describe en español y dice cómo probarlo. Un error corregido incluye la prueba que lo reproducía.
 
 ## 4. Pruebas
 
 **RD-09. Pruebas unitarias siempre.** Todo código nuevo o modificado lleva sus pruebas unitarias en el mismo PR.
 
-**RD-10 (propuesta). Pruebas según el riesgo.**
+**RD-10. Pruebas según el riesgo.**
 
 - Pruebas de integración para todo lo que toca la base de datos y la sincronización.
 - Pruebas de punta a punta para los flujos críticos: venta, pago mixto, anulación, cierre de caja, entrada de inventario y sincronización después de estar sin internet.
 - Ninguna prueba se desactiva ni se salta para que el build pase.
 - Todo cálculo de dinero, peso o stock se prueba con decimales y con redondeo.
+- La lógica de negocio tiene al menos 80 % de cobertura. En la interfaz no se exige un porcentaje.
 
 ## 5. Guía de ayuda
 
@@ -68,7 +69,7 @@ El resultado de cada revisión se resume en la descripción del pull request.
 
 **RD-12. Las guías son solo texto por ahora.** Las capturas se agregan cuando exista la versión final de la aplicación.
 
-**RD-13 (propuesta). Marcas para capturas.** Donde irá una captura se deja una marca de texto, para encontrarlas todas después:
+**RD-13. Marcas para capturas.** Donde irá una captura se deja una marca de texto, para encontrarlas todas después:
 
 ```text
 [Captura pendiente: pantalla de venta con un producto agregado]
@@ -78,17 +79,17 @@ El resultado de cada revisión se resume en la descripción del pull request.
 
 **RD-14. Colores y tipografía.** Se definen más adelante. Si el estilo de la web temporal le gusta a Moises, puede quedar como base.
 
-**RD-15 (propuesta). Colores y medidas centralizados desde el inicio.** Ningún color, tamaño de letra o espaciado se escribe directo en un componente. Todo sale de variables (tokens) en un solo archivo, para cambiar la paleta después sin tocar cada pantalla.
+**RD-15. Colores y medidas centralizados desde el inicio.** Ningún color, tamaño de letra o espaciado se escribe directo en un componente. Todo sale de variables (tokens) en un solo archivo, para cambiar la paleta después sin tocar cada pantalla.
 
 **RD-16. Tamaño del modal según su contenido.**
 
 | Tamaño | Cuándo |
 |---|---|
-| Pequeño | Solo informativo o una confirmación. |
-| Mediano | Formulario de hasta 6 campos. |
-| Grande | Formulario de más de 6 campos, o con tablas o varias secciones. |
+| Pequeño | Informativo, confirmación, o hasta 2 campos. |
+| Mediano | De 3 a 6 campos. |
+| Grande | Más de 6 campos, o con tablas o varias secciones. |
 
-**RD-17 (propuesta). Comportamiento de los modales.**
+**RD-17. Comportamiento de los modales.**
 
 - Un modal con datos escritos no se cierra al hacer clic afuera. `Esc` o **Cancelar** piden confirmación si hay cambios sin guardar.
 - No se abre un modal encima de otro.
@@ -96,7 +97,7 @@ El resultado de cada revisión se resume en la descripción del pull request.
 
 **RD-18. Siempre paginación.** No hay listas infinitas ni tablas que crecen hacia abajo sin límite.
 
-**RD-19 (propuesta). Detalles de la paginación.**
+**RD-19. Detalles de la paginación.**
 
 - Tamaños de página 10, 25 y 50. Por defecto 25.
 - Al volver del detalle de un registro, la lista conserva la página, los filtros y la búsqueda.
@@ -106,25 +107,24 @@ El resultado de cada revisión se resume en la descripción del pull request.
 
 - Select, combobox y menús desplegables.
 - Barras de desplazamiento, con los colores de la aplicación.
-- **(propuesta)** Selector de fecha, checkbox, radio, interruptores, tooltips y avisos. Nunca `alert()`, `confirm()` ni `prompt()`.
+- Selector de fecha, checkbox, radio, interruptores, tooltips y avisos. Nunca `alert()`, `confirm()` ni `prompt()`.
 
-**RD-21 (propuesta). Los controles propios funcionan con teclado.** Un select propio se abre con `Enter` o `Espacio`, se recorre con las flechas, filtra al escribir y se cierra con `Esc`. Los controles propios se hacen una sola vez en una librería de componentes y se reutilizan; ninguna pantalla crea su propia versión.
+**RD-21. Los controles propios funcionan con teclado.** Un select propio se abre con `Enter` o `Espacio`, se recorre con las flechas, filtra al escribir y se cierra con `Esc`. Los controles propios se hacen una sola vez en una librería de componentes y se reutilizan; ninguna pantalla crea su propia versión.
 
-**RD-22 (propuesta). Mensajes al usuario.**
+**RD-22. Mensajes al usuario.**
 
 - La validación aparece junto al campo, en el momento, y dice cómo corregirlo: "La cantidad tiene que ser mayor que 0", no "Dato inválido".
 - Nunca se muestra un error técnico (códigos, trazas, "Error 500"). Se muestra qué pasó y qué hacer, y el detalle técnico va al log.
 - Una acción que termina bien muestra una confirmación breve.
+- Los textos son impersonales, sin tú ni usted: "Ingresar la cantidad", "Venta guardada", "Seleccionar un método de pago".
 
-**RD-23 (propuesta). Toda pantalla tiene sus estados.** Cargando, vacío (con la acción que lo llena), error (con qué hacer) y sin conexión.
+**RD-23. Toda pantalla tiene sus estados.** Cargando, vacío (con la acción que lo llena), error (con qué hacer) y sin conexión.
 
-**RD-24 (propuesta). Venta rápida con teclado.** Como las sucursales no tienen lector de código de barras, la pantalla de venta se puede usar entera sin mouse: atajos para buscar producto, cambiar cantidad, elegir método de pago y cobrar. Los atajos se listan en la guía de ayuda.
+**RD-24. Venta rápida con teclado.** Como las sucursales no tienen lector de código de barras, la pantalla de venta se puede usar entera sin mouse: atajos para buscar producto, cambiar cantidad, elegir método de pago y cobrar. Los atajos se listan en la guía de ayuda.
 
-**RD-25 (propuesta). Formatos fijos.** Moneda, fechas, horas, pesos y cantidades se muestran siempre con el mismo formato, salido de una sola función por tipo. El formato concreto queda en las decisiones pendientes.
+**RD-25. Formatos fijos.** Moneda, fechas, horas, pesos y cantidades se muestran siempre con el mismo formato, salido de una sola función por tipo. La moneda es lempiras con el formato `L 1,250.00` y la fecha va como año, mes, día: `aaaa-mm-dd`.
 
 ## 7. Datos y robustez
-
-Todas son **(propuesta)**.
 
 **RD-26. El dinero nunca es decimal flotante.** Se guarda en centavos como entero, o con un tipo decimal exacto. Lo mismo aplica a pesos y cantidades fraccionadas (libras, pastillas sueltas).
 
@@ -140,9 +140,22 @@ Todas son **(propuesta)**.
 
 **RD-32. Validación en dos capas.** La interfaz valida para ayudar al usuario, y la capa de datos vuelve a validar. Los permisos se comprueban en la capa de datos, no solo ocultando botones.
 
-**RD-33. Auditoría.** Cambios de precio, descuentos, anulaciones, ajustes de inventario y diferencias de caja guardan quién, cuándo, valor anterior y valor nuevo.
+**RD-33. Auditoría completa.** Cada registro de auditoría guarda usuario, sucursal, fecha y hora, acción, valor anterior y valor nuevo. Se auditan:
 
-**RD-34. Respaldos.** La base local de cada sucursal se respalda sola todos los días, y se prueba que el respaldo se puede restaurar. Antes de cada actualización del sistema se hace un respaldo.
+- Inicio y cierre de sesión, y los intentos fallidos.
+- Creación, cambio y desactivación de usuarios, roles y permisos.
+- Creación y cambio de productos, servicios, precios, costos y stock mínimo.
+- Descuentos, cambios de precio al cobrar y ventas a crédito.
+- Anulaciones, con su motivo.
+- Entradas y ajustes de inventario, con su motivo.
+- Apertura y cierre de caja, retiros de efectivo para gastos y diferencias en el cuadre.
+
+La auditoría no se puede editar ni borrar desde el sistema.
+
+**RD-34. Copia diaria de la base de datos.** El cliente no quiere un servicio de respaldos ni OneDrive, así que el sistema hace lo siguiente:
+
+- Aplicación final: una vez al día crea una copia de la base de datos local en una carpeta aparte del mismo equipo (no en USB). Se guarda una sola copia; cada copia nueva reemplaza la anterior para no llenar el disco. La copia nueva se escribe completa y se comprueba antes de reemplazar la anterior, para que un fallo a mitad de la copia no deje el equipo sin ninguna. También se crea una copia antes de cada actualización del sistema.
+- Web temporal de inventario: respaldo automático diario y prueba de que el respaldo se puede restaurar.
 
 **RD-35. Sin pantallas en blanco.** Un error inesperado muestra un mensaje y permite seguir trabajando. El error se guarda en un log local con fecha, usuario y pantalla.
 
@@ -154,8 +167,6 @@ Todas son **(propuesta)**.
 
 ## 8. Código y repositorio
 
-Todas son **(propuesta)**.
-
 **RD-39. Formato y lint automáticos.** El proyecto tiene formateador y linter configurados, y el CI ejecuta lint y pruebas en cada PR. Un PR con el CI en rojo no se integra.
 
 **RD-40. Dependencias justificadas.** Cada librería nueva se justifica en el PR. No se agrega una librería para algo que se resuelve con pocas líneas.
@@ -164,13 +175,4 @@ Todas son **(propuesta)**.
 
 **RD-42. Novedades por versión.** Cada versión entregada tiene una lista de cambios escrita para el cliente, en lenguaje de usuario, sin términos técnicos.
 
-## 9. Decisiones pendientes
-
-| # | Pregunta | Recomendación |
-|---|---|---|
-| 1 | ¿Se aprueban las reglas marcadas como propuesta? | Sí, todas; se quitan las que no convenzan. |
-| 2 | ¿La interfaz le habla al usuario de tú o de usted? | Usted, por ser un negocio y personal de distintas edades. |
-| 3 | ¿Idioma del código (variables, funciones, tablas)? | Inglés para el código y español para términos del negocio que no tienen buena traducción. |
-| 4 | ¿Formato de moneda y fecha? | `L 1,250.00` y `dd/mm/aaaa`. Confirmar la moneda con el cliente. |
-| 5 | ¿Un modal con 1 o 2 campos (por ejemplo, el motivo de una anulación) es pequeño o mediano? | Pequeño. |
-| 6 | ¿Las pruebas tienen un porcentaje mínimo de cobertura? | 80 % en la lógica de negocio, sin exigirlo en la interfaz. |
+**RD-43. Idioma del código.** Variables, funciones, clases, tablas y columnas van en inglés. Los términos del negocio que no tienen buena traducción quedan en español.
