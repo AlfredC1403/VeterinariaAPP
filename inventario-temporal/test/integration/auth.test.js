@@ -381,3 +381,28 @@ test('create-superadmin crea el superadmin desde la terminal; create-admin ya no
     (error) => error.code === 1 && /create-admin ahora se llama create-superadmin/.test(error.stdout),
   );
 });
+
+test('una petición que espera a otro usuario que el de la cookie se rechaza sin tocar nada', async () => {
+  const c = client(server.baseUrl);
+  await c.login('caja', 'caja12345');
+  const me = (await c.get('/api/auth/me')).data.user;
+
+  const same = await c.get(`/api/inventory?branchId=${data.b1}`, { 'X-User-Id': me.id });
+  assert.equal(same.status, 200);
+
+  const other = await c.post(
+    '/api/operations/entry',
+    { id: '00000000-0000-4000-8000-000000000001', productId: '00000000-0000-4000-8000-000000000002', quantity: '1', reason: 'Compra' },
+    { 'X-User-Id': data.superadminId },
+  );
+  assert.equal(other.status, 409);
+  assert.equal(other.data.code, 'user_changed');
+  assert.match(other.data.error, /otro usuario/);
+
+  // Los datos de la sesión también: así una pestaña que se quedó con el usuario anterior no lo toma por el nuevo.
+  assert.equal((await c.get('/api/auth/me', { 'X-User-Id': data.superadminId })).status, 409);
+
+  // Entrar y cerrar sesión no se rechazan: hay que poder salir y volver a entrar.
+  const logout = await c.post('/api/auth/logout', {}, { 'X-User-Id': data.superadminId });
+  assert.equal(logout.status, 200);
+});

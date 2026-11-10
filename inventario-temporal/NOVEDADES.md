@@ -5,6 +5,11 @@
 - Anular un movimiento mientras otra persona registra una salida del mismo producto ya no falla con "No se pudo completar la acción": las dos se guardan, una después de la otra.
 - Si un movimiento ya se había guardado pero la respuesta no llegó, al volver a enviarlo la herramienta dice que ya quedó registrado, aunque mientras tanto hayan cambiado al usuario de sucursal. Antes podía decir que no se registró, y al registrarlo de nuevo quedaba repetido.
 - Los caracteres invisibles que a veces llegan al pegar texto en una nota, un lote o un nombre se quitan al guardar. Antes podían impedir que se guardara el movimiento, y si era un movimiento hecho sin internet, también los que venían detrás.
+- Lo registrado sin internet se sube siempre a nombre de quien lo registró. Antes, si en otra pestaña del mismo navegador se cerraba sesión y entraba otra persona, lo pendiente podía quedar a nombre de esa otra persona.
+- Si en otra pestaña entra otra persona, la pestaña que seguía abierta con el usuario anterior muestra la pantalla de entrada con un aviso al volver a usarla, en vez de seguir guardando a nombre de quien entró después.
+- Una operación sin subir que el servidor no logra guardar después de 3 intentos queda con error y se puede reintentar. Las que vienen detrás se siguen subiendo; antes quedaban todas esperando.
+- Si una subida se queda sin respuesta, se corta a los 20 segundos y se vuelve a intentar, en vez de dejar todo lo pendiente esperando.
+- Con la herramienta abierta en varias pestañas, la sesión ya no se cierra por inactividad mientras se trabaja en cualquiera de ellas.
 
 ## Versión 0.4.3
 

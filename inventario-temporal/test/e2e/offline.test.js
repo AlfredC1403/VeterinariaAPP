@@ -320,3 +320,82 @@ test('si el rol cambia mientras estaba sin conexión, al volver internet la barr
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('lo que un cajero dejó sin subir no se sube a nombre de otro que entró en otra pestaña del mismo navegador', async () => {
+  const productId = await productWithStock('Jarabe dos pestañas', '2');
+  const superadmin = client(server.baseUrl);
+  await superadmin.login('super', 'super12345');
+  const created = await superadmin.post('/api/users', {
+    username: 'cajab',
+    fullName: 'Cajera B',
+    role: 'cashier',
+    branchId: data.b1,
+    password: 'cajab12345',
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+
+  const { page, context, errors } = await openReadyPage();
+  await context.route('**/api/**', (route) => route.fulfill({ status: 502, body: '' }));
+  await page.keyboard.press('Alt+E');
+  const entry = page.getByRole('dialog', { name: 'Registrar entrada' });
+  await pickProduct(page, entry, 'Jarabe dos pestañas');
+  await entry.getByLabel(/Cantidad/).fill('3');
+  await entry.getByRole('button', { name: 'Guardar entrada' }).click();
+  await indicator(page, '1 pendiente').waitFor();
+
+  // En otra pestaña, Cajero A cierra sesión y entra Cajera B. La cookie de sesión es la misma.
+  await context.unroute('**/api/**');
+  await page.route('**/api/**', (route) => route.fulfill({ status: 502, body: '' }));
+  const other = await context.newPage();
+  // Esta pestaña tampoco llega a subirla: así queda pendiente al cambiar de usuario.
+  await other.route('**/api/operations/**', (route) => route.fulfill({ status: 502, body: '' }));
+  await other.goto(server.baseUrl);
+  await other.getByRole('button', { name: 'Cerrar sesión' }).click();
+  await other.getByRole('dialog', { name: 'Cerrar sesión' }).getByRole('button', { name: 'Cerrar sesión' }).click();
+  await other.getByLabel('Usuario').fill('cajab');
+  await other.getByLabel('Contraseña').fill('cajab12345');
+  await other.getByRole('button', { name: 'Entrar' }).click();
+  await indicator(other, '1 de otro usuario').waitFor();
+
+  // Vuelve el servidor para la primera pestaña: no sube la entrada de A con la sesión de B.
+  await page.unroute('**/api/**');
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await page.getByText('En este navegador se entró con otro usuario. Iniciar sesión de nuevo para seguir.').waitFor();
+  assert.equal(await stock(productId), '2.000');
+
+  await page.getByLabel('Usuario').fill('caja');
+  await page.getByLabel('Contraseña').fill('caja12345');
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await indicator(page, 'Sincronizado').waitFor();
+  assert.equal(await stock(productId), '5.000');
+  const { rows } = await db.pool.query(
+    `SELECT u.username FROM operations o JOIN users u ON u.id = o.user_id WHERE o.product_id = $1 AND o.kind = 'entry' ORDER BY o.created_at`,
+    [productId],
+  );
+  assert.deepEqual(
+    rows.map((r) => r.username),
+    ['caja', 'caja'],
+  );
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('una pestaña sin usar no cierra la sesión mientras se trabaja en otra pestaña', async () => {
+  const { page, context, errors } = await openReadyPage({ beforeOpen: (p) => p.clock.install() });
+  // Lo que guarda la otra pestaña al usarse: su hora de último uso, compartida en el navegador.
+  await page.evaluate(async () => {
+    const { saveLastActivity } = await import('/js/offline/sync.js');
+    await saveLastActivity(Date.now() + 30 * 60_000);
+  });
+  await page.clock.fastForward('31:00');
+  await page.clock.runFor(20_000);
+  assert.equal(await page.getByLabel('Usuario').count(), 0);
+  await page.getByRole('navigation', { name: 'Secciones' }).waitFor();
+
+  // Sin uso en ninguna pestaña, se cierra como siempre.
+  await page.clock.fastForward('31:00');
+  await page.clock.runFor(20_000);
+  await page.getByText('La sesión terminó por inactividad. Iniciar sesión de nuevo.').waitFor();
+  assert.deepEqual(errors, []);
+  await context.close();
+});

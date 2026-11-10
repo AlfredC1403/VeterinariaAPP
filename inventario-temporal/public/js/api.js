@@ -8,7 +8,7 @@ export class ApiError extends Error {
   }
 }
 
-const listeners = { unauthenticated: new Set(), connection: new Set() };
+const listeners = { unauthenticated: new Set(), userChanged: new Set(), connection: new Set() };
 
 export function onApiEvent(name, listener) {
   listeners[name].add(listener);
@@ -27,18 +27,40 @@ function offlineError() {
   });
 }
 
-export async function api(path, { method = 'GET', body, query } = {}) {
+// AbortSignal.timeout no existe en navegadores anteriores a 2022.
+function timeoutSignal(ms) {
+  if (typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(ms);
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), ms);
+  return controller.signal;
+}
+
+// Usuario con el que se abrió esta pestaña; el servidor rechaza la petición si la cookie es de otro.
+let sessionUserId = null;
+
+export function setApiUser(userId) {
+  sessionUserId = userId ?? null;
+}
+
+// `userId` lo pasa la cola sin conexión: cada operación se sube a nombre de quien la registró.
+// `timeoutMs` corta una petición que no responde para que no trabe la cola; cuenta como sin conexión.
+export async function api(path, { method = 'GET', body, query, userId, timeoutMs } = {}) {
   const url = new URL(path, location.origin);
   for (const [key, value] of Object.entries(query ?? {})) {
     if (value !== undefined && value !== null && value !== '') url.searchParams.set(key, value);
   }
+  const expectedUser = userId ?? sessionUserId;
+  const headers = {};
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (expectedUser) headers['X-User-Id'] = expectedUser;
   let response;
   try {
     response = await fetch(url, {
       method,
       credentials: 'same-origin',
-      headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
+      headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: timeoutMs ? timeoutSignal(timeoutMs) : undefined,
     });
   } catch {
     throw offlineError();
@@ -50,6 +72,8 @@ export async function api(path, { method = 'GET', body, query } = {}) {
   const data = await response.json().catch(() => null);
   if (!response.ok) {
     if (response.status === 401 && path !== '/api/auth/login') emit('unauthenticated', data?.error);
+    // Solo si el usuario esperado era el de esta pestaña; una operación de otro usuario en la cola no cierra esta sesión.
+    if (data?.code === 'user_changed' && !userId) emit('userChanged', data.error);
     throw new ApiError(data?.error ?? 'No se pudo completar la acción. Volver a intentar en un momento.', {
       status: response.status,
       code: data?.code,
