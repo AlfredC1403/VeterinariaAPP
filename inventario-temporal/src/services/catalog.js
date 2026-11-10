@@ -1,6 +1,7 @@
 import { HttpError } from '../http/http.js';
 import { ValidationError, cleanText, isUuid } from '../domain/validation.js';
 import { parseQuantity, quantityFromDb, quantityToDb } from '../../public/js/shared/quantity.js';
+import { queryPage } from './paging.js';
 import { audit } from './audit.js';
 
 export async function getSettings(db) {
@@ -43,9 +44,19 @@ export async function updateSettings(db, actor, input) {
   return after;
 }
 
-export async function listBranches(db, { includeInactive = false } = {}) {
-  const { rows } = await db.query(`SELECT id, name, active FROM branches ${includeInactive ? '' : 'WHERE active'} ORDER BY lower(name)`);
+export async function listBranches(db) {
+  const { rows } = await db.query('SELECT id, name, active FROM branches WHERE active ORDER BY lower(name)');
   return rows;
+}
+
+export function listBranchesPage(db, paging) {
+  return queryPage(
+    db,
+    `SELECT id, name, active, count(*) OVER () AS total FROM branches ORDER BY lower(name), id LIMIT $1 OFFSET $2`,
+    [],
+    paging,
+    ({ id, name, active }) => ({ id, name, active }),
+  );
 }
 
 export async function requireBranch(db, branchId) {

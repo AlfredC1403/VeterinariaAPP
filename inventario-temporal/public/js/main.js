@@ -5,10 +5,9 @@ import { createDrawer } from './ui/drawer.js';
 import { icon } from './ui/icons.js';
 import { brandMark } from './ui/brand.js';
 import { discardModal, isModalOpen, openModal, resumeModal, suspendModal } from './ui/modal.js';
-import { toast } from './ui/toast.js';
+import { clearToasts, toast } from './ui/toast.js';
 import { errorState, loadingState } from './ui/states.js';
 import { can, currentBranch, onMeChange, session, setBranch, setMe } from './state.js';
-import { todayLocal } from './shared/format.js';
 import { ROLE_LABELS } from './shared/constants.js';
 import { idleExpired } from './shared/idle.js';
 import { initials } from './shared/text.js';
@@ -123,6 +122,7 @@ function expireSession(message, formMessage) {
   suspendedFormUserId = hadForm ? session.me.user.id : null;
   session.me = null;
   session.offline = false;
+  clearToasts();
   showLogin(hadForm ? formMessage : message);
 }
 
@@ -295,11 +295,14 @@ function renderShell() {
   const sidebar = h(
     'div',
     { class: 'sidebar', id: 'sidebar' },
-    h('div', { class: 'sidebar-brand' }, closeButton, h('a', { href: '#/inicio', class: 'brand-link' }, brandMark())),
+    h('div', { class: 'sidebar-brand' }, closeButton, h('a', { href: '#/inicio', class: 'brand-link', onclick: closeDrawer }, brandMark())),
     h(
       'nav',
       { class: 'nav', 'aria-label': 'Secciones' },
-      navItems().map((item) => h('a', { href: item.href, dataset: { nav: item.key } }, icon(item.icon), h('span', {}, item.label))),
+      // Tocar la sección en la que ya se está no cambia la dirección, así que el cajón se cierra aquí.
+      navItems().map((item) =>
+        h('a', { href: item.href, dataset: { nav: item.key }, onclick: closeDrawer }, icon(item.icon), h('span', {}, item.label)),
+      ),
     ),
     h(
       'div',
@@ -382,11 +385,17 @@ async function route() {
     if (match.r.nav !== 'admin') return;
   }
   const refresh = () => route();
+  // Cada pantalla se dibuja en su propio contenedor: si se cambia de sección mientras carga, la
+  // anterior termina de dibujarse en un contenedor que ya no está en la página.
+  const screen = h('div', { class: 'screen' });
+  main.replaceChildren(screen);
   try {
-    await match.r.render(main, { params, query: new URLSearchParams(queryString), refresh });
+    await match.r.render(screen, { params, query: new URLSearchParams(queryString), refresh });
   } catch (error) {
     reportError(error);
-    main.replaceChildren(errorState({ message: 'Algo falló al mostrar esta pantalla. Volver a intentar o ir a Inicio.' }, refresh));
+    if (screen.isConnected) {
+      screen.replaceChildren(errorState({ message: 'Algo falló al mostrar esta pantalla. Volver a intentar o ir a Inicio.' }, refresh));
+    }
   }
 }
 
@@ -417,7 +426,7 @@ async function start() {
     }
     // Excepción a RD-31: sin conexión se entra con el usuario guardado en el navegador, como pidió Moises.
     session.offline = true;
-    setMe({ ...saved, today: todayLocal(saved.timeZone) });
+    setMe(saved);
   }
   lastActivitySavedAt = 0;
   recordActivity();

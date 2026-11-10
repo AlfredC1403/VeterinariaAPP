@@ -98,7 +98,9 @@ export function renderHelp(container) {
         ),
         li('La lista se muestra por páginas de 10, 25 o 50 productos. Al volver de un producto se conserva la página y los filtros.'),
         li('Los botones Entrada y Salida de cada fila registran el movimiento de ese producto. El administrador no los tiene.'),
-        li('Al hacer clic en un producto se abre su detalle.'),
+        li(
+          'Al hacer clic en un producto se abre su detalle. Sus lotes y sus movimientos se muestran por páginas de 25, que se pueden cambiar a 10 o 50.',
+        ),
       ),
       capture('lista de inventario con filtros'),
 
@@ -181,6 +183,10 @@ export function renderHelp(container) {
         {},
         li('Descargar inventario (CSV) baja la existencia por lote en un archivo que abre Excel.'),
         li('Descargar movimientos (CSV) baja todo el historial de la sucursal.'),
+        li('Si la sesión terminó, al descargar aparece la pantalla de entrada con el aviso La sesión terminó.'),
+        li(
+          'Si el servidor no logra preparar el archivo, aparece el aviso El servidor no pudo preparar el archivo: volver a intentar en unos minutos.',
+        ),
       ),
       capture('lista de movimientos con filtros'),
 
@@ -212,7 +218,7 @@ export function renderHelp(container) {
           'Usuarios: crear usuarios de cualquier rol, cambiar su rol, su sucursal o su contraseña, y desactivarlos. Solo el cajero lleva sucursal. Debajo de Rol, el formulario resume qué puede hacer cada uno. Siempre queda al menos un superadmin activo: al último no se le puede cambiar el rol ni desactivarlo, y el aviso aparece junto al Rol o junto a Usuario activo, según lo que se cambió.',
         ),
         li(
-          'Sucursales: crear sucursales, cambiarles el nombre y desactivarlas. El selector de sucursal se actualiza al guardar. Los cajeros de una sucursal desactivada no pueden entrar, pero se pueden editar o desactivar; su sucursal aparece marcada como desactivada.',
+          'Sucursales: crear sucursales, cambiarles el nombre y desactivarlas. La lista se muestra por páginas de 10, 25 o 50 sucursales. El selector de sucursal se actualiza al guardar. Los cajeros de una sucursal desactivada no pueden entrar, pero se pueden editar o desactivar; su sucursal aparece marcada como desactivada.',
         ),
         li(
           'Alertas y categorías: días de los avisos de vencimiento, existencia mínima para el aviso de existencia baja (con 0 solo avisa de los agotados) y categorías de productos.',

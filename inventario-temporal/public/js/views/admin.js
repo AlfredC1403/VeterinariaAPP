@@ -25,15 +25,20 @@ const TABS = [
 function pagedList({ key, path, columns, emptyText }) {
   const state = loadListState(key, { page: 1, pageSize: DEFAULT_PAGE_SIZE });
   const el = h('div', {});
+  // Solo se dibuja la respuesta de la última carga: una más lenta de un filtro anterior se descarta.
+  let loadToken = 0;
   async function load() {
     el.replaceChildren(loadingState());
+    const token = ++loadToken;
     let data;
     try {
       data = await api(path, { query: { page: state.page, pageSize: state.pageSize } });
     } catch (error) {
+      if (token !== loadToken) return;
       el.replaceChildren(errorState(error, load));
       return;
     }
+    if (token !== loadToken) return;
     if (data.total === 0) return el.replaceChildren(emptyState(emptyText));
     if (state.page > data.pages) {
       state.page = data.pages;

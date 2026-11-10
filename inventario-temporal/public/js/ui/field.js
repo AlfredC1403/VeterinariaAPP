@@ -51,9 +51,15 @@ export function applyFieldErrors(fields, errors = {}) {
   return Boolean(first);
 }
 
-// Muestra el error del servidor: por campo si los trae, si no arriba del formulario.
+// Muestra el error del servidor: por campo si los trae, si no arriba del formulario. Un error de un
+// campo que el formulario no tiene (por ejemplo, el producto ya elegido) también va arriba, con su texto.
 // Devuelve false para que el modal quede abierto.
 export function showServerError(modal, fields, error) {
-  if (!error.fields || !applyFieldErrors(fields, error.fields)) modal.setFormError(error.message);
+  const shown = error.fields ? applyFieldErrors(fields, error.fields) : false;
+  const elsewhere = Object.entries(error.fields ?? {})
+    .filter(([key, message]) => message && !fields[key])
+    .map(([, message]) => message);
+  if (elsewhere.length) modal.setFormError(elsewhere.join(' '));
+  else if (!shown) modal.setFormError(error.message);
   return false;
 }

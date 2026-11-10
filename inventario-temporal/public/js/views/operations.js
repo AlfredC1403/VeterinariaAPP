@@ -1,4 +1,4 @@
-import { api } from '../api.js';
+import { api, notifySessionExpired } from '../api.js';
 import { h } from '../ui/dom.js';
 import { field } from '../ui/field.js';
 import { createSelect } from '../ui/select.js';
@@ -37,17 +37,22 @@ export function operationsList({ listKey, productId = null, filtersEl = null, ge
     load();
   }
 
+  // Solo se dibuja la respuesta de la última carga: una más lenta de un filtro anterior se descarta.
+  let loadToken = 0;
   async function load() {
     results.replaceChildren(loadingState());
+    const token = ++loadToken;
     let data;
     try {
       data = await api('/api/operations', {
         query: { branchId: session.branchId, productId, page: state.page, pageSize: state.pageSize, ...getFilters() },
       });
     } catch (error) {
+      if (token !== loadToken) return;
       results.replaceChildren(errorState(error, load));
       return;
     }
+    if (token !== loadToken) return;
     if (data.total === 0) {
       results.replaceChildren(
         emptyState(productId ? 'Este producto todavía no tiene movimientos en esta sucursal.' : 'No hay movimientos con estos filtros.'),
@@ -121,7 +126,11 @@ export function operationsList({ listKey, productId = null, filtersEl = null, ge
 async function download(path, filename) {
   try {
     const response = await fetch(`${path}?branchId=${encodeURIComponent(session.branchId)}`, { credentials: 'same-origin' });
-    if (!response.ok) throw new Error();
+    if (response.status === 401) return notifySessionExpired();
+    if (!response.ok) {
+      toast('El servidor no pudo preparar el archivo. Volver a intentar en unos minutos.', { type: 'error' });
+      return;
+    }
     const blob = await response.blob();
     const link = h('a', { href: URL.createObjectURL(blob), download: filename });
     document.body.append(link);
@@ -138,8 +147,8 @@ export async function renderOperations(container) {
   const filters = loadListState('operations-filters', { kind: null, from: '', to: '' });
   const save = () => saveListState('operations-filters', filters);
   const kind = createSelect({ options: KIND_OPTIONS, value: filters.kind, onChange: (v) => apply({ kind: v }) });
-  const from = createDatePicker({ label: 'Desde', value: filters.from, today: today(), onChange: (v) => applyDates({ from: v }) });
-  const to = createDatePicker({ label: 'Hasta', value: filters.to, today: today(), onChange: (v) => applyDates({ to: v }) });
+  const from = createDatePicker({ label: 'Desde', value: filters.from, today, onChange: applyDates });
+  const to = createDatePicker({ label: 'Hasta', value: filters.to, today, onChange: applyDates });
   const fromField = field({ label: 'Desde', control: from });
   const toField = field({ label: 'Hasta', control: to });
 
@@ -149,7 +158,8 @@ export async function renderOperations(container) {
     list.resetPage();
   }
 
-  function applyDates(changes) {
+  // Se aplican los dos valores visibles juntos: un Hasta rechazado antes queda aplicado al corregir Desde.
+  function applyDates() {
     fromField.setError(from.error());
     toField.setError(to.error());
     if (from.error() || to.error()) return;
@@ -157,7 +167,7 @@ export async function renderOperations(container) {
       toField.setError('La fecha Hasta tiene que ser igual o posterior a Desde.');
       return;
     }
-    apply(changes);
+    apply({ from: from.value, to: to.value });
   }
 
   const list = operationsList({
