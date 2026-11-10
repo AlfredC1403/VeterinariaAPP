@@ -1,6 +1,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  MAX_SERVER_FAILURES,
   QUEUE_STATUS,
   classifyFailure,
   createSyncQueue,
@@ -315,6 +316,42 @@ describe('cola de operaciones sin conexión', () => {
   });
 });
 
+describe('fallas del servidor y cambio de usuario', () => {
+  test('una operación que el servidor no puede guardar queda con error tras varios intentos y no traba las demás', async () => {
+    const { queue, sent } = setup({ bad: httpError(500, 'x') });
+    await queue.add(operation({ id: 'bad' }));
+    await queue.add(operation({ id: 'good' }));
+    for (let i = 1; i < MAX_SERVER_FAILURES; i += 1) {
+      assert.deepEqual(await queue.sync('u1'), { status: 'offline', sent: 0, failed: 0 });
+    }
+    assert.deepEqual(await queue.sync('u1'), { status: 'done', sent: 1, failed: 1 });
+    assert.deepEqual(sent, [...Array(MAX_SERVER_FAILURES).fill('bad'), 'good']);
+    const [bad] = await queue.list();
+    assert.equal(bad.status, QUEUE_STATUS.error);
+    assert.equal(bad.retryable, true);
+    assert.match(bad.error, /varios intentos/);
+
+    // Al reintentar, vuelve a tener todos sus intentos.
+    assert.equal(await queue.retry('bad'), true);
+    assert.deepEqual(await queue.sync('u1'), { status: 'offline', sent: 0, failed: 0 });
+    assert.equal((await queue.list())[0].status, QUEUE_STATUS.pending);
+  });
+
+  test('si la sesión ya es de otro usuario, la operación sigue pendiente y la cola no se pausa', async () => {
+    let changed = true;
+    const { queue } = setup({
+      a: () => (changed ? Object.assign(httpError(409, 'otro usuario'), { code: 'user_changed' }) : undefined),
+    });
+    await queue.add(operation({ id: 'a' }));
+    assert.deepEqual(await queue.sync('u1'), { status: 'user_changed', sent: 0, failed: 0 });
+    const [item] = await queue.list();
+    assert.equal(item.status, QUEUE_STATUS.pending);
+    assert.equal(item.error, null);
+    changed = false;
+    assert.deepEqual(await queue.sync('u1'), { status: 'done', sent: 1, failed: 0 });
+  });
+});
+
 describe('clasificación de respuestas', () => {
   test('qué se reintenta, qué pausa y qué queda con error', () => {
     assert.equal(classifyFailure(offlineError()), 'retry-later');
@@ -322,7 +359,11 @@ describe('clasificación de respuestas', () => {
     assert.equal(classifyFailure(httpError(429, 'x')), 'retry-later');
     assert.equal(classifyFailure(httpError(408, 'x')), 'retry-later');
     assert.equal(classifyFailure(undefined), 'retry-later');
+    assert.equal(classifyFailure(httpError(502, 'x')), 'retry-later');
+    assert.equal(classifyFailure(httpError(504, 'x')), 'retry-later');
+    assert.equal(classifyFailure(httpError(500, 'x')), 'server-error');
     assert.equal(classifyFailure(httpError(401, 'x')), 'paused');
+    assert.equal(classifyFailure(Object.assign(httpError(409, 'x'), { code: 'user_changed' })), 'other-user');
     for (const status of [400, 403, 404, 409, 422]) assert.equal(classifyFailure(httpError(status, 'x')), 'failed');
   });
 

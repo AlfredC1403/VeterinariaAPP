@@ -332,6 +332,16 @@ function checkOrigin(req) {
   if (originHost !== req.headers.host) throw new HttpError(403, 'Petición rechazada.', { code: 'bad_origin' });
 }
 
+// La pestaña envía el usuario que cree tener. La cookie es una sola para todo el navegador: si en
+// otra pestaña se entró con otro usuario, lo que esta pestaña envíe quedaría a nombre de ese otro.
+function checkExpectedUser(req, pathname, session) {
+  const expected = req.headers['x-user-id'];
+  if (!expected || !session || pathname.startsWith('/api/auth/') || expected === session.user.id) return;
+  throw new HttpError(409, 'En este navegador se entró con otro usuario. Iniciar sesión de nuevo para seguir.', {
+    code: 'user_changed',
+  });
+}
+
 export function createApp({ pool, config }) {
   const router = buildRoutes();
   return async function handle(req, res) {
@@ -349,6 +359,7 @@ export function createApp({ pool, config }) {
       if (req.method !== 'GET') checkOrigin(req);
       const cookies = parseCookies(req.headers.cookie);
       const session = await resolveSession(pool, cookies[SESSION_COOKIE], { idleMinutes: config.sessionIdleMinutes });
+      checkExpectedUser(req, url.pathname, session);
       ctx = { pool, config, session, ip, query: url.searchParams, params: {}, body: () => readJson(req) };
       const { handler, params, pathMatched } = router.match(req.method, url.pathname);
       if (!handler) {

@@ -36,6 +36,10 @@ export function renderHelp(container) {
         li(
           `La sesión se cierra sola después de ${session.me.idleMinutes} minutos sin usar la herramienta. Si había un formulario abierto, se oculta y aparece la pantalla de entrada; al entrar de nuevo con el mismo usuario, el formulario vuelve con lo escrito y falta hacer clic en Guardar. Si entra otro usuario, el formulario se descarta.`,
         ),
+        li('Con la herramienta abierta en varias pestañas, la sesión solo se cierra por inactividad cuando no se usó ninguna de ellas.'),
+        li(
+          'La sesión es una sola para todo el navegador. Si en otra pestaña se cierra sesión y entra otra persona, esta pestaña vuelve a la pantalla de entrada con el aviso En este navegador se entró con otro usuario. Nada de lo que se haga en ella queda a nombre de la otra persona.',
+        ),
         li('Para salir, usar Cerrar sesión, abajo en el menú de la izquierda.'),
       ),
       capture('pantalla de inicio de sesión'),
@@ -261,6 +265,9 @@ export function renderHelp(container) {
         ),
         li(
           'N con error: el servidor no aceptó esas operaciones, por ejemplo porque ya no hay existencia suficiente para una salida. Las demás se siguen subiendo.',
+        ),
+        li(
+          'Si el servidor falla 3 veces seguidas con la misma operación, esa queda con error y se puede reintentar más tarde; las que vienen detrás se siguen subiendo.',
         ),
         li(
           'N de otro usuario: hay operaciones de otra persona que trabajó en este equipo. Se suben cuando esa persona vuelva a entrar aquí.',

@@ -7,14 +7,22 @@ import { parseQuantity } from './quantity.js';
 export const QUEUE_ENDPOINTS = { entry: '/api/operations/entry', output: '/api/operations/output' };
 export const QUEUE_STATUS = { pending: 'pending', error: 'error' };
 
-const RETRY_LATER_STATUSES = new Set([0, 408, 429]);
+// 502, 503 y 504 son de nginx con la app detenida: es lo mismo que no tener conexión.
+const RETRY_LATER_STATUSES = new Set([0, 408, 429, 502, 503, 504]);
 const DEFAULT_ERROR = 'El servidor no aceptó la operación.';
+// Tras estas fallas del servidor seguidas, la operación queda con error para que no trabe las de atrás.
+export const MAX_SERVER_FAILURES = 3;
+const SERVER_FAILURE_MESSAGE =
+  'El servidor no pudo guardar esta operación después de varios intentos. Reintentar más tarde; si vuelve a fallar, avisar al superadmin.';
 
-// Qué hacer con un envío fallido: esperar y reintentar, pausar hasta volver a entrar, o marcarlo con error.
+// Qué hacer con un envío fallido: esperar y reintentar, pausar hasta volver a entrar, dejarla para
+// cuando entre su usuario, contar una falla del servidor o marcarla con error.
 export function classifyFailure(error) {
   const status = error?.status ?? 0;
-  if (error?.offline || RETRY_LATER_STATUSES.has(status) || status >= 500) return 'retry-later';
+  if (error?.offline || RETRY_LATER_STATUSES.has(status)) return 'retry-later';
+  if (status >= 500) return 'server-error';
   if (status === 401) return 'paused';
+  if (error?.code === 'user_changed') return 'other-user';
   return 'failed';
 }
 
@@ -131,10 +139,23 @@ export function createSyncQueue({ store, send, withLock = (work) => work(), chan
       } catch (error) {
         const action = classifyFailure(error);
         if (action === 'retry-later') return { ...result, status: 'offline' };
+        // La sesión del navegador ya es de otro usuario: lo de este espera a que vuelva a entrar.
+        if (action === 'other-user') return { ...result, status: 'user_changed' };
         if (action === 'paused') {
           paused = true;
           notify();
           return { ...result, status: 'paused' };
+        }
+        if (action === 'server-error') {
+          const serverFailures = (item.serverFailures ?? 0) + 1;
+          if (serverFailures < MAX_SERVER_FAILURES) {
+            await store.put({ ...item, serverFailures });
+            return { ...result, status: 'offline' };
+          }
+          await store.put({ ...item, status: QUEUE_STATUS.error, error: SERVER_FAILURE_MESSAGE, retryable: true, serverFailures: 0 });
+          result.failed += 1;
+          notify();
+          continue;
         }
         await store.put({ ...item, status: QUEUE_STATUS.error, error: failureMessage(error), retryable: isRetryable(error) });
         result.failed += 1;

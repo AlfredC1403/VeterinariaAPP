@@ -3,10 +3,12 @@ import { QUEUE_ENDPOINTS, createSyncQueue, queueCounts } from '../shared/sync-qu
 import { cacheStore, queueStore } from './store.js';
 
 export const SYNC_INTERVAL_MS = 30_000;
+// Un envío que no responde en este tiempo se reintenta en la siguiente vuelta.
+const SEND_TIMEOUT_MS = 20_000;
 
 export const queue = createSyncQueue({
   store: queueStore,
-  send: (item) => api(QUEUE_ENDPOINTS[item.kind], { method: 'POST', body: item.body }),
+  send: (item) => api(QUEUE_ENDPOINTS[item.kind], { method: 'POST', body: item.body, userId: item.userId, timeoutMs: SEND_TIMEOUT_MS }),
   withLock: navigator.locks ? (work) => navigator.locks.request('inventario-sync', work) : undefined,
   channel: typeof BroadcastChannel === 'function' ? new BroadcastChannel('inventario-queue') : null,
 });

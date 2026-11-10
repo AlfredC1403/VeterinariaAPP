@@ -1,4 +1,4 @@
-import { api, onApiEvent } from './api.js';
+import { api, onApiEvent, setApiUser } from './api.js';
 import { h } from './ui/dom.js';
 import { createSelect } from './ui/select.js';
 import { createDrawer } from './ui/drawer.js';
@@ -53,6 +53,9 @@ const IDLE_CHECK_MS = 15_000;
 // Mismo corte que en app.css: debajo de este ancho el menú lateral es un cajón.
 const DRAWER_QUERY = '(max-width: 79.9375rem)';
 const OFFLINE_ENTRY_MESSAGE = 'Sin conexión con el servidor. Para entrar en este equipo hace falta internet.';
+const USER_CHANGED_MESSAGE = 'En este navegador se entró con otro usuario. Iniciar sesión de nuevo para seguir.';
+const USER_CHANGED_FORM_MESSAGE =
+  'En este navegador se entró con otro usuario. Al iniciar sesión de nuevo con el mismo usuario, el formulario vuelve con lo escrito.';
 
 const ROUTES = [
   { pattern: /^#\/inicio$/, nav: 'inicio', render: renderHome },
@@ -124,8 +127,16 @@ function expireSession(message, formMessage) {
   showLogin(hadForm ? formMessage : message);
 }
 
-function checkIdle() {
+// La sesión del servidor es la misma en todas las pestañas: antes de cerrarla se revisa el último
+// uso guardado por cualquiera de ellas, no solo el de esta.
+async function checkIdle() {
   if (!session.me || !idleExpired(lastActivityAt, session.me.idleMinutes)) return;
+  const shared = await lastActivity();
+  if (!session.me) return;
+  if (!idleExpired(shared, session.me.idleMinutes)) {
+    lastActivityAt = shared;
+    return;
+  }
   expireSession(
     'La sesión terminó por inactividad. Iniciar sesión de nuevo.',
     'La sesión terminó por inactividad. Al iniciar sesión de nuevo con el mismo usuario, el formulario vuelve con lo escrito.',
@@ -179,6 +190,11 @@ async function reconnect() {
   } catch {
     return false;
   }
+  // Mientras esta pestaña estaba sin conexión, en otra se pudo entrar con otro usuario.
+  if (me.user.id !== session.me?.user.id) {
+    expireSession(USER_CHANGED_MESSAGE, USER_CHANGED_FORM_MESSAGE);
+    return true;
+  }
   session.offline = false;
   setMe(me);
   const roleChanged = me.user.role !== shellRole;
@@ -215,6 +231,11 @@ async function syncTick() {
     const userId = session.me?.user.id;
     if (!userId || !(await countsFor(userId)).pending) return;
     const result = await queue.sync(userId);
+    // La cookie ya es de otro usuario que entró en otra pestaña; si esta pestaña sigue con el mismo, queda vencida.
+    if (result.status === 'user_changed' && session.me?.user.id === userId) {
+      expireSession(USER_CHANGED_MESSAGE, USER_CHANGED_FORM_MESSAGE);
+      return;
+    }
     if (result.sent) refreshCatalog(session.branchId);
     const message = syncMessage(result);
     if (message && !isQueuePanelOpen()) toast(message, { type: result.failed ? 'error' : 'info', key: 'sync' });
@@ -447,7 +468,13 @@ onApiEvent('unauthenticated', (message) => {
   );
 });
 // Al crear o desactivar sucursales desde Administración, el selector se actualiza sin recargar.
+// La cookie de sesión no se borra aquí: es del otro usuario, que sigue trabajando en otra pestaña.
+onApiEvent('userChanged', (message) => {
+  if (!session.me) return;
+  expireSession(message ?? USER_CHANGED_MESSAGE, USER_CHANGED_FORM_MESSAGE);
+});
 onMeChange((me) => {
+  setApiUser(me.user.id);
   if (branchSlot && session.me) branchSlot.replaceChildren(branchControl());
   if (!session.offline) cacheMe(me);
 });
