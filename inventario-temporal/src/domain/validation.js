@@ -57,8 +57,12 @@ export function validateOccurredAt(value, now = new Date()) {
   return { ok: true, value: new Date(time).toISOString() };
 }
 
+// PostgreSQL rechaza el carácter nulo; los demás de control llegan al pegar texto y no se ven.
+// eslint-disable-next-line no-control-regex -- buscar estos caracteres es justo lo que se quiere.
+const CONTROL_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
+
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? value.replace(CONTROL_CHARS, '').trim() : '';
 }
 
 // Escapa los comodines de LIKE para que % y _ escritos en una búsqueda se busquen tal cual.

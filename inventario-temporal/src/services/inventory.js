@@ -18,16 +18,36 @@ async function lockProduct(db, productId) {
   return rows[0];
 }
 
-// Si la operación ya existe (reintento), devuelve la existente en vez de duplicarla.
-// El bloqueo por id hace que dos envíos simultáneos del mismo id se atiendan uno tras otro.
-async function existingOperation(db, id, actor, kind) {
-  await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [id]);
-  const { rows } = await db.query('SELECT id, kind, user_id FROM operations WHERE id = $1', [id]);
-  if (!rows[0]) return null;
-  if (rows[0].kind !== kind || rows[0].user_id !== actor.id) {
+// Un id repetido solo cuenta como reintento si es del mismo usuario, del mismo tipo y sobre el
+// mismo producto u operación; si no, es otra operación con un id reutilizado y se rechaza.
+function duplicateResult(row, actor, kind, target) {
+  // PostgreSQL devuelve los uuid en minúsculas; el cliente los puede mandar en mayúsculas.
+  const expected = typeof target === 'string' ? target.toLowerCase() : target;
+  const sameTarget = kind === 'void' ? row.voids_operation_id === expected : row.product_id === expected;
+  if (row.kind !== kind || row.user_id !== actor.id || !sameTarget) {
     throw new HttpError(409, 'Esta operación ya se registró. Recargar la pantalla para ver el estado actual.', { code: 'conflict' });
   }
-  return { id, duplicate: true };
+  return { id: row.id, duplicate: true, branchId: row.branch_id };
+}
+
+const OPERATION_LOOKUP = 'SELECT id, kind, user_id, product_id, branch_id, voids_operation_id FROM operations WHERE id = $1';
+
+// Si la operación ya existe (reintento), devuelve la existente en vez de duplicarla.
+// El bloqueo por id hace que dos envíos simultáneos del mismo id se atiendan uno tras otro.
+async function existingOperation(db, id, actor, kind, target) {
+  await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [id]);
+  const { rows } = await db.query(OPERATION_LOOKUP, [id]);
+  return rows[0] ? duplicateResult(rows[0], actor, kind, target) : null;
+}
+
+// Se consulta antes de los permisos y la sucursal: si la operación ya se guardó y después le
+// cambiaron la sucursal o el rol al usuario, el reintento tiene que responder que ya quedó
+// registrada; un rechazo haría que la persona la registrara otra vez.
+export async function findOwnOperation(db, actor, kind, input, voidsOperationId) {
+  if (!isUuid(input?.id)) return null;
+  const { rows } = await db.query(OPERATION_LOOKUP, [input.id]);
+  if (!rows[0]) return null;
+  return duplicateResult(rows[0], actor, kind, kind === 'void' ? voidsOperationId : input.productId);
 }
 
 async function insertOperation(
@@ -63,7 +83,7 @@ function requireOperationId(id) {
 
 export async function registerEntry(db, actor, branchId, input) {
   requireOperationId(input.id);
-  const dup = await existingOperation(db, input.id, actor, 'entry');
+  const dup = await existingOperation(db, input.id, actor, 'entry', input.productId);
   if (dup) return dup;
   const product = await lockProduct(db, input.productId);
   const fields = {};
@@ -142,7 +162,7 @@ async function lockedBatchStock(db, productId, branchId) {
 
 export async function registerOutput(db, actor, branchId, input, today) {
   requireOperationId(input.id);
-  const dup = await existingOperation(db, input.id, actor, 'output');
+  const dup = await existingOperation(db, input.id, actor, 'output', input.productId);
   if (dup) return dup;
   const product = await lockProduct(db, input.productId);
   const fields = {};
@@ -192,7 +212,7 @@ export async function registerOutput(db, actor, branchId, input, today) {
 export async function voidOperation(db, actor, operationId, input) {
   if (!isUuid(operationId)) throw new HttpError(404, 'La operación no existe.');
   requireOperationId(input.id);
-  const dup = await existingOperation(db, input.id, actor, 'void');
+  const dup = await existingOperation(db, input.id, actor, 'void', operationId);
   if (dup) return dup;
   const reason = cleanText(input.reason, 1000);
   if (!reason) throw new ValidationError({ reason: 'Ingresar el motivo de la anulación.' });
@@ -211,6 +231,8 @@ export async function voidOperation(db, actor, operationId, input) {
   const already = await db.query('SELECT 1 FROM operations WHERE voids_operation_id = $1', [operationId]);
   if (already.rows.length) throw new HttpError(409, 'Esta operación ya estaba anulada.', { code: 'already_voided' });
 
+  // Mismo orden de bloqueo que entradas y salidas (producto, luego lotes) para no trabarse con ellas.
+  await db.query('SELECT id FROM products WHERE id = $1 FOR UPDATE', [original.product_id]);
   await lockBatches(db, original.product_id, original.branch_id);
   const movements = await db.query(
     `SELECT m.batch_id, m.quantity::text AS quantity,
