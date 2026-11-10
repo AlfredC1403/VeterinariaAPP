@@ -10,6 +10,11 @@
 - Una operación sin subir que el servidor no logra guardar después de 3 intentos queda con error y se puede reintentar. Las que vienen detrás se siguen subiendo; antes quedaban todas esperando.
 - Si una subida se queda sin respuesta, se corta a los 20 segundos y se vuelve a intentar, en vez de dejar todo lo pendiente esperando.
 - Con la herramienta abierta en varias pestañas, la sesión ya no se cierra por inactividad mientras se trabaja en cualquiera de ellas.
+- Después de 5 contraseñas equivocadas, el usuario queda bloqueado 15 minutos solo en el equipo desde donde se intentó. Desde otro equipo puede seguir entrando. Antes, alguien que probara contraseñas podía dejar sin entrar al dueño de la cuenta en todos los equipos.
+- Un usuario que no existe se bloquea igual que uno que sí existe, así los intentos no muestran qué usuarios hay.
+- Si se intenta entrar muchas veces seguidas desde el mismo equipo, la pantalla de entrada pide esperar un minuto.
+- Al cambiar la contraseña de un usuario se le quita el bloqueo.
+- La prueba diaria de que el respaldo se puede restaurar ya no puede usarse para dar permisos de más a la base de datos.
 
 ## Versión 0.4.3
 
