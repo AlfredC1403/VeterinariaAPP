@@ -295,11 +295,14 @@ function renderShell() {
   const sidebar = h(
     'div',
     { class: 'sidebar', id: 'sidebar' },
-    h('div', { class: 'sidebar-brand' }, closeButton, h('a', { href: '#/inicio', class: 'brand-link' }, brandMark())),
+    h('div', { class: 'sidebar-brand' }, closeButton, h('a', { href: '#/inicio', class: 'brand-link', onclick: closeDrawer }, brandMark())),
     h(
       'nav',
       { class: 'nav', 'aria-label': 'Secciones' },
-      navItems().map((item) => h('a', { href: item.href, dataset: { nav: item.key } }, icon(item.icon), h('span', {}, item.label))),
+      // Tocar la sección en la que ya se está no cambia la dirección, así que el cajón se cierra aquí.
+      navItems().map((item) =>
+        h('a', { href: item.href, dataset: { nav: item.key }, onclick: closeDrawer }, icon(item.icon), h('span', {}, item.label)),
+      ),
     ),
     h(
       'div',
@@ -382,11 +385,17 @@ async function route() {
     if (match.r.nav !== 'admin') return;
   }
   const refresh = () => route();
+  // Cada pantalla se dibuja en su propio contenedor: si se cambia de sección mientras carga, la
+  // anterior termina de dibujarse en un contenedor que ya no está en la página.
+  const screen = h('div', { class: 'screen' });
+  main.replaceChildren(screen);
   try {
-    await match.r.render(main, { params, query: new URLSearchParams(queryString), refresh });
+    await match.r.render(screen, { params, query: new URLSearchParams(queryString), refresh });
   } catch (error) {
     reportError(error);
-    main.replaceChildren(errorState({ message: 'Algo falló al mostrar esta pantalla. Volver a intentar o ir a Inicio.' }, refresh));
+    if (screen.isConnected) {
+      screen.replaceChildren(errorState({ message: 'Algo falló al mostrar esta pantalla. Volver a intentar o ir a Inicio.' }, refresh));
+    }
   }
 }
 

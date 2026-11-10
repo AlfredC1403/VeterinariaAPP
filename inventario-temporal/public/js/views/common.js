@@ -1,6 +1,6 @@
 import { h } from '../ui/dom.js';
 import { session } from '../state.js';
-import { formatDate, formatDateTime, formatMoney, formatQuantityWithUnit } from '../shared/format.js';
+import { formatDate, formatDateTime, formatMoney, formatQuantityWithUnit, todayLocal } from '../shared/format.js';
 import { EXPIRY_LABELS } from '../shared/expiry.js';
 
 const tz = () => session.me?.timeZone;
@@ -8,7 +8,8 @@ export const money = (cents) => formatMoney(cents);
 export const qty = (milli, unit) => formatQuantityWithUnit(milli, unit);
 export const date = (value) => formatDate(value, tz());
 export const dateTime = (value) => formatDateTime(value, tz());
-export const today = () => session.me?.today;
+// Se calcula en cada uso: una sesión abierta pasada la medianoche ya está en el día siguiente.
+export const today = () => (session.me ? todayLocal(session.me.timeZone) : undefined);
 
 export function expiryChip(status, expiresOn) {
   const label = EXPIRY_LABELS[status] ?? EXPIRY_LABELS.none;

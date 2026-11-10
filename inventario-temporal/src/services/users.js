@@ -34,7 +34,7 @@ export async function listUsers(db, paging, { q = '' } = {}) {
     `SELECT ${PUBLIC_COLUMNS}, count(*) OVER () AS total
        FROM users u LEFT JOIN branches b ON b.id = u.branch_id
       WHERE $1 = '' OR u.username ILIKE '%' || $1 || '%' OR u.full_name ILIKE '%' || $1 || '%'
-      ORDER BY u.active DESC, lower(u.full_name)
+      ORDER BY u.active DESC, lower(u.full_name), u.id
       LIMIT $2 OFFSET $3`,
     [likePattern(q)],
     paging,

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { PERMISSIONS, can, resolveBranch } from './domain/permissions.js';
 import { ENTRY_REASONS, OUTPUT_REASONS, UNITS, ValidationError, cleanText } from './domain/validation.js';
 import { withTransaction } from './db/pool.js';
-import { HttpError, createRouter, pageResult, parseCookies, parsePage, readJson, sendCsv, sendJson, serializeCookie } from './http/http.js';
+import { HttpError, createRouter, parseCookies, parsePage, readJson, sendCsv, sendJson, serializeCookie } from './http/http.js';
 import { logEvent } from './log.js';
 import { SERVICE_WORKER_FILE, serviceWorkerSource } from './http/shell.js';
 import { todayLocal } from '../public/js/shared/format.js';
@@ -14,6 +14,7 @@ import {
   createCategory,
   getSettings,
   listBranches,
+  listBranchesPage,
   listCategories,
   requireBranch,
   updateBranch,
@@ -240,8 +241,7 @@ function buildRoutes() {
 
   r.get('/api/branches', async (ctx) => {
     requirePermission(ctx, 'settings.manage');
-    const items = await listBranches(ctx.pool, { includeInactive: true });
-    return { body: pageResult(items, items.length, { page: 1, pageSize: Math.max(items.length, 1) }) };
+    return { body: await listBranchesPage(ctx.pool, parsePage(ctx.query)) };
   });
   r.post('/api/branches', async (ctx) => {
     const user = requirePermission(ctx, 'settings.manage');

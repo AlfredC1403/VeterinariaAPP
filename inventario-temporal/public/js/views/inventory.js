@@ -33,12 +33,13 @@ export async function renderInventory(container, { query }) {
     branchId: null,
   });
   if (state.branchId !== session.branchId) Object.assign(state, { page: 1, branchId: session.branchId });
-  if (!STATUS_OPTIONS.some((o) => o.value === state.status)) state.status = 'all';
   if (query.get('estado')) {
     Object.assign(state, { status: query.get('estado'), page: 1, q: '', categoryId: null });
-    saveListState(LIST_KEY, state);
     history.replaceState(null, '', '#/inventario');
   }
+  // Después de leer la dirección, que puede traer un estado escrito a mano que no existe.
+  if (!STATUS_OPTIONS.some((o) => o.value === state.status)) state.status = 'all';
+  saveListState(LIST_KEY, state);
 
   const search = textInput({ value: state.q, maxlength: 100, placeholder: 'Nombre o código' });
   search.setAttribute('type', 'search');
@@ -73,8 +74,11 @@ export async function renderInventory(container, { query }) {
     load();
   }
 
+  // Solo se dibuja la respuesta de la última carga: una más lenta de un filtro anterior se descarta.
+  let loadToken = 0;
   async function load() {
     results.replaceChildren(loadingState());
+    const token = ++loadToken;
     let data;
     try {
       data = await api('/api/inventory', {
@@ -89,10 +93,12 @@ export async function renderInventory(container, { query }) {
         },
       });
     } catch (error) {
+      if (token !== loadToken) return;
       if (error.offline) return renderSaved();
       results.replaceChildren(errorState(error, load));
       return;
     }
+    if (token !== loadToken) return;
     if (data.total === 0) {
       const filtered = state.q || state.categoryId || state.status !== 'all';
       results.replaceChildren(

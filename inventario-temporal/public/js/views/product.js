@@ -1,4 +1,5 @@
 import { api } from '../api.js';
+import { DEFAULT_PAGE_SIZE } from '../shared/constants.js';
 import { h } from '../ui/dom.js';
 import { errorState, loadingState } from '../ui/states.js';
 import { pagination } from '../ui/pagination.js';
@@ -36,7 +37,7 @@ export async function renderProduct(container, { params }) {
         : []),
     );
   };
-  renderBatches({ page: 1, pageSize: 10 });
+  renderBatches({ page: 1, pageSize: DEFAULT_PAGE_SIZE });
 
   const history = operationsList({ listKey: `product-ops`, productId: product.id, onChanged: reload });
   const actions = [

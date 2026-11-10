@@ -190,3 +190,28 @@ describe('caracteres de control en los textos', () => {
     assert.equal(res.status, 200, JSON.stringify(res.data));
   });
 });
+
+describe('listas de administración', () => {
+  test('Sucursales respeta el tamaño de página y usuarios con el mismo nombre no se repiten entre páginas', async () => {
+    for (let i = 0; i < 3; i += 1) await superadmin.post('/api/branches', { name: `Paginada ${i}` });
+    const first = await superadmin.get('/api/branches?pageSize=10&page=1');
+    assert.equal(first.data.pageSize, 10);
+    assert.equal(first.data.total, 5);
+
+    for (let i = 0; i < 12; i += 1) {
+      const res = await superadmin.post('/api/users', {
+        username: `gemelo${i}`,
+        fullName: 'Mismo Nombre',
+        role: 'admin',
+        password: 'clave12345',
+      });
+      assert.equal(res.status, 201, JSON.stringify(res.data));
+    }
+    const ids = [];
+    for (const page of [1, 2]) {
+      const res = await superadmin.get(`/api/users?q=gemelo&pageSize=10&page=${page}`);
+      ids.push(...res.data.items.map((u) => u.id));
+    }
+    assert.equal(new Set(ids).size, 12);
+  });
+});
