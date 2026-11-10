@@ -507,12 +507,89 @@ test('unblock-user desbloquea desde la terminal al superadmin bloqueado en todos
   );
   const cli = (...args) =>
     promisify(execFile)(process.execPath, ['src/cli.js', ...args], { env: { ...process.env, DATABASE_URL: db.url } });
-  const { stdout } = await cli('unblock-user', 'SUPER');
-  assert.match(stdout, /desbloqueado/);
+  const { stdout } = await cli('unblock-user', ' SUPER ');
+  assert.match(stdout, /desbloqueado en todos los equipos: super$/m);
   assert.equal((await c.post('/api/auth/login', { username: 'super', password: 'super12345' }, { 'X-Real-IP': '192.0.2.21' })).status, 200);
-  const audit = await db.pool.query(`SELECT user_id FROM audit_log WHERE action = 'user_unblocked' AND entity_id = $1`, [
+  const audit = await db.pool.query(`SELECT user_id, after_value FROM audit_log WHERE action = 'user_unblocked' AND entity_id = $1`, [
     data.superadminId,
   ]);
-  assert.deepEqual(audit.rows, [{ user_id: null }]);
+  assert.deepEqual(audit.rows, [{ user_id: null, after_value: { username: 'super', blocked: false } }]);
   await assert.rejects(cli('unblock-user', 'noexiste'), /El usuario no existe/);
+});
+
+test('un equipo bloqueado sigue contando para el bloqueo total aunque después tenga otro intento o un acierto', async () => {
+  const superadmin = client(server.baseUrl);
+  await superadmin.login('super', 'super12345');
+  await createCashier(superadmin, 'cuentadia');
+  const c = client(server.baseUrl);
+  const login = (password, ip) => c.post('/api/auth/login', { username: 'cuentadia', password }, { 'X-Real-IP': ip });
+  await lockFrom(c, 'cuentadia', '192.0.2.41');
+  await lockFrom(c, 'cuentadia', '192.0.2.42');
+  // Vencen los dos bloqueos: un intento más en uno y un acierto en el otro reinician su cuenta.
+  await db.pool.query(`UPDATE login_locks SET locked_until = now() - interval '1 minute' WHERE username = 'cuentadia'`);
+  assert.equal((await login('mala', '192.0.2.41')).status, 401);
+  assert.equal((await login('clave1234', '192.0.2.42')).status, 200);
+  await lockFrom(c, 'cuentadia', '192.0.2.43');
+  const res = await login('clave1234', '198.51.100.40');
+  assert.equal(res.status, 423);
+  assert.equal(res.data.code, 'blocked');
+});
+
+test('los bloqueos de más de un día no cuentan para el bloqueo total', async () => {
+  const c = client(server.baseUrl);
+  await lockFrom(c, 'viejos', '192.0.2.51');
+  await lockFrom(c, 'viejos', '192.0.2.52');
+  await db.pool.query(`UPDATE login_lock_events SET locked_at = now() - interval '25 hours' WHERE username = 'viejos'`);
+  await lockFrom(c, 'viejos', '192.0.2.53');
+  const res = await c.post('/api/auth/login', { username: 'viejos', password: 'mala' }, { 'X-Real-IP': '198.51.100.50' });
+  assert.notEqual(res.data.code, 'blocked');
+});
+
+test('el bloqueo total cierra las sesiones abiertas del usuario', async () => {
+  const superadmin = client(server.baseUrl);
+  await superadmin.login('super', 'super12345');
+  await createCashier(superadmin, 'consesion');
+  const open = client(server.baseUrl);
+  await open.login('consesion', 'clave1234');
+  const c = client(server.baseUrl);
+  for (const ip of ['192.0.2.61', '192.0.2.62', '192.0.2.63']) await lockFrom(c, 'consesion', ip);
+  assert.equal((await open.get('/api/auth/me')).status, 401);
+});
+
+test('un nombre bloqueado antes de existir no bloquea al usuario que se crea con ese nombre', async () => {
+  const c = client(server.baseUrl);
+  for (const ip of ['192.0.2.71', '192.0.2.72', '192.0.2.73']) await lockFrom(c, 'futuro', ip);
+  const superadmin = client(server.baseUrl);
+  await superadmin.login('super', 'super12345');
+  const user = await createCashier(superadmin, 'Futuro');
+  assert.equal(user.blocked, false);
+  assert.equal((await c.post('/api/auth/login', { username: 'futuro', password: 'clave1234' }, { 'X-Real-IP': '192.0.2.71' })).status, 200);
+});
+
+test('al cambiar el nombre de un usuario bloqueado, el bloqueo sigue con el nombre nuevo', async () => {
+  const superadmin = client(server.baseUrl);
+  await superadmin.login('super', 'super12345');
+  const user = await createCashier(superadmin, 'renombrar');
+  const c = client(server.baseUrl);
+  for (const ip of ['192.0.2.81', '192.0.2.82', '192.0.2.83']) await lockFrom(c, 'renombrar', ip);
+  const renamed = await superadmin.put(`/api/users/${user.id}`, {
+    username: 'renombrado',
+    fullName: 'renombrar',
+    role: 'cashier',
+    branchId: data.b1,
+  });
+  assert.equal(renamed.status, 200, JSON.stringify(renamed.data));
+  assert.equal(renamed.data.blocked, true);
+  assert.equal(
+    (await c.post('/api/auth/login', { username: 'renombrado', password: 'clave1234' }, { 'X-Real-IP': '198.51.100.80' })).status,
+    423,
+  );
+  // El nombre viejo queda libre para otro usuario.
+  assert.equal((await createCashier(superadmin, 'renombrar')).blocked, false);
+  assert.equal((await superadmin.post(`/api/users/${user.id}/password`, { password: 'nueva12345' })).status, 200);
+  const audit = await db.pool.query(
+    `SELECT before_value, after_value FROM audit_log WHERE action = 'user_password_changed' AND entity_id = $1`,
+    [user.id],
+  );
+  assert.deepEqual(audit.rows, [{ before_value: { blocked: true }, after_value: { blocked: false } }]);
 });

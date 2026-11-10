@@ -25,6 +25,7 @@ const FIELD_LABELS = {
   branchName: 'sucursal',
   active: 'activo',
   locked: 'bloqueado',
+  blocked: 'bloqueado en todos los equipos',
   unit: 'unidad',
   allows_fraction: 'por fracción',
   tracks_expiry: 'tiene vencimiento',

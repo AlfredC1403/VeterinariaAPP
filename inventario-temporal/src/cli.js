@@ -36,8 +36,8 @@ try {
     const branch = await createBranch(pool, { id: null }, { name: args[0] });
     console.log(`Sucursal creada: ${branch.name} (${branch.id})`);
   } else if (command === 'unblock-user' && args.length === 1) {
-    await unblockUser(pool, args[0]);
-    console.log(`Usuario desbloqueado en todos los equipos: ${args[0]}`);
+    const username = await unblockUser(pool, args[0]);
+    console.log(`Usuario desbloqueado en todos los equipos: ${username}`);
   } else {
     if (command === 'create-admin') console.log('El comando create-admin ahora se llama create-superadmin.\n');
     console.log(

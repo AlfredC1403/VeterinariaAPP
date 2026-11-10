@@ -142,7 +142,7 @@ function openUserModal({ user = null, onDone }) {
   });
 }
 
-function openPasswordModal({ user }) {
+function openPasswordModal({ user, onDone }) {
   const password = textInput({ type: 'password', maxlength: 128, autocomplete: 'new-password' });
   const fields = {
     password: field({
@@ -167,6 +167,7 @@ function openPasswordModal({ user }) {
         return showServerError(modal, fields, error);
       }
       toast('Contraseña cambiada. El usuario ya puede entrar con la nueva.');
+      onDone?.();
     },
   });
 }
@@ -183,6 +184,7 @@ function usersTab() {
       { label: 'Sucursal', className: 'cell-wrap', render: (u) => u.branchName ?? 'Todas' },
       {
         label: 'Estado',
+        className: 'cell-wrap',
         render: (u) =>
           h(
             'span',
@@ -197,7 +199,11 @@ function usersTab() {
             'div',
             { class: 'cell-actions' },
             h('button', { type: 'button', class: 'btn btn-small', onclick: () => openUserModal({ user: u, onDone: list.load }) }, 'Editar'),
-            h('button', { type: 'button', class: 'btn btn-small', onclick: () => openPasswordModal({ user: u }) }, 'Contraseña'),
+            h(
+              'button',
+              { type: 'button', class: 'btn btn-small', onclick: () => openPasswordModal({ user: u, onDone: list.load }) },
+              'Contraseña',
+            ),
           ),
       },
     ],
@@ -360,6 +366,9 @@ function settingsTab() {
   return { actions: [], el: h('div', {}, form, categoryForm), load: async () => {} };
 }
 
+// Intentos de entrar con un nombre que no existe: no hay usuario, se muestra el nombre escrito.
+const LOGIN_ATTEMPT_ACTIONS = new Set(['login_failed', 'login_locked', 'login_blocked', 'user_blocked']);
+
 const ACTION_LABELS = {
   login: 'Inicio de sesión',
   logout: 'Cierre de sesión',
@@ -399,7 +408,7 @@ function auditTab() {
       {
         label: 'Usuario',
         className: 'cell-wrap',
-        render: (a) => a.userName ?? (a.action === 'login_failed' ? a.entityId : 'Terminal del servidor'),
+        render: (a) => a.userName ?? (LOGIN_ATTEMPT_ACTIONS.has(a.action) ? a.entityId : 'Terminal del servidor'),
       },
       { label: 'Sucursal', className: 'cell-wrap', render: (a) => a.branchName ?? '' },
       {

@@ -273,9 +273,15 @@ test('un usuario bloqueado en todos los equipos ve el aviso al entrar y el super
   const { page: admin, context: adminContext, errors } = await open('super', 'super12345');
   await admin.goto(`${server.baseUrl}/#/admin/usuarios`);
   await admin.getByText('Bloqueado en todos los equipos').waitFor();
-  const superadmin = client(server.baseUrl);
-  await superadmin.login('super', 'super12345');
-  await superadmin.post(`/api/users/${data.cashierId}/password`, { password: 'caja12345' });
+  const overflow = await admin.locator('.table-wrap').evaluate((el) => el.scrollWidth - el.clientWidth);
+  assert.ok(overflow <= 1, String(overflow));
+  // Cambiar la contraseña quita el bloqueo y la lista lo muestra sin recargar.
+  const row = admin.getByRole('row', { name: /Cajero A/ });
+  await row.getByRole('button', { name: 'Contraseña' }).click();
+  const dialog = admin.getByRole('dialog');
+  await dialog.getByLabel(/Contraseña/).fill('caja12345');
+  await dialog.getByRole('button', { name: 'Guardar contraseña' }).click();
+  await admin.getByText('Bloqueado en todos los equipos').waitFor({ state: 'detached' });
   assert.deepEqual(errors, []);
   await adminContext.close();
 });
