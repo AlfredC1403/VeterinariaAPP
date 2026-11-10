@@ -13,15 +13,62 @@ La web temporal de inventario usa dos versiones vectoriales sacadas de ese JPG:
 
 El favicon es provisional. El icono definitivo se decide aparte; para cambiarlo basta con reemplazar `favicon.svg`.
 
-Los colores de los SVG son los del JPG del cliente (negro `#000000`, rojo de las cercas `#902310` y rojo oscuro del nombre `#4a0a05`), no los de la paleta de `inventario-temporal/public/css/tokens.css`. El crema del favicon es `--color-paper`.
+Los colores de los SVG son los del JPG del cliente (negro `#000000`, rojo de las cercas `#902310` y rojo oscuro del nombre `#4a0a05`), no los de la paleta de `inventario-temporal/public/css/tokens.css`. El crema del favicon sale de `--color-paper` en ese archivo: si cambia, vuelve a generar los SVG.
 
 ## Cómo se generan
 
-`vectorizar.py` lee `logo-oficial.jpg` y escribe los dos SVG. Requiere `potrace`, Pillow y numpy. Desde la raíz del repositorio:
+`vectorizar.py` lee `logo-oficial.jpg` y escribe los dos SVG. Necesita estas herramientas:
 
-```bash
-python3 docs/marca/vectorizar.py
-```
+| Herramienta | Versión probada |
+| --- | --- |
+| Python | 3.13 |
+| potrace | 1.16 |
+| Pillow | 12.3.0 |
+| numpy | 2.5.3 |
+
+1. Instala potrace.
+
+   En Ubuntu o Debian, junto con el módulo para entornos virtuales de Python:
+
+   ```bash
+   sudo apt install -y potrace python3-venv
+   ```
+
+   En macOS:
+
+   ```bash
+   brew install potrace
+   ```
+
+2. Crea un entorno virtual fuera del repositorio e instala Pillow y numpy en él:
+
+   ```bash
+   python3 -m venv ~/venv-marca
+   ~/venv-marca/bin/pip install Pillow==12.3.0 numpy==2.5.3
+   ```
+
+3. Desde la raíz del repositorio, genera los SVG:
+
+   ```bash
+   ~/venv-marca/bin/python docs/marca/vectorizar.py
+   ```
+
+   La salida muestra el peso de cada archivo:
+
+   ```text
+   inventario-temporal/public/img/logo.svg 160300 bytes
+   inventario-temporal/public/favicon.svg 16866 bytes
+   ```
+
+   Si falta potrace, el script termina con `Falta potrace.` y el comando para instalarlo. Si faltan Pillow o numpy, termina con `Faltan Pillow o numpy.` y remite a este archivo.
+
+4. Ejecuta las pruebas del script. No necesitan potrace, Pillow ni numpy, y el CI las ejecuta en cada pull request:
+
+   ```bash
+   python3 -B -m unittest discover -s docs/marca -v
+   ```
+
+5. Ejecuta las pruebas de la web temporal (`npm test` en `inventario-temporal`). `test/unit/brand-assets.test.js` revisa que los SVG solo tengan elementos de dibujo, la proporción del logo y el peso máximo.
 
 El script hace lo siguiente:
 
@@ -41,3 +88,7 @@ Pesos medidos al generarlos:
 ## Logo anterior
 
 `logo-no-oficial.png` es una versión anterior del logo que el cliente compartió antes de entregar el oficial: el perro es una foto y las cercas son distintas. De ella salieron los colores de la web temporal (rojo, negro y crema). Se conserva como referencia de ese origen; la aplicación ya no la usa.
+
+## Licencias
+
+El logo y `logo-oficial.jpg` son propiedad del cliente. potrace tiene licencia GPL-2.0 y solo se usa como herramienta para generar los SVG: no se distribuye con la aplicación.

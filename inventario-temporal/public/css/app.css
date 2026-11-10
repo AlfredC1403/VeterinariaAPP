@@ -1359,6 +1359,15 @@ tr.row-error td {
 .login-body {
   padding: var(--space-5);
 }
+/* En pantallas bajas (portátil con escala de Windows al 125 %) el logo se achica para que Entrar quede a la vista. */
+@media (max-height: 44rem) {
+  .login-brand {
+    padding: var(--space-3) var(--space-4);
+  }
+  .login-brand .brand {
+    width: var(--logo-width-login-compact);
+  }
+}
 .login h1 {
   color: var(--color-brand);
   margin-bottom: var(--space-1);

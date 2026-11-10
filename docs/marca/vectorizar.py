@@ -1,21 +1,21 @@
 """Genera los SVG de la web temporal a partir de logo-oficial.jpg.
 
 Uso, desde la raíz del repositorio: python3 docs/marca/vectorizar.py
-Requiere potrace, Pillow y numpy.
+Requiere potrace, Pillow y numpy (instalación en docs/marca/README.md).
 """
 
 import re
+import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
-
-import numpy as np
-from PIL import Image, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / 'docs/marca/logo-oficial.jpg'
 LOGO_OUT = ROOT / 'inventario-temporal/public/img/logo.svg'
 FAVICON_OUT = ROOT / 'inventario-temporal/public/favicon.svg'
+TOKENS = ROOT / 'inventario-temporal/public/css/tokens.css'
 
 UPSCALE = 3
 # Unidades del SVG por píxel del JPG: medio píxel de precisión basta para el tamaño en que se muestra.
@@ -24,10 +24,20 @@ UNITS_PER_PX = 2
 ISOTYPE_CLIP = (318, -4, 962, 672)
 FAVICON_PADDING = 20
 FAVICON_RADIUS = 110
-PAPER = '#fdfbf7'
+
+
+def read_paper(tokens_css):
+    """El crema del favicon sale de --color-paper, para que siga a la paleta de la web."""
+    match = re.search(r'--color-paper:\s*(#[0-9a-fA-F]{6})\s*;', tokens_css)
+    if not match:
+        raise ValueError('tokens.css no define --color-paper con un color #rrggbb')
+    return match.group(1).lower()
 
 
 def trace_layers(image):
+    import numpy as np
+    from PIL import Image, ImageFilter
+
     width, height = image.size
     big = image.resize((width * UPSCALE, height * UPSCALE), Image.LANCZOS).filter(ImageFilter.GaussianBlur(1.2))
     rgb = np.asarray(big).astype(int)
@@ -133,7 +143,7 @@ def build_logo(layers, width, height):
     )
 
 
-def build_favicon(layers, height):
+def build_favicon(layers, height, paper):
     """Capa negra recortada a la herradura, sobre un cuadrado crema para que se vea en pestañas oscuras."""
     k = UNITS_PER_PX
     x0, y0, x1, y1 = ISOTYPE_CLIP
@@ -142,19 +152,27 @@ def build_favicon(layers, height):
     left, top = (x0 + x1) // 2 * k - side // 2, (y0 - FAVICON_PADDING) * k
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{left} {top} {side} {side}">'
-        f'<rect x="{left}" y="{top}" width="{side}" height="{side}" rx="{FAVICON_RADIUS * k}" fill="{PAPER}"/>'
+        f'<rect x="{left}" y="{top}" width="{side}" height="{side}" rx="{FAVICON_RADIUS * k}" fill="{paper}"/>'
         f'<clipPath id="c"><rect x="{x0 * k}" y="{y0 * k}" width="{(x1 - x0) * k}" height="{(y1 - y0) * k}"/></clipPath>'
         f'<g clip-path="url(#c)"><path fill="#000000" d="{path_data(black, height)}"/></g></svg>\n'
     )
 
 
 def main():
+    if shutil.which('potrace') is None:
+        sys.exit('Falta potrace. En Ubuntu: sudo apt install potrace. En macOS: brew install potrace.')
+    try:
+        from PIL import Image
+        import numpy  # noqa: F401
+    except ImportError:
+        sys.exit('Faltan Pillow o numpy. Instalarlos en un entorno virtual como indica docs/marca/README.md.')
+    paper = read_paper(TOKENS.read_text())
     image = Image.open(SOURCE).convert('RGB')
     width, height = image.size
     layers = trace_layers(image)
     LOGO_OUT.parent.mkdir(parents=True, exist_ok=True)
     LOGO_OUT.write_text(build_logo(layers, width, height))
-    FAVICON_OUT.write_text(build_favicon(layers, height))
+    FAVICON_OUT.write_text(build_favicon(layers, height, paper))
     for path in (LOGO_OUT, FAVICON_OUT):
         print(path.relative_to(ROOT), path.stat().st_size, 'bytes')
 

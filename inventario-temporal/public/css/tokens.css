@@ -33,7 +33,8 @@
 :root {
   /* Rojo de la marca, crema de fondo y ámbar de acento. Contraste medido con la fórmula WCAG. */
   /* public/img/logo.svg y public/favicon.svg traen los colores del logo oficial del cliente (#000000, #902310, #4a0a05),
-     no los de esta paleta; el fondo crema del favicon es --color-paper. Se generan con docs/marca/vectorizar.py. */
+     no los de esta paleta. El fondo crema del favicon sale de --color-paper: si cambia, volver a generar
+     los SVG con docs/marca/vectorizar.py. */
   --color-brand: #8b2821;
   --color-brand-light: #a3332a;
   --color-brand-soft: #f8ebe8;
@@ -148,6 +149,7 @@
   --icon-size-lg: 1.5rem;
   --icon-tile-size: 3.5rem;
   --logo-width-login: 20rem;
+  --logo-width-login-compact: 12rem;
   --brand-rule-width: 4px;
   --avatar-size: 2.5rem;
   --user-meta-max: 14rem;

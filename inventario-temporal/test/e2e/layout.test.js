@@ -342,6 +342,31 @@ for (const width of [1440, 1024, 390]) {
   });
 }
 
+test('en pantallas bajas el logo del inicio de sesión se achica y Entrar queda a la vista', async () => {
+  for (const [width, height] of [
+    [1440, 900],
+    [1366, 657],
+    [1280, 609],
+    [1093, 526],
+  ]) {
+    const context = await browser.newContext({ viewport: { width, height } });
+    const page = await context.newPage();
+    await page.goto(server.baseUrl);
+    await page.getByLabel('Usuario').waitFor();
+    const bottoms = [];
+    for (const control of [page.getByLabel('Usuario'), page.getByLabel('Contraseña'), page.getByRole('button', { name: 'Entrar' })]) {
+      bottoms.push(await control.evaluate((el) => el.getBoundingClientRect().bottom));
+    }
+    assert.ok(
+      bottoms.every((bottom) => bottom <= height),
+      `a ${width}x${height} los controles terminan en ${bottoms.map(Math.round).join(', ')}`,
+    );
+    // En pantallas normales el logo conserva el tamaño aprobado.
+    if (height > 704) assert.equal(await page.locator('.login-brand .brand').evaluate((el) => el.getBoundingClientRect().width), 320);
+    await context.close();
+  }
+});
+
 test('en el cajón la tarjeta del logo no tapa la X', async () => {
   for (const width of [320, 390, 1024]) {
     const { context, page } = await signIn(width, 'caja', 'caja12345');

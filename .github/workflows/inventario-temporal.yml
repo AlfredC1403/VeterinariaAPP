@@ -2,10 +2,10 @@ name: Inventario temporal
 
 on:
   pull_request:
-    paths: ['inventario-temporal/**', '.github/workflows/inventario-temporal.yml']
+    paths: ['inventario-temporal/**', 'docs/marca/**', '.github/workflows/inventario-temporal.yml']
   push:
     branches: [main]
-    paths: ['inventario-temporal/**', '.github/workflows/inventario-temporal.yml']
+    paths: ['inventario-temporal/**', 'docs/marca/**', '.github/workflows/inventario-temporal.yml']
 
 permissions:
   contents: read
@@ -32,6 +32,9 @@ jobs:
       NODE_ENV: test
     steps:
       - uses: actions/checkout@v4
+      - name: Pruebas de docs/marca/vectorizar.py
+        working-directory: .
+        run: python3 -B -m unittest discover -s docs/marca -v
       - uses: actions/setup-node@v4
         with:
           node-version: 22

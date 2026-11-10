@@ -25,6 +25,9 @@ export function renderHelp(container) {
         'ul',
         {},
         li(
+          'La pantalla de entrada muestra arriba el logo de Veterinaria Castro. En pantallas bajas, como una portátil con la escala de Windows al 125 %, el logo se ve más pequeño para que Usuario, Contraseña y Entrar quepan sin desplazarse.',
+        ),
+        li(
           'Después de 5 intentos con la contraseña equivocada, el usuario queda bloqueado 15 minutos. El superadmin lo desbloquea al cambiarle la contraseña.',
         ),
         li(

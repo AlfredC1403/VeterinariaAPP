@@ -242,6 +242,27 @@ describe('catálogo para trabajar sin conexión', () => {
 });
 
 describe('archivos para abrir la app sin conexión', () => {
+  test('los archivos estáticos llevan ETag y responden 304 si el navegador ya los tiene', async () => {
+    const first = await fetch(`${server.baseUrl}/img/logo.svg`);
+    assert.equal(first.status, 200);
+    const etag = first.headers.get('etag');
+    assert.match(etag, /^W\/"[0-9a-f]+-[0-9a-f]+"$/);
+    assert.equal(first.headers.get('cache-control'), 'no-cache');
+    await first.arrayBuffer();
+
+    const again = await fetch(`${server.baseUrl}/img/logo.svg`, { headers: { 'If-None-Match': `W/"otro", ${etag}` } });
+    assert.equal(again.status, 304);
+    assert.equal(again.headers.get('etag'), etag);
+    assert.equal((await again.arrayBuffer()).byteLength, 0);
+
+    const changed = await fetch(`${server.baseUrl}/img/logo.svg`, { headers: { 'If-None-Match': 'W/"otro"' } });
+    assert.equal(changed.status, 200);
+    assert.ok((await changed.arrayBuffer()).byteLength > 0);
+
+    const page = await fetch(`${server.baseUrl}/#/inicio`);
+    assert.notEqual(page.headers.get('etag'), etag);
+  });
+
   test('el service worker se entrega sin caché con la lista de archivos y sin rutas /api/', async () => {
     const res = await fetch(`${server.baseUrl}/sw.js`);
     assert.equal(res.status, 200);
