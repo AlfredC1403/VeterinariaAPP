@@ -15,6 +15,17 @@
 - Si se intenta entrar muchas veces seguidas desde el mismo equipo, la pantalla de entrada pide esperar un minuto.
 - Al cambiar la contraseña de un usuario se le quita el bloqueo.
 - La prueba diaria de que el respaldo se puede restaurar ya no puede usarse para dar permisos de más a la base de datos.
+- En Movimientos, al corregir la fecha Desde se aplica también la fecha Hasta que antes se había rechazado. Antes la lista seguía filtrando con la Hasta anterior.
+- Al cambiar rápido un filtro o la búsqueda, la lista muestra siempre el resultado del último elegido. Antes una respuesta lenta del filtro anterior podía llegar después y reemplazarlo.
+- Al cambiar de sección mientras carga un producto, ya no aparece su detalle en la sección nueva.
+- En el celular, tocar en el menú la sección en la que ya se está, o el logo, cierra el menú.
+- Los nombres y códigos muy largos ya no ensanchan la página en el celular ni se cortan en los formularios.
+- Si el servidor rechaza un movimiento por algo del producto, por ejemplo porque se desactivó mientras el formulario estaba abierto, el formulario muestra el motivo en vez de pedir revisar los campos.
+- Sucursales, en Administración, se muestra por páginas de 10, 25 o 50 como las demás listas. Los lotes en el detalle de un producto empiezan en 25 por página.
+- Un estado de inventario que no existe en la dirección de la página vuelve a Todos.
+- Al descargar un CSV con la sesión vencida aparece la pantalla de entrada con el aviso de sesión terminada. Si el servidor no logra preparar el archivo, el aviso lo dice en vez de pedir revisar la conexión.
+- El botón Hoy del calendario usa la fecha nueva después de medianoche, sin tener que salir de la pantalla.
+- Al volver a la pantalla de entrada ya no quedan avisos de la sesión anterior.
 
 ## Versión 0.4.3
 
