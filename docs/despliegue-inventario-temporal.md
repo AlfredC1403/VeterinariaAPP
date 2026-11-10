@@ -1,18 +1,57 @@
 # Desplegar el inventario temporal en un servidor con Ubuntu
 
-La guía parte de un VPS con Ubuntu 24.04 recién instalado, acceso por SSH con un usuario con `sudo` y un dominio que apunta a la IP del servidor. Termina con la aplicación respondiendo en `https://<dominio>` y un respaldo diario verificado de la base de datos.
+La guía parte de un VPS con Ubuntu 24.04 recién instalado, acceso por SSH con un usuario con `sudo` y el dominio `veterinariacastro.com` registrado en Namecheap. Termina con la aplicación respondiendo en `https://www.veterinariacastro.com`, con una base de datos nueva y un respaldo diario verificado.
+
+La dirección de la aplicación es `www.veterinariacastro.com`. `veterinariacastro.com`, sin `www`, redirige a ella. Las entradas y salidas registradas sin internet se guardan en el navegador por dirección, así que todos los equipos tienen que usar la misma.
 
 La aplicación escucha en `127.0.0.1:3000`. Nginx recibe las peticiones en los puertos 80 y 443 y las reenvía a ese puerto.
-
-En toda la guía, cambia `<dominio>` por el dominio del servidor, por ejemplo `inventario.ejemplo.com`.
 
 ## Antes de empezar
 
 - Acceso por SSH al servidor con un usuario que pueda usar `sudo`.
-- Un registro DNS de tipo `A` que apunte `<dominio>` a la IP del servidor.
+- La IP pública del servidor (IPv4), que aparece en el panel del proveedor del VPS. En la guía se escribe `<ip-del-servidor>`.
+- Acceso a la cuenta de Namecheap donde está registrado `veterinariacastro.com`.
 - Acceso de administrador al repositorio en GitHub, para registrar la clave de despliegue.
 
-## 1. Preparar el sistema
+## 1. Apuntar el dominio al servidor en Namecheap
+
+Los cambios de DNS tardan en llegar a todo internet, normalmente menos de 30 minutos y como mucho 48 horas. Haz esta sección primero y sigue con las demás mientras tanto: el certificado HTTPS de la sección 9 necesita que el dominio ya apunte al servidor.
+
+1. Entra en Namecheap, abre **Domain List** en el menú de la izquierda y haz clic en **Manage** junto a `veterinariacastro.com`.
+
+2. En la pestaña **Domain**, en **NAMESERVERS**, comprueba que esté elegido **Namecheap BasicDNS**. Si hay otra opción, elige **Namecheap BasicDNS** y guarda con la marca verde. Los registros del paso siguiente solo funcionan con los nameservers de Namecheap.
+
+3. Abre la pestaña **Advanced DNS**. En **HOST RECORDS**, borra con el icono de la papelera los registros que trae el dominio nuevo: el **CNAME Record** con host `www` (apunta a `parkingpage.namecheap.com`) y el **URL Redirect Record** con host `@`. Borra también cualquier **AAAA Record**: el servidor no se configura para IPv6 y un registro AAAA hace fallar el certificado.
+
+4. Haz clic en **ADD NEW RECORD**, elige **A Record** y rellena:
+
+   | Campo     | Valor               |
+   | --------- | ------------------- |
+   | **Host**  | `@`                 |
+   | **Value** | `<ip-del-servidor>` |
+   | **TTL**   | `Automatic`         |
+
+   Guarda con la marca verde.
+
+5. Repite el paso anterior con **Host** `www` y la misma IP.
+
+   **HOST RECORDS** queda con estos dos registros y ninguno más de tipo A, AAAA, CNAME o URL Redirect:
+
+   | Type     | Host  | Value               |
+   | -------- | ----- | ------------------- |
+   | A Record | `@`   | `<ip-del-servidor>` |
+   | A Record | `www` | `<ip-del-servidor>` |
+
+6. Comprueba desde el servidor:
+
+   ```bash
+   getent ahostsv4 veterinariacastro.com | head -1
+   getent ahostsv4 www.veterinariacastro.com | head -1
+   ```
+
+   Cada comando muestra una línea que empieza por `<ip-del-servidor>`. Si no muestra nada o muestra otra IP, el cambio todavía no llegó: sigue con la sección 2 y vuelve a comprobar antes de la sección 9.
+
+## 2. Preparar el sistema
 
 1. Actualiza los paquetes:
 
@@ -35,7 +74,7 @@ En toda la guía, cambia `<dominio>` por el dominio del servidor, por ejemplo `i
 
    Deberías ver algo como `git version 2.43.0`.
 
-## 2. Instalar Node.js 22
+## 3. Instalar Node.js 22
 
 ```bash
 curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
@@ -50,7 +89,7 @@ node --version
 
 Deberías ver algo como `v22.19.0`.
 
-## 3. Instalar PostgreSQL
+## 4. Instalar PostgreSQL
 
 1. Instala el servidor:
 
@@ -58,7 +97,7 @@ Deberías ver algo como `v22.19.0`.
    sudo apt install -y postgresql
    ```
 
-2. Crea el usuario y la base de datos de la aplicación. Cambia `<contraseña-db>` por una contraseña larga de solo letras y números y guárdala; se usa en el paso 5. Una comilla rompe el comando y los caracteres `@`, `:`, `/` o `#` rompen `DATABASE_URL`. Este comando genera una de 32 caracteres:
+2. Crea el usuario y la base de datos de la aplicación. Cambia `<contraseña-db>` por una contraseña larga de solo letras y números y guárdala; se usa en la sección 6. Una comilla rompe el comando y los caracteres `@`, `:`, `/` o `#` rompen `DATABASE_URL`. Este comando genera una de 32 caracteres:
 
    ```bash
    openssl rand -hex 16
@@ -79,7 +118,7 @@ Deberías ver algo como `v22.19.0`.
 
    Pide la contraseña y muestra una línea que empieza por `PostgreSQL 16`.
 
-## 4. Obtener el código
+## 5. Obtener el código
 
 1. Crea el usuario del sistema que ejecuta la aplicación:
 
@@ -125,7 +164,7 @@ Deberías ver algo como `v22.19.0`.
 
    La salida termina con una línea como `added 14 packages`.
 
-## 5. Configurar
+## 6. Configurar
 
 1. Crea el archivo de configuración a partir del ejemplo:
 
@@ -136,7 +175,7 @@ Deberías ver algo como `v22.19.0`.
    sudo -u inventario nano .env
    ```
 
-2. Deja el archivo así, con la contraseña del paso 3 en `DATABASE_URL`:
+2. Deja el archivo así, con la contraseña de la sección 4 en `DATABASE_URL`:
 
    ```ini
    DATABASE_URL=postgres://inventario:<contraseña-db>@localhost:5432/inventario
@@ -158,10 +197,18 @@ Deberías ver algo como `v22.19.0`.
    | `SESSION_IDLE_MINUTES` | Minutos sin uso antes de cerrar la sesión | `30`                                                              |
    | `APP_TIME_ZONE`        | Zona horaria de las sucursales            | `America/Tegucigalpa`                                             |
 
+3. Comprueba que solo el usuario `inventario` puede leer el archivo:
+
+   ```bash
+   sudo ls -l /opt/inventario/app/inventario-temporal/.env
+   ```
+
+   La línea empieza por `-rw-------` y muestra `inventario inventario`.
+
 > [!WARNING]
 > El archivo `.env` contiene la contraseña de la base de datos. No hagas commit de él; el repositorio ya lo excluye en `.gitignore`.
 
-## 6. Crear la base, el superadmin y las sucursales
+## 7. Crear la base, el superadmin y las sucursales
 
 1. Crea las tablas:
 
@@ -172,7 +219,7 @@ Deberías ver algo como `v22.19.0`.
 
    Muestra `Base de datos actualizada.`
 
-2. Crea el superadmin, el único usuario que administra usuarios, sucursales y ajustes. Cambia `<usuario-superadmin>` por el nombre de usuario para entrar (letras sin tilde, números, punto o guion) y `<Nombre completo>` por el nombre de la persona. El comando pide la contraseña, de 8 caracteres como mínimo:
+2. Crea el superadmin. Es el usuario del programador que da mantenimiento: el único que crea usuarios y sucursales, cambia los días de aviso y agrega categorías. Cambia `<usuario-superadmin>` por el nombre de usuario para entrar (letras sin tilde, números, punto o guion) y `<Nombre completo>` por el nombre de la persona. El comando pide la contraseña, de 8 caracteres como mínimo:
 
    ```bash
    sudo -u inventario node --env-file=.env src/cli.js create-superadmin <usuario-superadmin> "<Nombre completo>"
@@ -180,17 +227,17 @@ Deberías ver algo como `v22.19.0`.
 
    Muestra `Superadmin creado: <usuario-superadmin> (...)`.
 
-3. Crea las tres sucursales de Veterinaria Castro, un comando por cada una:
+3. Crea las tres sucursales, un comando por cada una. El encabezado de la aplicación ya muestra la palabra «Sucursal» junto al nombre, así que el nombre no la repite:
 
    ```bash
-   sudo -u inventario node --env-file=.env src/cli.js create-branch "Sucursal Principal"
-   sudo -u inventario node --env-file=.env src/cli.js create-branch "Sucursal Culuco"
-   sudo -u inventario node --env-file=.env src/cli.js create-branch "Sucursal El Carbón"
+   sudo -u inventario node --env-file=.env src/cli.js create-branch "Principal"
+   sudo -u inventario node --env-file=.env src/cli.js create-branch "Culuco"
+   sudo -u inventario node --env-file=.env src/cli.js create-branch "El Carbón"
    ```
 
-   Cada comando muestra `Sucursal creada: <nombre> (...)`, por ejemplo `Sucursal creada: Sucursal Principal (...)`. Las sucursales también se pueden crear después entrando como superadmin, en **Administración**, **Sucursales**.
+   Cada comando muestra `Sucursal creada: <nombre> (...)`, por ejemplo `Sucursal creada: Principal (...)`. Las sucursales también se pueden crear después entrando como superadmin, en **Administración**, **Sucursales**.
 
-## 7. Arrancar como servicio
+## 8. Arrancar como servicio
 
 1. Copia el servicio de systemd que trae el repositorio:
 
@@ -219,7 +266,7 @@ Deberías ver algo como `v22.19.0`.
 
    Responde `{"error":"La sesión terminó. Iniciar sesión de nuevo.","code":"unauthenticated"}`.
 
-## 8. Exponer con HTTPS
+## 9. Exponer con HTTPS
 
 1. Instala Nginx:
 
@@ -230,7 +277,7 @@ Deberías ver algo como `v22.19.0`.
 2. Crea la configuración del sitio:
 
    ```bash
-   sudo nano /etc/nginx/sites-available/<dominio>
+   sudo nano /etc/nginx/sites-available/veterinariacastro.com
    ```
 
    Contenido del archivo:
@@ -240,7 +287,16 @@ Deberías ver algo como `v22.19.0`.
 
    server {
        listen 80;
-       server_name <dominio>;
+       server_name veterinariacastro.com;
+
+       location / {
+           return 301 https://www.veterinariacastro.com$request_uri;
+       }
+   }
+
+   server {
+       listen 80;
+       server_name www.veterinariacastro.com;
        client_max_body_size 1m;
        gzip on;
        gzip_comp_level 6;
@@ -270,27 +326,33 @@ Deberías ver algo como `v22.19.0`.
 
    Para guardar en `nano`: `Ctrl+O`, `Enter`, `Ctrl+X`.
 
-   El bloque `location = /api/auth/login` acepta hasta 10 intentos de inicio de sesión por minuto desde una misma IP y responde `429` a los que pasen de ahí.
+   El primer bloque `server` manda `veterinariacastro.com` a `https://www.veterinariacastro.com`. El segundo sirve la aplicación. El bloque `location = /api/auth/login` acepta hasta 10 intentos de inicio de sesión por minuto desde una misma IP y responde `429` a los que pasen de ahí.
 
 3. Activa el sitio y recarga Nginx:
 
    ```bash
-   sudo ln -s /etc/nginx/sites-available/<dominio> /etc/nginx/sites-enabled/
+   sudo ln -s /etc/nginx/sites-available/veterinariacastro.com /etc/nginx/sites-enabled/
    sudo nginx -t
    sudo systemctl reload nginx
    ```
 
    `nginx -t` termina con `syntax is ok` y `test is successful`.
 
-   Para comprobar la compresión, pide el logo:
+4. Comprueba la redirección y la compresión:
 
    ```bash
-   curl -s -o /dev/null -D - -H 'Host: <dominio>' -H 'Accept-Encoding: gzip' http://127.0.0.1/img/logo.svg
+   curl -s -o /dev/null -D - -H 'Host: veterinariacastro.com' http://127.0.0.1/
+   ```
+
+   La respuesta empieza por `HTTP/1.1 301 Moved Permanently` e incluye `Location: https://www.veterinariacastro.com/`.
+
+   ```bash
+   curl -s -o /dev/null -D - -H 'Host: www.veterinariacastro.com' -H 'Accept-Encoding: gzip' http://127.0.0.1/img/logo.svg
    ```
 
    La respuesta incluye `Content-Encoding: gzip` y una línea `ETag`.
 
-4. Abre el firewall. Abre SSH antes de activarlo para no perder la conexión:
+5. Abre el firewall. Abre SSH antes de activarlo para no perder la conexión:
 
    ```bash
    sudo ufw allow OpenSSH
@@ -301,32 +363,65 @@ Deberías ver algo como `v22.19.0`.
 
    `ufw enable` avisa que puede cortar las conexiones SSH y pregunta si continuar. Responde `y`: la regla de OpenSSH ya está abierta. `sudo ufw status` muestra `Status: active` y las tres reglas.
 
-5. Obtén el certificado:
+6. Comprueba que los dos nombres ya apuntan al servidor, con los comandos del paso 6 de la sección 1. Si alguno no muestra `<ip-del-servidor>`, espera y vuelve a probar antes de seguir: Let's Encrypt rechaza el certificado y, después de 5 fallos en una hora, bloquea los intentos durante una hora.
+
+7. Instala Certbot y obtén un certificado para los dos nombres:
 
    ```bash
    sudo apt install -y certbot python3-certbot-nginx
-   sudo certbot --nginx -d <dominio>
+   sudo certbot --nginx -d www.veterinariacastro.com -d veterinariacastro.com
    ```
 
-   Certbot pide un correo, acepta los términos y modifica la configuración de Nginx para servir HTTPS. La renovación queda programada.
+   Certbot pide un correo de contacto, pide aceptar los términos (`Y`) y pregunta si compartir el correo con la EFF (`N` o `Y`, da igual). Después agrega HTTPS a los dos bloques `server`, hace que `http://` redirija a `https://` y programa la renovación automática. La salida termina con `Congratulations! You have successfully enabled HTTPS on https://www.veterinariacastro.com and https://veterinariacastro.com`.
 
-6. Obliga al navegador a usar siempre HTTPS (HSTS). En el bloque `server` que escucha en el puerto 443, el que agregó Certbot, añade esta línea y recarga Nginx con `sudo systemctl reload nginx`:
+8. Comprueba desde el servidor:
 
-   ```nginx
-   add_header Strict-Transport-Security "max-age=31536000" always;
+   ```bash
+   curl -sI https://www.veterinariacastro.com/ | head -1
+   curl -sI https://veterinariacastro.com/ | grep -i '^location'
    ```
 
-   Hazlo solo cuando HTTPS ya funcione: durante un año el navegador no vuelve a abrir el sitio por `http://`.
+   El primero muestra `HTTP/1.1 200 OK`. El segundo muestra `location: https://www.veterinariacastro.com/` o `Location: https://www.veterinariacastro.com/`.
+
+9. Comprueba que la renovación funciona:
+
+   ```bash
+   sudo certbot renew --dry-run
+   ```
+
+   La salida termina con `Congratulations, all simulated renewals succeeded`.
+
+10. Obliga al navegador a usar siempre HTTPS (HSTS). Abre el archivo del sitio:
+
+    ```bash
+    sudo nano /etc/nginx/sites-available/veterinariacastro.com
+    ```
+
+    Certbot agregó a cada bloque `server` las líneas `listen 443 ssl; # managed by Certbot`. En los dos bloques que tienen esa línea, agrega debajo de ella:
+
+    ```nginx
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    ```
+
+    Guarda y recarga:
+
+    ```bash
+    sudo nginx -t
+    sudo systemctl reload nginx
+    curl -sI https://www.veterinariacastro.com/ | grep -i strict-transport-security
+    ```
+
+    El último comando muestra `Strict-Transport-Security: max-age=31536000`. Durante un año el navegador ya no abre el sitio por `http://`, así que haz este paso solo con HTTPS funcionando.
 
 > [!NOTE]
 > Con `SECURE_COOKIES=true` el inicio de sesión solo funciona por `https://`. Por `http://` la página carga, pero el navegador no guarda la sesión.
 
-## 9. Programar el respaldo diario
+## 10. Programar el respaldo diario
 
 El respaldo se ejecuta todos los días a las 02:30 hora de Honduras (`America/Tegucigalpa`), sin importar la zona horaria del servidor. Cada respaldo se restaura en una base aparte para comprobar que sirve antes de guardarlo, y se conservan los de los últimos 30 días en `/var/backups/inventario`.
 
 > [!WARNING]
-> Los respaldos quedan en el mismo VPS. Sirven si se borran o dañan datos, pero no si se pierde el servidor completo. Para tener una copia fuera, descarga de vez en cuando el último archivo a otro equipo, por ejemplo con `scp <usuario>@<dominio>:/var/backups/inventario/<archivo> .` después de copiarlo a una carpeta que ese usuario pueda leer.
+> Los respaldos quedan en el mismo VPS. Sirven si se borran o dañan datos, pero no si se pierde el servidor completo. Para tener una copia fuera, descarga de vez en cuando el último archivo a otro equipo, por ejemplo con `scp <usuario>@www.veterinariacastro.com:/var/backups/inventario/<archivo> .` después de copiarlo a una carpeta que ese usuario pueda leer. `<usuario>` es el usuario con el que entras por SSH.
 
 1. Crea la carpeta de respaldos:
 
@@ -360,13 +455,14 @@ El respaldo se ejecuta todos los días a las 02:30 hora de Honduras (`America/Te
 
    La columna `NEXT` muestra la próxima ejecución a las 02:30 de Honduras. Si el servidor está en UTC, aparece como 08:30 UTC.
 
-## 10. Verificar
+## 11. Crear los usuarios y verificar
 
-1. Desde tu equipo, abre `https://<dominio>`. Se muestra la pantalla **Inventario** con los campos **Usuario** y **Contraseña**.
-2. Entra con el superadmin del paso 6.
-3. En **Administración**, **Usuarios**, haz clic en **Nuevo usuario** y crea el usuario del dueño con rol **Administrador**. Este rol ve todas las sucursales y no registra ni edita nada, así que no lleva sucursal.
-4. Repite **Nuevo usuario** por cada sucursal con rol **Cajero**, y en **Sucursal** elige la suya. El cajero solo ve y registra en esa sucursal.
-5. Cierra sesión y entra con el usuario del dueño. Arriba a la derecha aparece el selector con todas las sucursales, y en el menú aparece **Auditoría** en lugar de **Administración**.
+1. Desde tu equipo, abre `https://www.veterinariacastro.com`. Se muestra el logo de Veterinaria Castro con los campos **Usuario** y **Contraseña**. Abre también `veterinariacastro.com`: la barra de direcciones cambia a `https://www.veterinariacastro.com`.
+2. Entra con el superadmin de la sección 7.
+3. En **Administración**, **Usuarios**, haz clic en **Nuevo usuario** y crea el usuario del dueño con rol **Administrador**. Este rol es de solo consulta: ve todas las sucursales, el inventario, los movimientos y la auditoría, y descarga los CSV, pero no registra, no edita ni anula. No lleva sucursal.
+4. Crea un usuario con rol **Cajero** para cada sucursal y elige la suya en **Sucursal**: uno para **Principal**, uno para **Culuco** y uno para **El Carbón**. El cajero solo ve y registra en su sucursal.
+5. Cierra sesión y entra con el usuario del dueño. Arriba aparece el selector **Sucursal** con las tres sucursales, y en el menú aparece **Auditoría** en lugar de **Administración**.
+6. Cierra sesión y entra con uno de los cajeros. El inventario está vacío: cada sucursal tiene su propio catálogo, y el cajero crea los productos de la suya con **Nuevo producto**, en **Inventario**.
 
 ## Operación
 
@@ -390,7 +486,10 @@ sudo systemctl restart inventario
 
    ```bash
    sudo systemctl start inventario-backup
+   sudo journalctl -u inventario-backup -n 2 --no-pager
    ```
+
+   La salida incluye una línea `Respaldo verificado:` con la hora de ahora.
 
 2. Descarga el código y las dependencias:
 
@@ -411,30 +510,14 @@ sudo systemctl restart inventario
 
    El primer comando lista los archivos de `deploy/` que cambiaron con el `git pull`; si no muestra nada, salta este paso.
 
-4. Comprueba que Nginx comprime los archivos:
-
-   ```bash
-   grep gzip /etc/nginx/sites-available/<dominio>
-   ```
-
-   Si no muestra las líneas `gzip on;`, `gzip_comp_level 6;` y `gzip_types text/css text/javascript image/svg+xml;`, agrégalas debajo de `client_max_body_size 1m;` en el bloque `server` que escucha en el puerto 443, y recarga con `sudo nginx -t` y `sudo systemctl reload nginx`.
-
-5. Comprueba que Nginx limita los intentos de inicio de sesión y obliga a usar HTTPS:
-
-   ```bash
-   grep -E 'limit_req|Strict-Transport-Security' /etc/nginx/sites-available/<dominio>
-   ```
-
-   Si no aparece `limit_req_zone`, agrega la línea `limit_req_zone` y el bloque `location = /api/auth/login` del paso 2 de la sección 8: la línea va arriba de todo el archivo y el bloque va dentro del `server` que escucha en el puerto 443, antes de `location /`. Si no aparece `Strict-Transport-Security`, agrega la línea del paso 6 de la sección 8. Recarga con `sudo nginx -t` y `sudo systemctl reload nginx`.
-
-6. Reinicia. Las migraciones nuevas se aplican solas al arrancar:
+4. Reinicia. Las migraciones nuevas se aplican solas al arrancar:
 
    ```bash
    sudo systemctl restart inventario
    sudo systemctl status inventario
    ```
 
-7. Entra como superadmin y revisa los roles en **Administración**, **Usuarios**. Si la base todavía no tenía el rol **Superadmin**, las migraciones pasan a **Superadmin** a todos los usuarios con rol **Administrador**. En ese caso, edita el usuario del dueño y cámbiale el rol a **Administrador**, que es de solo consulta.
+   La línea `Active:` dice `active (running)`. Los navegadores reciben la versión nueva la próxima vez que abren la aplicación con internet.
 
 ### Restaurar un respaldo
 
@@ -465,6 +548,16 @@ sudo systemctl restart inventario
 > [!WARNING]
 > Restaurar reemplaza todos los datos por los del respaldo. Lo registrado después de la hora del respaldo se pierde.
 
+### Ver cuándo vence el certificado
+
+Certbot renueva el certificado solo, antes de que venza. Para ver la fecha:
+
+```bash
+sudo certbot certificates
+```
+
+La línea `Expiry Date:` muestra la fecha de vencimiento. Si quedan menos de 10 días, la renovación automática está fallando: ejecuta `sudo certbot renew` y revisa el mensaje de error.
+
 ### Crear otro superadmin
 
 Si nadie recuerda la contraseña del superadmin, crea uno nuevo desde el servidor y cambia la contraseña del anterior en **Administración**, **Usuarios**:
@@ -474,11 +567,13 @@ cd /opt/inventario/app/inventario-temporal
 sudo -u inventario node --env-file=.env src/cli.js create-superadmin <usuario-superadmin> "<Nombre completo>"
 ```
 
-Los usuarios con rol **Administrador** se crean desde **Administración**, **Usuarios**; la terminal solo crea superadmin.
+Los usuarios con rol **Administrador** o **Cajero** se crean desde **Administración**, **Usuarios**; la terminal solo crea superadmin.
 
-### Desbloquear un usuario bloqueado en todos los equipos
+### Desbloquear un usuario
 
-Un usuario que queda bloqueado en 3 equipos distintos en un día se bloquea en todos los equipos. El superadmin lo desbloquea al cambiarle la contraseña en **Administración**, **Usuarios**. Si el bloqueado es el superadmin, desbloquéalo desde el servidor:
+Después de 5 contraseñas equivocadas desde un equipo, el usuario queda bloqueado 15 minutos solo en ese equipo. Si queda bloqueado en 3 equipos distintos en un mismo día, se bloquea en todos los equipos y en **Administración**, **Usuarios** aparece como **Bloqueado en todos los equipos**. El superadmin lo desbloquea al cambiarle la contraseña ahí.
+
+Si el bloqueado es el superadmin, desbloquéalo desde el servidor:
 
 ```bash
 cd /opt/inventario/app/inventario-temporal
