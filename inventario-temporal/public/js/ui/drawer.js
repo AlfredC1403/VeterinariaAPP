@@ -60,7 +60,12 @@ export function createDrawer({ panel, toggle, overlay, background, query }) {
   apply();
 
   return {
-    close: () => hide({ restoreFocus: false }),
+    // Devuelve si estaba abierto, para que quien lo cierra decida adónde va el foco.
+    close() {
+      const wasOpen = open && narrow.matches;
+      hide({ restoreFocus: false });
+      return wasOpen;
+    },
     hide,
     destroy() {
       document.removeEventListener('keydown', onKeys);

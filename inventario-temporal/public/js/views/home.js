@@ -2,7 +2,7 @@ import { api } from '../api.js';
 import { h } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { emptyState, errorState, loadingState } from '../ui/states.js';
-import { can, currentBranch, session } from '../state.js';
+import { can, session } from '../state.js';
 import { openEntryModal, openOutputModal, openProductModal } from './forms.js';
 import { pageHead, today } from './common.js';
 
@@ -32,7 +32,7 @@ export async function renderHome(container, { refresh }) {
   const body = h('div', {}, loadingState());
   container.replaceChildren(
     pageHead(
-      currentBranch()?.name ?? 'Inventario',
+      'Inicio',
       `Hoy ${today()}`,
       can('inventory.output')
         ? h('button', { type: 'button', class: 'btn', onclick: () => openOutputModal({ onDone: refresh }) }, 'Registrar salida')

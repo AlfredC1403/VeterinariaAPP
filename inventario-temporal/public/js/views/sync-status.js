@@ -169,12 +169,12 @@ export function openQueuePanel({ userId, isOffline, syncNow, canDiscardOthers })
     page = Math.min(page, pages);
     const columns = [
       { label: 'Tipo', render: (item) => h('span', { class: 'cell-title' }, KIND_LABELS[item.kind]) },
-      { label: 'Producto', render: (item) => item.summary.productName },
+      { label: 'Producto', className: 'cell-wrap', render: (item) => item.summary.productName },
       { label: 'Cantidad', num: true, render: (item) => qty(item.summary.quantity, item.summary.unit) },
       { label: 'Registrada', render: (item) => h('span', { class: 'nowrap' }, dateTime(item.recordedAt)) },
       counts.others ? { label: 'Usuario', render: (item) => item.summary.userName } : null,
       { label: 'Estado', render: statusChip },
-      counts.failed ? { label: 'Mensaje', render: (item) => item.error } : null,
+      counts.failed ? { label: 'Mensaje', className: 'cell-wrap', render: (item) => item.error } : null,
       counts.failed || (counts.others && canDiscardOthers) ? { label: 'Acciones', render: actions } : null,
     ].filter(Boolean);
     const list = items.length

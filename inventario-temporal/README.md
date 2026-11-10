@@ -50,7 +50,7 @@ El cajero trabaja solo en su sucursal; el administrador consulta todas sin poder
 
 ## Diseño
 
-Colores, tipografías y medidas están en `public/css/tokens.css`; ningún componente los escribe directo. Nunito (interfaz) y Rye (nombre de la marca) se sirven desde `public/fonts/` con licencia SIL OFL 1.1, para que la app abra sin internet. Los iconos son trazos de Font Awesome Free (licencia CC BY 4.0) copiados en `public/js/ui/icons.js`.
+Colores, tipografías y medidas están en `public/css/tokens.css`; ningún componente los escribe directo. Nunito (interfaz) y Rye (nombre de la marca) se sirven desde `public/fonts/` con licencia SIL OFL 1.1, para que la app abra sin internet; los archivos woff2 salen de los paquetes `@fontsource/nunito@5.3.0` y `@fontsource/rye@5.3.0`. Los iconos son trazos de Font Awesome Free 7.3.1 (licencia CC BY 4.0) copiados en `public/js/ui/icons.js`. La marca, una herradura con un corazón y una huella, está en `public/favicon.svg` y sirve de icono de la pestaña y de logo del menú y del inicio de sesión; su origen está en [../docs/marca/README.md](../docs/marca/README.md).
 
 ## Trabajo sin conexión
 

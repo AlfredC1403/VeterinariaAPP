@@ -1,12 +1,11 @@
 import { h } from './dom.js';
-import { icon } from './icons.js';
 
-// Logo del diseño aprobado: caballo y perro sobre un círculo crema, con el nombre en Rye.
+// Herradura con corazón y huella, simplificada del logo no oficial (docs/marca). Es el mismo archivo que el favicon.
 export function brandMark() {
   return h(
     'span',
     { class: 'brand' },
-    h('span', { class: 'brand-logo', 'aria-hidden': 'true' }, icon('horse', 'brand-horse'), icon('dog', 'brand-dog')),
+    h('img', { class: 'brand-logo', src: '/favicon.svg', alt: '', width: 64, height: 64 }),
     h('span', { class: 'brand-name' }, 'Veterinaria', h('br'), 'Castro'),
   );
 }

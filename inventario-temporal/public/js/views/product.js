@@ -26,7 +26,7 @@ export async function renderProduct(container, { params }) {
         caption: 'Lotes con existencia',
         rows: product.batches.slice((page - 1) * pageSize, page * pageSize),
         columns: [
-          { label: 'Lote', render: (b) => b.lotCode ?? 'Sin lote' },
+          { label: 'Lote', className: 'cell-wrap', render: (b) => b.lotCode ?? 'Sin lote' },
           { label: 'Vencimiento', render: (b) => expiryChip(b.expiryStatus, b.expiresOn) },
           { label: 'Existencia', num: true, render: (b) => qty(b.stock, product.unit) },
         ],

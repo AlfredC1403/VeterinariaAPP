@@ -114,6 +114,7 @@ export async function renderInventory(container, { query }) {
         columns: [
           {
             label: 'Producto',
+            className: 'cell-wrap',
             render: (p) =>
               h(
                 'div',
@@ -212,6 +213,7 @@ export async function renderInventory(container, { query }) {
         columns: [
           {
             label: 'Producto',
+            className: 'cell-wrap',
             render: (p) =>
               h('div', {}, h('span', { class: 'cell-title' }, p.name), p.code ? h('div', { class: 'muted small' }, p.code) : null),
           },

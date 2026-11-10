@@ -13,6 +13,7 @@ import {
   todayLocal,
 } from '../../public/js/shared/format.js';
 import { daysBetween, expiryStatus } from '../../public/js/shared/expiry.js';
+import { initials } from '../../public/js/shared/text.js';
 
 test('parseQuantity acepta enteros y hasta 3 decimales con punto', () => {
   assert.deepEqual(parseQuantity('2'), { ok: true, value: 2000 });
@@ -176,4 +177,15 @@ test('semáforo de vencimiento con los límites incluidos', () => {
   assert.equal(expiryStatus('2027-02-09', '2026-11-10', limits), 'green');
   assert.equal(daysBetween('2026-02-28', '2026-03-01'), 1);
   assert.equal(daysBetween('2028-02-28', '2028-03-01'), 2);
+});
+
+test('initials toma la primera letra de las dos primeras palabras, con tildes y espacios de más', () => {
+  assert.equal(initials('Ana López'), 'AL');
+  assert.equal(initials('Luis'), 'L');
+  assert.equal(initials('  maría   josé  pérez '), 'MJ');
+  assert.equal(initials('Ángela Úbeda'), 'ÁÚ');
+  assert.equal(initials('Ñoño\tíñigo'), 'ÑÍ');
+  assert.equal(initials(''), '');
+  assert.equal(initials('   '), '');
+  assert.equal(initials(null), '');
 });

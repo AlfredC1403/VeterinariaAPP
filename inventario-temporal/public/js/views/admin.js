@@ -172,10 +172,10 @@ function usersTab() {
     path: '/api/users',
     emptyText: 'No hay usuarios.',
     columns: [
-      { label: 'Nombre', render: (u) => h('span', { class: 'cell-title' }, u.fullName) },
+      { label: 'Nombre', className: 'cell-wrap', render: (u) => h('span', { class: 'cell-title' }, u.fullName) },
       { label: 'Usuario', render: (u) => u.username },
       { label: 'Rol', render: (u) => ROLE_LABELS[u.role] },
-      { label: 'Sucursal', render: (u) => u.branchName ?? 'Todas' },
+      { label: 'Sucursal', className: 'cell-wrap', render: (u) => u.branchName ?? 'Todas' },
       {
         label: 'Estado',
         render: (u) =>
@@ -244,7 +244,7 @@ function branchesTab() {
     path: '/api/branches',
     emptyText: 'Todavía no hay sucursales. Crear la primera para poder registrar inventario.',
     columns: [
-      { label: 'Sucursal', render: (b) => h('span', { class: 'cell-title' }, b.name) },
+      { label: 'Sucursal', className: 'cell-wrap', render: (b) => h('span', { class: 'cell-title' }, b.name) },
       {
         label: 'Estado',
         render: (b) => h('span', { class: `chip ${b.active ? 'chip-green' : 'chip-neutral'}` }, b.active ? 'Activa' : 'Inactiva'),
@@ -387,10 +387,22 @@ function auditTab() {
       { label: 'Fecha', render: (a) => h('span', { class: 'nowrap' }, dateTime(a.createdAt)) },
       { label: 'Acción', render: (a) => ACTION_LABELS[a.action] ?? a.action },
       // Sin usuario: un intento con un nombre que no existe (se muestra lo escrito) o un comando del servidor.
-      { label: 'Usuario', render: (a) => a.userName ?? (a.action === 'login_failed' ? a.entityId : 'Terminal del servidor') },
-      { label: 'Sucursal', render: (a) => a.branchName ?? '' },
-      { label: 'Antes', render: (a) => h('span', { class: 'small' }, describeAuditValue(a.before, { timeZone: session.me.timeZone })) },
-      { label: 'Después', render: (a) => h('span', { class: 'small' }, describeAuditValue(a.after, { timeZone: session.me.timeZone })) },
+      {
+        label: 'Usuario',
+        className: 'cell-wrap',
+        render: (a) => a.userName ?? (a.action === 'login_failed' ? a.entityId : 'Terminal del servidor'),
+      },
+      { label: 'Sucursal', className: 'cell-wrap', render: (a) => a.branchName ?? '' },
+      {
+        label: 'Antes',
+        className: 'cell-wrap',
+        render: (a) => h('span', { class: 'small' }, describeAuditValue(a.before, { timeZone: session.me.timeZone })),
+      },
+      {
+        label: 'Después',
+        className: 'cell-wrap',
+        render: (a) => h('span', { class: 'small' }, describeAuditValue(a.after, { timeZone: session.me.timeZone })),
+      },
     ],
   });
   return { actions: [], el: list.el, load: list.load };

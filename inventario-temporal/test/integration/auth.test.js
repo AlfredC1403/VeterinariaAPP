@@ -255,6 +255,10 @@ test('rutas inexistentes y archivos estáticos', async () => {
   const font = await fetch(`${server.baseUrl}/fonts/nunito-latin-400-normal.woff2`);
   assert.equal(font.headers.get('content-type'), 'font/woff2');
   assert.equal((await font.arrayBuffer()).byteLength > 0, true);
+  const favicon = await fetch(`${server.baseUrl}/favicon.svg`);
+  assert.equal(favicon.headers.get('content-type'), 'image/svg+xml');
+  assert.match(await favicon.text(), /^<svg /);
+  assert.match(await (await fetch(`${server.baseUrl}/sw.js`)).text(), /"\/favicon\.svg"/);
   const traversal = await fetch(`${server.baseUrl}/..%2f..%2fpackage.json`);
   assert.doesNotMatch(await traversal.text(), /"dependencies"/);
   assert.equal((await fetch(`${server.baseUrl}/`, { method: 'POST' })).status, 405);

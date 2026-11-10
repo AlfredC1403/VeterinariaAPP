@@ -39,13 +39,13 @@ export function renderHelp(container) {
         'ul',
         {},
         li(
-          'El menú de la izquierda lleva a Inicio, Inventario, Movimientos, Administración (o Auditoría, para el administrador) y Ayuda. La pantalla abierta aparece resaltada en blanco. Abajo está Cerrar sesión.',
+          'El menú de la izquierda lleva a Inicio, Inventario, Movimientos, Administración (o Auditoría, para el administrador) y Ayuda. La pantalla abierta aparece resaltada en blanco. El logo de arriba también lleva a Inicio. Abajo está Cerrar sesión.',
         ),
         li(
-          'El encabezado de arriba muestra la sucursal a la izquierda y, a la derecha, el estado de sincronización y el nombre y el tipo de usuario. Quien ve todas las sucursales cambia de sucursal con el selector Sucursal del encabezado.',
+          'El encabezado de arriba muestra la sucursal a la izquierda y, a la derecha, el estado de sincronización y el nombre y el tipo de usuario. Un nombre muy largo se corta en dos líneas con puntos suspensivos. Quien ve todas las sucursales cambia de sucursal con el selector Sucursal del encabezado; en el celular ese selector ocupa su propia fila, debajo del botón Menú.',
         ),
         li(
-          'En el celular y en pantallas angostas el menú se oculta. Se abre con el botón Menú, arriba a la izquierda, y se cierra con la X, con Esc, tocando fuera del menú o al elegir una pantalla. En el celular el nombre del usuario aparece dentro del menú, sobre Cerrar sesión.',
+          'En el celular, la tableta y las pantallas de menos de 1280 px de ancho el menú se oculta. Se abre con el botón Menú, arriba a la izquierda, y se cierra con la X, con Esc, tocando fuera del menú o al elegir una pantalla. Al elegir una pantalla con el teclado, el foco queda al inicio de esa pantalla. En el celular el encabezado muestra solo las iniciales del usuario; el nombre y el tipo de usuario aparecen dentro del menú, sobre Cerrar sesión.',
         ),
         li('Con el teclado, el primer Tab muestra Ir al contenido, que salta el menú y lleva directo a la pantalla abierta.'),
       ),
@@ -69,7 +69,7 @@ export function renderHelp(container) {
 
       h('h2', {}, 'Inicio'),
       p(
-        `Muestra cuántos productos necesitan atención en la sucursal: lotes vencidos, que vencen en ${expiryRedDays} días o menos, que vencen después de eso y hasta ${expiryYellowDays} días, existencia baja y agotados. Cada número abre el inventario ya filtrado.`,
+        `Debajo del título Inicio y la fecha de hoy, muestra cuántos productos necesitan atención en la sucursal: lotes vencidos, que vencen en ${expiryRedDays} días o menos, que vencen después de eso y hasta ${expiryYellowDays} días, existencia baja y agotados. Cada número abre el inventario ya filtrado.`,
       ),
       p('Los botones Registrar entrada y Registrar salida permiten buscar el producto por nombre o código sin pasar por el inventario.'),
       capture('inicio con las alertas de la sucursal'),

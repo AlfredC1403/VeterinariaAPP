@@ -11,6 +11,7 @@ import { can, currentBranch, onMeChange, session, setBranch, setMe } from './sta
 import { todayLocal } from './shared/format.js';
 import { ROLE_LABELS } from './shared/constants.js';
 import { idleExpired } from './shared/idle.js';
+import { initials } from './shared/text.js';
 import {
   SYNC_INTERVAL_MS,
   cacheMe,
@@ -50,7 +51,7 @@ let lastActivitySavedAt = 0;
 const ACTIVITY_SAVE_MS = 30_000;
 const IDLE_CHECK_MS = 15_000;
 // Mismo corte que en app.css: debajo de este ancho el menú lateral es un cajón.
-const DRAWER_QUERY = '(max-width: 63.9375rem)';
+const DRAWER_QUERY = '(max-width: 79.9375rem)';
 const OFFLINE_ENTRY_MESSAGE = 'Sin conexión con el servidor. Para entrar en este equipo hace falta internet.';
 
 const ROUTES = [
@@ -134,7 +135,7 @@ function checkIdle() {
 
 // Lo que falta subir no se borra al salir: queda para cuando ese usuario vuelva a entrar.
 async function requestLogout() {
-  drawer?.close();
+  closeDrawer();
   const { user } = session.me;
   const counts = await countsFor(user.id);
   const left = counts.pending + counts.failed;
@@ -155,6 +156,11 @@ async function requestLogout() {
       await logout();
     },
   });
+}
+
+// Si el cajón estaba abierto, el foco pasa al contenido; si no, quedaría en body al ocultarse el menú.
+function closeDrawer() {
+  if (drawer?.close()) main?.focus();
 }
 
 function isOffline() {
@@ -234,15 +240,6 @@ function branchControl() {
     : h('span', { class: 'branch-name' }, currentBranch()?.name ?? '');
 }
 
-function initials(fullName) {
-  return fullName
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => word[0].toUpperCase())
-    .join('');
-}
-
 function renderShell() {
   drawer?.destroy();
   branchSlot = h('span', { class: 'branch-slot' }, branchControl());
@@ -276,8 +273,8 @@ function renderShell() {
     h('span', { class: 'visually-hidden' }, 'Cerrar menú'),
   );
   const sidebar = h(
-    'aside',
-    { class: 'sidebar', id: 'sidebar', 'aria-label': 'Menú' },
+    'div',
+    { class: 'sidebar', id: 'sidebar' },
     h(
       'div',
       { class: 'sidebar-brand' },
@@ -306,7 +303,7 @@ function renderShell() {
       menuButton,
       h(
         'div',
-        { class: 'topbar-branch' },
+        { class: can('branches.all') ? 'topbar-branch has-select' : 'topbar-branch' },
         h('span', { class: 'topbar-label', 'aria-hidden': 'true' }, icon('branch'), 'Sucursal'),
         h('span', { class: 'visually-hidden' }, 'Sucursal:'),
         branchSlot,
@@ -349,7 +346,7 @@ async function route() {
   const params = {};
   (match.r.keys ?? []).forEach((key, i) => (params[key] = match.m[i + 1]));
   currentScreen = path;
-  drawer?.close();
+  closeDrawer();
   app
     .querySelectorAll('[data-nav]')
     .forEach((a) => (a.dataset.nav === match.r.nav ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
@@ -488,16 +485,16 @@ document.addEventListener('keydown', (event) => {
   const typing = event.target.closest?.('input, textarea, [role="combobox"]');
   if (event.key === '/' && !typing) {
     event.preventDefault();
-    drawer?.close();
+    closeDrawer();
     if (location.hash !== '#/inventario') location.hash = '#/inventario';
     setTimeout(() => document.querySelector('[data-shortcut="search"]')?.focus(), 50);
   } else if (event.altKey && (event.key === 'e' || event.key === 'E') && can('inventory.entry')) {
     event.preventDefault();
-    drawer?.close();
+    closeDrawer();
     openEntryModal({ onDone: route });
   } else if (event.altKey && (event.key === 's' || event.key === 'S') && can('inventory.output')) {
     event.preventDefault();
-    drawer?.close();
+    closeDrawer();
     openOutputModal({ onDone: route });
   }
 });

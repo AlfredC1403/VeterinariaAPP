@@ -56,7 +56,7 @@ test('el administrador ve todas las sucursales y no tiene botones para registrar
   await branch.click();
   assert.deepEqual(await page.getByRole('option').allTextContents(), ['Sucursal A', 'Sucursal B']);
   await page.getByRole('option', { name: 'Sucursal B' }).click();
-  await page.getByRole('heading', { name: 'Sucursal B' }).waitFor();
+  await branch.filter({ hasText: 'Sucursal B' }).waitFor();
 
   const nav = page.getByRole('navigation', { name: 'Secciones' });
   assert.equal(await nav.getByRole('link', { name: 'Administración' }).count(), 0);
