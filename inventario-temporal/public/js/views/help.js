@@ -30,9 +30,27 @@ export function renderHelp(container) {
         li(
           `La sesión se cierra sola después de ${session.me.idleMinutes} minutos sin usar la herramienta. Si había un formulario abierto, se oculta y aparece la pantalla de entrada; al entrar de nuevo con el mismo usuario, el formulario vuelve con lo escrito y falta hacer clic en Guardar. Si entra otro usuario, el formulario se descarta.`,
         ),
-        li('Para salir, usar Cerrar sesión, arriba a la derecha.'),
+        li('Para salir, usar Cerrar sesión, abajo en el menú de la izquierda.'),
       ),
       capture('pantalla de inicio de sesión'),
+
+      h('h2', {}, 'Dónde está cada cosa'),
+      h(
+        'ul',
+        {},
+        li(
+          'El menú de la izquierda lleva a Inicio, Inventario, Movimientos, Administración (o Auditoría, para el administrador) y Ayuda. La pantalla abierta aparece resaltada en blanco. El logo de arriba también lleva a Inicio. Abajo está Cerrar sesión.',
+        ),
+        li(
+          'El encabezado de arriba muestra la sucursal a la izquierda y, a la derecha, el estado de sincronización y el nombre y el tipo de usuario. Un nombre muy largo se corta en dos líneas con puntos suspensivos. Quien ve todas las sucursales cambia de sucursal con el selector Sucursal del encabezado; en el celular ese selector ocupa su propia fila, debajo del botón Menú.',
+        ),
+        li(
+          'En el celular, la tableta y las pantallas de menos de 1280 px de ancho el menú se oculta. Se abre con el botón Menú, arriba a la izquierda, y se cierra con la X, con Esc, tocando fuera del menú o al elegir una pantalla. Al elegir una pantalla con el teclado, el foco queda al inicio de esa pantalla. En el celular el encabezado muestra solo las iniciales del usuario; el nombre y el tipo de usuario aparecen dentro del menú, sobre Cerrar sesión.',
+        ),
+        li('Con el teclado, el primer Tab muestra Ir al contenido, que salta el menú y lleva directo a la pantalla abierta.'),
+      ),
+      capture('menú de la izquierda y encabezado con la sucursal y el usuario'),
+      capture('menú abierto en el celular'),
 
       h('h2', {}, 'Qué puede hacer cada usuario'),
       h(
@@ -42,7 +60,7 @@ export function renderHelp(container) {
           'Cajero: trabaja solo en su sucursal. Registra entradas y salidas, crea y edita productos, cambia precios, anula movimientos de su sucursal y descarga los archivos CSV.',
         ),
         li(
-          'Administrador: es de solo consulta. Ve todas las sucursales y elige cuál ver con el selector de arriba a la derecha; al entrar empieza en la primera en orden alfabético. Ve Inicio, Inventario, el detalle de cada producto, Movimientos, la Auditoría y la Ayuda, y descarga los archivos CSV. No registra, no edita y no anula, así que esos botones no le aparecen.',
+          'Administrador: es de solo consulta. Ve todas las sucursales y elige cuál ver con el selector Sucursal del encabezado; al entrar empieza en la primera en orden alfabético. Ve Inicio, Inventario, el detalle de cada producto, Movimientos, la Auditoría y la Ayuda, y descarga los archivos CSV. No registra, no edita y no anula, así que esos botones no le aparecen.',
         ),
         li(
           'Superadmin: puede todo lo anterior en cualquier sucursal y es el único que entra a Administración para crear usuarios, sucursales, categorías y cambiar las alertas.',
@@ -51,7 +69,7 @@ export function renderHelp(container) {
 
       h('h2', {}, 'Inicio'),
       p(
-        `Muestra cuántos productos necesitan atención en la sucursal: lotes vencidos, que vencen en ${expiryRedDays} días o menos, que vencen después de eso y hasta ${expiryYellowDays} días, existencia baja y agotados. Cada número abre el inventario ya filtrado.`,
+        `Debajo del título Inicio y la fecha de hoy, muestra cuántos productos necesitan atención en la sucursal: lotes vencidos, que vencen en ${expiryRedDays} días o menos, que vencen después de eso y hasta ${expiryYellowDays} días, existencia baja y agotados. Cada número abre el inventario ya filtrado.`,
       ),
       p('Los botones Registrar entrada y Registrar salida permiten buscar el producto por nombre o código sin pasar por el inventario.'),
       capture('inicio con las alertas de la sucursal'),
@@ -209,10 +227,12 @@ export function renderHelp(container) {
         ),
         li('Para entrar por primera vez en un equipo hace falta internet.'),
       ),
-      capture('aviso de sin conexión en la barra superior y el formulario de salida con la existencia guardada'),
+      capture('aviso de sin conexión debajo del encabezado y el formulario de salida con la existencia guardada'),
 
       h('h3', {}, 'Estado de sincronización'),
-      p('Arriba a la derecha, junto al nombre del usuario, un botón muestra si falta algo por subir. El texto siempre dice el estado:'),
+      p(
+        'En el encabezado, a la derecha y junto al nombre del usuario, un botón muestra si falta algo por subir. El texto siempre dice el estado:',
+      ),
       h(
         'ul',
         {},
@@ -297,7 +317,7 @@ export function renderHelp(container) {
             h(
               'td',
               {},
-              'Cerrar una lista desplegable, el calendario o un formulario. Si hay cambios sin guardar, pide confirmación. El calendario también se cierra al salir con Tab.',
+              'Cerrar una lista desplegable, el calendario, un formulario o el menú abierto en el celular. Si hay cambios sin guardar, pide confirmación. El calendario también se cierra al salir con Tab.',
             ),
           ),
           h(

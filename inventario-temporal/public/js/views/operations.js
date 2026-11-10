@@ -69,11 +69,17 @@ export function operationsList({ listKey, productId = null, filtersEl = null, ge
           ),
       },
       { label: 'Tipo', render: (op) => h('span', { class: 'cell-title' }, KIND_LABELS[op.kind]) },
-      productId ? null : { label: 'Producto', render: (op) => rowLink(`#/producto/${op.productId}`, op.productName) },
+      productId
+        ? null
+        : { label: 'Producto', className: 'cell-wrap', render: (op) => rowLink(`#/producto/${op.productId}`, op.productName) },
       { label: 'Cantidad', num: true, render: (op) => qty(op.quantity, op.unit) },
       { label: 'Lote', render: (op) => op.lots ?? '' },
       { label: 'Costo', num: true, render: (op) => (op.kind === 'entry' ? money(op.unitCostCents) : '') },
-      { label: 'Motivo', render: (op) => h('div', {}, op.reason, op.note ? h('div', { class: 'muted small' }, op.note) : null) },
+      {
+        label: 'Motivo',
+        className: 'cell-wrap',
+        render: (op) => h('div', {}, op.reason, op.note ? h('div', { class: 'muted small' }, op.note) : null),
+      },
       { label: 'Usuario', render: (op) => op.userName },
       {
         label: 'Estado',

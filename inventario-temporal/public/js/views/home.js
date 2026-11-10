@@ -1,15 +1,21 @@
 import { api } from '../api.js';
 import { h } from '../ui/dom.js';
+import { icon } from '../ui/icons.js';
 import { emptyState, errorState, loadingState } from '../ui/states.js';
-import { can, currentBranch, session } from '../state.js';
+import { can, session } from '../state.js';
 import { openEntryModal, openOutputModal, openProductModal } from './forms.js';
 import { pageHead, today } from './common.js';
 
-function alertItem(count, label, status, tone) {
+function alertItem(count, label, status, tone, iconName) {
   return h(
     'li',
     { class: `alert-item tone-${tone}${count > 0 ? ' has-items' : ''}` },
-    h('a', { href: `#/inventario?estado=${status}` }, h('span', { class: 'alert-count' }, String(count)), h('span', {}, label)),
+    h(
+      'a',
+      { href: `#/inventario?estado=${status}` },
+      h('span', { class: 'alert-icon' }, icon(iconName)),
+      h('span', { class: 'alert-text' }, h('span', { class: 'alert-count' }, String(count)), h('span', { class: 'alert-label' }, label)),
+    ),
   );
 }
 
@@ -26,7 +32,7 @@ export async function renderHome(container, { refresh }) {
   const body = h('div', {}, loadingState());
   container.replaceChildren(
     pageHead(
-      currentBranch()?.name ?? 'Inventario',
+      'Inicio',
       `Hoy ${today()}`,
       can('inventory.output')
         ? h('button', { type: 'button', class: 'btn', onclick: () => openOutputModal({ onDone: refresh }) }, 'Registrar salida')
@@ -93,11 +99,11 @@ export async function renderHome(container, { refresh }) {
       h(
         'ul',
         { class: 'alert-list' },
-        alertItem(alerts.expired, 'con lotes vencidos', 'expired', 'danger'),
-        alertItem(alerts.red, `vencen en ${expiryRedDays} días o menos`, 'red', 'danger'),
-        alertItem(alerts.yellow, `vencen en ${expiryRedDays + 1} a ${expiryYellowDays} días`, 'yellow', 'warning'),
-        alertItem(alerts.low, 'con existencia baja', 'low', 'warning'),
-        alertItem(alerts.out, 'agotados', 'out', 'warning'),
+        alertItem(alerts.expired, 'con lotes vencidos', 'expired', 'danger', 'expired'),
+        alertItem(alerts.red, `vencen en ${expiryRedDays} días o menos`, 'red', 'danger', 'expiring'),
+        alertItem(alerts.yellow, `vencen en ${expiryRedDays + 1} a ${expiryYellowDays} días`, 'yellow', 'warning', 'expiring'),
+        alertItem(alerts.low, 'con existencia baja', 'low', 'warning', 'low'),
+        alertItem(alerts.out, 'agotados', 'out', 'warning', 'out'),
       ),
     ),
   );
