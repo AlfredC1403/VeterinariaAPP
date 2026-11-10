@@ -353,6 +353,7 @@ export function createApp({ pool, config }) {
         sendJson(res, 500, { error: 'No se pudo cargar la página.' });
       });
     }
+    // X-Real-IP se acepta tal cual porque la app solo escucha en 127.0.0.1 y nginx lo reescribe siempre.
     const ip = req.headers['x-real-ip'] ?? req.socket.remoteAddress;
     let ctx;
     try {

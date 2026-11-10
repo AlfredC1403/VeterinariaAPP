@@ -7,6 +7,7 @@ import { toCsv } from '../../src/services/export.js';
 import { loadConfig } from '../../src/config.js';
 import { likePattern } from '../../src/domain/validation.js';
 import { serviceWorkerSource, shellManifest } from '../../src/http/shell.js';
+import { lockAddress } from '../../src/services/sessions.js';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -119,4 +120,14 @@ test('el service worker lleva la lista de archivos de la app y una versión que 
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('el bloqueo de inicio de sesión agrupa IPv6 por bloque /64 y deja IPv4 como está', () => {
+  assert.equal(lockAddress('203.0.113.9'), '203.0.113.9');
+  assert.equal(lockAddress('::ffff:203.0.113.9'), '203.0.113.9');
+  assert.equal(lockAddress('2001:db8:aa:1:1234:5678:9abc:def0'), '2001:db8:aa:1::/64');
+  assert.equal(lockAddress('2001:0DB8:00aa:0001::1'), '2001:db8:aa:1::/64');
+  assert.equal(lockAddress('2001:db8::1'), '2001:db8:0:0::/64');
+  assert.equal(lockAddress('::1'), '0:0:0:0::/64');
+  assert.equal(lockAddress(undefined), '');
 });

@@ -5,10 +5,7 @@
 #   BACKUP_DIR    carpeta de respaldos (/var/backups/inventario)
 #   KEEP_DAYS     días que se conservan los respaldos (30)
 set -euo pipefail
-# search_path fijo: este script corre como superusuario sobre una base cuyo dueño es el usuario de la
-# app. Con el search_path por defecto, ese dueño podría crear un esquema "postgres" con una vista
-# schema_migrations que ejecute código como superusuario.
-export PGOPTIONS="-c client_min_messages=warning -c search_path=pg_catalog"
+export PGOPTIONS="-c client_min_messages=warning"
 
 DB_NAME="${DB_NAME:-inventario}"
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/inventario}"
@@ -17,6 +14,16 @@ STAMP="$(date +%Y-%m-%d_%H%M)"
 CHECK_DB="${DB_NAME}_restore_check"
 TMP_FILE="${BACKUP_DIR}/.${DB_NAME}-${STAMP}.dump.partial"
 FINAL_FILE="${BACKUP_DIR}/${DB_NAME}-${STAMP}.dump"
+
+# Este script corre como superusuario, pero las tablas son del usuario de la app, que puede cambiarlas
+# por vistas o agregarles funciones propias. Por eso la restauración y las consultas de comprobación
+# se hacen con el rol dueño de la base: así esas funciones nunca corren como superusuario.
+OWNER="$(psql --no-psqlrc --tuples-only --no-align --dbname=postgres \
+  --command="SELECT pg_catalog.pg_get_userbyid(datdba) FROM pg_catalog.pg_database WHERE datname = '${DB_NAME}'")"
+if [ -z "$OWNER" ]; then
+  echo "No existe la base $DB_NAME." >&2
+  exit 1
+fi
 
 mkdir -p "$BACKUP_DIR"
 cleanup() {
@@ -29,11 +36,11 @@ pg_dump --format=custom --file="$TMP_FILE" "$DB_NAME"
 
 # Restaura el respaldo en una base aparte y compara que estén todas las migraciones y tablas.
 dropdb --if-exists "$CHECK_DB"
-createdb "$CHECK_DB"
-pg_restore --no-owner --exit-on-error --dbname="$CHECK_DB" "$TMP_FILE"
+createdb --owner="$OWNER" "$CHECK_DB"
+pg_restore --no-owner --role="$OWNER" --exit-on-error --dbname="$CHECK_DB" "$TMP_FILE"
 
 count() {
-  psql --no-psqlrc --tuples-only --no-align --dbname="$1" --command="$2"
+  PGOPTIONS="$PGOPTIONS -c role=$OWNER" psql --no-psqlrc --tuples-only --no-align --dbname="$1" --command="$2"
 }
 LIVE_MIGRATIONS="$(count "$DB_NAME" 'SELECT count(*) FROM public.schema_migrations')"
 RESTORED_MIGRATIONS="$(count "$CHECK_DB" 'SELECT count(*) FROM public.schema_migrations')"

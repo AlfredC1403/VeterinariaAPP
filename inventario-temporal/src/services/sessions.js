@@ -24,6 +24,25 @@ function userFromRow(row) {
   };
 }
 
+// Equipo con el que se cuenta el bloqueo. En IPv6 cada conexión suele tener muchas direcciones
+// del mismo bloque /64, así que se agrupan por bloque.
+export function lockAddress(ip) {
+  const value = String(ip ?? '')
+    .trim()
+    .toLowerCase();
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(value);
+  if (mapped) return mapped[1];
+  if (!value.includes(':')) return value.slice(0, 64);
+  const [head, tail] = value.split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  const groups = tail === undefined ? left : [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right];
+  return `${groups
+    .slice(0, 4)
+    .map((g) => g.replace(/^0+(?=.)/, ''))
+    .join(':')}::/64`;
+}
+
 // Incremento atómico: con intentos en paralelo cada uno suma sobre el valor ya guardado.
 async function recordFailure(db, lockKey) {
   await db.query(
@@ -44,7 +63,7 @@ export async function login(db, { username, password, ip, timeZone }) {
     throw new HttpError(400, 'Ingresar el usuario y la contraseña.', { code: 'missing_credentials' });
   }
   const shortName = name.slice(0, MAX_USERNAME_LENGTH);
-  const lockKey = [shortName, String(ip ?? '').slice(0, 64)];
+  const lockKey = [shortName, lockAddress(ip)];
   const { rows } =
     name.length > MAX_USERNAME_LENGTH
       ? { rows: [] }

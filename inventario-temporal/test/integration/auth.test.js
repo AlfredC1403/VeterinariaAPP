@@ -431,6 +431,17 @@ test('un usuario que no existe se bloquea igual, así el bloqueo no revela qué 
   const statuses = [];
   for (let i = 0; i < 6; i += 1) statuses.push((await c.post('/api/auth/login', { username: 'noexiste', password: 'mala' }, from)).status);
   assert.deepEqual(statuses, [401, 401, 401, 401, 401, 423]);
+  const { rows } = await db.pool.query(`SELECT entity_id, user_id FROM audit_log WHERE action = 'login_locked' AND ip = '203.0.113.10'`);
+  assert.deepEqual(rows, [{ entity_id: 'noexiste', user_id: null }]);
+});
+
+test('desde otra dirección del mismo bloque IPv6 el bloqueo sigue', async () => {
+  const c = client(server.baseUrl);
+  for (let i = 0; i < 5; i += 1) {
+    await c.post('/api/auth/login', { username: 'caja', password: 'mala' }, { 'X-Real-IP': `2001:db8:1:2::${i + 1}` });
+  }
+  const res = await c.post('/api/auth/login', { username: 'caja', password: 'caja12345' }, { 'X-Real-IP': '2001:db8:1:2::99' });
+  assert.equal(res.status, 423);
 });
 
 test('un usuario muy largo no se guarda entero en la auditoría', async () => {

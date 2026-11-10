@@ -14,7 +14,6 @@ async function waitingNotice(slot) {
   slot.hidden = false;
 }
 
-// beforeLogin: se espera antes de enviar el usuario y la contraseña; si devuelve un texto, se muestra y no se entra.
 export const OFFLINE_ENTRY_MESSAGE = 'Sin conexión con el servidor. Para entrar en este equipo hace falta internet.';
 // nginx responde 429 cuando desde una misma IP llegan demasiados intentos por minuto.
 const TOO_MANY_ATTEMPTS_MESSAGE = 'Demasiados intentos desde este equipo. Esperar un minuto y volver a intentar.';
@@ -25,6 +24,7 @@ function loginErrorMessage(error) {
   return error.message;
 }
 
+// beforeLogin: se espera antes de enviar el usuario y la contraseña; si devuelve un texto, se muestra y no se entra.
 export function renderLogin(container, { message, onLogin, beforeLogin }) {
   const username = textInput({ autocomplete: 'username', maxlength: 40 });
   const password = textInput({ type: 'password', autocomplete: 'current-password', maxlength: 128 });
