@@ -44,7 +44,8 @@ jobs:
       - run: npm run test:e2e
       - name: Respaldo y restauración
         run: |
-          sudo apt-get install -y postgresql-client
+          sudo apt-get install -y postgresql-client-16
+          export PATH=/usr/lib/postgresql/16/bin:$PATH
           PGPASSWORD=postgres psql -h localhost -U postgres -c "CREATE DATABASE inventario"
           DATABASE_URL=postgres://postgres:postgres@localhost:5432/inventario node src/cli.js migrate
           PGHOST=localhost PGUSER=postgres PGPASSWORD=postgres DB_NAME=inventario BACKUP_DIR=/tmp/respaldos ./scripts/backup.sh
