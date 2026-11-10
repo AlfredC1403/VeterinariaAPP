@@ -127,7 +127,10 @@ async function download(path, filename) {
   try {
     const response = await fetch(`${path}?branchId=${encodeURIComponent(session.branchId)}`, { credentials: 'same-origin' });
     if (response.status === 401) return notifySessionExpired();
-    if (!response.ok) throw new Error();
+    if (!response.ok) {
+      toast('El servidor no pudo preparar el archivo. Volver a intentar en unos minutos.', { type: 'error' });
+      return;
+    }
     const blob = await response.blob();
     const link = h('a', { href: URL.createObjectURL(blob), download: filename });
     document.body.append(link);
@@ -144,8 +147,8 @@ export async function renderOperations(container) {
   const filters = loadListState('operations-filters', { kind: null, from: '', to: '' });
   const save = () => saveListState('operations-filters', filters);
   const kind = createSelect({ options: KIND_OPTIONS, value: filters.kind, onChange: (v) => apply({ kind: v }) });
-  const from = createDatePicker({ label: 'Desde', value: filters.from, today: today(), onChange: applyDates });
-  const to = createDatePicker({ label: 'Hasta', value: filters.to, today: today(), onChange: applyDates });
+  const from = createDatePicker({ label: 'Desde', value: filters.from, today, onChange: applyDates });
+  const to = createDatePicker({ label: 'Hasta', value: filters.to, today, onChange: applyDates });
   const fromField = field({ label: 'Desde', control: from });
   const toField = field({ label: 'Hasta', control: to });
 

@@ -24,6 +24,11 @@ export function moveToastsOut(container) {
   if (container.children.length) pageRegion().append(...container.children);
 }
 
+// Al volver a la pantalla de entrada no quedan avisos de la sesión anterior.
+export function clearToasts() {
+  region?.replaceChildren();
+}
+
 export function dismissToast(key) {
   getRegion().querySelector(`[data-key="${key}"]`)?.remove();
 }

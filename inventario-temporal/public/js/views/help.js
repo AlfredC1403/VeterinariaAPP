@@ -184,6 +184,9 @@ export function renderHelp(container) {
         li('Descargar inventario (CSV) baja la existencia por lote en un archivo que abre Excel.'),
         li('Descargar movimientos (CSV) baja todo el historial de la sucursal.'),
         li('Si la sesión terminó, al descargar aparece la pantalla de entrada con el aviso La sesión terminó.'),
+        li(
+          'Si el servidor no logra preparar el archivo, aparece el aviso El servidor no pudo preparar el archivo: volver a intentar en unos minutos.',
+        ),
       ),
       capture('lista de movimientos con filtros'),
 

@@ -5,7 +5,7 @@ import { createDrawer } from './ui/drawer.js';
 import { icon } from './ui/icons.js';
 import { brandMark } from './ui/brand.js';
 import { discardModal, isModalOpen, openModal, resumeModal, suspendModal } from './ui/modal.js';
-import { toast } from './ui/toast.js';
+import { clearToasts, toast } from './ui/toast.js';
 import { errorState, loadingState } from './ui/states.js';
 import { can, currentBranch, onMeChange, session, setBranch, setMe } from './state.js';
 import { ROLE_LABELS } from './shared/constants.js';
@@ -122,6 +122,7 @@ function expireSession(message, formMessage) {
   suspendedFormUserId = hadForm ? session.me.user.id : null;
   session.me = null;
   session.offline = false;
+  clearToasts();
   showLogin(hadForm ? formMessage : message);
 }
 

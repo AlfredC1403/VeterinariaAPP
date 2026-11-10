@@ -16,7 +16,7 @@ import {
 const DOW = ['lu', 'ma', 'mi', 'ju', 'vi', 'sá', 'do'];
 
 // Campo de fecha aaaa-mm-dd que se puede escribir o elegir en el calendario, que se abre
-// con el icono de la derecha o con Alt+Flecha abajo. `today` es la fecha local de la sucursal.
+// con el icono de la derecha o con Alt+Flecha abajo. `today` devuelve la fecha local de la sucursal; se pide en cada uso para que sirva después de medianoche.
 // Un clic en el texto no abre el calendario: abrirlo mueve el foco a los días y cortaría lo que se escribe.
 export function createDatePicker({ id = uid('date'), value = '', today, onChange, ariaLabel, label } = {}) {
   const popupId = `${id}-calendar`;
@@ -65,7 +65,7 @@ export function createDatePicker({ id = uid('date'), value = '', today, onChange
   let view = 'days';
   let open = false;
 
-  function dayButton(date) {
+  function dayButton(date, todayIso) {
     const iso = toIso(date);
     const isFocus = iso === toIso(focusDate);
     return h(
@@ -75,7 +75,7 @@ export function createDatePicker({ id = uid('date'), value = '', today, onChange
         class: 'datepicker-day',
         tabindex: isFocus ? '0' : '-1',
         'aria-pressed': iso === input.value.trim() ? 'true' : 'false',
-        'aria-current': iso === today ? 'date' : null,
+        'aria-current': iso === todayIso ? 'date' : null,
         'aria-label': iso,
         dataset: { iso },
         onclick: () => setValue(iso),
@@ -99,7 +99,8 @@ export function createDatePicker({ id = uid('date'), value = '', today, onChange
     const offset = (new Date(Date.UTC(year, month, 1)).getUTCDay() + 6) % 7;
     for (let i = 0; i < offset; i += 1) body.append(h('span'));
     const days = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-    for (let day = 1; day <= days; day += 1) body.append(dayButton(new Date(Date.UTC(year, month, day))));
+    const todayIso = today();
+    for (let day = 1; day <= days; day += 1) body.append(dayButton(new Date(Date.UTC(year, month, day)), todayIso));
   }
 
   function renderMonths() {
@@ -159,7 +160,7 @@ export function createDatePicker({ id = uid('date'), value = '', today, onChange
 
   // Con el teclado se marca el popup para que el día con foco muestre el anillo aunque el navegador no lo marque.
   function openPopup({ keyboard = false } = {}) {
-    focusDate = fromIso(input.value.trim()) ?? fromIso(today) ?? new Date();
+    focusDate = fromIso(input.value.trim()) ?? fromIso(today()) ?? new Date();
     view = 'days';
     open = true;
     if (keyboard) popup.dataset.keyboard = 'true';
@@ -214,7 +215,7 @@ export function createDatePicker({ id = uid('date'), value = '', today, onChange
   title.addEventListener('click', () => (view === 'days' ? showMonths() : showDays(focusDate)));
   prev.addEventListener('click', () => move(view === 'days' ? addMonths(focusDate, -1) : addYears(focusDate, -1)));
   next.addEventListener('click', () => move(view === 'days' ? addMonths(focusDate, 1) : addYears(focusDate, 1)));
-  todayButton.addEventListener('click', () => setValue(today));
+  todayButton.addEventListener('click', () => setValue(today()));
   clearButton.addEventListener('click', () => setValue(''));
   // Al presionar el icono con Enter o Espacio el clic llega con detail 0.
   button.addEventListener('click', (event) => (open ? closePopup() : openPopup({ keyboard: event.detail === 0 })));

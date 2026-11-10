@@ -203,3 +203,42 @@ test('al descargar un CSV con la sesión vencida aparece la entrada con el aviso
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('el botón Hoy del calendario usa la fecha nueva después de medianoche sin salir de la pantalla', async () => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  // 23:58 en Tegucigalpa (UTC-6).
+  await page.clock.install({ time: new Date('2026-11-11T05:58:30Z') });
+  await page.goto(server.baseUrl);
+  await page.getByLabel('Usuario').fill('caja');
+  await page.getByLabel('Contraseña').fill('caja12345');
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await page.locator('#main').waitFor();
+  await page.goto(`${server.baseUrl}/#/movimientos`);
+  await page.getByRole('textbox', { name: 'Desde' }).waitFor();
+  await page.clock.fastForward('03:00');
+  await page.getByRole('button', { name: 'Abrir calendario de Desde' }).click();
+  await page.getByRole('button', { name: 'Hoy' }).click();
+  assert.equal(await page.getByRole('textbox', { name: 'Desde' }).inputValue(), '2026-11-11');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('un CSV que el servidor no logra preparar no culpa a la conexión, y al vencer la sesión no quedan avisos viejos', async () => {
+  const { page, context, errors } = await open('caja', 'caja12345');
+  await page.goto(`${server.baseUrl}/#/movimientos`);
+  await page.route('**/api/export/**', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }));
+  await page.getByRole('button', { name: /Descargar movimientos/ }).click();
+  await page.getByText('El servidor no pudo preparar el archivo. Volver a intentar en unos minutos.').waitFor();
+  assert.equal(await page.getByText(/Revisar la conexión/).count(), 0);
+
+  await page.unroute('**/api/export/**');
+  await page.route('**/api/export/**', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }));
+  await page.getByRole('button', { name: /Descargar movimientos/ }).click();
+  await page.getByLabel('Usuario').waitFor();
+  assert.equal(await page.locator('.toast').count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
