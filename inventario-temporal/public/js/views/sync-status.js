@@ -45,7 +45,7 @@ function pluralOps(n) {
   return n === 1 ? '1 operación' : `${n} operaciones`;
 }
 
-// canDiscardOthers: el administrador puede descartar lo de un usuario que ya no va a volver a entrar.
+// canDiscardOthers: el superadmin puede descartar lo de un usuario que ya no va a volver a entrar.
 export function openQueuePanel({ userId, isOffline, syncNow, canDiscardOthers }) {
   const content = h('div', { class: 'stack' });
   let page = 1;

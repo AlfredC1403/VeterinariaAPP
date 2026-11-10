@@ -30,13 +30,13 @@ async function auditActions() {
 test('inicio de sesión correcto, datos de la sesión y cierre', async () => {
   const c = client(server.baseUrl);
   assert.equal((await c.get('/api/auth/me')).status, 401);
-  const login = await c.login('ADMIN', 'admin12345');
+  const login = await c.login('SUPER', 'super12345');
   assert.match(login.headers.get('set-cookie'), /HttpOnly/);
   assert.match(login.headers.get('set-cookie'), /SameSite=Strict/);
   const me = await c.get('/api/auth/me');
-  assert.equal(me.data.user.username, 'admin');
+  assert.equal(me.data.user.username, 'super');
   assert.equal(me.data.branches.length, 2);
-  assert.equal(me.data.permissions['inventory.void'], true);
+  assert.equal(me.data.user.role, 'superadmin');
   assert.equal(me.data.settings.expiryYellowDays, 90);
   assert.equal(me.data.settings.lowStockMin, 5000);
   assert.match(me.data.today, /^\d{4}-\d{2}-\d{2}$/);
@@ -55,7 +55,7 @@ test('el cajero ve solo su sucursal', async () => {
     me.data.branches.map((b) => b.id),
     [data.b1],
   );
-  assert.equal(me.data.permissions['users.manage'], false);
+  assert.equal(me.data.user.role, 'cashier');
 });
 
 test('credenciales incorrectas no dicen cuál dato falló y se auditan', async () => {
@@ -69,9 +69,9 @@ test('credenciales incorrectas no dicen cuál dato falló y se auditan', async (
 });
 
 test('cinco intentos fallidos bloquean al usuario; cambiar la contraseña lo desbloquea', async () => {
-  const admin = client(server.baseUrl);
-  await admin.login('admin', 'admin12345');
-  const created = await admin.post('/api/users', {
+  const superadmin = client(server.baseUrl);
+  await superadmin.login('super', 'super12345');
+  const created = await superadmin.post('/api/users', {
     username: 'bloqueo',
     fullName: 'Prueba Bloqueo',
     role: 'cashier',
@@ -84,9 +84,9 @@ test('cinco intentos fallidos bloquean al usuario; cambiar la contraseña lo des
   const locked = await c.post('/api/auth/login', { username: 'bloqueo', password: 'clave1234' });
   assert.equal(locked.status, 423);
   assert.match(locked.data.error, /bloqueado/);
-  const list = await admin.get('/api/users?q=bloqueo');
+  const list = await superadmin.get('/api/users?q=bloqueo');
   assert.equal(list.data.items[0].locked, true);
-  assert.equal((await admin.post(`/api/users/${created.data.id}/password`, { password: 'nueva1234' })).status, 200);
+  assert.equal((await superadmin.post(`/api/users/${created.data.id}/password`, { password: 'nueva1234' })).status, 200);
   await c.login('bloqueo', 'nueva1234');
 });
 
@@ -100,9 +100,9 @@ test('la sesión se cierra por inactividad', async () => {
 });
 
 test('desactivar un usuario cierra sus sesiones y no lo deja entrar', async () => {
-  const admin = client(server.baseUrl);
-  await admin.login('admin', 'admin12345');
-  const created = await admin.post('/api/users', {
+  const superadmin = client(server.baseUrl);
+  await superadmin.login('super', 'super12345');
+  const created = await superadmin.post('/api/users', {
     username: 'temporal',
     fullName: 'Temporal',
     role: 'cashier',
@@ -111,7 +111,7 @@ test('desactivar un usuario cierra sus sesiones y no lo deja entrar', async () =
   });
   const c = client(server.baseUrl);
   await c.login('temporal', 'clave1234');
-  const res = await admin.put(`/api/users/${created.data.id}`, {
+  const res = await superadmin.put(`/api/users/${created.data.id}`, {
     username: 'temporal',
     fullName: 'Temporal',
     role: 'cashier',
@@ -124,23 +124,36 @@ test('desactivar un usuario cierra sus sesiones y no lo deja entrar', async () =
   assert.equal((await c.post('/api/auth/login', { username: 'temporal', password: 'clave1234' })).status, 401);
 });
 
-test('no se puede dejar el sistema sin administradores activos', async () => {
-  const admin = client(server.baseUrl);
-  await admin.login('admin', 'admin12345');
-  const res = await admin.put(`/api/users/${data.adminId}`, {
-    username: 'admin',
-    fullName: 'Administrador',
-    role: 'cashier',
-    branchId: data.b1,
+test('siempre queda al menos un superadmin activo', async () => {
+  const superadmin = client(server.baseUrl);
+  await superadmin.login('super', 'super12345');
+  const self = { username: 'super', fullName: 'Superadmin' };
+  const asCashier = await superadmin.put(`/api/users/${data.superadminId}`, { ...self, role: 'cashier', branchId: data.b1 });
+  assert.equal(asCashier.status, 422);
+  assert.match(asCashier.data.fields.role, /al menos un superadmin activo/);
+  assert.equal((await superadmin.put(`/api/users/${data.superadminId}`, { ...self, role: 'admin' })).status, 422);
+  assert.equal((await superadmin.put(`/api/users/${data.superadminId}`, { ...self, role: 'superadmin', active: false })).status, 422);
+
+  // Con otro superadmin activo, uno puede quitarse el rol.
+  const second = await superadmin.post('/api/users', {
+    username: 'super2',
+    fullName: 'Segundo',
+    role: 'superadmin',
+    password: 'clave1234',
   });
-  assert.equal(res.status, 422);
-  assert.match(res.data.fields.role, /al menos un administrador/);
+  assert.equal(second.status, 201);
+  const other = client(server.baseUrl);
+  await other.login('super2', 'clave1234');
+  const demoted = await other.put(`/api/users/${second.data.id}`, { username: 'super2', fullName: 'Segundo', role: 'admin' });
+  assert.equal(demoted.status, 200);
+  assert.equal(demoted.data.role, 'admin');
+  assert.equal((await superadmin.put(`/api/users/${data.superadminId}`, { ...self, role: 'admin' })).status, 422);
 });
 
 test('usuarios duplicados y datos inválidos se rechazan por campo', async () => {
-  const admin = client(server.baseUrl);
-  await admin.login('admin', 'admin12345');
-  const dup = await admin.post('/api/users', {
+  const superadmin = client(server.baseUrl);
+  await superadmin.login('super', 'super12345');
+  const dup = await superadmin.post('/api/users', {
     username: 'Caja',
     fullName: 'Otro',
     role: 'cashier',
@@ -148,27 +161,27 @@ test('usuarios duplicados y datos inválidos se rechazan por campo', async () =>
     password: 'clave1234',
   });
   assert.equal(dup.data.fields.username, 'Ya existe un usuario con ese nombre.');
-  const bad = await admin.post('/api/users', { username: 'a', fullName: '', role: 'cashier', password: '1' });
+  const bad = await superadmin.post('/api/users', { username: 'a', fullName: '', role: 'cashier', password: '1' });
   assert.deepEqual(Object.keys(bad.data.fields).sort(), ['branchId', 'fullName', 'password', 'username']);
 });
 
 test('sucursales, categorías y alertas desde administración', async () => {
-  const admin = client(server.baseUrl);
-  await admin.login('admin', 'admin12345');
-  const branch = await admin.post('/api/branches', { name: 'Sucursal C' });
+  const superadmin = client(server.baseUrl);
+  await superadmin.login('super', 'super12345');
+  const branch = await superadmin.post('/api/branches', { name: 'Sucursal C' });
   assert.equal(branch.status, 201);
-  assert.equal((await admin.post('/api/branches', { name: 'sucursal c' })).status, 422);
-  assert.equal((await admin.put(`/api/branches/${branch.data.id}`, { name: 'Sucursal C2', active: false })).data.active, false);
-  assert.equal((await admin.get(`/api/inventory?branchId=${branch.data.id}`)).status, 404);
-  assert.equal((await admin.post('/api/categories', { name: 'Higiene' })).status, 201);
-  assert.equal((await admin.post('/api/categories', { name: '' })).status, 422);
-  const bad = await admin.put('/api/settings', { expiryYellowDays: 10, expiryRedDays: 20, lowStockMin: 'abc' });
+  assert.equal((await superadmin.post('/api/branches', { name: 'sucursal c' })).status, 422);
+  assert.equal((await superadmin.put(`/api/branches/${branch.data.id}`, { name: 'Sucursal C2', active: false })).data.active, false);
+  assert.equal((await superadmin.get(`/api/inventory?branchId=${branch.data.id}`)).status, 404);
+  assert.equal((await superadmin.post('/api/categories', { name: 'Higiene' })).status, 201);
+  assert.equal((await superadmin.post('/api/categories', { name: '' })).status, 422);
+  const bad = await superadmin.put('/api/settings', { expiryYellowDays: 10, expiryRedDays: 20, lowStockMin: 'abc' });
   assert.ok(bad.data.fields.expiryRedDays);
   assert.ok(bad.data.fields.lowStockMin);
-  assert.equal((await admin.put('/api/settings', { expiryYellowDays: 60, expiryRedDays: 15, lowStockMin: '0' })).data.lowStockMin, 0);
-  const ok = await admin.put('/api/settings', { expiryYellowDays: 60, expiryRedDays: 15, lowStockMin: '2.5' });
+  assert.equal((await superadmin.put('/api/settings', { expiryYellowDays: 60, expiryRedDays: 15, lowStockMin: '0' })).data.lowStockMin, 0);
+  const ok = await superadmin.put('/api/settings', { expiryYellowDays: 60, expiryRedDays: 15, lowStockMin: '2.5' });
   assert.deepEqual(ok.data, { expiryYellowDays: 60, expiryRedDays: 15, lowStockMin: 2500 });
-  const audit = await admin.get('/api/audit?pageSize=10');
+  const audit = await superadmin.get('/api/audit?pageSize=10');
   assert.equal(audit.data.items[0].action, 'settings_updated');
   assert.equal(audit.data.items[0].before.lowStockMin, 0);
   assert.equal(audit.data.items[1].before.expiryYellowDays, 90);
@@ -176,7 +189,7 @@ test('sucursales, categorías y alertas desde administración', async () => {
 
 test('rechaza escrituras desde otro sitio y cuerpos que no son JSON', async () => {
   const c = client(server.baseUrl);
-  const foreign = await c.post('/api/auth/login', { username: 'admin', password: 'admin12345' }, { Origin: 'https://otro-sitio.example' });
+  const foreign = await c.post('/api/auth/login', { username: 'super', password: 'super12345' }, { Origin: 'https://otro-sitio.example' });
   assert.equal(foreign.status, 403);
   const res = await fetch(`${server.baseUrl}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: 'x' });
   assert.equal(res.status, 415);
@@ -220,16 +233,16 @@ test('una migración aplicada que cambió detiene el arranque', async () => {
   await assert.rejects(migrate(db.pool, dir + '/'), /ya estaba aplicada/);
 });
 
-async function createCashier(admin, username, branchId = data.b1) {
-  const res = await admin.post('/api/users', { username, fullName: username, role: 'cashier', branchId, password: 'clave1234' });
+async function createCashier(superadmin, username, branchId = data.b1) {
+  const res = await superadmin.post('/api/users', { username, fullName: username, role: 'cashier', branchId, password: 'clave1234' });
   assert.equal(res.status, 201, JSON.stringify(res.data));
   return res.data;
 }
 
 test('intentos fallidos en paralelo también bloquean al usuario', async () => {
-  const admin = client(server.baseUrl);
-  await admin.login('admin', 'admin12345');
-  await createCashier(admin, 'paralelo');
+  const superadmin = client(server.baseUrl);
+  await superadmin.login('super', 'super12345');
+  await createCashier(superadmin, 'paralelo');
   const c = client(server.baseUrl);
   const results = await Promise.all(
     Array.from({ length: 20 }, () => c.post('/api/auth/login', { username: 'paralelo', password: 'mala' })),
@@ -242,42 +255,42 @@ test('intentos fallidos en paralelo también bloquean al usuario', async () => {
 
 test('Origin null, cookies y rutas mal codificadas responden sin error 500', async () => {
   const c = client(server.baseUrl);
-  const nullOrigin = await c.post('/api/auth/login', { username: 'admin', password: 'admin12345' }, { Origin: 'null' });
+  const nullOrigin = await c.post('/api/auth/login', { username: 'super', password: 'super12345' }, { Origin: 'null' });
   assert.equal(nullOrigin.status, 403);
   const spoofed = await c.post(
     '/api/auth/login',
-    { username: 'admin', password: 'admin12345' },
+    { username: 'super', password: 'super12345' },
     { Origin: 'https://otro-sitio.example', 'X-Forwarded-Host': 'otro-sitio.example' },
   );
   assert.equal(spoofed.status, 403);
   const host = new URL(server.baseUrl).host;
-  assert.equal((await c.post('/api/auth/login', { username: 'admin', password: 'admin12345' }, { Origin: `http://${host}` })).status, 200);
+  assert.equal((await c.post('/api/auth/login', { username: 'super', password: 'super12345' }, { Origin: `http://${host}` })).status, 200);
   assert.equal((await fetch(`${server.baseUrl}/api/auth/me`, { headers: { Cookie: 'sid=%E0%A4%A' } })).status, 401);
   assert.equal((await c.get('/api/products/%E0%A4%A')).status, 404);
   assert.equal((await fetch(`${server.baseUrl}/%E0%A4%A`)).status, 200);
 });
 
 test('el cajero de una sucursal desactivada no entra, queda auditado y se puede editar y desactivar', async () => {
-  const admin = client(server.baseUrl);
-  await admin.login('admin', 'admin12345');
-  const branch = await admin.post('/api/branches', { name: 'Sucursal por cerrar' });
-  const cashier = await createCashier(admin, 'cajero.cierre', branch.data.id);
-  await admin.put(`/api/branches/${branch.data.id}`, { name: 'Sucursal por cerrar', active: false });
+  const superadmin = client(server.baseUrl);
+  await superadmin.login('super', 'super12345');
+  const branch = await superadmin.post('/api/branches', { name: 'Sucursal por cerrar' });
+  const cashier = await createCashier(superadmin, 'cajero.cierre', branch.data.id);
+  await superadmin.put(`/api/branches/${branch.data.id}`, { name: 'Sucursal por cerrar', active: false });
   const c = client(server.baseUrl);
   assert.equal((await c.post('/api/auth/login', { username: 'cajero.cierre', password: 'clave1234' })).status, 403);
   assert.ok((await auditActions()).includes('login_branch_inactive'));
   const body = { username: 'cajero.cierre', fullName: 'Cajero cierre', role: 'cashier', branchId: branch.data.id };
-  assert.equal((await admin.put(`/api/users/${cashier.id}`, body)).status, 200);
-  assert.equal((await admin.put(`/api/users/${cashier.id}`, { ...body, active: false })).data.active, false);
-  assert.equal((await admin.put(`/api/users/${cashier.id}`, { ...body, active: true })).status, 404);
-  const other = await createCashier(admin, 'cajero.mover');
-  assert.equal((await admin.put(`/api/users/${other.id}`, { ...body, username: 'cajero.mover' })).status, 404);
+  assert.equal((await superadmin.put(`/api/users/${cashier.id}`, body)).status, 200);
+  assert.equal((await superadmin.put(`/api/users/${cashier.id}`, { ...body, active: false })).data.active, false);
+  assert.equal((await superadmin.put(`/api/users/${cashier.id}`, { ...body, active: true })).status, 404);
+  const other = await createCashier(superadmin, 'cajero.mover');
+  assert.equal((await superadmin.put(`/api/users/${other.id}`, { ...body, username: 'cajero.mover' })).status, 404);
 });
 
 test('la lista de usuarios después de la última página dice el total real', async () => {
-  const admin = client(server.baseUrl);
-  await admin.login('admin', 'admin12345');
-  const res = await admin.get('/api/users?page=50&pageSize=10');
+  const superadmin = client(server.baseUrl);
+  await superadmin.login('super', 'super12345');
+  const res = await superadmin.get('/api/users?page=50&pageSize=10');
   assert.deepEqual(res.data.items, []);
   assert.ok(res.data.total > 0);
 });
@@ -294,4 +307,20 @@ test('crear una sucursal desde la terminal valida el nombre y queda en la audito
   assert.equal(rows[0].after_value.name, 'Sucursal Terminal');
   await assert.rejects(run('create-branch', 'sucursal terminal'), (error) => /Ya existe una sucursal/.test(error.stderr));
   await assert.rejects(run('create-branch', ' '), (error) => /Ingresar el nombre/.test(error.stderr));
+});
+
+test('create-superadmin crea el superadmin desde la terminal; create-admin ya no existe', async () => {
+  const run = (...args) =>
+    promisify(execFile)(process.execPath, ['src/cli.js', ...args], {
+      env: { ...process.env, DATABASE_URL: db.url, ADMIN_PASSWORD: 'terminal123' },
+    });
+  const { stdout } = await run('create-superadmin', 'Moises.Dev', 'Moises');
+  assert.match(stdout, /Superadmin creado: Moises\.Dev \(/);
+  const { rows } = await db.pool.query(`SELECT role, branch_id FROM users WHERE username = 'moises.dev'`);
+  assert.deepEqual(rows[0], { role: 'superadmin', branch_id: null });
+  const c = client(server.baseUrl);
+  await c.login('moises.dev', 'terminal123');
+  assert.equal((await c.get('/api/users')).status, 200);
+  await assert.rejects(run('create-superadmin', 'moises.dev', 'Otro'), (error) => /Ya existe un registro/.test(error.stderr));
+  await assert.rejects(run('create-admin', 'dueno2', 'Dueño'), (error) => error.code === 1 && /create-superadmin/.test(error.stdout));
 });

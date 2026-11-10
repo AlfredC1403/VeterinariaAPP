@@ -7,7 +7,7 @@ import { openModal } from '../ui/modal.js';
 import { pagination } from '../ui/pagination.js';
 import { emptyState, errorState, loadingState } from '../ui/states.js';
 import { toast } from '../ui/toast.js';
-import { loadListState, saveListState, session, setMe } from '../state.js';
+import { can, loadListState, saveListState, session, setMe } from '../state.js';
 import { dataTable, dateTime, pageHead } from './common.js';
 import { describeAuditValue } from '../shared/audit-format.js';
 import { DEFAULT_PAGE_SIZE, ROLE_LABELS } from '../shared/constants.js';
@@ -15,10 +15,10 @@ import { formatQuantity } from '../shared/format.js';
 import { parseQuantity } from '../shared/quantity.js';
 
 const TABS = [
-  { key: 'usuarios', label: 'Usuarios' },
-  { key: 'sucursales', label: 'Sucursales' },
-  { key: 'ajustes', label: 'Alertas y categorías' },
-  { key: 'auditoria', label: 'Auditoría' },
+  { key: 'usuarios', label: 'Usuarios', permission: 'users.manage' },
+  { key: 'sucursales', label: 'Sucursales', permission: 'settings.manage' },
+  { key: 'ajustes', label: 'Alertas y categorías', permission: 'settings.manage' },
+  { key: 'auditoria', label: 'Auditoría', permission: 'audit.view' },
 ];
 
 // Lista paginada genérica para las pestañas de administración.
@@ -388,16 +388,20 @@ function auditTab() {
   return { actions: [], el: list.el, load: list.load };
 }
 
+// El administrador solo tiene la auditoría: se muestra sola, sin pestañas.
 export async function renderAdmin(container, { params }) {
-  const tabKey = TABS.some((t) => t.key === params.tab) ? params.tab : 'usuarios';
+  const tabs = TABS.filter((t) => can(t.permission));
+  const tabKey = (tabs.find((t) => t.key === params.tab) ?? tabs[0]).key;
   const tab = { usuarios: usersTab, sucursales: branchesTab, ajustes: settingsTab, auditoria: auditTab }[tabKey]();
   container.replaceChildren(
-    pageHead('Administración', null, ...tab.actions),
-    h(
-      'nav',
-      { class: 'tabs', 'aria-label': 'Secciones de administración' },
-      TABS.map((t) => h('a', { href: `#/admin/${t.key}`, 'aria-current': t.key === tabKey ? 'page' : null }, t.label)),
-    ),
+    pageHead(tabs.length > 1 ? 'Administración' : tabs[0].label, null, ...tab.actions),
+    tabs.length > 1
+      ? h(
+          'nav',
+          { class: 'tabs', 'aria-label': 'Secciones de administración' },
+          tabs.map((t) => h('a', { href: `#/admin/${t.key}`, 'aria-current': t.key === tabKey ? 'page' : null }, t.label)),
+        )
+      : null,
     tab.el,
   );
   await tab.load();

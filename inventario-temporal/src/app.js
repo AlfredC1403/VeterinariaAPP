@@ -98,12 +98,6 @@ function buildRoutes() {
         branches,
         categories: await listCategories(ctx.pool),
         settings: await getSettings(ctx.pool),
-        permissions: Object.fromEntries(
-          ['inventory.void', 'products.edit', 'users.manage', 'settings.manage', 'audit.view', 'branches.all'].map((p) => [
-            p,
-            can(user, p),
-          ]),
-        ),
         timeZone: ctx.config.timeZone,
         today: today(ctx),
         idleMinutes: ctx.config.sessionIdleMinutes,
@@ -157,7 +151,7 @@ function buildRoutes() {
   r.put('/api/products/:id', async (ctx) => {
     const user = requirePermission(ctx, 'products.edit');
     const body = await ctx.body();
-    const branchId = await branchFor(ctx, user, body.branchId);
+    const branchId = await writeBranchFor(ctx, user, body.branchId);
     await tx(ctx, (db) => updateProduct(db, user, branchId, ctx.params.id, body));
     return { body: { ok: true } };
   });

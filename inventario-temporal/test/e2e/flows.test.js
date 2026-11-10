@@ -105,20 +105,20 @@ test('sin conexión un formulario que no es entrada ni salida conserva lo escrit
   await login(page, 'caja', 'caja12345');
   await page.goto(`${server.baseUrl}/#/inventario`);
   await page.getByRole('link', { name: 'Alimento cachorro' }).click();
-  await page.getByRole('button', { name: 'Cambiar precio' }).click();
+  await page.getByRole('button', { name: 'Editar producto' }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Precio de venta').fill('41.25');
+  await dialog.getByLabel('Precio de venta en esta sucursal').fill('41.25');
 
   await context.setOffline(true);
-  await dialog.getByRole('button', { name: 'Guardar precio' }).click();
+  await dialog.getByRole('button', { name: 'Guardar cambios' }).click();
   await dialog
     .getByText('Sin conexión con el servidor. Lo escrito sigue en el formulario; volver a guardar cuando regrese el internet.')
     .waitFor();
-  assert.equal(await dialog.getByLabel('Precio de venta').inputValue(), '41.25');
+  assert.equal(await dialog.getByLabel('Precio de venta en esta sucursal').inputValue(), '41.25');
   await page.getByText(/Las entradas y salidas se guardan en este navegador/).waitFor();
 
   await context.setOffline(false);
-  await dialog.getByRole('button', { name: 'Guardar precio' }).click();
+  await dialog.getByRole('button', { name: 'Guardar cambios' }).click();
   await dialog.waitFor({ state: 'detached' });
   const { rows } = await db.pool.query(
     `SELECT pp.sale_price_cents FROM product_prices pp JOIN products p ON p.id = pp.product_id WHERE p.name = 'Alimento cachorro' AND pp.branch_id = $1`,
@@ -129,9 +129,9 @@ test('sin conexión un formulario que no es entrada ni salida conserva lo escrit
   await context.close();
 });
 
-test('el administrador anula una salida desde Movimientos y la existencia vuelve', async () => {
+test('el superadmin anula una salida desde Movimientos y la existencia vuelve', async () => {
   const { page, context, errors } = await openPage();
-  await login(page, 'admin', 'admin12345');
+  await login(page, 'super', 'super12345');
   await page.getByRole('link', { name: 'Movimientos' }).click();
   const row = page.getByRole('row').filter({ hasText: 'Salida' });
   await row.getByRole('button', { name: 'Anular' }).click();
@@ -149,7 +149,7 @@ test('el administrador anula una salida desde Movimientos y la existencia vuelve
 
 test('un formulario con datos pide confirmación antes de cerrarse con Esc', async () => {
   const { page, context } = await openPage();
-  await login(page, 'admin', 'admin12345');
+  await login(page, 'super', 'super12345');
   await page.keyboard.press('Alt+E');
   const dialog = page.getByRole('dialog', { name: 'Registrar entrada' });
   await dialog.getByLabel(/Cantidad/).fill('3');
@@ -196,7 +196,7 @@ test('si la sesión vence con un formulario abierto, el login queda al frente y 
 test('un nombre largo sin espacios no ensancha la página ni la tabla en el celular', async () => {
   const name = 'X'.repeat(120);
   await db.pool.query(
-    `INSERT INTO products (name, category_id, unit, created_by) VALUES ($1, $2, 'unidad', (SELECT id FROM users WHERE username = 'admin'))`,
+    `INSERT INTO products (name, category_id, unit, created_by) VALUES ($1, $2, 'unidad', (SELECT id FROM users WHERE username = 'super'))`,
     [name, data.categoryId],
   );
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });

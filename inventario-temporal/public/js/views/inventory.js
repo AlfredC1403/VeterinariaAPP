@@ -58,6 +58,8 @@ export async function renderInventory(container, { query }) {
       })
     : null;
   const results = h('div', {});
+  // Entradas y salidas van juntas en las reglas; una sola marca decide la columna de acciones.
+  const canRegister = can('inventory.entry');
 
   let timer;
   search.addEventListener('input', () => {
@@ -98,7 +100,7 @@ export async function renderInventory(container, { query }) {
           filtered ? 'Ningún producto coincide con la búsqueda o los filtros.' : 'Todavía no hay productos.',
           filtered
             ? h('button', { type: 'button', class: 'btn', onclick: () => resetFilters() }, 'Quitar filtros')
-            : h('button', { type: 'button', class: 'btn btn-primary', onclick: newProduct }, 'Crear el primer producto'),
+            : newProductButton('Crear el primer producto'),
         ),
       );
       return;
@@ -137,30 +139,32 @@ export async function renderInventory(container, { query }) {
           { label: 'Vencimiento', render: (p) => expiryChip(p.expiryStatus, p.nextExpiry) },
           { label: 'Precio', num: true, render: (p) => money(p.salePriceCents) },
           { label: 'Costo', num: true, render: (p) => money(p.costCents) },
-          {
-            label: 'Acciones',
-            render: (p) =>
-              h(
-                'div',
-                { class: 'cell-actions' },
-                h(
-                  'button',
-                  { type: 'button', class: 'btn btn-small', onclick: () => openEntryModal({ product: p, onDone: load }) },
-                  'Entrada',
-                ),
-                h(
-                  'button',
-                  {
-                    type: 'button',
-                    class: 'btn btn-small',
-                    disabled: p.stock <= 0,
-                    onclick: () => openOutputModal({ product: p, onDone: load }),
-                  },
-                  'Salida',
-                ),
-              ),
-          },
-        ],
+          canRegister
+            ? {
+                label: 'Acciones',
+                render: (p) =>
+                  h(
+                    'div',
+                    { class: 'cell-actions' },
+                    h(
+                      'button',
+                      { type: 'button', class: 'btn btn-small', onclick: () => openEntryModal({ product: p, onDone: load }) },
+                      'Entrada',
+                    ),
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        class: 'btn btn-small',
+                        disabled: p.stock <= 0,
+                        onclick: () => openOutputModal({ product: p, onDone: load }),
+                      },
+                      'Salida',
+                    ),
+                  ),
+              }
+            : null,
+        ].filter(Boolean),
       }),
       pagination({ ...data, onChange: (changes) => update(changes) }),
     );
@@ -221,25 +225,27 @@ export async function renderInventory(container, { query }) {
               ),
           },
           { label: 'Vencimiento', render: (p) => expiryChip(p.expiryStatus, p.nextExpiry) },
-          {
-            label: 'Acciones',
-            render: (p) =>
-              h(
-                'div',
-                { class: 'cell-actions' },
-                h(
-                  'button',
-                  { type: 'button', class: 'btn btn-small', onclick: () => openEntryModal({ product: saved(p), onDone: load }) },
-                  'Entrada',
-                ),
-                h(
-                  'button',
-                  { type: 'button', class: 'btn btn-small', onclick: () => openOutputModal({ product: saved(p), onDone: load }) },
-                  'Salida',
-                ),
-              ),
-          },
-        ],
+          canRegister
+            ? {
+                label: 'Acciones',
+                render: (p) =>
+                  h(
+                    'div',
+                    { class: 'cell-actions' },
+                    h(
+                      'button',
+                      { type: 'button', class: 'btn btn-small', onclick: () => openEntryModal({ product: saved(p), onDone: load }) },
+                      'Entrada',
+                    ),
+                    h(
+                      'button',
+                      { type: 'button', class: 'btn btn-small', onclick: () => openOutputModal({ product: saved(p), onDone: load }) },
+                      'Salida',
+                    ),
+                  ),
+              }
+            : null,
+        ].filter(Boolean),
       }),
       pagination({ ...data, onChange: (changes) => update(changes) }),
     );
@@ -252,16 +258,14 @@ export async function renderInventory(container, { query }) {
     update({ q: '', categoryId: null, status: 'all', page: 1 });
   }
 
-  function newProduct() {
-    openProductModal({ onDone: (id) => (location.hash = `#/producto/${id}`) });
+  function newProductButton(label) {
+    if (!can('products.create')) return null;
+    const open = () => openProductModal({ onDone: (id) => (location.hash = `#/producto/${id}`) });
+    return h('button', { type: 'button', class: 'btn btn-primary', onclick: open }, label);
   }
 
   container.replaceChildren(
-    pageHead(
-      'Inventario',
-      'Existencia de cada producto en esta sucursal.',
-      h('button', { type: 'button', class: 'btn btn-primary', onclick: newProduct }, 'Nuevo producto'),
-    ),
+    pageHead('Inventario', 'Existencia de cada producto en esta sucursal.', newProductButton('Nuevo producto')),
     h(
       'div',
       { class: 'toolbar' },

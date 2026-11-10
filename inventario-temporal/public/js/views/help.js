@@ -20,12 +20,12 @@ export function renderHelp(container) {
       ),
 
       h('h2', {}, 'Entrar y salir'),
-      p('Entrar con el usuario y la contraseña que entrega el administrador. Funciona desde cualquier computadora con internet.'),
+      p('Entrar con el usuario y la contraseña que entrega el superadmin. Funciona desde cualquier computadora con internet.'),
       h(
         'ul',
         {},
         li(
-          'Después de 5 intentos con la contraseña equivocada, el usuario queda bloqueado 15 minutos. El administrador lo desbloquea al cambiarle la contraseña.',
+          'Después de 5 intentos con la contraseña equivocada, el usuario queda bloqueado 15 minutos. El superadmin lo desbloquea al cambiarle la contraseña.',
         ),
         li(
           `La sesión se cierra sola después de ${session.me.idleMinutes} minutos sin usar la herramienta. Si había un formulario abierto, se oculta y aparece la pantalla de entrada; al entrar de nuevo con el mismo usuario, el formulario vuelve con lo escrito y falta hacer clic en Guardar. Si entra otro usuario, el formulario se descarta.`,
@@ -33,6 +33,21 @@ export function renderHelp(container) {
         li('Para salir, usar Cerrar sesión, arriba a la derecha.'),
       ),
       capture('pantalla de inicio de sesión'),
+
+      h('h2', {}, 'Qué puede hacer cada usuario'),
+      h(
+        'ul',
+        {},
+        li(
+          'Cajero: trabaja solo en su sucursal. Registra entradas y salidas, crea y edita productos, cambia precios, anula movimientos de su sucursal y descarga los archivos CSV.',
+        ),
+        li(
+          'Administrador: es de solo consulta. Ve las tres sucursales y elige cuál ver con el selector de arriba a la derecha; al entrar empieza en la primera en orden alfabético. Ve Inicio, Inventario, el detalle de cada producto, Movimientos, la Auditoría y la Ayuda, y descarga los archivos CSV. No registra, no edita y no anula, así que esos botones no le aparecen.',
+        ),
+        li(
+          'Superadmin: puede todo lo anterior en cualquier sucursal y es el único que entra a Administración para crear usuarios, sucursales, categorías y cambiar las alertas.',
+        ),
+      ),
 
       h('h2', {}, 'Inicio'),
       p(
@@ -48,10 +63,10 @@ export function renderHelp(container) {
         {},
         li('Buscar escribe por nombre o por código. Categoría y Estado filtran la lista.'),
         li(
-          'El administrador puede marcar Incluir productos desactivados para ver los que se desactivaron; aparecen con la etiqueta Desactivado y se vuelven a activar desde Editar producto.',
+          'Quien edita productos puede marcar Incluir productos desactivados para ver los que se desactivaron; aparecen con la etiqueta Desactivado y se vuelven a activar desde Editar producto.',
         ),
         li('La lista se muestra por páginas de 10, 25 o 50 productos. Al volver de un producto se conserva la página y los filtros.'),
-        li('Los botones Entrada y Salida de cada fila registran el movimiento de ese producto.'),
+        li('Los botones Entrada y Salida de cada fila registran el movimiento de ese producto. El administrador no los tiene.'),
         li('Al hacer clic en un producto se abre su detalle.'),
       ),
       capture('lista de inventario con filtros'),
@@ -68,7 +83,7 @@ export function renderHelp(container) {
         li('Sin vencimiento: el producto no lleva fecha.'),
       ),
       p(
-        'En Inventario, el filtro Estado tiene Vence pronto y Por vencer con los mismos días. El administrador puede cambiar estos días en Administración, Alertas y categorías.',
+        'En Inventario, el filtro Estado tiene Vence pronto y Por vencer con los mismos días. El superadmin puede cambiar estos días en Administración, Alertas y categorías.',
       ),
 
       h('h2', {}, 'Crear un producto'),
@@ -85,7 +100,7 @@ export function renderHelp(container) {
         li('Hacer clic en Crear producto.'),
       ),
       p(
-        'El mismo producto aparece en las tres sucursales. Solo el administrador puede editar un producto ya creado. El cajero puede cambiar el precio de su sucursal desde el detalle del producto, con Cambiar precio.',
+        'El mismo producto aparece en las tres sucursales. Se edita desde su detalle, con Editar producto; el nombre, la categoría y la unidad cambian para todas las sucursales, y el precio y el costo solo para la sucursal en la que se edita.',
       ),
       p(
         'Se vende por fracción no se puede desmarcar mientras alguna sucursal tenga existencia con decimales de ese producto. El aviso dice en qué sucursal; primero se ajusta la existencia a un número entero con una entrada o una salida con el motivo Ajuste por conteo.',
@@ -140,17 +155,17 @@ export function renderHelp(container) {
 
       h('h2', {}, 'Anular un movimiento'),
       p(
-        'Solo el administrador puede anular. Los movimientos no se borran: la anulación revierte la existencia y el movimiento queda marcado como anulado, con el motivo, la fecha y quién lo anuló.',
+        'El cajero anula los movimientos de su sucursal con el botón Anular de Movimientos; el superadmin, los de cualquiera. El administrador no anula. Los movimientos no se borran: la anulación revierte la existencia y el movimiento queda marcado como anulado, con el motivo, la fecha y quién lo anuló.',
       ),
       p('Una entrada no se puede anular si ya salió parte de ese lote. En ese caso, registrar una salida con el motivo Ajuste por conteo.'),
 
       h('h2', {}, 'Administración'),
-      p('Solo para el administrador.'),
+      p('Solo para el superadmin. El administrador ve en su lugar Auditoría, con el mismo registro descrito abajo.'),
       h(
         'ul',
         {},
         li(
-          'Usuarios: crear usuarios, cambiar su rol, su sucursal o su contraseña, y desactivarlos. El cajero trabaja en una sola sucursal; el administrador ve todas y elige la sucursal arriba a la derecha. Al entrar, el administrador empieza en la primera sucursal en orden alfabético.',
+          'Usuarios: crear usuarios de cualquier rol, cambiar su rol, su sucursal o su contraseña, y desactivarlos. Solo el cajero lleva sucursal. Siempre queda al menos un superadmin activo: al último no se le puede cambiar el rol ni desactivarlo.',
         ),
         li(
           'Sucursales: crear sucursales, cambiarles el nombre y desactivarlas. El selector de sucursal se actualiza al guardar. Los cajeros de una sucursal desactivada no pueden entrar, pero se pueden editar o desactivar; su sucursal aparece marcada como desactivada.',
@@ -177,7 +192,7 @@ export function renderHelp(container) {
           'Sin conexión, el buscador de productos usa el catálogo que este equipo guardó la última vez que hubo internet. La existencia que muestra es la de ese momento, sumando y restando lo que falta subir.',
         ),
         li(
-          'El catálogo se guarda por sucursal, al abrirla con internet. Si el administrador cambia a una sucursal que nunca abrió en este equipo, el buscador lo avisa y sin internet no se puede registrar en ella. Los productos desactivados no se guardan, así que sin internet no aparecen aunque esté marcado Incluir productos desactivados.',
+          'El catálogo se guarda por sucursal, al abrirla con internet. Si el superadmin cambia a una sucursal que nunca abrió en este equipo, el buscador lo avisa y sin internet no se puede registrar en ella. Los productos desactivados no se guardan, así que sin internet no aparecen aunque esté marcado Incluir productos desactivados.',
         ),
         li(
           'Si una salida pide más de lo que hay según lo guardado, el formulario lo avisa pero deja guardarla. Al subirla, el servidor revisa la existencia real y sigue descontando primero del lote que vence antes.',
@@ -190,7 +205,7 @@ export function renderHelp(container) {
         ),
         li('Si el servidor no responde (por ejemplo, mientras se reinicia), la herramienta funciona igual que sin internet.'),
         li(
-          'Sin internet solo se pueden registrar entradas y salidas, ver el inventario guardado en este equipo y revisar lo que falta subir. Crear o editar productos, cambiar precios, anular, ver movimientos y la administración necesitan conexión; esas pantallas lo avisan, y un formulario abierto conserva lo escrito para volver a guardar cuando regrese el internet.',
+          'Sin internet solo se pueden registrar entradas y salidas, ver el inventario guardado en este equipo y revisar lo que falta subir. Crear o editar productos, cambiar precios, anular, ver movimientos y la administración necesitan conexión; esas pantallas lo avisan, y un formulario abierto conserva lo escrito para volver a guardar cuando regrese el internet. El administrador no registra, así que sin internet solo ve el inventario guardado y no tiene el botón de sincronización.',
         ),
         li('Para entrar por primera vez en un equipo hace falta internet.'),
       ),
@@ -227,7 +242,7 @@ export function renderHelp(container) {
         li('Descartar la borra de este navegador sin subirla. Pide confirmar antes.'),
       ),
       p(
-        'Las operaciones de otro usuario solo se ven. El administrador puede descartarlas, por ejemplo si ese usuario se desactivó y ya no va a entrar; la confirmación dice de quién son.',
+        'Las operaciones de otro usuario solo se ven. El superadmin puede descartarlas, por ejemplo si ese usuario se desactivó y ya no va a entrar; la confirmación dice de quién son.',
       ),
       p(
         'Si al cajero lo cambian de sucursal antes de que se suba lo que registró sin internet, esas operaciones quedan con error y no se aplican en la sucursal nueva. Si hace falta, se registran de nuevo.',
@@ -263,8 +278,18 @@ export function renderHelp(container) {
           'tbody',
           {},
           h('tr', {}, h('td', {}, kbd('/')), h('td', {}, 'Ir a la búsqueda del inventario.')),
-          h('tr', {}, h('td', {}, kbd('Alt'), ' + ', kbd('E')), h('td', {}, 'Registrar entrada.')),
-          h('tr', {}, h('td', {}, kbd('Alt'), ' + ', kbd('S')), h('td', {}, 'Registrar salida.')),
+          h(
+            'tr',
+            {},
+            h('td', {}, kbd('Alt'), ' + ', kbd('E')),
+            h('td', {}, 'Registrar entrada. No hace nada con el usuario administrador.'),
+          ),
+          h(
+            'tr',
+            {},
+            h('td', {}, kbd('Alt'), ' + ', kbd('S')),
+            h('td', {}, 'Registrar salida. No hace nada con el usuario administrador.'),
+          ),
           h(
             'tr',
             {},

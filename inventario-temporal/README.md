@@ -35,12 +35,16 @@ Copia `.env.example` a `.env` y rellena las variables:
 
 ```bash
 npm install
-node --env-file=.env src/cli.js create-admin <usuario> "<Nombre completo>"
+node --env-file=.env src/cli.js create-superadmin <usuario> "<Nombre completo>"
 node --env-file=.env src/cli.js create-branch "<Sucursal>"
 npm run dev
 ```
 
-Escucha en `http://localhost:3000`. Las migraciones de `migrations/` se aplican al arrancar.
+Escucha en `http://localhost:3000`. Las migraciones de `migrations/` se aplican al arrancar. La contraseña del superadmin se pide en la terminal, o se toma de la variable `ADMIN_PASSWORD` si está definida.
+
+## Roles
+
+El cajero trabaja solo en su sucursal; el administrador consulta todas sin poder escribir; el superadmin puede todo y es el único que crea usuarios y sucursales. Los permisos están en `RULES`, en `public/js/shared/permissions.js`: el servidor los comprueba en cada ruta y la interfaz los usa para ocultar botones.
 
 ## Trabajo sin conexión
 
@@ -64,10 +68,10 @@ El service worker solo funciona en `https://` o en `localhost`. Lo pendiente viv
 
 ```text
 migrations/      Cambios de la base de datos, uno por archivo
-src/domain/      Reglas de negocio sin base de datos (lotes, permisos, validación)
+src/domain/      Reglas de negocio sin base de datos (lotes, validación)
 src/services/    Consultas y operaciones sobre la base de datos
 src/app.js       Rutas de la API y archivos estáticos
-public/js/shared Formatos, cantidades, dinero y la cola sin conexión; los usan el servidor y el navegador
+public/js/shared Formatos, cantidades, dinero, permisos y la cola sin conexión; los usan el servidor y el navegador
 public/js/offline Guardado en el navegador (IndexedDB) de la cola, el usuario y el catálogo
 public/js/ui     Componentes propios: select, calendario, modal, paginación
 public/js/views  Pantallas

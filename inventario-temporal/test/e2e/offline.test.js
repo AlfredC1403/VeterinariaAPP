@@ -233,7 +233,7 @@ test('al recargar sin conexión con la última actividad vencida, no entra con e
   await context.close();
 });
 
-test('cerrar sesión sin conexión cierra la sesión del servidor al volver internet; el administrador ve y descarta lo pendiente de otro', async () => {
+test('cerrar sesión sin conexión cierra la sesión del servidor al volver internet; el superadmin ve y descarta lo pendiente de otro', async () => {
   const productId = await productWithStock('Pipeta sin conexión', '4');
   const { page, context, errors } = await openReadyPage();
   const before = await openSessions();
@@ -259,8 +259,8 @@ test('cerrar sesión sin conexión cierra la sesión del servidor al volver inte
   assert.equal(await page.getByRole('button', { name: /Estado de sincronización/ }).count(), 0);
   assert.equal(await openSessions(), before - 1);
 
-  await page.getByLabel('Usuario').fill('admin');
-  await page.getByLabel('Contraseña').fill('admin12345');
+  await page.getByLabel('Usuario').fill('super');
+  await page.getByLabel('Contraseña').fill('super12345');
   await page.getByRole('button', { name: 'Entrar' }).click();
   await indicator(page, '1 de otro usuario').click();
   const panel = page.getByRole('dialog', { name: 'Operaciones sin subir' });

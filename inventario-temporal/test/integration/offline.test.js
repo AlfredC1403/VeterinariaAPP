@@ -15,16 +15,16 @@ const DAY = 24 * 60 * MINUTE;
 let db;
 let server;
 let data;
-let admin;
+let superadmin;
 let cashier;
 
 before(async () => {
   db = await createTestDatabase();
   data = await seed(db.pool);
   server = await startServer(db.pool);
-  admin = client(server.baseUrl);
+  superadmin = client(server.baseUrl);
   cashier = client(server.baseUrl);
-  await admin.login('admin', 'admin12345');
+  await superadmin.login('super', 'super12345');
   await cashier.login('caja', 'caja12345');
 });
 
@@ -155,7 +155,7 @@ describe('hora real de las operaciones registradas sin conexión', () => {
     );
     assert.equal((await operations(`productId=${id}&from=${today}&to=${today}`)).total, 0);
 
-    const csv = await admin.get(`/api/export/operations.csv?branchId=${data.b1}`);
+    const csv = await superadmin.get(`/api/export/operations.csv?branchId=${data.b1}`);
     const lines = csv.data.trim().split('\r\n');
     assert.match(lines[0], /,Operación,Anula a,Subida al servidor$/);
     const row = lines.find((line) => line.includes('Registrado sin conexión'));
@@ -169,19 +169,19 @@ describe('hora real de las operaciones registradas sin conexión', () => {
   test('una salida guardada sin conexión no se aplica si el cajero cambió de sucursal antes de subirla', async () => {
     const id = await createProduct();
     await entry({ productId: id, quantity: '2' });
-    await admin.post('/api/operations/entry', { id: newId(), branchId: data.b2, productId: id, quantity: '2', reason: 'Compra' });
+    await superadmin.post('/api/operations/entry', { id: newId(), branchId: data.b2, productId: id, quantity: '2', reason: 'Compra' });
     const pending = { id: newId(), branchId: data.b1, productId: id, quantity: '0.5', reason: 'Venta', occurredAt: ago(MINUTE) };
     const cashierUser = { username: 'caja', fullName: 'Cajero A', role: 'cashier' };
-    const moved = await admin.put(`/api/users/${data.cashierId}`, { ...cashierUser, branchId: data.b2 });
+    const moved = await superadmin.put(`/api/users/${data.cashierId}`, { ...cashierUser, branchId: data.b2 });
     assert.equal(moved.status, 200, JSON.stringify(moved.data));
     try {
       const res = await output(pending);
       assert.equal(res.status, 409);
       assert.match(res.data.error, /ya no está asignado a la sucursal/);
-      assert.equal((await admin.get(`/api/products/${id}?branchId=${data.b1}`)).data.stock, 2000);
-      assert.equal((await admin.get(`/api/products/${id}?branchId=${data.b2}`)).data.stock, 2000);
+      assert.equal((await superadmin.get(`/api/products/${id}?branchId=${data.b1}`)).data.stock, 2000);
+      assert.equal((await superadmin.get(`/api/products/${id}?branchId=${data.b2}`)).data.stock, 2000);
     } finally {
-      await admin.put(`/api/users/${data.cashierId}`, { ...cashierUser, branchId: data.b1 });
+      await superadmin.put(`/api/users/${data.cashierId}`, { ...cashierUser, branchId: data.b1 });
     }
   });
 
@@ -189,7 +189,7 @@ describe('hora real de las operaciones registradas sin conexión', () => {
     const id = await createProduct();
     const e = await entry({ productId: id, quantity: '1', occurredAt: ago(DAY) });
     const voidId = newId();
-    const res = await admin.post(`/api/operations/${e.data.id}/void`, { id: voidId, reason: 'Error', occurredAt: ago(2 * DAY) });
+    const res = await superadmin.post(`/api/operations/${e.data.id}/void`, { id: voidId, reason: 'Error', occurredAt: ago(2 * DAY) });
     assert.equal(res.status, 201);
     const row = (await db.pool.query('SELECT occurred_at, created_at FROM operations WHERE id = $1', [voidId])).rows[0];
     assert.equal(row.occurred_at.getTime(), row.created_at.getTime());
@@ -201,7 +201,7 @@ describe('catálogo para trabajar sin conexión', () => {
     const id = await createProduct({ name: 'Catálogo activo', code: 'CAT-1', tracksExpiry: true });
     await entry({ productId: id, quantity: '2.5', expiresOn: '2027-05-01' });
     const inactive = await createProduct({ name: 'Catálogo inactivo' });
-    const edit = await admin.put(`/api/products/${inactive}`, {
+    const edit = await superadmin.put(`/api/products/${inactive}`, {
       branchId: data.b1,
       name: 'Catálogo inactivo',
       categoryId: data.categoryId,
@@ -235,7 +235,7 @@ describe('catálogo para trabajar sin conexión', () => {
     await entry({ productId: id, quantity: '3' });
     const res = await cashier.get(`/api/inventory/catalog?branchId=${data.b2}`);
     assert.equal(res.data.items.find((p) => p.id === id).stock, 3000);
-    const other = await admin.get(`/api/inventory/catalog?branchId=${data.b2}`);
+    const other = await superadmin.get(`/api/inventory/catalog?branchId=${data.b2}`);
     assert.equal(other.data.items.find((p) => p.id === id).stock, 0);
     assert.equal((await client(server.baseUrl).get(`/api/inventory/catalog?branchId=${data.b1}`)).status, 401);
   });
@@ -256,6 +256,16 @@ describe('archivos para abrir la app sin conexión', () => {
   });
 });
 
+// Datos con el esquema anterior a 004, que solo admite cajero y administrador.
+async function legacySeed(pool) {
+  const adminId = (
+    await pool.query(`INSERT INTO users (username, full_name, password_hash, role) VALUES ('viejo', 'Viejo', 'x', 'admin') RETURNING id`)
+  ).rows[0].id;
+  const b1 = (await pool.query(`INSERT INTO branches (name) VALUES ('Sucursal A') RETURNING id`)).rows[0].id;
+  const categoryId = (await pool.query(`SELECT id FROM categories WHERE name = 'Medicinas'`)).rows[0].id;
+  return { adminId, b1, categoryId };
+}
+
 describe('migración 003', () => {
   test('copia la hora de creación a las operaciones existentes y las deja sin poder editarse', async () => {
     const legacy = await createTestDatabase({ migrations: false });
@@ -265,7 +275,7 @@ describe('migración 003', () => {
       const all = (await readdir(source)).filter((f) => f.endsWith('.sql')).sort();
       for (const file of all.filter((f) => f < '003')) await copyFile(join(source, file), join(dir, file));
       await migrate(legacy.pool, dir + '/');
-      const seeded = await seed(legacy.pool);
+      const seeded = await legacySeed(legacy.pool);
       const product = (
         await legacy.pool.query(
           `INSERT INTO products (name, category_id, unit, created_by) VALUES ('Viejo', $1, 'unidad', $2) RETURNING id`,
@@ -279,7 +289,7 @@ describe('migración 003', () => {
         [opId, seeded.b1, product, seeded.adminId],
       );
 
-      assert.deepEqual(await migrate(legacy.pool), ['003_operation_occurred_at.sql']);
+      assert.deepEqual((await migrate(legacy.pool)).slice(0, 1), ['003_operation_occurred_at.sql']);
       const row = (await legacy.pool.query('SELECT occurred_at FROM operations WHERE id = $1', [opId])).rows[0];
       assert.equal(row.occurred_at.toISOString(), '2026-10-01T15:30:00.000Z');
       const column = (

@@ -170,7 +170,7 @@ export function createSyncQueue({ store, send, withLock = (work) => work(), chan
       notify();
       return true;
     },
-    // Las pendientes solo se descartan con includePending: el administrador lo hace con las de
+    // Las pendientes solo se descartan con includePending: el superadmin lo hace con las de
     // un usuario que ya no va a volver a entrar en este equipo.
     async discard(id, { includePending = false } = {}) {
       const item = await find(id);

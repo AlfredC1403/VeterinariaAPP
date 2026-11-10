@@ -49,7 +49,7 @@ const ROUTES = [
   { pattern: /^#\/inventario$/, nav: 'inventario', render: renderInventory },
   { pattern: /^#\/producto\/([\w-]+)$/, nav: 'inventario', keys: ['id'], render: renderProduct },
   { pattern: /^#\/movimientos$/, nav: 'movimientos', render: renderOperations },
-  { pattern: /^#\/admin(?:\/(\w+))?$/, nav: 'admin', keys: ['tab'], permission: 'users.manage', render: renderAdmin },
+  { pattern: /^#\/admin(?:\/(\w+))?$/, nav: 'admin', keys: ['tab'], permission: 'audit.view', render: renderAdmin },
   { pattern: /^#\/ayuda$/, nav: 'ayuda', render: renderHelp },
 ];
 
@@ -58,7 +58,11 @@ function navItems() {
     { key: 'inicio', href: '#/inicio', label: 'Inicio' },
     { key: 'inventario', href: '#/inventario', label: 'Inventario' },
     { key: 'movimientos', href: '#/movimientos', label: 'Movimientos' },
-    can('users.manage') ? { key: 'admin', href: '#/admin/usuarios', label: 'Administración' } : null,
+    can('users.manage')
+      ? { key: 'admin', href: '#/admin/usuarios', label: 'Administración' }
+      : can('audit.view')
+        ? { key: 'admin', href: '#/admin/auditoria', label: 'Auditoría' }
+        : null,
     { key: 'ayuda', href: '#/ayuda', label: 'Ayuda' },
   ].filter(Boolean);
 }
@@ -222,14 +226,19 @@ function renderShell() {
   branchSlot = h('span', { class: 'branch-slot' }, branchControl());
   syncIndicator?.destroy();
   const userId = session.me.user.id;
-  syncIndicator = createSyncIndicator({
-    userId,
-    onOpen: () => openQueuePanel({ userId, isOffline, syncNow: syncTick, canDiscardOthers: can('users.manage') }),
-  });
+  // Quien no registra entradas ni salidas no tiene nada que subir.
+  syncIndicator = can('inventory.entry')
+    ? createSyncIndicator({
+        userId,
+        onOpen: () => openQueuePanel({ userId, isOffline, syncNow: syncTick, canDiscardOthers: can('users.manage') }),
+      })
+    : null;
   offlineBanner = h(
     'div',
     { class: 'banner banner-offline', role: 'status', hidden: !isOffline() },
-    'Sin conexión con el servidor. Las entradas y salidas se guardan en este navegador y se suben solas al volver internet. Lo demás necesita conexión.',
+    can('inventory.entry')
+      ? 'Sin conexión con el servidor. Las entradas y salidas se guardan en este navegador y se suben solas al volver internet. Lo demás necesita conexión.'
+      : 'Sin conexión con el servidor. Se muestra lo guardado en este equipo; para ver la información al día hace falta internet.',
   );
   main = h('main', { id: 'main', tabindex: '-1' });
   app.replaceChildren(
@@ -245,7 +254,7 @@ function renderShell() {
           { class: 'topbar-tools' },
           h('span', { class: 'visually-hidden' }, 'Sucursal:'),
           branchSlot,
-          syncIndicator.el,
+          syncIndicator?.el,
           h('span', { class: 'small' }, session.me.user.fullName),
           h('button', { type: 'button', class: 'btn btn-small', onclick: requestLogout }, 'Cerrar sesión'),
         ),
@@ -286,7 +295,7 @@ async function route() {
           {},
           can('settings.manage')
             ? 'Todavía no hay sucursales. Crear una en Administración, Sucursales.'
-            : 'Este usuario no tiene una sucursal activa. Pedir al administrador que la revise.',
+            : 'Este usuario no tiene una sucursal activa. Pedir al superadmin que la revise.',
         ),
       ),
     );
@@ -411,10 +420,10 @@ document.addEventListener('keydown', (event) => {
     event.preventDefault();
     if (location.hash !== '#/inventario') location.hash = '#/inventario';
     setTimeout(() => document.querySelector('[data-shortcut="search"]')?.focus(), 50);
-  } else if (event.altKey && (event.key === 'e' || event.key === 'E')) {
+  } else if (event.altKey && (event.key === 'e' || event.key === 'E') && can('inventory.entry')) {
     event.preventDefault();
     openEntryModal({ onDone: route });
-  } else if (event.altKey && (event.key === 's' || event.key === 'S')) {
+  } else if (event.altKey && (event.key === 's' || event.key === 'S') && can('inventory.output')) {
     event.preventDefault();
     openOutputModal({ onDone: route });
   }
