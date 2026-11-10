@@ -15,6 +15,16 @@ CHECK_DB="${DB_NAME}_restore_check"
 TMP_FILE="${BACKUP_DIR}/.${DB_NAME}-${STAMP}.dump.partial"
 FINAL_FILE="${BACKUP_DIR}/${DB_NAME}-${STAMP}.dump"
 
+# Este script corre como superusuario, pero las tablas son del usuario de la app, que puede cambiarlas
+# por vistas o agregarles funciones propias. Por eso la restauración y las consultas de comprobación
+# se hacen con el rol dueño de la base: así esas funciones nunca corren como superusuario.
+OWNER="$(psql --no-psqlrc --tuples-only --no-align --dbname=postgres \
+  --command="SELECT pg_catalog.pg_get_userbyid(datdba) FROM pg_catalog.pg_database WHERE datname = '${DB_NAME}'")"
+if [ -z "$OWNER" ]; then
+  echo "No existe la base $DB_NAME." >&2
+  exit 1
+fi
+
 mkdir -p "$BACKUP_DIR"
 cleanup() {
   rm -f "$TMP_FILE"
@@ -26,22 +36,22 @@ pg_dump --format=custom --file="$TMP_FILE" "$DB_NAME"
 
 # Restaura el respaldo en una base aparte y compara que estén todas las migraciones y tablas.
 dropdb --if-exists "$CHECK_DB"
-createdb "$CHECK_DB"
-pg_restore --no-owner --exit-on-error --dbname="$CHECK_DB" "$TMP_FILE"
+createdb --owner="$OWNER" "$CHECK_DB"
+pg_restore --no-owner --role="$OWNER" --exit-on-error --dbname="$CHECK_DB" "$TMP_FILE"
 
 count() {
-  psql --no-psqlrc --tuples-only --no-align --dbname="$1" --command="$2"
+  PGOPTIONS="$PGOPTIONS -c role=$OWNER" psql --no-psqlrc --tuples-only --no-align --dbname="$1" --command="$2"
 }
-LIVE_MIGRATIONS="$(count "$DB_NAME" 'SELECT count(*) FROM schema_migrations')"
-RESTORED_MIGRATIONS="$(count "$CHECK_DB" 'SELECT count(*) FROM schema_migrations')"
+LIVE_MIGRATIONS="$(count "$DB_NAME" 'SELECT count(*) FROM public.schema_migrations')"
+RESTORED_MIGRATIONS="$(count "$CHECK_DB" 'SELECT count(*) FROM public.schema_migrations')"
 if [ "$LIVE_MIGRATIONS" != "$RESTORED_MIGRATIONS" ]; then
   echo "El respaldo restaurado tiene $RESTORED_MIGRATIONS migraciones y la base tiene $LIVE_MIGRATIONS." >&2
   exit 1
 fi
 for table in users branches products batches operations movements audit_log; do
-  count "$CHECK_DB" "SELECT count(*) FROM $table" >/dev/null
+  count "$CHECK_DB" "SELECT count(*) FROM public.$table" >/dev/null
 done
-RESTORED_OPERATIONS="$(count "$CHECK_DB" 'SELECT count(*) FROM operations')"
+RESTORED_OPERATIONS="$(count "$CHECK_DB" 'SELECT count(*) FROM public.operations')"
 
 mv "$TMP_FILE" "$FINAL_FILE"
 chmod 600 "$FINAL_FILE"

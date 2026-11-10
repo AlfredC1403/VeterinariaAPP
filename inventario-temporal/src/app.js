@@ -353,6 +353,7 @@ export function createApp({ pool, config }) {
         sendJson(res, 500, { error: 'No se pudo cargar la página.' });
       });
     }
+    // X-Real-IP se acepta tal cual porque la app solo escucha en 127.0.0.1 y nginx lo reescribe siempre.
     const ip = req.headers['x-real-ip'] ?? req.socket.remoteAddress;
     let ctx;
     try {
@@ -386,13 +387,6 @@ export function createApp({ pool, config }) {
       }
       if (error instanceof HttpError) {
         return sendJson(res, error.status, { error: error.message, code: error.code, fields: error.fields });
-      }
-      // Respaldo por si algún texto llega sin limpiar: es un dato inválido, no una falla del servidor.
-      if (error.code === '22021') {
-        return sendJson(res, 400, {
-          error: 'El texto tiene caracteres que no se pueden guardar. Volver a escribirlo en vez de pegarlo.',
-          code: 'invalid_text',
-        });
       }
       logEvent('error', 'request_failed', {
         method: req.method,

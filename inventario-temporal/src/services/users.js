@@ -5,7 +5,8 @@ import { audit } from './audit.js';
 import { requireBranch } from './catalog.js';
 import { queryPage } from './paging.js';
 
-const PUBLIC_COLUMNS = `u.id, u.username, u.full_name, u.role, u.branch_id, u.active, u.locked_until, u.created_at, b.name AS branch_name`;
+const PUBLIC_COLUMNS = `u.id, u.username, u.full_name, u.role, u.branch_id, u.active, u.created_at,
+  EXISTS (SELECT 1 FROM login_locks l WHERE l.username = lower(u.username) AND l.locked_until > now()) AS locked, b.name AS branch_name`;
 
 function toPublic(row) {
   return {
@@ -16,7 +17,7 @@ function toPublic(row) {
     branchId: row.branch_id,
     branchName: row.branch_name,
     active: row.active,
-    locked: Boolean(row.locked_until && row.locked_until > new Date()),
+    locked: row.locked,
     createdAt: row.created_at,
   };
 }
@@ -96,10 +97,8 @@ export async function setPassword(db, actor, id, password) {
   if (!user) throw new HttpError(404, 'El usuario no existe.');
   const error = validatePassword(password);
   if (error) throw new ValidationError({ password: error });
-  await db.query(`UPDATE users SET password_hash = $2, failed_attempts = 0, locked_until = NULL, updated_at = now() WHERE id = $1`, [
-    id,
-    await hashPassword(password),
-  ]);
+  await db.query(`UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1`, [id, await hashPassword(password)]);
+  await db.query('DELETE FROM login_locks WHERE username = lower($1)', [user.username]);
   await db.query('UPDATE sessions SET ended_at = now() WHERE user_id = $1 AND ended_at IS NULL', [id]);
   await audit(db, { userId: actor.id, branchId: user.branchId, action: 'user_password_changed', entity: 'user', entityId: id });
 }

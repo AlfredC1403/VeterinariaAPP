@@ -26,7 +26,7 @@ import {
   setPendingLogout,
 } from './offline/sync.js';
 import { createSyncIndicator, isQueuePanelOpen, openQueuePanel } from './views/sync-status.js';
-import { renderLogin } from './views/login.js';
+import { OFFLINE_ENTRY_MESSAGE, renderLogin } from './views/login.js';
 import { renderHome } from './views/home.js';
 import { renderInventory } from './views/inventory.js';
 import { renderProduct } from './views/product.js';
@@ -52,7 +52,6 @@ const ACTIVITY_SAVE_MS = 30_000;
 const IDLE_CHECK_MS = 15_000;
 // Mismo corte que en app.css: debajo de este ancho el menú lateral es un cajón.
 const DRAWER_QUERY = '(max-width: 79.9375rem)';
-const OFFLINE_ENTRY_MESSAGE = 'Sin conexión con el servidor. Para entrar en este equipo hace falta internet.';
 const USER_CHANGED_MESSAGE = 'En este navegador se entró con otro usuario. Iniciar sesión de nuevo para seguir.';
 const USER_CHANGED_FORM_MESSAGE =
   'En este navegador se entró con otro usuario. Al iniciar sesión de nuevo con el mismo usuario, el formulario vuelve con lo escrito.';

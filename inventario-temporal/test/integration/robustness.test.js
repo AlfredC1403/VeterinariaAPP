@@ -184,9 +184,9 @@ describe('caracteres de control en los textos', () => {
     assert.equal((await superadmin.get('/api/users?q=caj%00a')).status, 200);
   });
 
-  test('un texto que PostgreSQL no acepta responde 400 con un mensaje, no 500', async () => {
-    const res = await cashier.post('/api/auth/login', { username: 'caja\u0000', password: 'x' });
-    assert.equal(res.status, 400);
-    assert.equal(res.data.code, 'invalid_text');
+  test('también se quitan del usuario al iniciar sesión', async () => {
+    const c = client(server.baseUrl);
+    const res = await c.post('/api/auth/login', { username: 'caja\u0000', password: 'caja12345' });
+    assert.equal(res.status, 200, JSON.stringify(res.data));
   });
 });
