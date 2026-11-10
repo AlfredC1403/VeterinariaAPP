@@ -20,7 +20,7 @@ import {
   updateSettings,
 } from './services/catalog.js';
 import { inventoryCsv, operationsCsv } from './services/export.js';
-import { listOperations, registerEntry, registerOutput, voidOperation } from './services/inventory.js';
+import { findOwnOperation, listOperations, registerEntry, registerOutput, voidOperation } from './services/inventory.js';
 import { createProduct, getProduct, inventoryAlerts, listInventory, offlineCatalog, updateProduct } from './services/products.js';
 import { login, logout, resolveSession } from './services/sessions.js';
 import { createUser, listUsers, setPassword, updateUser } from './services/users.js';
@@ -160,24 +160,33 @@ function buildRoutes() {
   });
 
   r.post('/api/operations/entry', async (ctx) => {
-    const user = requirePermission(ctx, 'inventory.entry');
+    const actor = requireUser(ctx);
     const body = await ctx.body();
+    const retried = await findOwnOperation(ctx.pool, actor, 'entry', body);
+    if (retried) return { body: retried };
+    const user = requirePermission(ctx, 'inventory.entry');
     const branchId = await writeBranchFor(ctx, user, body.branchId);
     const result = await tx(ctx, (db) => registerEntry(db, user, branchId, body));
     return { status: result.duplicate ? 200 : 201, body: result };
   });
 
   r.post('/api/operations/output', async (ctx) => {
-    const user = requirePermission(ctx, 'inventory.output');
+    const actor = requireUser(ctx);
     const body = await ctx.body();
+    const retried = await findOwnOperation(ctx.pool, actor, 'output', body);
+    if (retried) return { body: retried };
+    const user = requirePermission(ctx, 'inventory.output');
     const branchId = await writeBranchFor(ctx, user, body.branchId);
     const result = await tx(ctx, (db) => registerOutput(db, user, branchId, body, today(ctx)));
     return { status: result.duplicate ? 200 : 201, body: result };
   });
 
   r.post('/api/operations/:id/void', async (ctx) => {
-    const user = requirePermission(ctx, 'inventory.void');
+    const actor = requireUser(ctx);
     const body = await ctx.body();
+    const retried = await findOwnOperation(ctx.pool, actor, 'void', body, ctx.params.id);
+    if (retried) return { body: retried };
+    const user = requirePermission(ctx, 'inventory.void');
     const result = await tx(ctx, (db) => voidOperation(db, user, ctx.params.id, body));
     return { status: result.duplicate ? 200 : 201, body: result };
   });
@@ -366,6 +375,10 @@ export function createApp({ pool, config }) {
       }
       if (error instanceof HttpError) {
         return sendJson(res, error.status, { error: error.message, code: error.code, fields: error.fields });
+      }
+      // Un texto que PostgreSQL no acepta (por ejemplo, en una búsqueda) es un dato inválido, no una falla del servidor.
+      if (error.code === '22021') {
+        return sendJson(res, 400, { error: 'El texto tiene caracteres no válidos. Borrarlos y volver a intentar.', code: 'invalid_text' });
       }
       logEvent('error', 'request_failed', {
         method: req.method,
