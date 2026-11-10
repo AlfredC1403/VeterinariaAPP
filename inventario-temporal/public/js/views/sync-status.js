@@ -144,7 +144,7 @@ export function openQueuePanel({ userId, isOffline, syncNow, canDiscardOthers })
         h(
           'p',
           { class: 'form-notice' },
-          `${pluralOps(counts.failed)} con error: el servidor no ${counts.failed === 1 ? 'la' : 'las'} aceptó. Revisar el mensaje y corregir con una entrada o salida nueva si hace falta. Reintentar solo aparece cuando volver a enviarla puede funcionar.`,
+          `${pluralOps(counts.failed)} con error: el servidor no ${counts.failed === 1 ? 'la' : 'las'} aceptó. Revisar el mensaje de cada una. Si tiene Reintentar, usar ese botón en vez de registrarla de nuevo, para que no quede repetida; si no lo tiene, corregir con una entrada o salida nueva si hace falta.`,
         ),
       );
     }

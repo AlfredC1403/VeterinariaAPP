@@ -38,7 +38,7 @@ export function renderHelp(container) {
         ),
         li('Con la herramienta abierta en varias pestañas, la sesión solo se cierra por inactividad cuando no se usó ninguna de ellas.'),
         li(
-          'La sesión es una sola para todo el navegador. Si en otra pestaña se cierra sesión y entra otra persona, esta pestaña vuelve a la pantalla de entrada con el aviso En este navegador se entró con otro usuario. Nada de lo que se haga en ella queda a nombre de la otra persona.',
+          'La sesión es una sola para todo el navegador. Si en otra pestaña se cierra sesión y entra otra persona, al volver a usar esta pestaña aparece la pantalla de entrada con el aviso En este navegador se entró con otro usuario. Nada de lo que se haga en ella queda a nombre de la otra persona; si había un formulario abierto, vuelve con lo escrito al entrar de nuevo con el mismo usuario.',
         ),
         li('Para salir, usar Cerrar sesión, abajo en el menú de la izquierda.'),
       ),
