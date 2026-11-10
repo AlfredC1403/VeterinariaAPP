@@ -5,7 +5,10 @@
 #   BACKUP_DIR    carpeta de respaldos (/var/backups/inventario)
 #   KEEP_DAYS     días que se conservan los respaldos (30)
 set -euo pipefail
-export PGOPTIONS="-c client_min_messages=warning"
+# search_path fijo: este script corre como superusuario sobre una base cuyo dueño es el usuario de la
+# app. Con el search_path por defecto, ese dueño podría crear un esquema "postgres" con una vista
+# schema_migrations que ejecute código como superusuario.
+export PGOPTIONS="-c client_min_messages=warning -c search_path=pg_catalog"
 
 DB_NAME="${DB_NAME:-inventario}"
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/inventario}"
@@ -32,16 +35,16 @@ pg_restore --no-owner --exit-on-error --dbname="$CHECK_DB" "$TMP_FILE"
 count() {
   psql --no-psqlrc --tuples-only --no-align --dbname="$1" --command="$2"
 }
-LIVE_MIGRATIONS="$(count "$DB_NAME" 'SELECT count(*) FROM schema_migrations')"
-RESTORED_MIGRATIONS="$(count "$CHECK_DB" 'SELECT count(*) FROM schema_migrations')"
+LIVE_MIGRATIONS="$(count "$DB_NAME" 'SELECT count(*) FROM public.schema_migrations')"
+RESTORED_MIGRATIONS="$(count "$CHECK_DB" 'SELECT count(*) FROM public.schema_migrations')"
 if [ "$LIVE_MIGRATIONS" != "$RESTORED_MIGRATIONS" ]; then
   echo "El respaldo restaurado tiene $RESTORED_MIGRATIONS migraciones y la base tiene $LIVE_MIGRATIONS." >&2
   exit 1
 fi
 for table in users branches products batches operations movements audit_log; do
-  count "$CHECK_DB" "SELECT count(*) FROM $table" >/dev/null
+  count "$CHECK_DB" "SELECT count(*) FROM public.$table" >/dev/null
 done
-RESTORED_OPERATIONS="$(count "$CHECK_DB" 'SELECT count(*) FROM operations')"
+RESTORED_OPERATIONS="$(count "$CHECK_DB" 'SELECT count(*) FROM public.operations')"
 
 mv "$TMP_FILE" "$FINAL_FILE"
 chmod 600 "$FINAL_FILE"

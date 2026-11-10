@@ -399,3 +399,22 @@ test('una pestaña sin usar no cierra la sesión mientras se trabaja en otra pes
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('la pantalla de entrada explica la falta de internet y el exceso de intentos', async () => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await context.newPage();
+  await page.goto(server.baseUrl);
+  await page.getByLabel('Usuario').fill('caja');
+  await page.getByLabel('Contraseña').fill('caja12345');
+
+  await page.route('**/api/auth/login', (route) => route.fulfill({ status: 429, contentType: 'text/html', body: '<html>429</html>' }));
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await page.getByText('Demasiados intentos desde este equipo. Esperar un minuto y volver a intentar.').waitFor();
+
+  await page.unroute('**/api/auth/login');
+  await page.route('**/api/auth/login', (route) => route.abort('internetdisconnected'));
+  await page.getByLabel('Contraseña').fill('caja12345');
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await page.getByText('Sin conexión con el servidor. Para entrar en este equipo hace falta internet.').waitFor();
+  await context.close();
+});

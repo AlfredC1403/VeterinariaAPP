@@ -144,7 +144,8 @@ describe('migración 004', () => {
       await insertUser('viejo.cajero', 'cashier', branchId);
       await assert.rejects(insertUser('antes', 'superadmin'), /check constraint/);
 
-      assert.deepEqual(await migrate(legacy.pool), ['004_superadmin_role.sql']);
+      // Las migraciones posteriores también se aplican; esta prueba revisa solo la 004.
+      assert.equal((await migrate(legacy.pool))[0], '004_superadmin_role.sql');
       const roles = (await legacy.pool.query('SELECT username, role FROM users ORDER BY username')).rows;
       assert.deepEqual(roles, [
         { username: 'viejo.admin', role: 'superadmin' },

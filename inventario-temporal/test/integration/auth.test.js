@@ -302,7 +302,7 @@ test('intentos fallidos en paralelo también bloquean al usuario', async () => {
     Array.from({ length: 20 }, () => c.post('/api/auth/login', { username: 'paralelo', password: 'mala' })),
   );
   assert.ok(results.every((r) => r.status === 401 || r.status === 423));
-  const { rows } = await db.pool.query(`SELECT locked_until > now() AS locked FROM users WHERE username = 'paralelo'`);
+  const { rows } = await db.pool.query(`SELECT locked_until > now() AS locked FROM login_locks WHERE username = 'paralelo'`);
   assert.equal(rows[0].locked, true);
   assert.equal((await c.post('/api/auth/login', { username: 'paralelo', password: 'clave1234' })).status, 423);
 });
@@ -405,4 +405,38 @@ test('una petición que espera a otro usuario que el de la cookie se rechaza sin
   // Entrar y cerrar sesión no se rechazan: hay que poder salir y volver a entrar.
   const logout = await c.post('/api/auth/logout', {}, { 'X-User-Id': data.superadminId });
   assert.equal(logout.status, 200);
+});
+
+test('el bloqueo es por equipo: otra IP con la contraseña correcta sí entra', async () => {
+  const superadmin = client(server.baseUrl);
+  await superadmin.login('super', 'super12345');
+  await createCashier(superadmin, 'porequipo');
+  const attacker = client(server.baseUrl);
+  const fromAttacker = { 'X-Real-IP': '203.0.113.9' };
+  for (let i = 0; i < 5; i += 1) {
+    assert.equal((await attacker.post('/api/auth/login', { username: 'porequipo', password: 'mala' }, fromAttacker)).status, 401);
+  }
+  const locked = await attacker.post('/api/auth/login', { username: 'porequipo', password: 'clave1234' }, fromAttacker);
+  assert.equal(locked.status, 423);
+  assert.match(locked.data.error, /bloqueado en este equipo/);
+
+  const owner = client(server.baseUrl);
+  const ok = await owner.post('/api/auth/login', { username: 'porequipo', password: 'clave1234' }, { 'X-Real-IP': '198.51.100.7' });
+  assert.equal(ok.status, 200);
+});
+
+test('un usuario que no existe se bloquea igual, así el bloqueo no revela qué usuarios existen', async () => {
+  const c = client(server.baseUrl);
+  const from = { 'X-Real-IP': '203.0.113.10' };
+  const statuses = [];
+  for (let i = 0; i < 6; i += 1) statuses.push((await c.post('/api/auth/login', { username: 'noexiste', password: 'mala' }, from)).status);
+  assert.deepEqual(statuses, [401, 401, 401, 401, 401, 423]);
+});
+
+test('un usuario muy largo no se guarda entero en la auditoría', async () => {
+  const c = client(server.baseUrl);
+  const res = await c.post('/api/auth/login', { username: 'x'.repeat(5000), password: 'mala' }, { 'X-Real-IP': '203.0.113.11' });
+  assert.equal(res.status, 401);
+  const { rows } = await db.pool.query(`SELECT max(length(entity_id)) AS longest FROM audit_log WHERE action = 'login_failed'`);
+  assert.ok(rows[0].longest <= 40, String(rows[0].longest));
 });

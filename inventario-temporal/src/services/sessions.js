@@ -1,11 +1,14 @@
 import { hashPassword, verifyPassword } from '../auth/password.js';
 import { hashToken, newToken } from '../auth/tokens.js';
 import { HttpError } from '../http/http.js';
+import { cleanText } from '../domain/validation.js';
 import { formatTime } from '../../public/js/shared/format.js';
 import { audit } from './audit.js';
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCK_MINUTES = 15;
+// Igual que el máximo de validateUser: un nombre más largo no puede existir.
+const MAX_USERNAME_LENGTH = 40;
 // Hash fijo para que un usuario inexistente tarde lo mismo que una contraseña errónea.
 const DUMMY_HASH = await hashPassword('usuario-inexistente');
 
@@ -21,40 +24,62 @@ function userFromRow(row) {
   };
 }
 
+// Incremento atómico: con intentos en paralelo cada uno suma sobre el valor ya guardado.
+async function recordFailure(db, lockKey) {
+  await db.query(
+    `INSERT INTO login_locks (username, ip, failed_attempts) VALUES ($1, $2, 1)
+     ON CONFLICT (username, ip) DO UPDATE SET
+       failed_attempts = CASE WHEN login_locks.failed_attempts + 1 >= $3 THEN 0 ELSE login_locks.failed_attempts + 1 END,
+       locked_until = CASE WHEN login_locks.failed_attempts + 1 >= $3 THEN now() + make_interval(mins => $4)
+                           ELSE login_locks.locked_until END,
+       updated_at = now()`,
+    [...lockKey, MAX_FAILED_ATTEMPTS, LOCK_MINUTES],
+  );
+}
+
 export async function login(db, { username, password, ip, timeZone }) {
   const invalid = new HttpError(401, 'Usuario o contraseña incorrectos.', { code: 'invalid_credentials' });
-  const name = typeof username === 'string' ? username.trim().toLowerCase() : '';
+  const name = cleanText(username, 200).toLowerCase();
   if (!name || typeof password !== 'string' || !password) {
     throw new HttpError(400, 'Ingresar el usuario y la contraseña.', { code: 'missing_credentials' });
   }
-  const { rows } = await db.query(
-    `SELECT u.*, b.name AS branch_name, b.active AS branch_active
-       FROM users u LEFT JOIN branches b ON b.id = u.branch_id
-      WHERE lower(u.username) = $1`,
-    [name],
-  );
+  const shortName = name.slice(0, MAX_USERNAME_LENGTH);
+  const lockKey = [shortName, String(ip ?? '').slice(0, 64)];
+  const { rows } =
+    name.length > MAX_USERNAME_LENGTH
+      ? { rows: [] }
+      : await db.query(
+          `SELECT u.*, b.name AS branch_name, b.active AS branch_active
+             FROM users u LEFT JOIN branches b ON b.id = u.branch_id
+            WHERE lower(u.username) = $1`,
+          [name],
+        );
   const row = rows[0];
-  if (!row || !row.active) {
-    await verifyPassword(password, DUMMY_HASH);
-    await audit(db, { userId: row?.id ?? null, action: 'login_failed', entity: 'user', entityId: name, ip });
-    throw invalid;
-  }
-  if (row.locked_until && row.locked_until > new Date()) {
-    await audit(db, { userId: row.id, branchId: row.branch_id, action: 'login_locked', entity: 'user', entityId: row.id, ip });
+  // Se revisa antes que la contraseña y vale igual para un nombre que no existe.
+  const lock = await db.query('SELECT locked_until FROM login_locks WHERE username = $1 AND ip = $2 AND locked_until > now()', lockKey);
+  if (lock.rows[0]) {
+    await audit(db, {
+      userId: row?.id ?? null,
+      branchId: row?.branch_id,
+      action: 'login_locked',
+      entity: 'user',
+      entityId: row?.id ?? shortName,
+      ip,
+    });
     throw new HttpError(
       423,
-      `Usuario bloqueado por varios intentos fallidos. Probar de nuevo después de las ${formatTime(row.locked_until, timeZone)}.`,
+      `Usuario bloqueado en este equipo por varios intentos fallidos. Probar de nuevo después de las ${formatTime(lock.rows[0].locked_until, timeZone)}.`,
       { code: 'locked' },
     );
   }
+  if (!row || !row.active) {
+    await verifyPassword(password, DUMMY_HASH);
+    await recordFailure(db, lockKey);
+    await audit(db, { userId: row?.id ?? null, action: 'login_failed', entity: 'user', entityId: shortName, ip });
+    throw invalid;
+  }
   if (!(await verifyPassword(password, row.password_hash))) {
-    // Incremento atómico: con intentos en paralelo cada uno suma sobre el valor ya guardado.
-    await db.query(
-      `UPDATE users SET failed_attempts = CASE WHEN failed_attempts + 1 >= $2 THEN 0 ELSE failed_attempts + 1 END,
-              locked_until = CASE WHEN failed_attempts + 1 >= $2 THEN now() + make_interval(mins => $3) ELSE locked_until END
-        WHERE id = $1`,
-      [row.id, MAX_FAILED_ATTEMPTS, LOCK_MINUTES],
-    );
+    await recordFailure(db, lockKey);
     await audit(db, { userId: row.id, branchId: row.branch_id, action: 'login_failed', entity: 'user', entityId: row.id, ip });
     throw invalid;
   }
@@ -64,7 +89,7 @@ export async function login(db, { username, password, ip, timeZone }) {
       code: 'branch_inactive',
     });
   }
-  await db.query('UPDATE users SET failed_attempts = 0, locked_until = NULL WHERE id = $1', [row.id]);
+  await db.query("DELETE FROM login_locks WHERE (username = $1 AND ip = $2) OR updated_at < now() - interval '1 day'", lockKey);
   const token = newToken();
   await db.query('INSERT INTO sessions (token_hash, user_id) VALUES ($1, $2)', [hashToken(token), row.id]);
   await audit(db, { userId: row.id, branchId: row.branch_id, action: 'login', entity: 'user', entityId: row.id, ip });
