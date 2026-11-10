@@ -35,6 +35,8 @@ let main;
 let offlineBanner;
 let branchSlot;
 let syncIndicator;
+// Rol con el que se dibujó la barra; si cambia al reconectar, se vuelve a dibujar.
+let shellRole = null;
 let currentScreen = 'inicio';
 // Usuario que tenía un formulario abierto cuando venció la sesión.
 let suspendedFormUserId = null;
@@ -49,7 +51,7 @@ const ROUTES = [
   { pattern: /^#\/inventario$/, nav: 'inventario', render: renderInventory },
   { pattern: /^#\/producto\/([\w-]+)$/, nav: 'inventario', keys: ['id'], render: renderProduct },
   { pattern: /^#\/movimientos$/, nav: 'movimientos', render: renderOperations },
-  { pattern: /^#\/admin(?:\/(\w+))?$/, nav: 'admin', keys: ['tab'], permission: 'users.manage', render: renderAdmin },
+  { pattern: /^#\/admin(?:\/(\w+))?$/, nav: 'admin', keys: ['tab'], permission: 'audit.view', render: renderAdmin },
   { pattern: /^#\/ayuda$/, nav: 'ayuda', render: renderHelp },
 ];
 
@@ -58,7 +60,11 @@ function navItems() {
     { key: 'inicio', href: '#/inicio', label: 'Inicio' },
     { key: 'inventario', href: '#/inventario', label: 'Inventario' },
     { key: 'movimientos', href: '#/movimientos', label: 'Movimientos' },
-    can('users.manage') ? { key: 'admin', href: '#/admin/usuarios', label: 'Administración' } : null,
+    can('users.manage')
+      ? { key: 'admin', href: '#/admin/usuarios', label: 'Administración' }
+      : can('audit.view')
+        ? { key: 'admin', href: '#/admin/auditoria', label: 'Auditoría' }
+        : null,
     { key: 'ayuda', href: '#/ayuda', label: 'Ayuda' },
   ].filter(Boolean);
 }
@@ -161,9 +167,11 @@ async function reconnect() {
   }
   session.offline = false;
   setMe(me);
+  const roleChanged = me.user.role !== shellRole;
+  if (roleChanged) renderShell();
   showConnection(true);
   refreshCatalog(session.branchId);
-  if (!isModalOpen()) route();
+  if (roleChanged || !isModalOpen()) route();
   return true;
 }
 
@@ -222,14 +230,19 @@ function renderShell() {
   branchSlot = h('span', { class: 'branch-slot' }, branchControl());
   syncIndicator?.destroy();
   const userId = session.me.user.id;
+  const canRegister = can('inventory.entry') || can('inventory.output');
+  shellRole = session.me.user.role;
   syncIndicator = createSyncIndicator({
     userId,
+    hideWhenEmpty: !canRegister,
     onOpen: () => openQueuePanel({ userId, isOffline, syncNow: syncTick, canDiscardOthers: can('users.manage') }),
   });
   offlineBanner = h(
     'div',
     { class: 'banner banner-offline', role: 'status', hidden: !isOffline() },
-    'Sin conexión con el servidor. Las entradas y salidas se guardan en este navegador y se suben solas al volver internet. Lo demás necesita conexión.',
+    canRegister
+      ? 'Sin conexión con el servidor. Las entradas y salidas se guardan en este navegador y se suben solas al volver internet. Lo demás necesita conexión.'
+      : 'Sin conexión con el servidor. Se muestra lo guardado en este equipo; para ver la información al día hace falta internet.',
   );
   main = h('main', { id: 'main', tabindex: '-1' });
   app.replaceChildren(
@@ -286,7 +299,7 @@ async function route() {
           {},
           can('settings.manage')
             ? 'Todavía no hay sucursales. Crear una en Administración, Sucursales.'
-            : 'Este usuario no tiene una sucursal activa. Pedir al administrador que la revise.',
+            : 'Este usuario no tiene una sucursal activa. Pedir al superadmin que la revise.',
         ),
       ),
     );
@@ -411,10 +424,10 @@ document.addEventListener('keydown', (event) => {
     event.preventDefault();
     if (location.hash !== '#/inventario') location.hash = '#/inventario';
     setTimeout(() => document.querySelector('[data-shortcut="search"]')?.focus(), 50);
-  } else if (event.altKey && (event.key === 'e' || event.key === 'E')) {
+  } else if (event.altKey && (event.key === 'e' || event.key === 'E') && can('inventory.entry')) {
     event.preventDefault();
     openEntryModal({ onDone: route });
-  } else if (event.altKey && (event.key === 's' || event.key === 'S')) {
+  } else if (event.altKey && (event.key === 's' || event.key === 'S') && can('inventory.output')) {
     event.preventDefault();
     openOutputModal({ onDone: route });
   }

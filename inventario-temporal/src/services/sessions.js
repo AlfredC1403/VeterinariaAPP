@@ -60,7 +60,7 @@ export async function login(db, { username, password, ip, timeZone }) {
   }
   if (row.role === 'cashier' && !row.branch_active) {
     await audit(db, { userId: row.id, branchId: row.branch_id, action: 'login_branch_inactive', entity: 'user', entityId: row.id, ip });
-    throw new HttpError(403, 'La sucursal de este usuario está desactivada. Pedir al administrador que la active.', {
+    throw new HttpError(403, 'La sucursal de este usuario está desactivada. Pedir al superadmin que la active.', {
       code: 'branch_inactive',
     });
   }

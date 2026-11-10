@@ -4,7 +4,7 @@ import pg from 'pg';
 import { createApp } from '../src/app.js';
 import { migrate } from '../src/db/migrate.js';
 import { createPool } from '../src/db/pool.js';
-import { createInitialAdmin } from '../src/services/users.js';
+import { createInitialSuperadmin } from '../src/services/users.js';
 import { hashPassword } from '../src/auth/password.js';
 
 // Base de datos desechable por archivo de prueba. TEST_DATABASE_URL apunta a un
@@ -70,9 +70,14 @@ export function client(baseUrl) {
   };
 }
 
-// Datos base: administrador, dos sucursales, un cajero en la primera.
+// Datos base: superadmin, administrador de solo consulta, dos sucursales y un cajero en la primera.
 export async function seed(pool) {
-  const adminId = await createInitialAdmin(pool, { username: 'admin', fullName: 'Administrador', password: 'admin12345' });
+  const superadminId = await createInitialSuperadmin(pool, { username: 'super', fullName: 'Superadmin', password: 'super12345' });
+  const ownerId = (
+    await pool.query(`INSERT INTO users (username, full_name, password_hash, role) VALUES ('dueno', 'Dueño', $1, 'admin') RETURNING id`, [
+      await hashPassword('dueno12345'),
+    ])
+  ).rows[0].id;
   const b1 = (await pool.query(`INSERT INTO branches (name) VALUES ('Sucursal A') RETURNING id`)).rows[0].id;
   const b2 = (await pool.query(`INSERT INTO branches (name) VALUES ('Sucursal B') RETURNING id`)).rows[0].id;
   const cashierId = (
@@ -82,7 +87,7 @@ export async function seed(pool) {
     )
   ).rows[0].id;
   const categoryId = (await pool.query(`SELECT id FROM categories WHERE name = 'Medicinas'`)).rows[0].id;
-  return { adminId, cashierId, b1, b2, categoryId };
+  return { superadminId, ownerId, cashierId, b1, b2, categoryId };
 }
 
 export const newId = () => randomUUID();

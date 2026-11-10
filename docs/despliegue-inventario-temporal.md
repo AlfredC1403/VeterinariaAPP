@@ -149,19 +149,19 @@ Deberías ver algo como `v22.19.0`.
 
    Para guardar en `nano`: `Ctrl+O`, `Enter`, `Ctrl+X`.
 
-   | Variable | Qué es | Valor |
-   |---|---|---|
-   | `DATABASE_URL` | Conexión a PostgreSQL | `postgres://inventario:<contraseña-db>@localhost:5432/inventario` |
-   | `PORT` | Puerto local de la aplicación | `3000` |
-   | `HOST` | Interfaz en la que escucha | `127.0.0.1` |
-   | `SECURE_COOKIES` | La cookie de sesión solo viaja por HTTPS | `true` |
-   | `SESSION_IDLE_MINUTES` | Minutos sin uso antes de cerrar la sesión | `30` |
-   | `APP_TIME_ZONE` | Zona horaria de las sucursales | `America/Tegucigalpa` |
+   | Variable               | Qué es                                    | Valor                                                             |
+   | ---------------------- | ----------------------------------------- | ----------------------------------------------------------------- |
+   | `DATABASE_URL`         | Conexión a PostgreSQL                     | `postgres://inventario:<contraseña-db>@localhost:5432/inventario` |
+   | `PORT`                 | Puerto local de la aplicación             | `3000`                                                            |
+   | `HOST`                 | Interfaz en la que escucha                | `127.0.0.1`                                                       |
+   | `SECURE_COOKIES`       | La cookie de sesión solo viaja por HTTPS  | `true`                                                            |
+   | `SESSION_IDLE_MINUTES` | Minutos sin uso antes de cerrar la sesión | `30`                                                              |
+   | `APP_TIME_ZONE`        | Zona horaria de las sucursales            | `America/Tegucigalpa`                                             |
 
 > [!WARNING]
 > El archivo `.env` contiene la contraseña de la base de datos. No hagas commit de él; el repositorio ya lo excluye en `.gitignore`.
 
-## 6. Crear la base, el administrador y las sucursales
+## 6. Crear la base, el superadmin y las sucursales
 
 1. Crea las tablas:
 
@@ -172,13 +172,13 @@ Deberías ver algo como `v22.19.0`.
 
    Muestra `Base de datos actualizada.`
 
-2. Crea el primer administrador. Cambia `<usuario-admin>` por el nombre de usuario para entrar (letras sin tilde, números, punto o guion) y `<Nombre completo>` por el nombre de la persona. El comando pide la contraseña, de 8 caracteres como mínimo:
+2. Crea el superadmin, el único usuario que administra usuarios, sucursales y ajustes. Cambia `<usuario-superadmin>` por el nombre de usuario para entrar (letras sin tilde, números, punto o guion) y `<Nombre completo>` por el nombre de la persona. El comando pide la contraseña, de 8 caracteres como mínimo:
 
    ```bash
-   sudo -u inventario node --env-file=.env src/cli.js create-admin <usuario-admin> "<Nombre completo>"
+   sudo -u inventario node --env-file=.env src/cli.js create-superadmin <usuario-superadmin> "<Nombre completo>"
    ```
 
-   Muestra `Administrador creado: <usuario-admin> (...)`.
+   Muestra `Superadmin creado: <usuario-superadmin> (...)`.
 
 3. Crea cada sucursal. Cambia `<nombre-sucursal>` por el nombre que usan en la veterinaria y repite el comando por cada una:
 
@@ -186,7 +186,7 @@ Deberías ver algo como `v22.19.0`.
    sudo -u inventario node --env-file=.env src/cli.js create-branch "<nombre-sucursal>"
    ```
 
-   Muestra `Sucursal creada: <nombre-sucursal> (...)`. Las sucursales también se pueden crear después desde **Administración**, **Sucursales**.
+   Muestra `Sucursal creada: <nombre-sucursal> (...)`. Las sucursales también se pueden crear después entrando como superadmin, en **Administración**, **Sucursales**.
 
 ## 7. Arrancar como servicio
 
@@ -335,8 +335,10 @@ El respaldo se ejecuta todos los días a las 02:30 hora de Honduras (`America/Te
 ## 10. Verificar
 
 1. Desde tu equipo, abre `https://<dominio>`. Se muestra la pantalla **Inventario** con los campos **Usuario** y **Contraseña**.
-2. Entra con el administrador del paso 6.
-3. En **Administración**, **Usuarios**, crea un usuario con rol **Cajero** para cada sucursal.
+2. Entra con el superadmin del paso 6.
+3. En **Administración**, **Usuarios**, haz clic en **Nuevo usuario** y crea el usuario del dueño con rol **Administrador**. Este rol ve todas las sucursales y no registra ni edita nada, así que no lleva sucursal.
+4. Repite **Nuevo usuario** por cada sucursal con rol **Cajero**, y en **Sucursal** elige la suya. El cajero solo ve y registra en esa sucursal.
+5. Cierra sesión y entra con el usuario del dueño. Arriba a la derecha aparece el selector con todas las sucursales, y en el menú aparece **Auditoría** en lugar de **Administración**.
 
 ## Operación
 
@@ -388,6 +390,8 @@ sudo systemctl restart inventario
    sudo systemctl status inventario
    ```
 
+5. Entra como superadmin y revisa los roles en **Administración**, **Usuarios**. Si la base todavía no tenía el rol **Superadmin**, las migraciones pasan a **Superadmin** a todos los usuarios con rol **Administrador**. En ese caso, edita el usuario del dueño y cámbiale el rol a **Administrador**, que es de solo consulta.
+
 ### Restaurar un respaldo
 
 1. Lista los respaldos y elige el archivo:
@@ -417,11 +421,13 @@ sudo systemctl restart inventario
 > [!WARNING]
 > Restaurar reemplaza todos los datos por los del respaldo. Lo registrado después de la hora del respaldo se pierde.
 
-### Crear otro administrador
+### Crear otro superadmin
 
-Si nadie recuerda la contraseña de un administrador, crea uno nuevo desde el servidor y cambia la contraseña del anterior en **Administración**, **Usuarios**:
+Si nadie recuerda la contraseña del superadmin, crea uno nuevo desde el servidor y cambia la contraseña del anterior en **Administración**, **Usuarios**:
 
 ```bash
 cd /opt/inventario/app/inventario-temporal
-sudo -u inventario node --env-file=.env src/cli.js create-admin <usuario-admin> "<Nombre completo>"
+sudo -u inventario node --env-file=.env src/cli.js create-superadmin <usuario-superadmin> "<Nombre completo>"
 ```
+
+Los usuarios con rol **Administrador** se crean desde **Administración**, **Usuarios**; la terminal solo crea superadmin.

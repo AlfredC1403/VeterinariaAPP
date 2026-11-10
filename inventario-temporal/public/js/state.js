@@ -1,5 +1,6 @@
 // Estado de la sesión y de las listas. Las listas guardan página, filtros y
 // búsqueda en sessionStorage para conservarlos al volver de un detalle (RD-19).
+import { can as userCan } from './shared/permissions.js';
 
 // `offline` es true cuando la app abrió sin conexión con el usuario guardado en el navegador.
 export const session = {
@@ -45,7 +46,7 @@ export function currentBranch() {
 }
 
 export function can(permission) {
-  return Boolean(session.me?.permissions[permission]);
+  return userCan(session.me?.user, permission);
 }
 
 export function loadListState(key, defaults) {

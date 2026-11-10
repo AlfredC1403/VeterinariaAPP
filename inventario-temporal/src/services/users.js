@@ -41,9 +41,10 @@ export async function listUsers(db, paging, { q = '' } = {}) {
   );
 }
 
-async function countActiveAdmins(db, exceptId) {
-  const { rows } = await db.query(`SELECT count(*)::int AS n FROM users WHERE role = 'admin' AND active AND id <> $1`, [exceptId]);
-  return rows[0].n;
+// FOR UPDATE: dos superadmins que se quitan a la vez no pueden contar cada uno al otro como el que queda.
+async function countActiveSuperadmins(db, exceptId) {
+  const { rows } = await db.query(`SELECT id FROM users WHERE role = 'superadmin' AND active FOR UPDATE`);
+  return rows.filter((r) => r.id !== exceptId).length;
 }
 
 export async function createUser(db, actor, input) {
@@ -70,8 +71,8 @@ export async function updateUser(db, actor, id, input) {
   const active = input.active !== false;
   // Una sucursal desactivada no impide editar o desactivar a sus cajeros; solo asignarla o reactivarlos en ella.
   if (data.branchId && (data.branchId !== before.branchId || (active && !before.active))) await requireBranch(db, data.branchId);
-  if (before.role === 'admin' && (data.role !== 'admin' || !active) && (await countActiveAdmins(db, id)) === 0) {
-    throw new ValidationError({ role: 'Tiene que quedar al menos un administrador activo.' });
+  if (before.role === 'superadmin' && (data.role !== 'superadmin' || !active) && (await countActiveSuperadmins(db, id)) === 0) {
+    throw new ValidationError({ [active ? 'role' : 'active']: 'Tiene que quedar al menos un superadmin activo.' });
   }
   try {
     await db.query(
@@ -103,12 +104,12 @@ export async function setPassword(db, actor, id, password) {
   await audit(db, { userId: actor.id, branchId: user.branchId, action: 'user_password_changed', entity: 'user', entityId: id });
 }
 
-export async function createInitialAdmin(db, { username, fullName, password }) {
-  const data = validateUser({ username, fullName, password, role: 'admin' }, { requirePassword: true });
+export async function createInitialSuperadmin(db, { username, fullName, password }) {
+  const data = validateUser({ username, fullName, password, role: 'superadmin' }, { requirePassword: true });
   const { rows } = await db.query(
-    `INSERT INTO users (username, full_name, password_hash, role) VALUES ($1, $2, $3, 'admin') RETURNING id`,
+    `INSERT INTO users (username, full_name, password_hash, role) VALUES ($1, $2, $3, 'superadmin') RETURNING id`,
     [data.username, data.fullName, await hashPassword(data.password)],
   );
-  await audit(db, { action: 'user_created', entity: 'user', entityId: rows[0].id, after: { username: data.username, role: 'admin' } });
+  await audit(db, { action: 'user_created', entity: 'user', entityId: rows[0].id, after: { username: data.username, role: 'superadmin' } });
   return rows[0].id;
 }

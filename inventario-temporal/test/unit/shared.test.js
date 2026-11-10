@@ -140,6 +140,8 @@ test('la auditoría muestra montos, cantidades, roles y tipos con el formato de 
     describeAuditValue({ username: 'caja', role: 'cashier', active: true, id: 'x' }),
     'usuario: caja · rol: Cajero · activo: sí',
   );
+  assert.equal(describeAuditValue({ role: 'admin' }), 'rol: Administrador');
+  assert.equal(describeAuditValue({ role: 'superadmin' }), 'rol: Superadmin');
   assert.equal(describeAuditValue({ kind: 'output', voidId: 'x' }), 'tipo: Salida');
   assert.equal(describeAuditValue({ lowStockMin: 2500, expiryRedDays: 30 }), 'existencia mínima: 2.5 · aviso rojo (días): 30');
   assert.equal(describeAuditValue({ otro: 'x' }), 'otro: x');

@@ -15,7 +15,8 @@ export function expiryChip(status, expiresOn) {
   return h('span', { class: `chip chip-${status}` }, expiresOn && status !== 'none' ? `${label}: ${expiresOn}` : label);
 }
 
-export function pageHead(title, subtitle, ...actions) {
+export function pageHead(title, subtitle, ...buttons) {
+  const actions = buttons.filter(Boolean);
   return h(
     'div',
     { class: 'page-head' },

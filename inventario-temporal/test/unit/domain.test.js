@@ -63,27 +63,45 @@ test('allocateOutput toma exactamente toda la existencia', () => {
 
 const cashier = { id: 'u1', role: 'cashier', branchId: 'b1', active: true };
 const admin = { id: 'u2', role: 'admin', branchId: null, active: true };
+const superadmin = { id: 'u3', role: 'superadmin', branchId: null, active: true };
 
-test('permisos del cajero y del administrador', () => {
-  assert.equal(can(cashier, 'inventory.entry'), true);
-  assert.equal(can(cashier, 'inventory.output'), true);
-  assert.equal(can(cashier, 'products.create'), true);
-  assert.equal(can(cashier, 'prices.edit'), true);
-  assert.equal(can(cashier, 'inventory.void'), false);
-  assert.equal(can(cashier, 'products.edit'), false);
-  assert.equal(can(cashier, 'users.manage'), false);
-  assert.equal(can(cashier, 'audit.view'), false);
-  for (const permission of PERMISSIONS) assert.equal(can(admin, permission), true, permission);
-  assert.equal(can(admin, 'permiso.inexistente'), false);
-  assert.equal(can({ ...admin, active: false }, 'inventory.view'), false);
-  assert.equal(can(null, 'inventory.view'), false);
+test('el cajero registra, edita y anula en su sucursal, pero no administra', () => {
+  for (const permission of [
+    'inventory.view',
+    'inventory.entry',
+    'inventory.output',
+    'inventory.void',
+    'products.create',
+    'products.edit',
+  ]) {
+    assert.equal(can(cashier, permission), true, permission);
+  }
+  assert.equal(can(cashier, 'export.csv'), true);
+  for (const permission of ['users.manage', 'settings.manage', 'audit.view', 'branches.all']) {
+    assert.equal(can(cashier, permission), false, permission);
+  }
 });
 
-test('el cajero siempre trabaja en su sucursal, el administrador en la que pida', () => {
+test('el administrador solo consulta: ve todas las sucursales y la auditoría', () => {
+  const allowed = ['inventory.view', 'export.csv', 'audit.view', 'branches.all'];
+  for (const permission of PERMISSIONS) assert.equal(can(admin, permission), allowed.includes(permission), permission);
+});
+
+test('el superadmin tiene todos los permisos; un usuario inactivo o desconocido, ninguno', () => {
+  for (const permission of PERMISSIONS) assert.equal(can(superadmin, permission), true, permission);
+  assert.equal(can(superadmin, 'permiso.inexistente'), false);
+  assert.equal(can({ ...superadmin, active: false }, 'inventory.view'), false);
+  assert.equal(can({ ...cashier, role: 'gerente' }, 'inventory.view'), false);
+  assert.equal(can(null, 'inventory.view'), false);
+  assert.equal(can(undefined, 'inventory.view'), false);
+});
+
+test('el cajero siempre trabaja en su sucursal; el administrador y el superadmin, en la que pidan', () => {
   assert.equal(resolveBranch(cashier, 'otra'), 'b1');
   assert.equal(resolveBranch(cashier, undefined), 'b1');
   assert.equal(resolveBranch(admin, 'b9'), 'b9');
   assert.equal(resolveBranch(admin, ''), null);
+  assert.equal(resolveBranch(superadmin, 'b8'), 'b8');
 });
 
 test('validaciones básicas de formato', () => {
@@ -148,8 +166,10 @@ test('validatePassword y validateUser', () => {
     { requirePassword: true },
   );
   assert.equal(user.username, 'maria.lopez');
-  const admin = validateUser({ username: 'jefe', fullName: 'Jefe', role: 'admin', branchId: CATEGORY }, { requirePassword: false });
-  assert.equal(admin.branchId, null);
+  const owner = validateUser({ username: 'jefe', fullName: 'Jefe', role: 'admin', branchId: CATEGORY }, { requirePassword: false });
+  assert.equal(owner.branchId, null);
+  const dev = validateUser({ username: 'dev', fullName: 'Dev', role: 'superadmin', branchId: CATEGORY }, { requirePassword: false });
+  assert.deepEqual([dev.role, dev.branchId], ['superadmin', null]);
   assert.throws(
     () => validateUser({ username: 'ñ', fullName: '', role: 'otro', password: '1' }, { requirePassword: true }),
     (e) => ['username', 'fullName', 'role', 'password'].every((k) => e.fields[k]),

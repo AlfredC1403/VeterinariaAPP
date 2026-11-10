@@ -1,6 +1,6 @@
 import { HttpError } from '../http/http.js';
 import { ValidationError, isUuid, likePattern, validateProduct } from '../domain/validation.js';
-import { parseMoney, centsFromDb } from '../../public/js/shared/money.js';
+import { centsFromDb } from '../../public/js/shared/money.js';
 import { quantityFromDb, quantityToDb } from '../../public/js/shared/quantity.js';
 import { expiryStatus } from '../../public/js/shared/expiry.js';
 import { audit } from './audit.js';
@@ -303,27 +303,5 @@ export async function updateProduct(db, actor, branchId, id, input) {
     entityId: id,
     before,
     after: await snapshot(db, id, branchId),
-  });
-}
-
-export async function setPrice(db, actor, branchId, id, input) {
-  if (!isUuid(id)) throw new HttpError(404, 'El producto no existe.');
-  const before = await snapshot(db, id, branchId);
-  if (!before) throw new HttpError(404, 'El producto no existe.');
-  const fields = {};
-  const price = parseMoney(input.salePrice);
-  if (!price.ok) fields.salePrice = price.error;
-  const cost = parseMoney(input.cost, { required: false });
-  if (!cost.ok) fields.cost = cost.error;
-  if (Object.keys(fields).length) throw new ValidationError(fields);
-  await upsertPrice(db, id, branchId, price.value, cost.value);
-  await audit(db, {
-    userId: actor.id,
-    branchId,
-    action: 'price_changed',
-    entity: 'product',
-    entityId: id,
-    before: { salePriceCents: centsFromDb(before.sale_price_cents), costCents: centsFromDb(before.cost_cents) },
-    after: { salePriceCents: price.value, costCents: cost.value },
   });
 }

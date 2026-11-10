@@ -2,6 +2,7 @@
 // dice cómo corregirlo.
 import { parseMoney } from '../../public/js/shared/money.js';
 import { OCCURRED_AT_MAX_AGE_DAYS, OCCURRED_AT_MAX_FUTURE_MINUTES } from '../../public/js/shared/constants.js';
+import { ROLES } from '../../public/js/shared/permissions.js';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -116,7 +117,7 @@ export function validateUser(input, { requirePassword }) {
   const fullName = text(input.fullName);
   if (!fullName) fields.fullName = 'Ingresar el nombre de la persona.';
   else if (fullName.length > 120) fields.fullName = 'El nombre admite hasta 120 caracteres.';
-  if (!['cashier', 'admin'].includes(input.role)) fields.role = 'Seleccionar un rol.';
+  if (!ROLES.includes(input.role)) fields.role = 'Seleccionar un rol.';
   if (input.role === 'cashier' && !isUuid(input.branchId)) fields.branchId = 'Seleccionar la sucursal del cajero.';
   if (requirePassword || input.password) {
     const error = validatePassword(input.password);

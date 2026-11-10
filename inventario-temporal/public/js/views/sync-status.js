@@ -16,7 +16,8 @@ export function isQueuePanelOpen() {
 }
 
 // Botón de la barra superior con el estado de sincronización (RD-31). Se actualiza con cada cambio de la cola.
-export function createSyncIndicator({ userId, onOpen }) {
+// hideWhenEmpty: para quien no registra, solo aparece si quedó algo suyo sin subir.
+export function createSyncIndicator({ userId, onOpen, hideWhenEmpty = false }) {
   const text = h('span', {});
   const button = h(
     'button',
@@ -26,7 +27,9 @@ export function createSyncIndicator({ userId, onOpen }) {
     text,
   );
   async function update() {
-    const label = syncStatusLabel(queueCounts(await queueItems(), userId));
+    const counts = queueCounts(await queueItems(), userId);
+    const label = syncStatusLabel(counts);
+    button.hidden = hideWhenEmpty && !counts.pending && !counts.failed;
     text.textContent = label.text;
     button.dataset.tone = label.tone;
   }
@@ -45,7 +48,7 @@ function pluralOps(n) {
   return n === 1 ? '1 operación' : `${n} operaciones`;
 }
 
-// canDiscardOthers: el administrador puede descartar lo de un usuario que ya no va a volver a entrar.
+// canDiscardOthers: el superadmin puede descartar lo de un usuario que ya no va a volver a entrar.
 export function openQueuePanel({ userId, isOffline, syncNow, canDiscardOthers }) {
   const content = h('div', { class: 'stack' });
   let page = 1;

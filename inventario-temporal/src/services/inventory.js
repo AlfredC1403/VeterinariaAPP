@@ -1,5 +1,6 @@
 import { HttpError } from '../http/http.js';
 import { allocateOutput } from '../domain/fefo.js';
+import { can } from '../domain/permissions.js';
 import { ENTRY_REASONS, OUTPUT_REASONS, ValidationError, cleanText, isIsoDate, isUuid, validateOccurredAt } from '../domain/validation.js';
 import { parseMoney, centsFromDb } from '../../public/js/shared/money.js';
 import { parseQuantity, quantityFromDb, quantityToDb } from '../../public/js/shared/quantity.js';
@@ -202,7 +203,10 @@ export async function voidOperation(db, actor, operationId, input) {
     [operationId],
   );
   const original = rows[0];
-  if (!original) throw new HttpError(404, 'La operación no existe.');
+  // El cajero solo anula en su sucursal; una operación de otra se trata como inexistente.
+  if (!original || (!can(actor, 'branches.all') && original.branch_id !== actor.branchId)) {
+    throw new HttpError(404, 'La operación no existe.');
+  }
   if (original.kind === 'void') throw new HttpError(400, 'Una anulación no se puede anular.');
   const already = await db.query('SELECT 1 FROM operations WHERE voids_operation_id = $1', [operationId]);
   if (already.rows.length) throw new HttpError(409, 'Esta operación ya estaba anulada.', { code: 'already_voided' });

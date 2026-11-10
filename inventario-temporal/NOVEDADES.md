@@ -1,5 +1,18 @@
 # Novedades
 
+## Versión 0.3
+
+- Hay tres tipos de usuario: Cajero, Administrador y Superadmin.
+- El cajero sigue trabajando solo en su sucursal. Además de registrar entradas y salidas, ahora puede editar los productos y anular movimientos de su sucursal.
+- El Administrador es el usuario del dueño. Ve todas las sucursales, el inventario, los movimientos y la auditoría, y descarga los archivos para Excel, pero no registra, no edita ni anula nada. En su pantalla no aparecen esos botones.
+- El Superadmin es quien da mantenimiento a la herramienta. Es el único que crea usuarios y sucursales, cambia los días de aviso y agrega categorías.
+- Al actualizar, los usuarios que eran Administrador pasan a Superadmin, para que siempre haya quien cree usuarios. Si el dueño ya tenía usuario, se le vuelve a poner el rol Administrador.
+- Siempre queda al menos un Superadmin activo: al último no se le puede cambiar el rol ni desactivar.
+- El botón Cambiar precio ya no está: el precio y el costo de la sucursal se cambian con Editar producto.
+- Al editar un producto, desactivarlo lo quita de las búsquedas de todas las sucursales. El formulario lo dice junto a la casilla.
+- Al crear o editar un usuario, debajo de Rol se resume qué puede hacer cada tipo de usuario.
+- La ayuda explica qué puede hacer cada tipo de usuario.
+
 ## Versión 0.2
 
 - Las entradas y salidas se pueden registrar aunque se corte el internet. Quedan guardadas en el navegador de ese equipo y se suben solas cuando vuelve la conexión, con la fecha y hora en que se hicieron.

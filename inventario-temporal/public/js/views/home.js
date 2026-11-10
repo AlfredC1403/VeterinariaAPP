@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { h } from '../ui/dom.js';
 import { emptyState, errorState, loadingState } from '../ui/states.js';
-import { currentBranch, session } from '../state.js';
+import { can, currentBranch, session } from '../state.js';
 import { openEntryModal, openOutputModal, openProductModal } from './forms.js';
 import { pageHead, today } from './common.js';
 
@@ -13,6 +13,14 @@ function alertItem(count, label, status, tone) {
   );
 }
 
+// Cada rol ve solo lo que tiene en pantalla: el cajero no tiene administración ni el administrador registra.
+function offlineHomeText() {
+  const register = 'Las entradas y salidas se pueden registrar: quedan guardadas en este navegador y se suben solas al volver internet.';
+  if (can('users.manage')) return `${register} Las alertas, los movimientos, los productos nuevos y la administración necesitan conexión.`;
+  if (can('inventory.entry')) return `${register} Las alertas, los movimientos y los productos nuevos necesitan conexión.`;
+  return 'Las alertas, los movimientos y la auditoría necesitan conexión.';
+}
+
 export async function renderHome(container, { refresh }) {
   const { expiryRedDays, expiryYellowDays } = session.me.settings;
   const body = h('div', {}, loadingState());
@@ -20,8 +28,12 @@ export async function renderHome(container, { refresh }) {
     pageHead(
       currentBranch()?.name ?? 'Inventario',
       `Hoy ${today()}`,
-      h('button', { type: 'button', class: 'btn', onclick: () => openOutputModal({ onDone: refresh }) }, 'Registrar salida'),
-      h('button', { type: 'button', class: 'btn btn-primary', onclick: () => openEntryModal({ onDone: refresh }) }, 'Registrar entrada'),
+      can('inventory.output')
+        ? h('button', { type: 'button', class: 'btn', onclick: () => openOutputModal({ onDone: refresh }) }, 'Registrar salida')
+        : null,
+      can('inventory.entry')
+        ? h('button', { type: 'button', class: 'btn btn-primary', onclick: () => openEntryModal({ onDone: refresh }) }, 'Registrar entrada')
+        : null,
     ),
     body,
   );
@@ -35,11 +47,7 @@ export async function renderHome(container, { refresh }) {
             'section',
             { class: 'panel stack', role: 'status' },
             h('h2', {}, 'Sin conexión'),
-            h(
-              'p',
-              {},
-              'Las entradas y salidas se pueden registrar: quedan guardadas en este navegador y se suben solas al volver internet. Las alertas, los movimientos, los productos nuevos y la administración necesitan conexión.',
-            ),
+            h('p', {}, offlineHomeText()),
             h('p', {}, h('a', { href: '#/inventario' }, 'Ver el inventario guardado en este equipo')),
           )
         : errorState(error, refresh),
@@ -52,16 +60,20 @@ export async function renderHome(container, { refresh }) {
         'section',
         { class: 'panel' },
         emptyState(
-          'Todavía no hay productos en el catálogo.',
-          h(
-            'button',
-            {
-              type: 'button',
-              class: 'btn btn-primary',
-              onclick: () => openProductModal({ onDone: (id) => (location.hash = `#/producto/${id}`) }),
-            },
-            'Crear el primer producto',
-          ),
+          can('products.create')
+            ? 'Todavía no hay productos en el catálogo.'
+            : 'Todavía no hay productos en el catálogo. Aparecen aquí cuando los cajeros los crean.',
+          can('products.create')
+            ? h(
+                'button',
+                {
+                  type: 'button',
+                  class: 'btn btn-primary',
+                  onclick: () => openProductModal({ onDone: (id) => (location.hash = `#/producto/${id}`) }),
+                },
+                'Crear el primer producto',
+              )
+            : null,
         ),
       ),
     );

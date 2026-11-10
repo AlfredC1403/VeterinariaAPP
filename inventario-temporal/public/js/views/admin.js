@@ -1,5 +1,5 @@
 import { api } from '../api.js';
-import { h } from '../ui/dom.js';
+import { append, clear, h } from '../ui/dom.js';
 import { applyFieldErrors, field, showServerError, textInput } from '../ui/field.js';
 import { createSelect } from '../ui/select.js';
 import { createCheckbox } from '../ui/checkbox.js';
@@ -7,7 +7,7 @@ import { openModal } from '../ui/modal.js';
 import { pagination } from '../ui/pagination.js';
 import { emptyState, errorState, loadingState } from '../ui/states.js';
 import { toast } from '../ui/toast.js';
-import { loadListState, saveListState, session, setMe } from '../state.js';
+import { can, loadListState, saveListState, session, setMe } from '../state.js';
 import { dataTable, dateTime, pageHead } from './common.js';
 import { describeAuditValue } from '../shared/audit-format.js';
 import { DEFAULT_PAGE_SIZE, ROLE_LABELS } from '../shared/constants.js';
@@ -15,10 +15,10 @@ import { formatQuantity } from '../shared/format.js';
 import { parseQuantity } from '../shared/quantity.js';
 
 const TABS = [
-  { key: 'usuarios', label: 'Usuarios' },
-  { key: 'sucursales', label: 'Sucursales' },
-  { key: 'ajustes', label: 'Alertas y categorías' },
-  { key: 'auditoria', label: 'Auditoría' },
+  { key: 'usuarios', label: 'Usuarios', permission: 'users.manage' },
+  { key: 'sucursales', label: 'Sucursales', permission: 'settings.manage' },
+  { key: 'ajustes', label: 'Alertas y categorías', permission: 'settings.manage' },
+  { key: 'auditoria', label: 'Auditoría', permission: 'audit.view' },
 ];
 
 // Lista paginada genérica para las pestañas de administración.
@@ -64,6 +64,17 @@ function branchOptions(user) {
   return options;
 }
 
+// La casilla ya tiene su texto; field() le pondría otra etiqueta encima.
+function checkboxField(checkbox, hint) {
+  const error = h('p', { class: 'field-error', 'aria-live': 'polite' });
+  return {
+    el: h('div', { class: 'span-2' }, checkbox.el, h('p', { class: 'field-hint' }, hint), error),
+    setError(message) {
+      error.textContent = message ?? '';
+    },
+  };
+}
+
 function openUserModal({ user = null, onDone }) {
   const editing = Boolean(user);
   const fullName = textInput({ value: user?.fullName, maxlength: 120 });
@@ -81,10 +92,15 @@ function openUserModal({ user = null, onDone }) {
   const fields = {
     fullName: field({ label: 'Nombre de la persona', control: fullName, span2: true }),
     username: field({ label: 'Usuario para entrar', control: username, hint: 'Letras sin tilde, números, punto o guion.' }),
-    role: field({ label: 'Rol', control: role }),
+    role: field({
+      label: 'Rol',
+      control: role,
+      hint: 'Cajero: registra y ajusta en su sucursal. Administrador: solo consulta todas las sucursales. Superadmin: además administra usuarios y sucursales.',
+    }),
     branchId: field({ label: 'Sucursal', control: branch }),
   };
   if (password) fields.password = field({ label: 'Contraseña', control: password, hint: 'Mínimo 8 caracteres.' });
+  if (active) fields.active = checkboxField(active, 'Un usuario inactivo no puede entrar; su historial se conserva.');
   fields.branchId.el.hidden = (user?.role ?? 'cashier') !== 'cashier';
   openModal({
     title: editing ? `Editar usuario: ${user.fullName}` : 'Nuevo usuario',
@@ -94,14 +110,6 @@ function openUserModal({ user = null, onDone }) {
       'div',
       { class: 'form-grid' },
       Object.values(fields).map((f) => f.el),
-      active
-        ? h(
-            'div',
-            { class: 'span-2' },
-            active.el,
-            h('p', { class: 'field-hint' }, 'Un usuario inactivo no puede entrar; su historial se conserva.'),
-          )
-        : null,
     ),
     onSubmit: async (modal) => {
       const body = {
@@ -388,17 +396,21 @@ function auditTab() {
   return { actions: [], el: list.el, load: list.load };
 }
 
+// El administrador solo tiene la auditoría: se muestra sola, sin pestañas.
 export async function renderAdmin(container, { params }) {
-  const tabKey = TABS.some((t) => t.key === params.tab) ? params.tab : 'usuarios';
+  const tabs = TABS.filter((t) => can(t.permission));
+  const tabKey = (tabs.find((t) => t.key === params.tab) ?? tabs[0]).key;
   const tab = { usuarios: usersTab, sucursales: branchesTab, ajustes: settingsTab, auditoria: auditTab }[tabKey]();
-  container.replaceChildren(
-    pageHead('Administración', null, ...tab.actions),
-    h(
-      'nav',
-      { class: 'tabs', 'aria-label': 'Secciones de administración' },
-      TABS.map((t) => h('a', { href: `#/admin/${t.key}`, 'aria-current': t.key === tabKey ? 'page' : null }, t.label)),
-    ),
+  append(clear(container), [
+    pageHead(tabs.length > 1 ? 'Administración' : tabs[0].label, null, ...tab.actions),
+    tabs.length > 1
+      ? h(
+          'nav',
+          { class: 'tabs', 'aria-label': 'Secciones de administración' },
+          tabs.map((t) => h('a', { href: `#/admin/${t.key}`, 'aria-current': t.key === tabKey ? 'page' : null }, t.label)),
+        )
+      : null,
     tab.el,
-  );
+  ]);
   await tab.load();
 }

@@ -3,7 +3,7 @@ import { h } from '../ui/dom.js';
 import { errorState, loadingState } from '../ui/states.js';
 import { pagination } from '../ui/pagination.js';
 import { can, session } from '../state.js';
-import { openEntryModal, openOutputModal, openPriceModal, openProductModal } from './forms.js';
+import { openEntryModal, openOutputModal, openProductModal } from './forms.js';
 import { operationsList } from './operations.js';
 import { dataTable, expiryChip, money, pageHead, qty } from './common.js';
 
@@ -42,17 +42,21 @@ export async function renderProduct(container, { params }) {
   const actions = [
     can('products.edit')
       ? h('button', { type: 'button', class: 'btn', onclick: () => openProductModal({ product, onDone: reload }) }, 'Editar producto')
-      : h('button', { type: 'button', class: 'btn', onclick: () => openPriceModal({ product, onDone: reload }) }, 'Cambiar precio'),
-    h(
-      'button',
-      { type: 'button', class: 'btn', disabled: product.stock <= 0, onclick: () => openOutputModal({ product, onDone: reload }) },
-      'Registrar salida',
-    ),
-    h(
-      'button',
-      { type: 'button', class: 'btn btn-primary', onclick: () => openEntryModal({ product, onDone: reload }) },
-      'Registrar entrada',
-    ),
+      : null,
+    can('inventory.output')
+      ? h(
+          'button',
+          { type: 'button', class: 'btn', disabled: product.stock <= 0, onclick: () => openOutputModal({ product, onDone: reload }) },
+          'Registrar salida',
+        )
+      : null,
+    can('inventory.entry')
+      ? h(
+          'button',
+          { type: 'button', class: 'btn btn-primary', onclick: () => openEntryModal({ product, onDone: reload }) },
+          'Registrar entrada',
+        )
+      : null,
   ];
 
   container.replaceChildren(
@@ -91,7 +95,13 @@ export async function renderProduct(container, { params }) {
       'section',
       { class: 'panel' },
       h('div', { class: 'panel-head' }, h('h2', {}, 'Lotes con existencia')),
-      product.batches.length ? batchesEl : h('p', { class: 'muted' }, 'Sin existencia. Registrar una entrada para agregar un lote.'),
+      product.batches.length
+        ? batchesEl
+        : h(
+            'p',
+            { class: 'muted' },
+            can('inventory.entry') ? 'Sin existencia. Registrar una entrada para agregar un lote.' : 'Sin existencia.',
+          ),
       product.batches.length > 1 ? h('p', { class: 'muted small' }, 'Las salidas descuentan primero del lote que vence antes.') : null,
     ),
     h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', {}, 'Movimientos')), history.el),
