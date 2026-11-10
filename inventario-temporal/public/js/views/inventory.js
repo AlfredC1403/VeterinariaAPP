@@ -1,0 +1,194 @@
+import { api } from '../api.js';
+import { h } from '../ui/dom.js';
+import { field, textInput } from '../ui/field.js';
+import { createSelect } from '../ui/select.js';
+import { createCheckbox } from '../ui/checkbox.js';
+import { pagination } from '../ui/pagination.js';
+import { emptyState, errorState, loadingState } from '../ui/states.js';
+import { can, loadListState, saveListState, session } from '../state.js';
+import { DEFAULT_PAGE_SIZE } from '../shared/constants.js';
+import { openEntryModal, openOutputModal, openProductModal } from './forms.js';
+import { dataTable, expiryChip, money, pageHead, qty, rowLink } from './common.js';
+
+const STATUS_OPTIONS = [
+  { value: 'all', label: 'Todos' },
+  { value: 'red', label: 'Vence pronto' },
+  { value: 'yellow', label: 'Por vencer' },
+  { value: 'expired', label: 'Con lotes vencidos' },
+  { value: 'low', label: 'Existencia baja' },
+  { value: 'out', label: 'Agotados' },
+];
+const LIST_KEY = 'inventory';
+
+export async function renderInventory(container, { query }) {
+  const state = loadListState(LIST_KEY, {
+    q: '',
+    categoryId: null,
+    status: 'all',
+    includeInactive: false,
+    page: 1,
+    pageSize: DEFAULT_PAGE_SIZE,
+    branchId: null,
+  });
+  if (state.branchId !== session.branchId) Object.assign(state, { page: 1, branchId: session.branchId });
+  if (!STATUS_OPTIONS.some((o) => o.value === state.status)) state.status = 'all';
+  if (query.get('estado')) {
+    Object.assign(state, { status: query.get('estado'), page: 1, q: '', categoryId: null });
+    saveListState(LIST_KEY, state);
+    history.replaceState(null, '', '#/inventario');
+  }
+
+  const search = textInput({ value: state.q, maxlength: 100, placeholder: 'Nombre o código' });
+  search.setAttribute('type', 'search');
+  search.dataset.shortcut = 'search';
+  const category = createSelect({
+    options: [{ value: null, label: 'Todas' }, ...session.me.categories.map((c) => ({ value: c.id, label: c.name }))],
+    value: state.categoryId,
+    onChange: (value) => update({ categoryId: value, page: 1 }),
+  });
+  const status = createSelect({ options: STATUS_OPTIONS, value: state.status, onChange: (value) => update({ status: value, page: 1 }) });
+  // Solo quien edita productos puede ver los desactivados para volver a activarlos.
+  const inactive = can('products.edit')
+    ? createCheckbox({
+        label: 'Incluir productos desactivados',
+        checked: state.includeInactive,
+        onChange: (checked) => update({ includeInactive: checked, page: 1 }),
+      })
+    : null;
+  const results = h('div', {});
+
+  let timer;
+  search.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => update({ q: search.value, page: 1 }), 300);
+  });
+
+  function update(changes) {
+    Object.assign(state, changes);
+    saveListState(LIST_KEY, state);
+    load();
+  }
+
+  async function load() {
+    results.replaceChildren(loadingState());
+    let data;
+    try {
+      data = await api('/api/inventory', {
+        query: {
+          branchId: session.branchId,
+          q: state.q,
+          categoryId: state.categoryId,
+          status: state.status,
+          includeInactive: inactive && state.includeInactive ? 'true' : null,
+          page: state.page,
+          pageSize: state.pageSize,
+        },
+      });
+    } catch (error) {
+      results.replaceChildren(errorState(error, load));
+      return;
+    }
+    if (data.total === 0) {
+      const filtered = state.q || state.categoryId || state.status !== 'all';
+      results.replaceChildren(
+        emptyState(
+          filtered ? 'Ningún producto coincide con la búsqueda o los filtros.' : 'Todavía no hay productos.',
+          filtered
+            ? h('button', { type: 'button', class: 'btn', onclick: () => resetFilters() }, 'Quitar filtros')
+            : h('button', { type: 'button', class: 'btn btn-primary', onclick: newProduct }, 'Crear el primer producto'),
+        ),
+      );
+      return;
+    }
+    if (state.page > data.pages) return update({ page: data.pages });
+    results.replaceChildren(
+      dataTable({
+        caption: 'Inventario',
+        rows: data.items,
+        onRowClick: (p) => (location.hash = `#/producto/${p.id}`),
+        columns: [
+          {
+            label: 'Producto',
+            render: (p) =>
+              h(
+                'div',
+                {},
+                rowLink(`#/producto/${p.id}`, p.name),
+                p.code ? h('div', { class: 'muted small' }, p.code) : null,
+                p.active ? null : [' ', h('span', { class: 'chip chip-neutral' }, 'Desactivado')],
+              ),
+          },
+          { label: 'Categoría', render: (p) => p.categoryName },
+          {
+            label: 'Existencia',
+            num: true,
+            render: (p) =>
+              h(
+                'span',
+                {},
+                qty(p.stock, p.unit),
+                ' ',
+                p.lowStock ? h('span', { class: 'chip chip-low' }, p.stock <= 0 ? 'Agotado' : 'Baja') : null,
+              ),
+          },
+          { label: 'Vencimiento', render: (p) => expiryChip(p.expiryStatus, p.nextExpiry) },
+          { label: 'Precio', num: true, render: (p) => money(p.salePriceCents) },
+          { label: 'Costo', num: true, render: (p) => money(p.costCents) },
+          {
+            label: 'Acciones',
+            render: (p) =>
+              h(
+                'div',
+                { class: 'cell-actions' },
+                h(
+                  'button',
+                  { type: 'button', class: 'btn btn-small', onclick: () => openEntryModal({ product: p, onDone: load }) },
+                  'Entrada',
+                ),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    class: 'btn btn-small',
+                    disabled: p.stock <= 0,
+                    onclick: () => openOutputModal({ product: p, onDone: load }),
+                  },
+                  'Salida',
+                ),
+              ),
+          },
+        ],
+      }),
+      pagination({ ...data, onChange: (changes) => update(changes) }),
+    );
+  }
+
+  function resetFilters() {
+    search.value = '';
+    category.setValue(null);
+    status.setValue('all');
+    update({ q: '', categoryId: null, status: 'all', page: 1 });
+  }
+
+  function newProduct() {
+    openProductModal({ onDone: (id) => (location.hash = `#/producto/${id}`) });
+  }
+
+  container.replaceChildren(
+    pageHead(
+      'Inventario',
+      'Existencia de cada producto en esta sucursal.',
+      h('button', { type: 'button', class: 'btn btn-primary', onclick: newProduct }, 'Nuevo producto'),
+    ),
+    h(
+      'div',
+      { class: 'toolbar' },
+      field({ label: 'Buscar', control: search, className: 'field-search' }).el,
+      field({ label: 'Categoría', control: category }).el,
+      field({ label: 'Estado', control: status }).el,
+      inactive?.el,
+    ),
+    results,
+  );
+  await load();
+}

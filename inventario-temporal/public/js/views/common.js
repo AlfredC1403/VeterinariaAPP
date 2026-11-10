@@ -1,0 +1,65 @@
+import { h } from '../ui/dom.js';
+import { session } from '../state.js';
+import { formatDate, formatDateTime, formatMoney, formatQuantityWithUnit } from '../shared/format.js';
+import { EXPIRY_LABELS } from '../shared/expiry.js';
+
+const tz = () => session.me?.timeZone;
+export const money = (cents) => formatMoney(cents);
+export const qty = (milli, unit) => formatQuantityWithUnit(milli, unit);
+export const date = (value) => formatDate(value, tz());
+export const dateTime = (value) => formatDateTime(value, tz());
+export const today = () => session.me?.today;
+
+export function expiryChip(status, expiresOn) {
+  const label = EXPIRY_LABELS[status] ?? EXPIRY_LABELS.none;
+  return h('span', { class: `chip chip-${status}` }, expiresOn && status !== 'none' ? `${label}: ${expiresOn}` : label);
+}
+
+export function pageHead(title, subtitle, ...actions) {
+  return h(
+    'div',
+    { class: 'page-head' },
+    h('div', {}, h('h1', {}, title), subtitle ? h('p', { class: 'muted' }, subtitle) : null),
+    actions.length ? h('div', { class: 'actions' }, actions) : null,
+  );
+}
+
+// Tabla con encabezado fijo; en pantallas angostas cada fila se apila con su etiqueta.
+export function dataTable({ caption, columns, rows, onRowClick, rowClass }) {
+  const thead = h(
+    'thead',
+    {},
+    h(
+      'tr',
+      {},
+      columns.map((c) => h('th', { scope: 'col', class: c.num ? 'num' : null }, c.label)),
+    ),
+  );
+  const tbody = h(
+    'tbody',
+    {},
+    rows.map((row) => {
+      const tr = h(
+        'tr',
+        { class: [onRowClick ? 'row-link' : '', rowClass?.(row) ?? ''].join(' ').trim() || null },
+        columns.map((c) => h('td', { 'data-label': c.label, class: c.num ? 'num' : c.className }, c.render(row))),
+      );
+      if (onRowClick) {
+        tr.addEventListener('click', (event) => {
+          if (event.target.closest('button, a')) return;
+          onRowClick(row);
+        });
+      }
+      return tr;
+    }),
+  );
+  return h(
+    'div',
+    { class: 'table-wrap' },
+    h('table', { class: 'responsive' }, caption ? h('caption', { class: 'visually-hidden' }, caption) : null, thead, tbody),
+  );
+}
+
+export function rowLink(href, text) {
+  return h('a', { href, class: 'cell-title' }, text);
+}

@@ -1,0 +1,203 @@
+import { h } from '../ui/dom.js';
+import { session } from '../state.js';
+
+const capture = (text) => h('p', { class: 'capture-mark' }, `[Captura pendiente: ${text}]`);
+const p = (...children) => h('p', {}, ...children);
+const li = (...children) => h('li', {}, ...children);
+const kbd = (key) => h('kbd', {}, key);
+
+// Guía de uso. Se actualiza en el mismo cambio que modifica una pantalla (RD-11).
+export function renderHelp(container) {
+  const { expiryYellowDays, expiryRedDays } = session.me.settings;
+  container.replaceChildren(
+    h(
+      'article',
+      { class: 'help' },
+      h('h1', {}, 'Ayuda'),
+      p(
+        'Esta herramienta lleva el inventario de cada sucursal mientras se termina el sistema completo. Todo lo que se registre aquí se puede pasar al sistema nuevo.',
+      ),
+
+      h('h2', {}, 'Entrar y salir'),
+      p('Entrar con el usuario y la contraseña que entrega el administrador. Funciona desde cualquier computadora con internet.'),
+      h(
+        'ul',
+        {},
+        li(
+          'Después de 5 intentos con la contraseña equivocada, el usuario queda bloqueado 15 minutos. El administrador lo desbloquea al cambiarle la contraseña.',
+        ),
+        li(
+          `La sesión se cierra sola después de ${session.me.idleMinutes} minutos sin usar la herramienta. Si había un formulario abierto, se oculta y aparece la pantalla de entrada; al entrar de nuevo con el mismo usuario, el formulario vuelve con lo escrito y falta hacer clic en Guardar. Si entra otro usuario, el formulario se descarta.`,
+        ),
+        li('Para salir, usar Cerrar sesión, arriba a la derecha.'),
+      ),
+      capture('pantalla de inicio de sesión'),
+
+      h('h2', {}, 'Inicio'),
+      p(
+        `Muestra cuántos productos necesitan atención en la sucursal: lotes vencidos, que vencen en ${expiryRedDays} días o menos, que vencen después de eso y hasta ${expiryYellowDays} días, existencia baja y agotados. Cada número abre el inventario ya filtrado.`,
+      ),
+      p('Los botones Registrar entrada y Registrar salida permiten buscar el producto por nombre o código sin pasar por el inventario.'),
+      capture('inicio con las alertas de la sucursal'),
+
+      h('h2', {}, 'Inventario'),
+      p('Lista de todos los productos con su existencia en la sucursal, el próximo vencimiento, el precio y el costo.'),
+      h(
+        'ul',
+        {},
+        li('Buscar escribe por nombre o por código. Categoría y Estado filtran la lista.'),
+        li(
+          'El administrador puede marcar Incluir productos desactivados para ver los que se desactivaron; aparecen con la etiqueta Desactivado y se vuelven a activar desde Editar producto.',
+        ),
+        li('La lista se muestra por páginas de 10, 25 o 50 productos. Al volver de un producto se conserva la página y los filtros.'),
+        li('Los botones Entrada y Salida de cada fila registran el movimiento de ese producto.'),
+        li('Al hacer clic en un producto se abre su detalle.'),
+      ),
+      capture('lista de inventario con filtros'),
+
+      h('h2', {}, 'Semáforo de vencimiento'),
+      p('Cada lote se marca según los días que faltan para su fecha de vencimiento. El color siempre va con su texto:'),
+      h(
+        'ul',
+        {},
+        li('Vencido: la fecha ya pasó. Se puede registrar la salida, pero la herramienta muestra un aviso.'),
+        li(`Vence pronto: faltan ${expiryRedDays} días o menos.`),
+        li(`Por vencer: faltan más de ${expiryRedDays} y hasta ${expiryYellowDays} días.`),
+        li('Vigente: falta más tiempo.'),
+        li('Sin vencimiento: el producto no lleva fecha.'),
+      ),
+      p(
+        'En Inventario, el filtro Estado tiene Vence pronto y Por vencer con los mismos días. El administrador puede cambiar estos días en Administración, Alertas y categorías.',
+      ),
+
+      h('h2', {}, 'Crear un producto'),
+      h(
+        'ol',
+        {},
+        li('En Inventario, hacer clic en Nuevo producto.'),
+        li('Escribir el nombre, elegir la categoría y la unidad de medida. El código es opcional.'),
+        li('Marcar Se vende por fracción si se vende por libra o por pastilla suelta. Así acepta cantidades como 2.5.'),
+        li('Marcar Tiene fecha de vencimiento si el producto vence. Así cada entrada pide la fecha.'),
+        li(
+          'El precio de venta y el costo son de esta sucursal; cada sucursal tiene los suyos. Para guardar el costo hace falta el precio. Una vez guardado, el precio se puede cambiar pero no dejar vacío.',
+        ),
+        li('Hacer clic en Crear producto.'),
+      ),
+      p(
+        'El mismo producto aparece en las tres sucursales. Solo el administrador puede editar un producto ya creado. El cajero puede cambiar el precio de su sucursal desde el detalle del producto, con Cambiar precio.',
+      ),
+      p(
+        'Se vende por fracción no se puede desmarcar mientras alguna sucursal tenga existencia con decimales de ese producto. El aviso dice en qué sucursal; primero se ajusta la existencia a un número entero con una entrada o una salida con el motivo Ajuste por conteo.',
+      ),
+      capture('formulario de nuevo producto'),
+
+      h('h2', {}, 'Registrar una entrada'),
+      p('Se usa cuando llega mercadería, para cargar el inventario inicial o para corregir un conteo hacia arriba.'),
+      h(
+        'ol',
+        {},
+        li('Hacer clic en Registrar entrada, en Inicio, en la fila del producto o en su detalle.'),
+        li(
+          'Escribir la cantidad. En productos por fracción admite hasta 3 decimales, separados con punto: 2.5. La coma separa los miles, igual que en las pantallas: 1,500 son mil quinientos.',
+        ),
+        li(
+          'Escribir el lote y la fecha de vencimiento si el producto los lleva. La fecha se escribe como aaaa-mm-dd o se elige con el botón Calendario.',
+        ),
+        li('Si la fecha de vencimiento ya pasó, el formulario lo avisa. La entrada se puede guardar igual.'),
+        li('El costo por unidad es opcional.'),
+        li('Elegir el motivo y hacer clic en Guardar entrada.'),
+      ),
+      p('Si el lote y la fecha ya existen, la cantidad se suma a ese lote. Al guardar, el aviso muestra la cantidad que quedó registrada.'),
+      capture('formulario de entrada con lote y vencimiento'),
+
+      h('h2', {}, 'Registrar una salida'),
+      p('Se usa al vender, al usar producto en consulta, por merma, por vencimiento o para corregir un conteo hacia abajo.'),
+      h(
+        'ol',
+        {},
+        li('Hacer clic en Registrar salida.'),
+        li('Escribir la cantidad. El formulario muestra cuánto hay disponible.'),
+        li('Elegir el motivo y hacer clic en Guardar salida.'),
+      ),
+      p('La salida descuenta primero del lote que vence antes. Si una salida necesita más de un lote, se reparte sola.'),
+      p(
+        'No se puede sacar más de lo que hay. Si el número no cuadra con lo que hay en el estante, registrar una entrada o una salida con el motivo Ajuste por conteo.',
+      ),
+      capture('formulario de salida con la existencia disponible'),
+
+      h('h2', {}, 'Movimientos'),
+      p(
+        'Lista de entradas, salidas y anulaciones de la sucursal, de la más reciente a la más antigua. Se puede filtrar por tipo y por fechas; la fecha Hasta tiene que ser igual o posterior a Desde.',
+      ),
+      h(
+        'ul',
+        {},
+        li('Descargar inventario (CSV) baja la existencia por lote en un archivo que abre Excel.'),
+        li('Descargar movimientos (CSV) baja todo el historial de la sucursal.'),
+      ),
+      capture('lista de movimientos con filtros'),
+
+      h('h2', {}, 'Anular un movimiento'),
+      p(
+        'Solo el administrador puede anular. Los movimientos no se borran: la anulación revierte la existencia y el movimiento queda marcado como anulado, con el motivo, la fecha y quién lo anuló.',
+      ),
+      p('Una entrada no se puede anular si ya salió parte de ese lote. En ese caso, registrar una salida con el motivo Ajuste por conteo.'),
+
+      h('h2', {}, 'Administración'),
+      p('Solo para el administrador.'),
+      h(
+        'ul',
+        {},
+        li(
+          'Usuarios: crear usuarios, cambiar su rol, su sucursal o su contraseña, y desactivarlos. El cajero trabaja en una sola sucursal; el administrador ve todas y elige la sucursal arriba a la derecha. Al entrar, el administrador empieza en la primera sucursal en orden alfabético.',
+        ),
+        li(
+          'Sucursales: crear sucursales, cambiarles el nombre y desactivarlas. El selector de sucursal se actualiza al guardar. Los cajeros de una sucursal desactivada no pueden entrar, pero se pueden editar o desactivar; su sucursal aparece marcada como desactivada.',
+        ),
+        li(
+          'Alertas y categorías: días de los avisos de vencimiento, existencia mínima para el aviso de existencia baja (con 0 solo avisa de los agotados) y categorías de productos.',
+        ),
+        li(
+          'Auditoría: registro de inicios de sesión, cambios de usuarios, productos y precios, entradas, salidas y anulaciones, con montos y cantidades en el formato de las pantallas. Lo hecho desde la terminal del servidor aparece con el usuario Terminal del servidor. No se puede editar ni borrar.',
+        ),
+      ),
+
+      h('h2', {}, 'Sin conexión'),
+      p(
+        'La herramienta necesita internet. Si se corta, aparece el aviso Sin conexión con el servidor. Lo escrito en un formulario abierto no se pierde: al volver el internet, hacer clic otra vez en Guardar. Un movimiento nunca se guarda dos veces aunque se repita el clic.',
+      ),
+
+      h('h2', {}, 'Atajos de teclado'),
+      h(
+        'table',
+        {},
+        h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Tecla'), h('th', { scope: 'col' }, 'Qué hace'))),
+        h(
+          'tbody',
+          {},
+          h('tr', {}, h('td', {}, kbd('/')), h('td', {}, 'Ir a la búsqueda del inventario.')),
+          h('tr', {}, h('td', {}, kbd('Alt'), ' + ', kbd('E')), h('td', {}, 'Registrar entrada.')),
+          h('tr', {}, h('td', {}, kbd('Alt'), ' + ', kbd('S')), h('td', {}, 'Registrar salida.')),
+          h(
+            'tr',
+            {},
+            h('td', {}, kbd('Esc')),
+            h(
+              'td',
+              {},
+              'Cerrar una lista desplegable, el calendario o un formulario. Si hay cambios sin guardar, pide confirmación. El calendario también se cierra al salir con Tab.',
+            ),
+          ),
+          h(
+            'tr',
+            {},
+            h('td', {}, kbd('Enter'), ' o ', kbd('Espacio')),
+            h('td', {}, 'Abrir una lista desplegable y elegir la opción marcada.'),
+          ),
+          h('tr', {}, h('td', {}, 'Flechas'), h('td', {}, 'Recorrer las opciones de una lista o los días del calendario.')),
+          h('tr', {}, h('td', {}, kbd('Re Pág'), ' y ', kbd('Av Pág')), h('td', {}, 'Cambiar de mes en el calendario.')),
+        ),
+      ),
+    ),
+  );
+}

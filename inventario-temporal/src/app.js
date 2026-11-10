@@ -1,0 +1,365 @@
+import { readFile, stat } from 'node:fs/promises';
+import { extname, join, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { can, resolveBranch } from './domain/permissions.js';
+import { ENTRY_REASONS, OUTPUT_REASONS, UNITS, ValidationError, cleanText } from './domain/validation.js';
+import { withTransaction } from './db/pool.js';
+import { HttpError, createRouter, pageResult, parseCookies, parsePage, readJson, sendCsv, sendJson, serializeCookie } from './http/http.js';
+import { logEvent } from './log.js';
+import { todayLocal } from '../public/js/shared/format.js';
+import { listAudit } from './services/audit.js';
+import {
+  createBranch,
+  createCategory,
+  getSettings,
+  listBranches,
+  listCategories,
+  requireBranch,
+  updateBranch,
+  updateSettings,
+} from './services/catalog.js';
+import { inventoryCsv, operationsCsv } from './services/export.js';
+import { listOperations, registerEntry, registerOutput, voidOperation } from './services/inventory.js';
+import { createProduct, getProduct, inventoryAlerts, listInventory, setPrice, updateProduct } from './services/products.js';
+import { login, logout, resolveSession } from './services/sessions.js';
+import { createUser, listUsers, setPassword, updateUser } from './services/users.js';
+
+const PUBLIC_DIR = fileURLToPath(new URL('../public/', import.meta.url));
+const SESSION_COOKIE = 'sid';
+const CONTENT_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+};
+const SECURITY_HEADERS = {
+  'Content-Security-Policy':
+    "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'same-origin',
+  'X-Frame-Options': 'DENY',
+};
+
+function buildRoutes() {
+  const r = createRouter();
+
+  const requireUser = (ctx) => {
+    if (!ctx.session) throw new HttpError(401, 'La sesión terminó. Iniciar sesión de nuevo.', { code: 'unauthenticated' });
+    return ctx.session.user;
+  };
+  const requirePermission = (ctx, permission) => {
+    const user = requireUser(ctx);
+    if (!can(user, permission)) throw new HttpError(403, 'Este usuario no tiene permiso para esta acción.', { code: 'forbidden' });
+    return user;
+  };
+  const branchFor = async (ctx, user, requested) => {
+    const branch = await requireBranch(ctx.pool, resolveBranch(user, requested));
+    return branch.id;
+  };
+  const tx = (ctx, work) => withTransaction(ctx.pool, work);
+  const today = (ctx) => todayLocal(ctx.config.timeZone);
+
+  r.post('/api/auth/login', async (ctx) => {
+    const body = await ctx.body();
+    // Sin transacción: los intentos fallidos y su auditoría tienen que quedar guardados aunque el login falle.
+    const result = await login(ctx.pool, { username: body.username, password: body.password, ip: ctx.ip, timeZone: ctx.config.timeZone });
+    return {
+      body: { user: result.user },
+      cookies: [serializeCookie(SESSION_COOKIE, result.token, { secure: ctx.config.secureCookies })],
+    };
+  });
+
+  r.post('/api/auth/logout', async (ctx) => {
+    if (ctx.session) await logout(ctx.pool, ctx.session, ctx.ip);
+    return { body: { ok: true }, cookies: [serializeCookie(SESSION_COOKIE, '', { maxAge: 0, secure: ctx.config.secureCookies })] };
+  });
+
+  r.get('/api/auth/me', async (ctx) => {
+    const user = requireUser(ctx);
+    const allBranches = can(user, 'branches.all');
+    const branches = allBranches ? await listBranches(ctx.pool) : [{ id: user.branchId, name: user.branchName, active: true }];
+    return {
+      body: {
+        user,
+        branches,
+        categories: await listCategories(ctx.pool),
+        settings: await getSettings(ctx.pool),
+        permissions: Object.fromEntries(
+          ['inventory.void', 'products.edit', 'users.manage', 'settings.manage', 'audit.view', 'branches.all'].map((p) => [
+            p,
+            can(user, p),
+          ]),
+        ),
+        timeZone: ctx.config.timeZone,
+        today: today(ctx),
+        idleMinutes: ctx.config.sessionIdleMinutes,
+        units: UNITS,
+        entryReasons: ENTRY_REASONS,
+        outputReasons: OUTPUT_REASONS,
+      },
+    };
+  });
+
+  r.get('/api/inventory', async (ctx) => {
+    const user = requirePermission(ctx, 'inventory.view');
+    const branchId = await branchFor(ctx, user, ctx.query.get('branchId'));
+    const settings = await getSettings(ctx.pool);
+    const filters = {
+      branchId,
+      q: ctx.query.get('q') ?? '',
+      categoryId: ctx.query.get('categoryId'),
+      status: ctx.query.get('status') ?? 'all',
+      includeInactive: ctx.query.get('includeInactive') === 'true' && can(user, 'products.edit'),
+    };
+    return { body: await listInventory(ctx.pool, filters, parsePage(ctx.query), settings, today(ctx)) };
+  });
+
+  r.get('/api/inventory/alerts', async (ctx) => {
+    const user = requirePermission(ctx, 'inventory.view');
+    const branchId = await branchFor(ctx, user, ctx.query.get('branchId'));
+    return { body: await inventoryAlerts(ctx.pool, branchId, await getSettings(ctx.pool), today(ctx)) };
+  });
+
+  r.get('/api/products/:id', async (ctx) => {
+    const user = requirePermission(ctx, 'inventory.view');
+    const branchId = await branchFor(ctx, user, ctx.query.get('branchId'));
+    return { body: await getProduct(ctx.pool, ctx.params.id, branchId, await getSettings(ctx.pool), today(ctx)) };
+  });
+
+  r.post('/api/products', async (ctx) => {
+    const user = requirePermission(ctx, 'products.create');
+    const body = await ctx.body();
+    const branchId = await branchFor(ctx, user, body.branchId);
+    const result = await tx(ctx, (db) => createProduct(db, user, branchId, body));
+    return { status: result.duplicate ? 200 : 201, body: result };
+  });
+
+  r.put('/api/products/:id', async (ctx) => {
+    const user = requirePermission(ctx, 'products.edit');
+    const body = await ctx.body();
+    const branchId = await branchFor(ctx, user, body.branchId);
+    await tx(ctx, (db) => updateProduct(db, user, branchId, ctx.params.id, body));
+    return { body: { ok: true } };
+  });
+
+  r.put('/api/products/:id/price', async (ctx) => {
+    const user = requirePermission(ctx, 'prices.edit');
+    const body = await ctx.body();
+    const branchId = await branchFor(ctx, user, body.branchId);
+    await tx(ctx, (db) => setPrice(db, user, branchId, ctx.params.id, body));
+    return { body: { ok: true } };
+  });
+
+  r.post('/api/operations/entry', async (ctx) => {
+    const user = requirePermission(ctx, 'inventory.entry');
+    const body = await ctx.body();
+    const branchId = await branchFor(ctx, user, body.branchId);
+    const result = await tx(ctx, (db) => registerEntry(db, user, branchId, body));
+    return { status: result.duplicate ? 200 : 201, body: result };
+  });
+
+  r.post('/api/operations/output', async (ctx) => {
+    const user = requirePermission(ctx, 'inventory.output');
+    const body = await ctx.body();
+    const branchId = await branchFor(ctx, user, body.branchId);
+    const result = await tx(ctx, (db) => registerOutput(db, user, branchId, body, today(ctx)));
+    return { status: result.duplicate ? 200 : 201, body: result };
+  });
+
+  r.post('/api/operations/:id/void', async (ctx) => {
+    const user = requirePermission(ctx, 'inventory.void');
+    const body = await ctx.body();
+    const result = await tx(ctx, (db) => voidOperation(db, user, ctx.params.id, body));
+    return { status: result.duplicate ? 200 : 201, body: result };
+  });
+
+  r.get('/api/operations', async (ctx) => {
+    const user = requirePermission(ctx, 'inventory.view');
+    const branchId = await branchFor(ctx, user, ctx.query.get('branchId'));
+    const filters = {
+      branchId,
+      productId: ctx.query.get('productId'),
+      kind: ctx.query.get('kind'),
+      from: ctx.query.get('from'),
+      to: ctx.query.get('to'),
+      timeZone: ctx.config.timeZone,
+    };
+    return { body: await listOperations(ctx.pool, filters, parsePage(ctx.query)) };
+  });
+
+  r.get('/api/export/inventory.csv', async (ctx) => {
+    const user = requirePermission(ctx, 'export.csv');
+    const branchId = await branchFor(ctx, user, ctx.query.get('branchId'));
+    return { csv: { filename: `inventario-${today(ctx)}.csv`, content: await inventoryCsv(ctx.pool, branchId) } };
+  });
+
+  r.get('/api/export/operations.csv', async (ctx) => {
+    const user = requirePermission(ctx, 'export.csv');
+    const branchId = await branchFor(ctx, user, ctx.query.get('branchId'));
+    return { csv: { filename: `movimientos-${today(ctx)}.csv`, content: await operationsCsv(ctx.pool, branchId, ctx.config.timeZone) } };
+  });
+
+  r.get('/api/users', async (ctx) => {
+    requirePermission(ctx, 'users.manage');
+    return { body: await listUsers(ctx.pool, parsePage(ctx.query), { q: (ctx.query.get('q') ?? '').slice(0, 100) }) };
+  });
+  r.post('/api/users', async (ctx) => {
+    const user = requirePermission(ctx, 'users.manage');
+    const body = await ctx.body();
+    return { status: 201, body: await tx(ctx, (db) => createUser(db, user, body)) };
+  });
+  r.put('/api/users/:id', async (ctx) => {
+    const user = requirePermission(ctx, 'users.manage');
+    const body = await ctx.body();
+    return { body: await tx(ctx, (db) => updateUser(db, user, ctx.params.id, body)) };
+  });
+  r.post('/api/users/:id/password', async (ctx) => {
+    const user = requirePermission(ctx, 'users.manage');
+    const body = await ctx.body();
+    await tx(ctx, (db) => setPassword(db, user, ctx.params.id, body.password));
+    return { body: { ok: true } };
+  });
+
+  r.get('/api/branches', async (ctx) => {
+    requirePermission(ctx, 'settings.manage');
+    const items = await listBranches(ctx.pool, { includeInactive: true });
+    return { body: pageResult(items, items.length, { page: 1, pageSize: Math.max(items.length, 1) }) };
+  });
+  r.post('/api/branches', async (ctx) => {
+    const user = requirePermission(ctx, 'settings.manage');
+    const body = await ctx.body();
+    return { status: 201, body: await tx(ctx, (db) => createBranch(db, user, body)) };
+  });
+  r.put('/api/branches/:id', async (ctx) => {
+    const user = requirePermission(ctx, 'settings.manage');
+    const body = await ctx.body();
+    return { body: await tx(ctx, (db) => updateBranch(db, user, ctx.params.id, body)) };
+  });
+
+  r.post('/api/categories', async (ctx) => {
+    const user = requirePermission(ctx, 'settings.manage');
+    const body = await ctx.body();
+    return { status: 201, body: await tx(ctx, (db) => createCategory(db, user, body)) };
+  });
+
+  r.put('/api/settings', async (ctx) => {
+    const user = requirePermission(ctx, 'settings.manage');
+    const body = await ctx.body();
+    return { body: await tx(ctx, (db) => updateSettings(db, user, body)) };
+  });
+
+  r.get('/api/audit', async (ctx) => {
+    requirePermission(ctx, 'audit.view');
+    return { body: await listAudit(ctx.pool, parsePage(ctx.query)) };
+  });
+
+  r.post('/api/client-errors', async (ctx) => {
+    const body = await ctx.body();
+    logEvent('error', 'client_error', {
+      user: ctx.session?.user.username ?? null,
+      screen: cleanText(body.screen, 200),
+      error: cleanText(body.message, 1000),
+      stack: cleanText(body.stack, 4000),
+    });
+    return { status: 204 };
+  });
+
+  return r;
+}
+
+function decodePath(pathname) {
+  try {
+    return decodeURIComponent(pathname);
+  } catch {
+    return '/';
+  }
+}
+
+async function serveStatic(res, pathname) {
+  const relative = normalize(decodePath(pathname)).replace(/^([/\\])+/, '');
+  let file = join(PUBLIC_DIR, relative);
+  if (!file.startsWith(PUBLIC_DIR)) file = join(PUBLIC_DIR, 'index.html');
+  let info = await stat(file).catch(() => null);
+  if (!info || info.isDirectory() || !CONTENT_TYPES[extname(file)]) {
+    file = join(PUBLIC_DIR, 'index.html');
+    info = await stat(file);
+  }
+  const content = await readFile(file);
+  res.writeHead(200, {
+    ...SECURITY_HEADERS,
+    'Content-Type': CONTENT_TYPES[extname(file)],
+    'Cache-Control': 'no-cache',
+  });
+  res.end(content);
+}
+
+// Rechaza peticiones de escritura que vengan de otro sitio. Nginx pasa el Host
+// original; X-Forwarded-Host no se usa porque lo puede escribir cualquiera.
+function checkOrigin(req) {
+  const origin = req.headers.origin;
+  if (!origin) return;
+  let originHost = null;
+  try {
+    originHost = new URL(origin).host;
+  } catch {
+    // "Origin: null" y valores mal formados se rechazan igual que otro sitio.
+  }
+  if (originHost !== req.headers.host) throw new HttpError(403, 'Petición rechazada.', { code: 'bad_origin' });
+}
+
+export function createApp({ pool, config }) {
+  const router = buildRoutes();
+  return async function handle(req, res) {
+    const url = new URL(req.url, 'http://localhost');
+    if (!url.pathname.startsWith('/api/')) {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, 405, { error: 'Método no permitido.' });
+      return serveStatic(res, url.pathname).catch((error) => {
+        logEvent('error', 'static_error', { path: url.pathname, error: error.message });
+        sendJson(res, 500, { error: 'No se pudo cargar la página.' });
+      });
+    }
+    const ip = req.headers['x-real-ip'] ?? req.socket.remoteAddress;
+    let ctx;
+    try {
+      if (req.method !== 'GET') checkOrigin(req);
+      const cookies = parseCookies(req.headers.cookie);
+      const session = await resolveSession(pool, cookies[SESSION_COOKIE], { idleMinutes: config.sessionIdleMinutes });
+      ctx = { pool, config, session, ip, query: url.searchParams, params: {}, body: () => readJson(req) };
+      const { handler, params, pathMatched } = router.match(req.method, url.pathname);
+      if (!handler) {
+        throw pathMatched ? new HttpError(405, 'Método no permitido.') : new HttpError(404, 'La ruta no existe.', { code: 'not_found' });
+      }
+      ctx.params = params;
+      const result = await handler(ctx);
+      if (result.csv) return sendCsv(res, result.csv.filename, result.csv.content);
+      const headers = result.cookies ? { 'Set-Cookie': result.cookies } : {};
+      if (result.status === 204) {
+        res.writeHead(204, headers);
+        return res.end();
+      }
+      return sendJson(res, result.status ?? 200, result.body, headers);
+    } catch (error) {
+      if (error instanceof ValidationError) {
+        return sendJson(res, 422, { error: error.message, code: 'validation', fields: error.fields });
+      }
+      if (error.code === '23505' && error.constraint === 'operations_pkey') {
+        return sendJson(res, 409, {
+          error: 'Esta operación ya se registró. Recargar la pantalla para ver el estado actual.',
+          code: 'conflict',
+        });
+      }
+      if (error instanceof HttpError) {
+        return sendJson(res, error.status, { error: error.message, code: error.code, fields: error.fields });
+      }
+      logEvent('error', 'request_failed', {
+        method: req.method,
+        path: url.pathname,
+        user: ctx?.session?.user.username ?? null,
+        error: error.message,
+        stack: error.stack,
+      });
+      return sendJson(res, 500, { error: 'No se pudo completar la acción. Volver a intentar en un momento.', code: 'server_error' });
+    }
+  };
+}

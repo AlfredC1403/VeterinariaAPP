@@ -1,0 +1,51 @@
+name: Inventario temporal
+
+on:
+  pull_request:
+    paths: ['inventario-temporal/**', '.github/workflows/inventario-temporal.yml']
+  push:
+    branches: [main]
+    paths: ['inventario-temporal/**', '.github/workflows/inventario-temporal.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: inventario-temporal
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: inventario-temporal/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run coverage
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - name: Respaldo y restauración
+        # Las herramientas de PostgreSQL salen de la imagen 16, igual que en el VPS.
+        run: |
+          PG="docker run --rm --network host -v $PWD:/app -e PGHOST=localhost -e PGUSER=postgres -e PGPASSWORD=postgres postgres:16"
+          $PG psql -c "CREATE DATABASE inventario"
+          DATABASE_URL=postgres://postgres:postgres@localhost:5432/inventario node src/cli.js migrate
+          $PG env DB_NAME=inventario BACKUP_DIR=/tmp/respaldos /app/scripts/backup.sh

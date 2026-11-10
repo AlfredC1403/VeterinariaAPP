@@ -1,0 +1,78 @@
+import { api } from '../api.js';
+import { h } from '../ui/dom.js';
+import { emptyState, errorState, loadingState } from '../ui/states.js';
+import { currentBranch, session } from '../state.js';
+import { openEntryModal, openOutputModal, openProductModal } from './forms.js';
+import { pageHead, today } from './common.js';
+
+function alertItem(count, label, status, tone) {
+  return h(
+    'li',
+    { class: `alert-item tone-${tone}${count > 0 ? ' has-items' : ''}` },
+    h('a', { href: `#/inventario?estado=${status}` }, h('span', { class: 'alert-count' }, String(count)), h('span', {}, label)),
+  );
+}
+
+export async function renderHome(container, { refresh }) {
+  const { expiryRedDays, expiryYellowDays } = session.me.settings;
+  const body = h('div', {}, loadingState());
+  container.replaceChildren(
+    pageHead(
+      currentBranch()?.name ?? 'Inventario',
+      `Hoy ${today()}`,
+      h('button', { type: 'button', class: 'btn', onclick: () => openOutputModal({ onDone: refresh }) }, 'Registrar salida'),
+      h('button', { type: 'button', class: 'btn btn-primary', onclick: () => openEntryModal({ onDone: refresh }) }, 'Registrar entrada'),
+    ),
+    body,
+  );
+  let alerts;
+  try {
+    alerts = await api('/api/inventory/alerts', { query: { branchId: session.branchId } });
+  } catch (error) {
+    body.replaceChildren(errorState(error, refresh));
+    return;
+  }
+  if (alerts.products === 0) {
+    body.replaceChildren(
+      h(
+        'section',
+        { class: 'panel' },
+        emptyState(
+          'Todavía no hay productos en el catálogo.',
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'btn btn-primary',
+              onclick: () => openProductModal({ onDone: (id) => (location.hash = `#/producto/${id}`) }),
+            },
+            'Crear el primer producto',
+          ),
+        ),
+      ),
+    );
+    return;
+  }
+  const total = alerts.expired + alerts.red + alerts.yellow + alerts.low;
+  body.replaceChildren(
+    h(
+      'section',
+      { class: 'panel', 'aria-labelledby': 'alerts-title' },
+      h(
+        'div',
+        { class: 'panel-head' },
+        h('h2', { id: 'alerts-title' }, total ? 'Requiere atención' : 'Sin alertas'),
+        h('a', { href: '#/inventario' }, alerts.products === 1 ? 'Ver el producto' : `Ver los ${alerts.products} productos`),
+      ),
+      h(
+        'ul',
+        { class: 'alert-list' },
+        alertItem(alerts.expired, 'con lotes vencidos', 'expired', 'danger'),
+        alertItem(alerts.red, `vencen en ${expiryRedDays} días o menos`, 'red', 'danger'),
+        alertItem(alerts.yellow, `vencen en ${expiryRedDays + 1} a ${expiryYellowDays} días`, 'yellow', 'warning'),
+        alertItem(alerts.low, 'con existencia baja', 'low', 'warning'),
+        alertItem(alerts.out, 'agotados', 'out', 'warning'),
+      ),
+    ),
+  );
+}

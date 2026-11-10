@@ -1,0 +1,160 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { allocateOutput, sortForOutput } from '../../src/domain/fefo.js';
+import { PERMISSIONS, can, resolveBranch } from '../../src/domain/permissions.js';
+import {
+  ValidationError,
+  cleanText,
+  isIsoDate,
+  isUuid,
+  validatePassword,
+  validateProduct,
+  validateUser,
+} from '../../src/domain/validation.js';
+
+const batch = (id, expiresOn, stock, createdAt = '2026-01-01T00:00:00Z') => ({ id, expiresOn, stock, createdAt });
+
+test('FEFO: sale primero el lote que vence antes; sin vencimiento al final', () => {
+  const sorted = sortForOutput([batch('c', null, 1), batch('b', '2027-01-01', 1), batch('a', '2026-12-01', 1)]);
+  assert.deepEqual(
+    sorted.map((b) => b.id),
+    ['a', 'b', 'c'],
+  );
+});
+
+test('FEFO: a igual vencimiento sale primero el lote más antiguo', () => {
+  const sorted = sortForOutput([
+    batch('nuevo', '2027-01-01', 1, '2026-05-01T00:00:00Z'),
+    batch('viejo', '2027-01-01', 1, '2026-01-01T00:00:00Z'),
+  ]);
+  assert.deepEqual(
+    sorted.map((b) => b.id),
+    ['viejo', 'nuevo'],
+  );
+});
+
+test('allocateOutput reparte entre lotes con decimales exactos', () => {
+  const result = allocateOutput([batch('b', '2027-06-01', 20000), batch('a', '2026-11-25', 10500)], 12250);
+  assert.equal(result.ok, true);
+  assert.deepEqual(
+    result.allocations.map((a) => [a.batchId, a.quantity]),
+    [
+      ['a', 10500],
+      ['b', 1750],
+    ],
+  );
+});
+
+test('allocateOutput ignora lotes sin existencia y rechaza si no alcanza', () => {
+  const batches = [batch('vacío', '2026-01-01', 0), batch('negativo', '2026-02-01', -5), batch('ok', '2026-03-01', 1000)];
+  assert.deepEqual(allocateOutput(batches, 1000).allocations, [{ batchId: 'ok', quantity: 1000, expiresOn: '2026-03-01' }]);
+  assert.deepEqual(allocateOutput(batches, 1001), { ok: false, available: 1000 });
+  assert.deepEqual(allocateOutput([], 1), { ok: false, available: 0 });
+});
+
+test('allocateOutput toma exactamente toda la existencia', () => {
+  const result = allocateOutput([batch('a', '2026-01-01', 125), batch('b', null, 875)], 1000);
+  assert.equal(
+    result.allocations.reduce((s, a) => s + a.quantity, 0),
+    1000,
+  );
+});
+
+const cashier = { id: 'u1', role: 'cashier', branchId: 'b1', active: true };
+const admin = { id: 'u2', role: 'admin', branchId: null, active: true };
+
+test('permisos del cajero y del administrador', () => {
+  assert.equal(can(cashier, 'inventory.entry'), true);
+  assert.equal(can(cashier, 'inventory.output'), true);
+  assert.equal(can(cashier, 'products.create'), true);
+  assert.equal(can(cashier, 'prices.edit'), true);
+  assert.equal(can(cashier, 'inventory.void'), false);
+  assert.equal(can(cashier, 'products.edit'), false);
+  assert.equal(can(cashier, 'users.manage'), false);
+  assert.equal(can(cashier, 'audit.view'), false);
+  for (const permission of PERMISSIONS) assert.equal(can(admin, permission), true, permission);
+  assert.equal(can(admin, 'permiso.inexistente'), false);
+  assert.equal(can({ ...admin, active: false }, 'inventory.view'), false);
+  assert.equal(can(null, 'inventory.view'), false);
+});
+
+test('el cajero siempre trabaja en su sucursal, el administrador en la que pida', () => {
+  assert.equal(resolveBranch(cashier, 'otra'), 'b1');
+  assert.equal(resolveBranch(cashier, undefined), 'b1');
+  assert.equal(resolveBranch(admin, 'b9'), 'b9');
+  assert.equal(resolveBranch(admin, ''), null);
+});
+
+test('validaciones básicas de formato', () => {
+  assert.equal(isUuid('3f2b8c1e-1d2a-4b3c-8d4e-5f6a7b8c9d0e'), true);
+  assert.equal(isUuid('no-es-uuid'), false);
+  assert.equal(isUuid(42), false);
+  assert.equal(isIsoDate('2026-02-28'), true);
+  assert.equal(isIsoDate('2026-02-30'), false);
+  assert.equal(isIsoDate('2028-02-29'), true);
+  assert.equal(isIsoDate('28/02/2026'), false);
+  assert.equal(isIsoDate(null), false);
+  assert.equal(cleanText('  hola  ', 10), 'hola');
+  assert.equal(cleanText('abcdef', 3), 'abc');
+  assert.equal(cleanText(5, 3), '');
+});
+
+const CATEGORY = '3f2b8c1e-1d2a-4b3c-8d4e-5f6a7b8c9d0e';
+
+test('validateProduct limpia y convierte a centavos', () => {
+  const p = validateProduct({
+    name: '  Vacuna triple ',
+    code: '',
+    categoryId: CATEGORY,
+    unit: 'dosis',
+    salePrice: '350',
+    cost: '210.5',
+    tracksExpiry: true,
+  });
+  assert.deepEqual(p, {
+    name: 'Vacuna triple',
+    code: null,
+    categoryId: CATEGORY,
+    unit: 'dosis',
+    allowsFraction: false,
+    tracksExpiry: true,
+    salePriceCents: 35000,
+    costCents: 21050,
+  });
+});
+
+test('validateProduct devuelve un mensaje por campo', () => {
+  assert.throws(
+    () => validateProduct({ name: '', code: 'x'.repeat(41), categoryId: 'mal', unit: 'barril', salePrice: 'abc', cost: '-1' }),
+    (error) => {
+      assert.ok(error instanceof ValidationError);
+      assert.deepEqual(Object.keys(error.fields).sort(), ['categoryId', 'code', 'cost', 'name', 'salePrice', 'unit']);
+      return true;
+    },
+  );
+  assert.throws(
+    () => validateProduct({ name: 'x'.repeat(121), categoryId: CATEGORY, unit: 'unidad' }),
+    (e) => Boolean(e.fields.name),
+  );
+});
+
+test('validatePassword y validateUser', () => {
+  assert.match(validatePassword('corta'), /8 caracteres/);
+  assert.match(validatePassword('x'.repeat(129)), /128/);
+  assert.equal(validatePassword('suficiente'), null);
+  const user = validateUser(
+    { username: ' Maria.Lopez ', fullName: 'María López', role: 'cashier', branchId: CATEGORY, password: '12345678' },
+    { requirePassword: true },
+  );
+  assert.equal(user.username, 'maria.lopez');
+  const admin = validateUser({ username: 'jefe', fullName: 'Jefe', role: 'admin', branchId: CATEGORY }, { requirePassword: false });
+  assert.equal(admin.branchId, null);
+  assert.throws(
+    () => validateUser({ username: 'ñ', fullName: '', role: 'otro', password: '1' }, { requirePassword: true }),
+    (e) => ['username', 'fullName', 'role', 'password'].every((k) => e.fields[k]),
+  );
+  assert.throws(
+    () => validateUser({ username: 'caja1', fullName: 'Caja', role: 'cashier' }, { requirePassword: false }),
+    (e) => Boolean(e.fields.branchId),
+  );
+});

@@ -1,0 +1,17 @@
+[Unit]
+Description=Inventario temporal
+After=network.target postgresql.service
+
+[Service]
+User=inventario
+WorkingDirectory=/opt/inventario/app/inventario-temporal
+EnvironmentFile=/opt/inventario/app/inventario-temporal/.env
+ExecStart=/usr/bin/node src/server.js
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
