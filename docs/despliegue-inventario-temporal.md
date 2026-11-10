@@ -2,7 +2,7 @@
 
 La guía parte de un VPS con Ubuntu 24.04 recién instalado, acceso por SSH con un usuario con `sudo` y el dominio `veterinariacastro.com` registrado en Namecheap. Termina con la aplicación respondiendo en `https://www.veterinariacastro.com`, con una base de datos nueva y un respaldo diario verificado.
 
-La dirección de la aplicación es `www.veterinariacastro.com`. `veterinariacastro.com`, sin `www`, redirige a ella. Las entradas y salidas registradas sin internet se guardan en el navegador por dirección, así que todos los equipos tienen que usar la misma.
+La dirección de la aplicación es `www.veterinariacastro.com`. `veterinariacastro.com`, sin `www`, redirige a ella. Las entradas y salidas registradas sin internet se guardan en el navegador según la dirección, así que cada equipo tiene que entrar siempre por la misma; por eso `veterinariacastro.com` redirige a `www`.
 
 La aplicación escucha en `127.0.0.1:3000`. Nginx recibe las peticiones en los puertos 80 y 443 y las reenvía a ese puerto.
 
@@ -21,7 +21,7 @@ Los cambios de DNS tardan en llegar a todo internet, normalmente menos de 30 min
 
 2. En la pestaña **Domain**, en **NAMESERVERS**, comprueba que esté elegido **Namecheap BasicDNS**. Si hay otra opción, elige **Namecheap BasicDNS** y guarda con la marca verde. Los registros del paso siguiente solo funcionan con los nameservers de Namecheap.
 
-3. Abre la pestaña **Advanced DNS**. En **HOST RECORDS**, borra con el icono de la papelera los registros que trae el dominio nuevo: el **CNAME Record** con host `www` (apunta a `parkingpage.namecheap.com`) y el **URL Redirect Record** con host `@`. Borra también cualquier **AAAA Record**: el servidor no se configura para IPv6 y un registro AAAA hace fallar el certificado.
+3. Abre la pestaña **Advanced DNS**. En **HOST RECORDS**, borra con el icono de la papelera los registros que trae el dominio nuevo: el **CNAME Record** con host `www` (apunta a `parkingpage.namecheap.com`) y el **URL Redirect Record** con host `@`. Borra también cualquier **AAAA Record**: el servidor no se configura para IPv6 y un registro AAAA puede hacer fallar el certificado.
 
 4. Haz clic en **ADD NEW RECORD**, elige **A Record** y rellena:
 
@@ -219,7 +219,7 @@ Deberías ver algo como `v22.19.0`.
 
    Muestra `Base de datos actualizada.`
 
-2. Crea el superadmin. Es el usuario del programador que da mantenimiento: el único que crea usuarios y sucursales, cambia los días de aviso y agrega categorías. Cambia `<usuario-superadmin>` por el nombre de usuario para entrar (letras sin tilde, números, punto o guion) y `<Nombre completo>` por el nombre de la persona. El comando pide la contraseña, de 8 caracteres como mínimo:
+2. Crea el superadmin. Es el usuario del programador que da mantenimiento: el único que crea usuarios y sucursales, cambia las alertas (días de aviso y existencia mínima) y agrega categorías. Cambia `<usuario-superadmin>` por el nombre de usuario para entrar (de 3 a 40 letras sin tilde, números, punto o guion) y `<Nombre completo>` por el nombre de la persona. El comando pide la contraseña, de 8 caracteres como mínimo:
 
    ```bash
    sudo -u inventario node --env-file=.env src/cli.js create-superadmin <usuario-superadmin> "<Nombre completo>"
@@ -326,7 +326,7 @@ Deberías ver algo como `v22.19.0`.
 
    Para guardar en `nano`: `Ctrl+O`, `Enter`, `Ctrl+X`.
 
-   El primer bloque `server` manda `veterinariacastro.com` a `https://www.veterinariacastro.com`. El segundo sirve la aplicación. El bloque `location = /api/auth/login` acepta hasta 10 intentos de inicio de sesión por minuto desde una misma IP y responde `429` a los que pasen de ahí.
+   El primer bloque `server` manda `veterinariacastro.com` a `https://www.veterinariacastro.com`. El segundo sirve la aplicación. El bloque `location = /api/auth/login` limita los intentos de inicio de sesión desde una misma IP: acepta hasta 6 seguidos y después uno cada 6 segundos (10 por minuto). A los que pasen de ahí responde `429`.
 
 3. Activa el sitio y recarga Nginx:
 
@@ -363,7 +363,7 @@ Deberías ver algo como `v22.19.0`.
 
    `ufw enable` avisa que puede cortar las conexiones SSH y pregunta si continuar. Responde `y`: la regla de OpenSSH ya está abierta. `sudo ufw status` muestra `Status: active` y las tres reglas.
 
-6. Comprueba que los dos nombres ya apuntan al servidor, con los comandos del paso 6 de la sección 1. Si alguno no muestra `<ip-del-servidor>`, espera y vuelve a probar antes de seguir: Let's Encrypt rechaza el certificado y, después de 5 fallos en una hora, bloquea los intentos durante una hora.
+6. Comprueba que los dos nombres ya apuntan al servidor, con los comandos del paso 6 de la sección 1. Si alguno no muestra `<ip-del-servidor>`, espera y vuelve a probar antes de seguir: Let's Encrypt rechaza el certificado y, después de 5 fallos en una hora, hay que esperar para volver a intentar.
 
 7. Instala Certbot y obtén un certificado para los dos nombres:
 
@@ -372,7 +372,7 @@ Deberías ver algo como `v22.19.0`.
    sudo certbot --nginx -d www.veterinariacastro.com -d veterinariacastro.com
    ```
 
-   Certbot pide un correo de contacto, pide aceptar los términos (`Y`) y pregunta si compartir el correo con la EFF (`N` o `Y`, da igual). Después agrega HTTPS a los dos bloques `server`, hace que `http://` redirija a `https://` y programa la renovación automática. La salida termina con `Congratulations! You have successfully enabled HTTPS on https://www.veterinariacastro.com and https://veterinariacastro.com`.
+   Certbot pide un correo de contacto, pide aceptar los términos (`Y`) y pregunta si compartir el correo con la EFF (`N` o `Y`, da igual). Después agrega HTTPS a los dos bloques `server`, hace que `http://` redirija a `https://` y programa la renovación automática. La salida incluye `Congratulations! You have successfully enabled HTTPS on https://www.veterinariacastro.com and https://veterinariacastro.com`.
 
 8. Comprueba desde el servidor:
 
@@ -389,7 +389,7 @@ Deberías ver algo como `v22.19.0`.
    sudo certbot renew --dry-run
    ```
 
-   La salida termina con `Congratulations, all simulated renewals succeeded`.
+   La salida incluye `Congratulations, all simulated renewals succeeded`.
 
 10. Obliga al navegador a usar siempre HTTPS (HSTS). Abre el archivo del sitio:
 
@@ -414,14 +414,14 @@ Deberías ver algo como `v22.19.0`.
     El último comando muestra `Strict-Transport-Security: max-age=31536000`. Durante un año el navegador ya no abre el sitio por `http://`, así que haz este paso solo con HTTPS funcionando.
 
 > [!NOTE]
-> Con `SECURE_COOKIES=true` el inicio de sesión solo funciona por `https://`. Por `http://` la página carga, pero el navegador no guarda la sesión.
+> Con `SECURE_COOKIES=true` el inicio de sesión solo funciona por `https://`. Si HTTPS todavía no funciona, por `http://` la página carga, pero el navegador no guarda la sesión.
 
 ## 10. Programar el respaldo diario
 
 El respaldo se ejecuta todos los días a las 02:30 hora de Honduras (`America/Tegucigalpa`), sin importar la zona horaria del servidor. Cada respaldo se restaura en una base aparte para comprobar que sirve antes de guardarlo, y se conservan los de los últimos 30 días en `/var/backups/inventario`.
 
 > [!WARNING]
-> Los respaldos quedan en el mismo VPS. Sirven si se borran o dañan datos, pero no si se pierde el servidor completo. Para tener una copia fuera, descarga de vez en cuando el último archivo a otro equipo, por ejemplo con `scp <usuario>@www.veterinariacastro.com:/var/backups/inventario/<archivo> .` después de copiarlo a una carpeta que ese usuario pueda leer. `<usuario>` es el usuario con el que entras por SSH.
+> Los respaldos quedan en el mismo VPS. Sirven si se borran o dañan datos, pero no si se pierde el servidor completo. Para tener una copia fuera, descarga de vez en cuando el último respaldo a otro equipo con los comandos de [Copiar un respaldo a otro equipo](#copiar-un-respaldo-a-otro-equipo).
 
 1. Crea la carpeta de respaldos:
 
@@ -491,24 +491,28 @@ sudo systemctl restart inventario
 
    La salida incluye una línea `Respaldo verificado:` con la hora de ahora.
 
-2. Descarga el código y las dependencias:
+2. Guarda la versión instalada, descarga el código y las dependencias:
 
    ```bash
    cd /opt/inventario/app
+   ANTES=$(sudo -u inventario git rev-parse HEAD)
    sudo -u inventario git pull
    cd inventario-temporal
    sudo -u inventario npm ci --omit=dev
    ```
 
-3. Si la versión cambió algún archivo de `deploy/`, vuelve a copiar los servicios y el temporizador:
+3. Comprueba si la versión cambió algún archivo de `deploy/`:
 
    ```bash
-   sudo -u inventario git -C /opt/inventario/app diff --stat HEAD@{1} -- inventario-temporal/deploy
+   sudo -u inventario git -C /opt/inventario/app diff --stat "$ANTES" HEAD -- inventario-temporal/deploy
+   ```
+
+   Si no muestra nada, salta al paso 4. Si lista archivos, vuelve a copiar los servicios y el temporizador:
+
+   ```bash
    sudo cp /opt/inventario/app/inventario-temporal/deploy/*.service /opt/inventario/app/inventario-temporal/deploy/*.timer /etc/systemd/system/
    sudo systemctl daemon-reload
    ```
-
-   El primer comando lista los archivos de `deploy/` que cambiaron con el `git pull`; si no muestra nada, salta este paso.
 
 4. Reinicia. Las migraciones nuevas se aplican solas al arrancar:
 
@@ -548,6 +552,29 @@ sudo systemctl restart inventario
 > [!WARNING]
 > Restaurar reemplaza todos los datos por los del respaldo. Lo registrado después de la hora del respaldo se pierde.
 
+### Copiar un respaldo a otro equipo
+
+1. En el servidor, lista los respaldos y copia el último a tu carpeta personal. Cambia `<archivo>` por el nombre del respaldo que muestra `ls` y `<usuario>` por el usuario con el que entras por SSH:
+
+   ```bash
+   sudo ls -l /var/backups/inventario
+   sudo install -o <usuario> -m 600 /var/backups/inventario/<archivo> /home/<usuario>/
+   ```
+
+2. En el otro equipo, en una terminal (en Windows, PowerShell), descárgalo:
+
+   ```bash
+   scp <usuario>@www.veterinariacastro.com:/home/<usuario>/<archivo> .
+   ```
+
+   El archivo queda en la carpeta donde se ejecutó el comando. Comprueba que pesa lo mismo que en `ls -l`.
+
+3. En el servidor, borra la copia de tu carpeta personal:
+
+   ```bash
+   rm /home/<usuario>/<archivo>
+   ```
+
 ### Ver cuándo vence el certificado
 
 Certbot renueva el certificado solo, antes de que venza. Para ver la fecha:
@@ -571,7 +598,7 @@ Los usuarios con rol **Administrador** o **Cajero** se crean desde **Administrac
 
 ### Desbloquear un usuario
 
-Después de 5 contraseñas equivocadas desde un equipo, el usuario queda bloqueado 15 minutos solo en ese equipo. Si queda bloqueado en 3 equipos distintos en un mismo día, se bloquea en todos los equipos y en **Administración**, **Usuarios** aparece como **Bloqueado en todos los equipos**. El superadmin lo desbloquea al cambiarle la contraseña ahí.
+Después de 5 contraseñas equivocadas desde un equipo, el usuario queda bloqueado 15 minutos solo en ese equipo. Si queda bloqueado en 3 equipos distintos en 24 horas, se bloquea en todos los equipos y en **Administración**, **Usuarios** aparece como **Bloqueado en todos los equipos**. El superadmin lo desbloquea al cambiarle la contraseña ahí.
 
 Si el bloqueado es el superadmin, desbloquéalo desde el servidor:
 
@@ -580,4 +607,4 @@ cd /opt/inventario/app/inventario-temporal
 sudo -u inventario node --env-file=.env src/cli.js unblock-user <usuario>
 ```
 
-`<usuario>` es el nombre con el que entra el usuario bloqueado. El comando quita el bloqueo en todos los equipos y queda en la auditoría.
+`<usuario>` es el nombre con el que entra el usuario bloqueado. Muestra `Usuario desbloqueado en todos los equipos: <usuario>`. El bloqueo se quita en todos los equipos y queda en la auditoría.

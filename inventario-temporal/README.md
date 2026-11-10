@@ -46,11 +46,11 @@ Escucha en `http://localhost:3000`. Las migraciones de `migrations/` se aplican 
 
 ## Roles
 
-| Rol           | Quién lo usa                  | Qué puede hacer                                                                                                                   |
-| ------------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Cajero        | Una persona por sucursal      | Trabaja solo en su sucursal: entradas, salidas, productos, precios y anulaciones de esa sucursal.                                 |
-| Administrador | El dueño                      | Solo consulta. Ve todas las sucursales, el inventario, los movimientos y la auditoría, y descarga los CSV. No lleva sucursal.     |
-| Superadmin    | El programador que da soporte | Todo lo anterior en cualquier sucursal. Es el único que crea usuarios y sucursales, cambia los días de aviso y agrega categorías. |
+| Rol           | Quién lo usa                  | Qué puede hacer                                                                                                               |
+| ------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Cajero        | Una persona por sucursal      | Trabaja solo en su sucursal: entradas, salidas, productos, precios, anulaciones y CSV de esa sucursal.                        |
+| Administrador | El dueño                      | Solo consulta. Ve todas las sucursales, el inventario, los movimientos y la auditoría, y descarga los CSV. No lleva sucursal. |
+| Superadmin    | El programador que da soporte | Todo lo anterior en cualquier sucursal. Es el único que crea usuarios y sucursales, cambia las alertas y agrega categorías.   |
 
 Los permisos están en `RULES`, en `public/js/shared/permissions.js`: el servidor los comprueba en cada ruta y la interfaz los usa para ocultar botones. El superadmin se crea desde la terminal con `create-superadmin`; los demás usuarios, desde **Administración**, **Usuarios**.
 
