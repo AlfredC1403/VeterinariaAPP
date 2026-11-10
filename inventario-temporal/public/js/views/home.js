@@ -13,6 +13,14 @@ function alertItem(count, label, status, tone) {
   );
 }
 
+// Cada rol ve solo lo que tiene en pantalla: el cajero no tiene administración ni el administrador registra.
+function offlineHomeText() {
+  const register = 'Las entradas y salidas se pueden registrar: quedan guardadas en este navegador y se suben solas al volver internet.';
+  if (can('users.manage')) return `${register} Las alertas, los movimientos, los productos nuevos y la administración necesitan conexión.`;
+  if (can('inventory.entry')) return `${register} Las alertas, los movimientos y los productos nuevos necesitan conexión.`;
+  return 'Las alertas, los movimientos y la auditoría necesitan conexión.';
+}
+
 export async function renderHome(container, { refresh }) {
   const { expiryRedDays, expiryYellowDays } = session.me.settings;
   const body = h('div', {}, loadingState());
@@ -39,13 +47,7 @@ export async function renderHome(container, { refresh }) {
             'section',
             { class: 'panel stack', role: 'status' },
             h('h2', {}, 'Sin conexión'),
-            h(
-              'p',
-              {},
-              can('inventory.entry')
-                ? 'Las entradas y salidas se pueden registrar: quedan guardadas en este navegador y se suben solas al volver internet. Las alertas, los movimientos, los productos nuevos y la administración necesitan conexión.'
-                : 'Las alertas, los movimientos y la auditoría necesitan conexión.',
-            ),
+            h('p', {}, offlineHomeText()),
             h('p', {}, h('a', { href: '#/inventario' }, 'Ver el inventario guardado en este equipo')),
           )
         : errorState(error, refresh),

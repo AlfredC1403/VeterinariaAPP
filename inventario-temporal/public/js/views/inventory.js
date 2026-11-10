@@ -58,8 +58,8 @@ export async function renderInventory(container, { query }) {
       })
     : null;
   const results = h('div', {});
-  // Entradas y salidas van juntas en las reglas; una sola marca decide la columna de acciones.
-  const canRegister = can('inventory.entry');
+  const canEntry = can('inventory.entry');
+  const canOutput = can('inventory.output');
 
   let timer;
   search.addEventListener('input', () => {
@@ -139,28 +139,32 @@ export async function renderInventory(container, { query }) {
           { label: 'Vencimiento', render: (p) => expiryChip(p.expiryStatus, p.nextExpiry) },
           { label: 'Precio', num: true, render: (p) => money(p.salePriceCents) },
           { label: 'Costo', num: true, render: (p) => money(p.costCents) },
-          canRegister
+          canEntry || canOutput
             ? {
                 label: 'Acciones',
                 render: (p) =>
                   h(
                     'div',
                     { class: 'cell-actions' },
-                    h(
-                      'button',
-                      { type: 'button', class: 'btn btn-small', onclick: () => openEntryModal({ product: p, onDone: load }) },
-                      'Entrada',
-                    ),
-                    h(
-                      'button',
-                      {
-                        type: 'button',
-                        class: 'btn btn-small',
-                        disabled: p.stock <= 0,
-                        onclick: () => openOutputModal({ product: p, onDone: load }),
-                      },
-                      'Salida',
-                    ),
+                    canEntry
+                      ? h(
+                          'button',
+                          { type: 'button', class: 'btn btn-small', onclick: () => openEntryModal({ product: p, onDone: load }) },
+                          'Entrada',
+                        )
+                      : null,
+                    canOutput
+                      ? h(
+                          'button',
+                          {
+                            type: 'button',
+                            class: 'btn btn-small',
+                            disabled: p.stock <= 0,
+                            onclick: () => openOutputModal({ product: p, onDone: load }),
+                          },
+                          'Salida',
+                        )
+                      : null,
                   ),
               }
             : null,
@@ -225,23 +229,27 @@ export async function renderInventory(container, { query }) {
               ),
           },
           { label: 'Vencimiento', render: (p) => expiryChip(p.expiryStatus, p.nextExpiry) },
-          canRegister
+          canEntry || canOutput
             ? {
                 label: 'Acciones',
                 render: (p) =>
                   h(
                     'div',
                     { class: 'cell-actions' },
-                    h(
-                      'button',
-                      { type: 'button', class: 'btn btn-small', onclick: () => openEntryModal({ product: saved(p), onDone: load }) },
-                      'Entrada',
-                    ),
-                    h(
-                      'button',
-                      { type: 'button', class: 'btn btn-small', onclick: () => openOutputModal({ product: saved(p), onDone: load }) },
-                      'Salida',
-                    ),
+                    canEntry
+                      ? h(
+                          'button',
+                          { type: 'button', class: 'btn btn-small', onclick: () => openEntryModal({ product: saved(p), onDone: load }) },
+                          'Entrada',
+                        )
+                      : null,
+                    canOutput
+                      ? h(
+                          'button',
+                          { type: 'button', class: 'btn btn-small', onclick: () => openOutputModal({ product: saved(p), onDone: load }) },
+                          'Salida',
+                        )
+                      : null,
                   ),
               }
             : null,

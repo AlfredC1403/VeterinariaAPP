@@ -7,6 +7,7 @@ import { migrate } from '../../src/db/migrate.js';
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { updateUser } from '../../src/services/users.js';
 
 let db;
 let server;
@@ -37,6 +38,8 @@ test('inicio de sesión correcto, datos de la sesión y cierre', async () => {
   assert.equal(me.data.user.username, 'super');
   assert.equal(me.data.branches.length, 2);
   assert.equal(me.data.user.role, 'superadmin');
+  // Una pestaña abierta con la versión 0.2 sigue leyendo los permisos de /api/auth/me.
+  assert.equal(me.data.permissions['users.manage'], true);
   assert.equal(me.data.settings.expiryYellowDays, 90);
   assert.equal(me.data.settings.lowStockMin, 5000);
   assert.match(me.data.today, /^\d{4}-\d{2}-\d{2}$/);
@@ -132,7 +135,9 @@ test('siempre queda al menos un superadmin activo', async () => {
   assert.equal(asCashier.status, 422);
   assert.match(asCashier.data.fields.role, /al menos un superadmin activo/);
   assert.equal((await superadmin.put(`/api/users/${data.superadminId}`, { ...self, role: 'admin' })).status, 422);
-  assert.equal((await superadmin.put(`/api/users/${data.superadminId}`, { ...self, role: 'superadmin', active: false })).status, 422);
+  const inactive = await superadmin.put(`/api/users/${data.superadminId}`, { ...self, role: 'superadmin', active: false });
+  assert.equal(inactive.status, 422);
+  assert.match(inactive.data.fields.active, /al menos un superadmin activo/);
 
   // Con otro superadmin activo, uno puede quitarse el rol.
   const second = await superadmin.post('/api/users', {
@@ -148,6 +153,43 @@ test('siempre queda al menos un superadmin activo', async () => {
   assert.equal(demoted.status, 200);
   assert.equal(demoted.data.role, 'admin');
   assert.equal((await superadmin.put(`/api/users/${data.superadminId}`, { ...self, role: 'admin' })).status, 422);
+});
+
+test('dos superadmins que se desactivan a la vez no dejan cero', async () => {
+  const superadmin = client(server.baseUrl);
+  await superadmin.login('super', 'super12345');
+  const second = await superadmin.post('/api/users', {
+    username: 'super3',
+    fullName: 'Tercero',
+    role: 'superadmin',
+    password: 'clave1234',
+  });
+  const first = await db.pool.connect();
+  const other = await db.pool.connect();
+  try {
+    await first.query('BEGIN');
+    await other.query('BEGIN');
+    await updateUser(first, { id: second.data.id }, second.data.id, {
+      username: 'super3',
+      fullName: 'Tercero',
+      role: 'superadmin',
+      active: false,
+    });
+    const racing = updateUser(other, { id: data.superadminId }, data.superadminId, {
+      username: 'super',
+      fullName: 'Superadmin',
+      role: 'superadmin',
+      active: false,
+    });
+    await first.query('COMMIT');
+    await assert.rejects(racing, (error) => error.fields?.active?.includes('al menos un superadmin activo'));
+  } finally {
+    await other.query('ROLLBACK');
+    first.release();
+    other.release();
+  }
+  const { rows } = await db.pool.query(`SELECT count(*)::int AS n FROM users WHERE role = 'superadmin' AND active`);
+  assert.equal(rows[0].n, 1);
 });
 
 test('usuarios duplicados y datos inválidos se rechazan por campo', async () => {
@@ -322,5 +364,8 @@ test('create-superadmin crea el superadmin desde la terminal; create-admin ya no
   await c.login('moises.dev', 'terminal123');
   assert.equal((await c.get('/api/users')).status, 200);
   await assert.rejects(run('create-superadmin', 'moises.dev', 'Otro'), (error) => /Ya existe un registro/.test(error.stderr));
-  await assert.rejects(run('create-admin', 'dueno2', 'Dueño'), (error) => error.code === 1 && /create-superadmin/.test(error.stdout));
+  await assert.rejects(
+    run('create-admin', 'dueno2', 'Dueño'),
+    (error) => error.code === 1 && /create-admin ahora se llama create-superadmin/.test(error.stdout),
+  );
 });

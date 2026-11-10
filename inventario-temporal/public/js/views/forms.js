@@ -13,7 +13,7 @@ import { EXPIRY_LABELS } from '../shared/expiry.js';
 import { filterCatalog } from '../shared/offline-catalog.js';
 import { pendingStockChange } from '../shared/sync-queue.js';
 import { cachedCatalog, queue, queueItems, refreshCatalog } from '../offline/sync.js';
-import { money, qty, today } from './common.js';
+import { qty, today } from './common.js';
 
 const SEARCH_LIMIT = 10;
 
@@ -308,7 +308,11 @@ export function openProductModal({ product = null, onDone }) {
             'div',
             { class: 'span-2' },
             active.el,
-            h('p', { class: 'field-hint' }, 'Un producto inactivo no aparece en las búsquedas; su historial se conserva.'),
+            h(
+              'p',
+              { class: 'field-hint' },
+              'Un producto inactivo deja de aparecer en las búsquedas de todas las sucursales; su historial se conserva.',
+            ),
           )
         : null,
     ),
@@ -347,39 +351,6 @@ export function openProductModal({ product = null, onDone }) {
       }
       toast(editing ? 'Producto actualizado.' : `Producto creado: ${name.value.trim()}.`);
       onDone?.(id);
-    },
-  });
-}
-
-export function openPriceModal({ product, onDone }) {
-  const price = textInput({ value: centsToPlain(product.salePriceCents), inputmode: 'decimal', maxlength: 16 });
-  const cost = textInput({ value: centsToPlain(product.costCents), inputmode: 'decimal', maxlength: 16, placeholder: 'Opcional' });
-  const fields = {
-    salePrice: field({ label: 'Precio de venta', control: price, hint: `Actual: ${money(product.salePriceCents)}` }),
-    cost: field({ label: 'Costo', control: cost, hint: `Actual: ${money(product.costCents)}` }),
-  };
-  openModal({
-    title: `Cambiar precio: ${product.name}`,
-    size: 'sm',
-    submitLabel: 'Guardar precio',
-    body: h('div', { class: 'stack' }, fields.salePrice.el, fields.cost.el),
-    onSubmit: async (modal) => {
-      const errors = {};
-      const p = parseMoney(price.value);
-      if (!p.ok) errors.salePrice = p.error;
-      const c = parseMoney(cost.value, { required: false });
-      if (!c.ok) errors.cost = c.error;
-      if (applyFieldErrors(fields, errors)) return false;
-      try {
-        await api(`/api/products/${product.id}/price`, {
-          method: 'PUT',
-          body: { branchId: session.branchId, salePrice: price.value, cost: cost.value },
-        });
-      } catch (error) {
-        return showServerError(modal, fields, error);
-      }
-      toast('Precio guardado.');
-      onDone?.();
     },
   });
 }

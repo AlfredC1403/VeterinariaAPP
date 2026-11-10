@@ -42,7 +42,7 @@ export function renderHelp(container) {
           'Cajero: trabaja solo en su sucursal. Registra entradas y salidas, crea y edita productos, cambia precios, anula movimientos de su sucursal y descarga los archivos CSV.',
         ),
         li(
-          'Administrador: es de solo consulta. Ve las tres sucursales y elige cuál ver con el selector de arriba a la derecha; al entrar empieza en la primera en orden alfabético. Ve Inicio, Inventario, el detalle de cada producto, Movimientos, la Auditoría y la Ayuda, y descarga los archivos CSV. No registra, no edita y no anula, así que esos botones no le aparecen.',
+          'Administrador: es de solo consulta. Ve todas las sucursales y elige cuál ver con el selector de arriba a la derecha; al entrar empieza en la primera en orden alfabético. Ve Inicio, Inventario, el detalle de cada producto, Movimientos, la Auditoría y la Ayuda, y descarga los archivos CSV. No registra, no edita y no anula, así que esos botones no le aparecen.',
         ),
         li(
           'Superadmin: puede todo lo anterior en cualquier sucursal y es el único que entra a Administración para crear usuarios, sucursales, categorías y cambiar las alertas.',
@@ -100,7 +100,7 @@ export function renderHelp(container) {
         li('Hacer clic en Crear producto.'),
       ),
       p(
-        'El mismo producto aparece en las tres sucursales. Se edita desde su detalle, con Editar producto; el nombre, la categoría y la unidad cambian para todas las sucursales, y el precio y el costo solo para la sucursal en la que se edita.',
+        'El mismo producto aparece en todas las sucursales. Se edita desde su detalle, con Editar producto; el nombre, la categoría, la unidad y la casilla Producto activo cambian para todas las sucursales, y el precio y el costo solo para la sucursal en la que se edita. Un producto desactivado deja de aparecer en las búsquedas de todas las sucursales.',
       ),
       p(
         'Se vende por fracción no se puede desmarcar mientras alguna sucursal tenga existencia con decimales de ese producto. El aviso dice en qué sucursal; primero se ajusta la existencia a un número entero con una entrada o una salida con el motivo Ajuste por conteo.',
@@ -165,7 +165,7 @@ export function renderHelp(container) {
         'ul',
         {},
         li(
-          'Usuarios: crear usuarios de cualquier rol, cambiar su rol, su sucursal o su contraseña, y desactivarlos. Solo el cajero lleva sucursal. Siempre queda al menos un superadmin activo: al último no se le puede cambiar el rol ni desactivarlo.',
+          'Usuarios: crear usuarios de cualquier rol, cambiar su rol, su sucursal o su contraseña, y desactivarlos. Solo el cajero lleva sucursal. Debajo de Rol, el formulario resume qué puede hacer cada uno. Siempre queda al menos un superadmin activo: al último no se le puede cambiar el rol ni desactivarlo, y el aviso aparece junto al Rol o junto a Usuario activo, según lo que se cambió.',
         ),
         li(
           'Sucursales: crear sucursales, cambiarles el nombre y desactivarlas. El selector de sucursal se actualiza al guardar. Los cajeros de una sucursal desactivada no pueden entrar, pero se pueden editar o desactivar; su sucursal aparece marcada como desactivada.',
@@ -205,7 +205,7 @@ export function renderHelp(container) {
         ),
         li('Si el servidor no responde (por ejemplo, mientras se reinicia), la herramienta funciona igual que sin internet.'),
         li(
-          'Sin internet solo se pueden registrar entradas y salidas, ver el inventario guardado en este equipo y revisar lo que falta subir. Crear o editar productos, cambiar precios, anular, ver movimientos y la administración necesitan conexión; esas pantallas lo avisan, y un formulario abierto conserva lo escrito para volver a guardar cuando regrese el internet. El administrador no registra, así que sin internet solo ve el inventario guardado y no tiene el botón de sincronización.',
+          'Sin internet solo se pueden registrar entradas y salidas, ver el inventario guardado en este equipo y revisar lo que falta subir. Crear o editar productos, cambiar precios, anular, ver movimientos y la administración necesitan conexión; esas pantallas lo avisan, y un formulario abierto conserva lo escrito para volver a guardar cuando regrese el internet. El administrador no registra, así que sin internet solo ve el inventario guardado y no tiene el botón de sincronización, salvo que en ese equipo le haya quedado algo sin subir de antes.',
         ),
         li('Para entrar por primera vez en un equipo hace falta internet.'),
       ),

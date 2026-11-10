@@ -41,9 +41,10 @@ export async function listUsers(db, paging, { q = '' } = {}) {
   );
 }
 
+// FOR UPDATE: dos superadmins que se quitan a la vez no pueden contar cada uno al otro como el que queda.
 async function countActiveSuperadmins(db, exceptId) {
-  const { rows } = await db.query(`SELECT count(*)::int AS n FROM users WHERE role = 'superadmin' AND active AND id <> $1`, [exceptId]);
-  return rows[0].n;
+  const { rows } = await db.query(`SELECT id FROM users WHERE role = 'superadmin' AND active FOR UPDATE`);
+  return rows.filter((r) => r.id !== exceptId).length;
 }
 
 export async function createUser(db, actor, input) {
@@ -71,7 +72,7 @@ export async function updateUser(db, actor, id, input) {
   // Una sucursal desactivada no impide editar o desactivar a sus cajeros; solo asignarla o reactivarlos en ella.
   if (data.branchId && (data.branchId !== before.branchId || (active && !before.active))) await requireBranch(db, data.branchId);
   if (before.role === 'superadmin' && (data.role !== 'superadmin' || !active) && (await countActiveSuperadmins(db, id)) === 0) {
-    throw new ValidationError({ role: 'Tiene que quedar al menos un superadmin activo.' });
+    throw new ValidationError({ [active ? 'role' : 'active']: 'Tiene que quedar al menos un superadmin activo.' });
   }
   try {
     await db.query(

@@ -51,7 +51,6 @@ function writeRoutes() {
       () => ({ branchId: data.b2, name: `Nuevo ${newId().slice(0, 8)}`, categoryId: data.categoryId, unit: 'unidad' }),
     ],
     ['put', () => `/api/products/${productId}`, () => product(data.b2)],
-    ['put', () => `/api/products/${productId}/price`, () => ({ branchId: data.b2, salePrice: '15' })],
     ['post', '/api/operations/entry', () => ({ id: newId(), branchId: data.b2, productId, quantity: '1', reason: 'Compra' })],
     ['post', '/api/operations/output', () => ({ id: newId(), branchId: data.b2, productId, quantity: '1', reason: 'Venta' })],
     ['post', () => `/api/operations/${entryId}/void`, () => ({ id: newId(), reason: 'Prueba de permisos' })],
@@ -74,6 +73,8 @@ describe('administrador de solo consulta', () => {
     const me = await owner.get('/api/auth/me');
     assert.equal(me.data.user.role, 'admin');
     assert.equal(me.data.user.branchId, null);
+    assert.equal(me.data.permissions['inventory.void'], false);
+    assert.equal(me.data.permissions['audit.view'], true);
     assert.deepEqual(me.data.branches.map((b) => b.id).sort(), [data.b1, data.b2].sort());
     for (const branchId of [data.b1, data.b2]) {
       for (const path of ['/api/inventory', '/api/inventory/alerts', '/api/inventory/catalog', '/api/operations']) {

@@ -1,5 +1,5 @@
 import { api } from '../api.js';
-import { h } from '../ui/dom.js';
+import { append, clear, h } from '../ui/dom.js';
 import { applyFieldErrors, field, showServerError, textInput } from '../ui/field.js';
 import { createSelect } from '../ui/select.js';
 import { createCheckbox } from '../ui/checkbox.js';
@@ -64,6 +64,17 @@ function branchOptions(user) {
   return options;
 }
 
+// La casilla ya tiene su texto; field() le pondría otra etiqueta encima.
+function checkboxField(checkbox, hint) {
+  const error = h('p', { class: 'field-error', 'aria-live': 'polite' });
+  return {
+    el: h('div', { class: 'span-2' }, checkbox.el, h('p', { class: 'field-hint' }, hint), error),
+    setError(message) {
+      error.textContent = message ?? '';
+    },
+  };
+}
+
 function openUserModal({ user = null, onDone }) {
   const editing = Boolean(user);
   const fullName = textInput({ value: user?.fullName, maxlength: 120 });
@@ -81,10 +92,15 @@ function openUserModal({ user = null, onDone }) {
   const fields = {
     fullName: field({ label: 'Nombre de la persona', control: fullName, span2: true }),
     username: field({ label: 'Usuario para entrar', control: username, hint: 'Letras sin tilde, números, punto o guion.' }),
-    role: field({ label: 'Rol', control: role }),
+    role: field({
+      label: 'Rol',
+      control: role,
+      hint: 'Cajero: registra y ajusta en su sucursal. Administrador: solo consulta todas las sucursales. Superadmin: además administra usuarios y sucursales.',
+    }),
     branchId: field({ label: 'Sucursal', control: branch }),
   };
   if (password) fields.password = field({ label: 'Contraseña', control: password, hint: 'Mínimo 8 caracteres.' });
+  if (active) fields.active = checkboxField(active, 'Un usuario inactivo no puede entrar; su historial se conserva.');
   fields.branchId.el.hidden = (user?.role ?? 'cashier') !== 'cashier';
   openModal({
     title: editing ? `Editar usuario: ${user.fullName}` : 'Nuevo usuario',
@@ -94,14 +110,6 @@ function openUserModal({ user = null, onDone }) {
       'div',
       { class: 'form-grid' },
       Object.values(fields).map((f) => f.el),
-      active
-        ? h(
-            'div',
-            { class: 'span-2' },
-            active.el,
-            h('p', { class: 'field-hint' }, 'Un usuario inactivo no puede entrar; su historial se conserva.'),
-          )
-        : null,
     ),
     onSubmit: async (modal) => {
       const body = {
@@ -393,7 +401,7 @@ export async function renderAdmin(container, { params }) {
   const tabs = TABS.filter((t) => can(t.permission));
   const tabKey = (tabs.find((t) => t.key === params.tab) ?? tabs[0]).key;
   const tab = { usuarios: usersTab, sucursales: branchesTab, ajustes: settingsTab, auditoria: auditTab }[tabKey]();
-  container.replaceChildren(
+  append(clear(container), [
     pageHead(tabs.length > 1 ? 'Administración' : tabs[0].label, null, ...tab.actions),
     tabs.length > 1
       ? h(
@@ -403,6 +411,6 @@ export async function renderAdmin(container, { params }) {
         )
       : null,
     tab.el,
-  );
+  ]);
   await tab.load();
 }

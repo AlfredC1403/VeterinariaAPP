@@ -35,6 +35,7 @@ try {
     const branch = await createBranch(pool, { id: null }, { name: args[0] });
     console.log(`Sucursal creada: ${branch.name} (${branch.id})`);
   } else {
+    if (command === 'create-admin') console.log('El comando create-admin ahora se llama create-superadmin.\n');
     console.log(
       'Uso:\n  node src/cli.js migrate\n  node src/cli.js create-superadmin <usuario> "<Nombre completo>"\n  node src/cli.js create-branch "<Nombre>"',
     );

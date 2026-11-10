@@ -35,6 +35,8 @@ let main;
 let offlineBanner;
 let branchSlot;
 let syncIndicator;
+// Rol con el que se dibujó la barra; si cambia al reconectar, se vuelve a dibujar.
+let shellRole = null;
 let currentScreen = 'inicio';
 // Usuario que tenía un formulario abierto cuando venció la sesión.
 let suspendedFormUserId = null;
@@ -165,9 +167,11 @@ async function reconnect() {
   }
   session.offline = false;
   setMe(me);
+  const roleChanged = me.user.role !== shellRole;
+  if (roleChanged) renderShell();
   showConnection(true);
   refreshCatalog(session.branchId);
-  if (!isModalOpen()) route();
+  if (roleChanged || !isModalOpen()) route();
   return true;
 }
 
@@ -226,17 +230,17 @@ function renderShell() {
   branchSlot = h('span', { class: 'branch-slot' }, branchControl());
   syncIndicator?.destroy();
   const userId = session.me.user.id;
-  // Quien no registra entradas ni salidas no tiene nada que subir.
-  syncIndicator = can('inventory.entry')
-    ? createSyncIndicator({
-        userId,
-        onOpen: () => openQueuePanel({ userId, isOffline, syncNow: syncTick, canDiscardOthers: can('users.manage') }),
-      })
-    : null;
+  const canRegister = can('inventory.entry') || can('inventory.output');
+  shellRole = session.me.user.role;
+  syncIndicator = createSyncIndicator({
+    userId,
+    hideWhenEmpty: !canRegister,
+    onOpen: () => openQueuePanel({ userId, isOffline, syncNow: syncTick, canDiscardOthers: can('users.manage') }),
+  });
   offlineBanner = h(
     'div',
     { class: 'banner banner-offline', role: 'status', hidden: !isOffline() },
-    can('inventory.entry')
+    canRegister
       ? 'Sin conexión con el servidor. Las entradas y salidas se guardan en este navegador y se suben solas al volver internet. Lo demás necesita conexión.'
       : 'Sin conexión con el servidor. Se muestra lo guardado en este equipo; para ver la información al día hace falta internet.',
   );
@@ -254,7 +258,7 @@ function renderShell() {
           { class: 'topbar-tools' },
           h('span', { class: 'visually-hidden' }, 'Sucursal:'),
           branchSlot,
-          syncIndicator?.el,
+          syncIndicator.el,
           h('span', { class: 'small' }, session.me.user.fullName),
           h('button', { type: 'button', class: 'btn btn-small', onclick: requestLogout }, 'Cerrar sesión'),
         ),

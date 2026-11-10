@@ -76,7 +76,6 @@ test('el cajero registra, edita y anula en su sucursal, pero no administra', () 
   ]) {
     assert.equal(can(cashier, permission), true, permission);
   }
-  assert.equal(can(cashier, 'prices.edit'), true);
   assert.equal(can(cashier, 'export.csv'), true);
   for (const permission of ['users.manage', 'settings.manage', 'audit.view', 'branches.all']) {
     assert.equal(can(cashier, permission), false, permission);

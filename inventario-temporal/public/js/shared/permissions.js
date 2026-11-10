@@ -11,7 +11,6 @@ const RULES = {
   'inventory.void': ['cashier', 'superadmin'],
   'products.create': ['cashier', 'superadmin'],
   'products.edit': ['cashier', 'superadmin'],
-  'prices.edit': ['cashier', 'superadmin'],
   'export.csv': ['cashier', 'admin', 'superadmin'],
   'users.manage': ['superadmin'],
   'settings.manage': ['superadmin'],

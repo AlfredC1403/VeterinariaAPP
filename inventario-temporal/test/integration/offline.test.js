@@ -177,7 +177,7 @@ describe('hora real de las operaciones registradas sin conexión', () => {
     try {
       const res = await output(pending);
       assert.equal(res.status, 409);
-      assert.match(res.data.error, /ya no está asignado a la sucursal/);
+      assert.match(res.data.error, /no es la de este usuario/);
       assert.equal((await superadmin.get(`/api/products/${id}?branchId=${data.b1}`)).data.stock, 2000);
       assert.equal((await superadmin.get(`/api/products/${id}?branchId=${data.b2}`)).data.stock, 2000);
     } finally {

@@ -169,7 +169,15 @@ describe('sucursales y permisos', () => {
     const res = await entry(cashier, { branchId: data.b2, productId: id, quantity: '1', expiresOn: '2027-01-01' });
     assert.equal(res.status, 409);
     assert.equal(res.data.code, 'branch_changed');
-    assert.equal((await cashier.put(`/api/products/${id}/price`, { branchId: data.b2, salePrice: '1' })).status, 409);
+    const edit = {
+      branchId: data.b2,
+      name: `Otra ${id.slice(0, 8)}`,
+      categoryId: data.categoryId,
+      unit: 'libra',
+      allowsFraction: true,
+      salePrice: '1',
+    };
+    assert.equal((await cashier.put(`/api/products/${id}`, edit)).status, 409);
     assert.equal((await entry(cashier, { branchId: data.b1, productId: id, quantity: '1', expiresOn: '2027-01-01' })).status, 201);
     assert.equal((await product(superadmin, id, data.b2)).stock, 7000);
     assert.equal((await product(superadmin, id, data.b1)).stock, 1000);
@@ -177,12 +185,19 @@ describe('sucursales y permisos', () => {
 
   test('cada sucursal tiene su propio precio', async () => {
     const id = await createProduct(superadmin, data.b1, { salePrice: '100' });
-    assert.equal((await superadmin.put(`/api/products/${id}/price`, { branchId: data.b2, salePrice: '120.75', cost: '' })).status, 200);
+    const base = {
+      name: `Precios ${id.slice(0, 8)}`,
+      categoryId: data.categoryId,
+      unit: 'libra',
+      allowsFraction: true,
+      tracksExpiry: true,
+    };
+    assert.equal((await superadmin.put(`/api/products/${id}`, { ...base, branchId: data.b2, salePrice: '120.75', cost: '' })).status, 200);
     assert.equal((await product(superadmin, id, data.b1)).salePriceCents, 10000);
     assert.equal((await product(superadmin, id, data.b2)).salePriceCents, 12075);
-    assert.equal((await cashier.put(`/api/products/${id}/price`, { salePrice: '99.99' })).status, 200);
+    assert.equal((await cashier.put(`/api/products/${id}`, { ...base, salePrice: '99.99' })).status, 200);
     assert.equal((await product(superadmin, id, data.b1)).salePriceCents, 9999);
-    assert.equal((await superadmin.put(`/api/products/${id}/price`, { branchId: data.b1, salePrice: '' })).status, 422);
+    assert.equal((await product(superadmin, id, data.b2)).salePriceCents, 12075);
   });
 
   test('el cajero crea y edita productos de su sucursal pero no administra', async () => {

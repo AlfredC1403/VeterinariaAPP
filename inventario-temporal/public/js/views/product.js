@@ -3,7 +3,7 @@ import { h } from '../ui/dom.js';
 import { errorState, loadingState } from '../ui/states.js';
 import { pagination } from '../ui/pagination.js';
 import { can, session } from '../state.js';
-import { openEntryModal, openOutputModal, openPriceModal, openProductModal } from './forms.js';
+import { openEntryModal, openOutputModal, openProductModal } from './forms.js';
 import { operationsList } from './operations.js';
 import { dataTable, expiryChip, money, pageHead, qty } from './common.js';
 
@@ -42,9 +42,7 @@ export async function renderProduct(container, { params }) {
   const actions = [
     can('products.edit')
       ? h('button', { type: 'button', class: 'btn', onclick: () => openProductModal({ product, onDone: reload }) }, 'Editar producto')
-      : can('prices.edit')
-        ? h('button', { type: 'button', class: 'btn', onclick: () => openPriceModal({ product, onDone: reload }) }, 'Cambiar precio')
-        : null,
+      : null,
     can('inventory.output')
       ? h(
           'button',

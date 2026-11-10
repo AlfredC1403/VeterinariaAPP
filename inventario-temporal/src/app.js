@@ -1,7 +1,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { can, resolveBranch } from './domain/permissions.js';
+import { PERMISSIONS, can, resolveBranch } from './domain/permissions.js';
 import { ENTRY_REASONS, OUTPUT_REASONS, UNITS, ValidationError, cleanText } from './domain/validation.js';
 import { withTransaction } from './db/pool.js';
 import { HttpError, createRouter, pageResult, parseCookies, parsePage, readJson, sendCsv, sendJson, serializeCookie } from './http/http.js';
@@ -21,7 +21,7 @@ import {
 } from './services/catalog.js';
 import { inventoryCsv, operationsCsv } from './services/export.js';
 import { listOperations, registerEntry, registerOutput, voidOperation } from './services/inventory.js';
-import { createProduct, getProduct, inventoryAlerts, listInventory, offlineCatalog, setPrice, updateProduct } from './services/products.js';
+import { createProduct, getProduct, inventoryAlerts, listInventory, offlineCatalog, updateProduct } from './services/products.js';
 import { login, logout, resolveSession } from './services/sessions.js';
 import { createUser, listUsers, setPassword, updateUser } from './services/users.js';
 
@@ -64,7 +64,7 @@ function buildRoutes() {
     if (requested && !can(user, 'branches.all') && requested !== user.branchId) {
       throw new HttpError(
         409,
-        'Este usuario ya no está asignado a la sucursal de esta operación, así que no se registró. Si hace falta, registrarla de nuevo en la sucursal actual.',
+        'La operación es de una sucursal que no es la de este usuario, así que no se registró. Si hace falta, registrarla en la sucursal del usuario.',
         { code: 'branch_changed' },
       );
     }
@@ -98,6 +98,8 @@ function buildRoutes() {
         branches,
         categories: await listCategories(ctx.pool),
         settings: await getSettings(ctx.pool),
+        // Solo para pestañas abiertas con la versión 0.2, que leen los permisos de aquí.
+        permissions: Object.fromEntries(PERMISSIONS.map((p) => [p, can(user, p)])),
         timeZone: ctx.config.timeZone,
         today: today(ctx),
         idleMinutes: ctx.config.sessionIdleMinutes,
@@ -153,14 +155,6 @@ function buildRoutes() {
     const body = await ctx.body();
     const branchId = await writeBranchFor(ctx, user, body.branchId);
     await tx(ctx, (db) => updateProduct(db, user, branchId, ctx.params.id, body));
-    return { body: { ok: true } };
-  });
-
-  r.put('/api/products/:id/price', async (ctx) => {
-    const user = requirePermission(ctx, 'prices.edit');
-    const body = await ctx.body();
-    const branchId = await writeBranchFor(ctx, user, body.branchId);
-    await tx(ctx, (db) => setPrice(db, user, branchId, ctx.params.id, body));
     return { body: { ok: true } };
   });
 

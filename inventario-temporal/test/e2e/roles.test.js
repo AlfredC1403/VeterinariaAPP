@@ -73,7 +73,7 @@ test('el administrador ve todas las sucursales y no tiene botones para registrar
   assert.equal(await page.getByRole('columnheader', { name: 'Acciones' }).count(), 0);
   await page.getByRole('link', { name: 'Desparasitante' }).click();
   await page.getByRole('heading', { name: 'Desparasitante' }).waitFor();
-  assert.equal(await page.getByRole('button', { name: /Editar producto|Cambiar precio|Registrar/ }).count(), 0);
+  assert.equal(await page.getByRole('button', { name: /Editar producto|Registrar/ }).count(), 0);
   await page.getByRole('cell', { name: 'Compra' }).waitFor();
   assert.equal(await page.getByRole('button', { name: 'Anular' }).count(), 0);
 
@@ -86,6 +86,7 @@ test('el administrador ve todas las sucursales y no tiene botones para registrar
   assert.equal(await page.getByRole('navigation', { name: 'Secciones de administración' }).count(), 0);
   assert.equal(await page.getByRole('button', { name: 'Nuevo usuario' }).count(), 0);
   await page.getByRole('cell', { name: 'Entrada de inventario' }).first().waitFor();
+  assert.doesNotMatch(await page.locator('main').innerText(), /null|undefined/);
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -107,6 +108,7 @@ test('el superadmin crea el administrador del dueño y un cajero con su sucursal
     const dialog = page.getByRole('dialog', { name: 'Nuevo usuario' });
     await dialog.getByLabel('Nombre de la persona').fill(user.fullName);
     await dialog.getByLabel('Usuario para entrar').fill(user.username);
+    await dialog.getByText('Administrador: solo consulta todas las sucursales.', { exact: false }).waitFor();
     await dialog.getByRole('combobox', { name: 'Rol' }).click();
     await page.getByRole('option', { name: user.role, exact: true }).click();
     const branch = dialog.getByRole('combobox', { name: 'Sucursal' });
@@ -128,6 +130,21 @@ test('el superadmin crea el administrador del dueño y un cajero con su sucursal
     { username: 'caja.b', role: 'cashier', branch_id: data.b2 },
     { username: 'dueno.web', role: 'admin', branch_id: null },
   ]);
+
+  // El último superadmin no se desactiva, y el aviso sale junto a la casilla que se cambió.
+  await page
+    .getByRole('row')
+    .filter({ hasText: 'super' })
+    .filter({ hasText: 'Superadmin' })
+    .first()
+    .getByRole('button', { name: 'Editar' })
+    .click();
+  const edit = page.getByRole('dialog', { name: /Editar usuario/ });
+  await edit.getByRole('checkbox', { name: 'Usuario activo' }).click();
+  await edit.getByRole('button', { name: 'Guardar cambios' }).click();
+  const activeBlock = edit.locator('.span-2').filter({ has: page.getByRole('checkbox', { name: 'Usuario activo' }) });
+  await activeBlock.getByText('Tiene que quedar al menos un superadmin activo.').waitFor();
+  assert.equal(await edit.getByText('Tiene que quedar al menos un superadmin activo.').count(), 1);
   assert.deepEqual(errors, []);
   await context.close();
 });

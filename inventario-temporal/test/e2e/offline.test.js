@@ -294,3 +294,29 @@ test('con el servidor caído detrás de nginx (502) la app abre y guarda como si
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('si el rol cambia mientras estaba sin conexión, al volver internet la barra se ajusta y sigue mostrando lo que quedó sin subir', async () => {
+  await productWithStock('Collar rol cambiado', '5');
+  const { page, context, errors } = await openReadyPage();
+  await context.setOffline(true);
+  await page.reload();
+  await page.getByText(/^Sin conexión con el servidor\. Las entradas y salidas se guardan en este navegador/).waitFor();
+  await page.keyboard.press('Alt+E');
+  const entry = page.getByRole('dialog', { name: 'Registrar entrada' });
+  await pickProduct(page, entry, 'Collar rol cambiado');
+  await entry.getByLabel(/Cantidad/).fill('1');
+  await entry.getByRole('button', { name: 'Guardar entrada' }).click();
+  await indicator(page, '1 pendiente').waitFor();
+  await db.pool.query(`UPDATE users SET role = 'admin' WHERE username = 'caja'`);
+  try {
+    await context.setOffline(false);
+    const nav = page.getByRole('navigation', { name: 'Secciones' });
+    await nav.getByRole('link', { name: 'Auditoría' }).waitFor();
+    assert.equal(await page.getByRole('button', { name: /Registrar (entrada|salida)/ }).count(), 0);
+    await page.getByRole('button', { name: /Estado de sincronización: 1 (pendiente|con error)/ }).waitFor();
+  } finally {
+    await db.pool.query(`UPDATE users SET role = 'cashier' WHERE username = 'caja'`);
+  }
+  assert.deepEqual(errors, []);
+  await context.close();
+});
