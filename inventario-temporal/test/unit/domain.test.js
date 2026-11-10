@@ -169,7 +169,16 @@ test('la hora real de una operación sin conexión: hasta 5 minutos adelantada y
   assert.equal(validateOccurredAt('2026-11-03T18:00:00.000Z', now).ok, true);
   assert.match(validateOccurredAt('2026-11-10T18:05:01.000Z', now).error, /adelantada/);
   assert.match(validateOccurredAt('2026-11-03T17:59:59.000Z', now).error, /más de 7 días/);
-  for (const bad of ['2026-11-10', 'ayer', '2026-13-40T10:00:00Z', 12345, '2026-11-10 10:00:00']) {
+  for (const bad of [
+    '2026-11-10',
+    'ayer',
+    '2026-13-40T10:00:00Z',
+    12345,
+    '2026-11-10 10:00:00',
+    '2026-11-31T10:00:00Z',
+    '2026-11-10T24:00:00Z',
+    '2026-11-10T10:60:00Z',
+  ]) {
     assert.match(validateOccurredAt(bad, now).error, /no es válida/);
   }
 });

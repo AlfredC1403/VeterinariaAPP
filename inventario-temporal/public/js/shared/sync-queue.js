@@ -1,5 +1,7 @@
 // Cola de entradas y salidas registradas sin conexión. El almacenamiento se inyecta
 // (IndexedDB en el navegador, memoria en las pruebas) y debe ofrecer all(), put(item) y delete(id).
+// Varias pestañas comparten el almacenamiento: `withLock` hace que solo una envíe a la vez y
+// `channel` (un BroadcastChannel) avisa a las demás de cada cambio.
 import { parseQuantity } from './quantity.js';
 
 export const QUEUE_ENDPOINTS = { entry: '/api/operations/entry', output: '/api/operations/output' };
@@ -16,14 +18,21 @@ export function classifyFailure(error) {
   return 'failed';
 }
 
+// Un rechazo por la existencia o por un producto desactivado se puede resolver y reintentar;
+// uno por la hora, la sucursal o un permiso no cambia aunque se vuelva a enviar.
+export function isRetryable(error) {
+  return error?.status === 422 && !error.fields?.occurredAt;
+}
+
 export function failureMessage(error) {
   const fieldMessages = Object.values(error?.fields ?? {}).filter(Boolean);
   if (fieldMessages.length) return fieldMessages.join(' ');
   return error?.message || DEFAULT_ERROR;
 }
 
-export function sortQueue(items) {
-  return [...items].sort((a, b) => a.seq - b.seq);
+// Dos pestañas pueden dar el mismo número a la vez; entonces decide la hora de registro.
+function sortQueue(items) {
+  return [...items].sort((a, b) => a.seq - b.seq || a.recordedAt.localeCompare(b.recordedAt) || a.id.localeCompare(b.id));
 }
 
 export function queueCounts(items, userId) {
@@ -59,12 +68,28 @@ export function pendingStockChange(items, { productId, branchId }) {
   return change;
 }
 
-export function createSyncQueue({ store, send }) {
+// Operaciones guardadas agrupadas por usuario, para avisar en la pantalla de entrada.
+export function waitingByUser(items) {
+  const groups = new Map();
+  for (const item of items) {
+    const group = groups.get(item.userId) ?? { userName: item.summary.userName, count: 0 };
+    group.count += 1;
+    groups.set(item.userId, group);
+  }
+  return [...groups.values()];
+}
+
+export function createSyncQueue({ store, send, withLock = (work) => work(), channel = null }) {
   const listeners = new Set();
   let paused = false;
   let running = null;
 
-  const notify = () => listeners.forEach((listener) => listener());
+  const notifyHere = () => listeners.forEach((listener) => listener());
+  const notify = () => {
+    notifyHere();
+    channel?.postMessage('changed');
+  };
+  channel?.addEventListener('message', notifyHere);
 
   async function list() {
     return sortQueue(await store.all());
@@ -111,7 +136,7 @@ export function createSyncQueue({ store, send }) {
           notify();
           return { ...result, status: 'paused' };
         }
-        await store.put({ ...item, status: QUEUE_STATUS.error, error: failureMessage(error) });
+        await store.put({ ...item, status: QUEUE_STATUS.error, error: failureMessage(error), retryable: isRetryable(error) });
         result.failed += 1;
         notify();
         continue;
@@ -130,30 +155,26 @@ export function createSyncQueue({ store, send }) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    get paused() {
-      return paused;
-    },
-    get running() {
-      return running !== null;
-    },
     resume() {
       paused = false;
     },
     sync(userId) {
       if (paused) return Promise.resolve({ status: 'paused', sent: 0, failed: 0 });
-      if (!running) running = run(userId).finally(() => (running = null));
+      if (!running) running = withLock(() => run(userId)).finally(() => (running = null));
       return running;
     },
     async retry(id) {
       const item = await find(id);
-      if (!item || item.status !== QUEUE_STATUS.error) return false;
-      await store.put({ ...item, status: QUEUE_STATUS.pending, error: null });
+      if (!item || item.status !== QUEUE_STATUS.error || !item.retryable) return false;
+      await store.put({ ...item, status: QUEUE_STATUS.pending, error: null, retryable: false });
       notify();
       return true;
     },
-    async discard(id) {
+    // Las pendientes solo se descartan con includePending: el administrador lo hace con las de
+    // un usuario que ya no va a volver a entrar en este equipo.
+    async discard(id, { includePending = false } = {}) {
       const item = await find(id);
-      if (!item || item.status !== QUEUE_STATUS.error) return false;
+      if (!item || (item.status !== QUEUE_STATUS.error && !includePending)) return false;
       await store.delete(id);
       notify();
       return true;

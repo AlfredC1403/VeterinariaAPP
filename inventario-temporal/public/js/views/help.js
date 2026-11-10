@@ -1,5 +1,6 @@
 import { h } from '../ui/dom.js';
 import { session } from '../state.js';
+import { OCCURRED_AT_MAX_AGE_DAYS, OCCURRED_AT_MAX_FUTURE_MINUTES } from '../shared/constants.js';
 
 const capture = (text) => h('p', { class: 'capture-mark' }, `[Captura pendiente: ${text}]`);
 const p = (...children) => h('p', {}, ...children);
@@ -98,7 +99,7 @@ export function renderHelp(container) {
         {},
         li('Hacer clic en Registrar entrada, en Inicio, en la fila del producto o en su detalle.'),
         li(
-          'Escribir la cantidad. En productos por fracción admite hasta 3 decimales, separados con punto: 2.5. La coma separa los miles, igual que en las pantallas: 1,500 son mil quinientos.',
+          'Escribir la cantidad. En productos por fracción admite hasta 3 decimales, separados con punto: 2.5. La coma separa los miles, igual que en las pantallas: 1,500 son mil quinientos. Una coma que no separa miles, como en 1,5, se marca como error para no guardar 15 por equivocación; lo mismo vale para el costo y el precio.',
         ),
         li(
           'Escribir el lote y la fecha de vencimiento si el producto los lleva. La fecha se escribe como aaaa-mm-dd o se elige con el botón Calendario.',
@@ -176,13 +177,20 @@ export function renderHelp(container) {
           'Sin conexión, el buscador de productos usa el catálogo que este equipo guardó la última vez que hubo internet. La existencia que muestra es la de ese momento, sumando y restando lo que falta subir.',
         ),
         li(
+          'El catálogo se guarda por sucursal, al abrirla con internet. Si el administrador cambia a una sucursal que nunca abrió en este equipo, el buscador lo avisa y sin internet no se puede registrar en ella. Los productos desactivados no se guardan, así que sin internet no aparecen aunque esté marcado Incluir productos desactivados.',
+        ),
+        li(
           'Si una salida pide más de lo que hay según lo guardado, el formulario lo avisa pero deja guardarla. Al subirla, el servidor revisa la existencia real y sigue descontando primero del lote que vence antes.',
         ),
         li(
-          'Si la página se recarga o el navegador se cierra sin internet, la herramienta vuelve a abrir con el último usuario que entró en este equipo, con el aviso Sin conexión con el servidor.',
+          `Si la página se recarga o el navegador se cierra sin internet, la herramienta vuelve a abrir con el último usuario que entró en este equipo, con el aviso Sin conexión con el servidor, siempre que no hayan pasado ${session.me.idleMinutes} minutos sin usarla.`,
         ),
         li(
-          'Sin internet solo se puede registrar entradas y salidas, ver el inventario guardado en este equipo y revisar lo que falta subir. Crear o editar productos, cambiar precios, anular, ver movimientos y la administración necesitan conexión; esas pantallas lo avisan, y un formulario abierto conserva lo escrito para volver a guardar cuando regrese el internet.',
+          `Sin internet la sesión también se cierra sola después de ${session.me.idleMinutes} minutos sin usar la herramienta, y para volver a entrar hace falta internet. Lo que falta subir se conserva.`,
+        ),
+        li('Si el servidor no responde (por ejemplo, mientras se reinicia), la herramienta funciona igual que sin internet.'),
+        li(
+          'Sin internet solo se pueden registrar entradas y salidas, ver el inventario guardado en este equipo y revisar lo que falta subir. Crear o editar productos, cambiar precios, anular, ver movimientos y la administración necesitan conexión; esas pantallas lo avisan, y un formulario abierto conserva lo escrito para volver a guardar cuando regrese el internet.',
         ),
         li('Para entrar por primera vez en un equipo hace falta internet.'),
       ),
@@ -205,19 +213,30 @@ export function renderHelp(container) {
         ),
       ),
       p(
-        'Al hacer clic en el botón se abre la lista con el tipo, el producto, la cantidad, la hora en que se registró, el estado y el mensaje del servidor. Para una operación con error:',
+        'Al subirse lo pendiente aparece un solo aviso con lo que se subió y lo que no; con la lista abierta no aparece, porque la lista ya lo muestra.',
+      ),
+      p(
+        'Al hacer clic en el botón se abre la lista con el tipo, el producto, la cantidad, la hora en que se registró y el estado; si hay operaciones con error, también el mensaje del servidor, y si hay de otro usuario, de quién son. Para una operación con error:',
       ),
       h(
         'ul',
         {},
-        li('Reintentar la vuelve a enviar. Sirve si se corrigió el problema, por ejemplo después de registrar la entrada que faltaba.'),
+        li(
+          'Reintentar la vuelve a enviar. Sirve si se corrigió el problema, por ejemplo después de registrar la entrada que faltaba o de activar el producto. No aparece cuando volver a enviarla no cambia nada: una hora adelantada, una operación de hace demasiados días o una sucursal que ya no es la del usuario.',
+        ),
         li('Descartar la borra de este navegador sin subirla. Pide confirmar antes.'),
+      ),
+      p(
+        'Las operaciones de otro usuario solo se ven. El administrador puede descartarlas, por ejemplo si ese usuario se desactivó y ya no va a entrar; la confirmación dice de quién son.',
+      ),
+      p(
+        'Si al cajero lo cambian de sucursal antes de que se suba lo que registró sin internet, esas operaciones quedan con error y no se aplican en la sucursal nueva. Si hace falta, se registran de nuevo.',
       ),
       p(
         'En Movimientos, una operación registrada sin conexión muestra la hora en que se hizo y, debajo, la hora en que se subió. Los filtros de fecha y la descarga en CSV usan la hora en que se hizo.',
       ),
       p(
-        'El servidor no acepta operaciones con una hora adelantada más de 5 minutos ni registradas hace más de 7 días; quedan con error y el mensaje dice qué hacer.',
+        `El servidor no acepta operaciones con una hora adelantada más de ${OCCURRED_AT_MAX_FUTURE_MINUTES} minutos ni registradas hace más de ${OCCURRED_AT_MAX_AGE_DAYS} días; quedan con error y el mensaje dice qué hacer.`,
       ),
       capture('lista de operaciones sin subir con una salida con error'),
 
@@ -229,7 +248,10 @@ export function renderHelp(container) {
         'Al cerrar sesión con operaciones sin subir, la herramienta avisa y las conserva: se suben cuando ese mismo usuario vuelva a entrar en este equipo. Si entra otra persona, las de la primera esperan.',
       ),
       p(
-        'Si la sesión venció mientras no había internet, al volver la conexión aparece la pantalla de entrada; al entrar de nuevo con el mismo usuario se sube lo pendiente.',
+        'Si la sesión venció mientras no había internet, o si el navegador se cerró sin internet, al volver la conexión puede aparecer la pantalla de entrada; al entrar de nuevo con el mismo usuario se sube lo pendiente. La pantalla de entrada avisa cuántas operaciones esperan y de quién son.',
+      ),
+      p(
+        'Cerrar sesión sin internet también funciona: la sesión se termina en el servidor apenas vuelve la conexión, antes de que alguien pueda usarla, y para entrar de nuevo hace falta internet.',
       ),
 
       h('h2', {}, 'Atajos de teclado'),

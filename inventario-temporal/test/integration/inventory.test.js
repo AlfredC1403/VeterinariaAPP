@@ -158,12 +158,16 @@ describe('anulaciones', () => {
 });
 
 describe('sucursales y permisos', () => {
-  test('el cajero solo ve y mueve su sucursal aunque pida otra', async () => {
+  test('el cajero solo ve su sucursal aunque pida otra, y no puede mover otra', async () => {
     const id = await createProduct(admin, data.b2);
     await entry(admin, { branchId: data.b2, productId: id, quantity: '7', expiresOn: '2027-01-01' });
     const seen = await product(cashier, id, data.b2);
     assert.equal(seen.stock, 0);
-    await entry(cashier, { branchId: data.b2, productId: id, quantity: '1', expiresOn: '2027-01-01' });
+    const res = await entry(cashier, { branchId: data.b2, productId: id, quantity: '1', expiresOn: '2027-01-01' });
+    assert.equal(res.status, 409);
+    assert.equal(res.data.code, 'branch_changed');
+    assert.equal((await cashier.put(`/api/products/${id}/price`, { branchId: data.b2, salePrice: '1' })).status, 409);
+    assert.equal((await entry(cashier, { branchId: data.b1, productId: id, quantity: '1', expiresOn: '2027-01-01' })).status, 201);
     assert.equal((await product(admin, id, data.b2)).stock, 7000);
     assert.equal((await product(admin, id, data.b1)).stock, 1000);
   });

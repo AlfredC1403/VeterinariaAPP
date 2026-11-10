@@ -36,7 +36,11 @@ function productSearch() {
     } catch (error) {
       if (!error.offline) throw error;
       const catalog = await cachedCatalog(session.branchId);
-      if (!catalog) throw error;
+      if (!catalog) {
+        error.searchMessage =
+          'Sin conexión, y este equipo no tiene guardados los productos de esta sucursal. Para registrar sin internet, abrir antes esta sucursal con conexión.';
+        throw error;
+      }
       return filterCatalog(catalog.items, { q })
         .slice(0, SEARCH_LIMIT)
         .map((p) => productOption({ ...p, fromCache: true }));
@@ -52,7 +56,7 @@ async function saveOffline(modal, { kind, body, product, quantity }) {
       branchId: body.branchId,
       userId: session.me.user.id,
       body,
-      summary: { productName: product.name, unit: product.unit, quantity },
+      summary: { productName: product.name, unit: product.unit, quantity, userName: session.me.user.fullName },
       recordedAt: new Date().toISOString(),
     });
   } catch {

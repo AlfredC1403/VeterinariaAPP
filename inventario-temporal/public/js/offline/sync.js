@@ -7,6 +7,8 @@ export const SYNC_INTERVAL_MS = 30_000;
 export const queue = createSyncQueue({
   store: queueStore,
   send: (item) => api(QUEUE_ENDPOINTS[item.kind], { method: 'POST', body: item.body }),
+  withLock: navigator.locks ? (work) => navigator.locks.request('inventario-sync', work) : undefined,
+  channel: typeof BroadcastChannel === 'function' ? new BroadcastChannel('inventario-queue') : null,
 });
 
 // Si el navegador no deja leer IndexedDB, la app sigue funcionando con conexión.
@@ -62,5 +64,39 @@ export async function clearOfflineCache() {
     await cacheStore.clear();
   } catch {
     // Nada que borrar si el navegador no permite IndexedDB.
+  }
+}
+
+// Última vez que se usó la herramienta en este equipo, para cerrar la sesión por inactividad sin conexión.
+export async function saveLastActivity(time) {
+  try {
+    await cacheStore.set('lastActivityAt', time);
+  } catch {
+    // Sin IndexedDB tampoco se puede entrar sin conexión.
+  }
+}
+
+export async function lastActivity() {
+  try {
+    return (await cacheStore.get('lastActivityAt')) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+// Cierre de sesión hecho sin conexión: se envía al servidor antes de volver a usar la sesión.
+export async function setPendingLogout(pending) {
+  try {
+    await (pending ? cacheStore.set('pendingLogout', true) : cacheStore.delete('pendingLogout'));
+  } catch {
+    // Sin IndexedDB no se pudo entrar sin conexión, así que no hay sesión que reutilizar.
+  }
+}
+
+export async function hasPendingLogout() {
+  try {
+    return (await cacheStore.get('pendingLogout')) === true;
+  } catch {
+    return false;
   }
 }

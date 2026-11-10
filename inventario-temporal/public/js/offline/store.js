@@ -50,9 +50,11 @@ export const queueStore = {
   delete: (id) => run(QUEUE, 'readwrite', (store) => store.delete(id)),
 };
 
-// Datos para abrir la app sin conexión: el usuario (`me`) y el catálogo de cada sucursal.
+// Datos para abrir la app sin conexión: el usuario (`me`), el catálogo de cada sucursal,
+// la hora del último uso y si quedó un cierre de sesión por enviar.
 export const cacheStore = {
   get: (key) => run(CACHE, 'readonly', (store) => store.get(key)),
   set: (key, value) => run(CACHE, 'readwrite', (store) => store.put(value, key)),
+  delete: (key) => run(CACHE, 'readwrite', (store) => store.delete(key)),
   clear: () => run(CACHE, 'readwrite', (store) => store.clear()),
 };

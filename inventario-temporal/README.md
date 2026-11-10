@@ -44,7 +44,7 @@ Escucha en `http://localhost:3000`. Las migraciones de `migrations/` se aplican 
 
 ## Trabajo sin conexión
 
-Las entradas y salidas registradas sin internet se guardan en IndexedDB del navegador y se suben solas al volver la conexión (al cargar la app, al iniciar sesión, al volver el internet y cada 30 segundos mientras haya pendientes). El service worker (`public/sw.js`) guarda los archivos de la app; el servidor le agrega la lista de archivos y una versión calculada con su contenido, así cada cambio publicado reemplaza la caché. Las llamadas a `/api/` nunca se guardan en esa caché.
+Las entradas y salidas registradas sin internet se guardan en IndexedDB del navegador y se suben solas al volver la conexión (al cargar la app, al iniciar sesión, al volver el internet y cada 30 segundos mientras haya pendientes). El service worker (`public/sw.js`) guarda los archivos de la app; el servidor le agrega la lista de archivos y una versión calculada con su contenido, así cada cambio publicado reemplaza la caché. Las llamadas a `/api/` nunca se guardan en esa caché. Un 502, 503 o 504 (nginx con la app detenida) cuenta como sin conexión: la app abre la copia guardada y encola las operaciones. Sin conexión, la sesión se cierra por inactividad en el navegador con los mismos minutos que en el servidor (`SESSION_IDLE_MINUTES`), y un cierre de sesión hecho sin conexión se envía al servidor antes de volver a usar la sesión.
 
 El service worker solo funciona en `https://` o en `localhost`. Lo pendiente vive solo en el navegador de cada equipo: es una excepción a RD-31 registrada en [../docs/excepciones.md](../docs/excepciones.md).
 

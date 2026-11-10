@@ -166,6 +166,25 @@ describe('hora real de las operaciones registradas sin conexión', () => {
     assert.deepEqual(dates, [...dates].sort(), 'el CSV va en orden de fecha real');
   });
 
+  test('una salida guardada sin conexión no se aplica si el cajero cambió de sucursal antes de subirla', async () => {
+    const id = await createProduct();
+    await entry({ productId: id, quantity: '2' });
+    await admin.post('/api/operations/entry', { id: newId(), branchId: data.b2, productId: id, quantity: '2', reason: 'Compra' });
+    const pending = { id: newId(), branchId: data.b1, productId: id, quantity: '0.5', reason: 'Venta', occurredAt: ago(MINUTE) };
+    const cashierUser = { username: 'caja', fullName: 'Cajero A', role: 'cashier' };
+    const moved = await admin.put(`/api/users/${data.cashierId}`, { ...cashierUser, branchId: data.b2 });
+    assert.equal(moved.status, 200, JSON.stringify(moved.data));
+    try {
+      const res = await output(pending);
+      assert.equal(res.status, 409);
+      assert.match(res.data.error, /ya no está asignado a la sucursal/);
+      assert.equal((await admin.get(`/api/products/${id}?branchId=${data.b1}`)).data.stock, 2000);
+      assert.equal((await admin.get(`/api/products/${id}?branchId=${data.b2}`)).data.stock, 2000);
+    } finally {
+      await admin.put(`/api/users/${data.cashierId}`, { ...cashierUser, branchId: data.b1 });
+    }
+  });
+
   test('las anulaciones no aceptan hora: siempre usan la del servidor', async () => {
     const id = await createProduct();
     const e = await entry({ productId: id, quantity: '1', occurredAt: ago(DAY) });

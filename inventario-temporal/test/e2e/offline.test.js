@@ -42,9 +42,10 @@ async function stock(productId) {
 }
 
 // Entra y espera a que el service worker controle la página y el catálogo quede guardado.
-async function openReadyPage() {
+async function openReadyPage({ beforeOpen } = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
+  await beforeOpen?.(page);
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto(server.baseUrl);
@@ -154,6 +155,8 @@ test('una salida sin conexión que al subirse ya no tiene existencia queda con e
   assert.equal(meanwhile.status, 201);
 
   await context.setOffline(false);
+  await page.getByText('1 operación no se pudo subir.', { exact: false }).waitFor();
+  assert.equal(await page.locator('.toast-error').count(), 1);
   await indicator(page, '1 con error').click();
   const panel = page.getByRole('dialog', { name: 'Operaciones sin subir' });
   const row = panel.getByRole('row').filter({ hasText: 'Jarabe sin conexión' });
@@ -186,5 +189,108 @@ test('sin conexión y sin haber entrado antes en el equipo, avisa que hace falta
   await context.setOffline(true);
   await page.reload();
   await page.getByText('Sin conexión con el servidor. Para entrar en este equipo hace falta internet.').waitFor();
+  await context.close();
+});
+
+async function openSessions() {
+  const { rows } = await db.pool.query(
+    `SELECT count(*)::int AS n FROM sessions s JOIN users u ON u.id = s.user_id WHERE u.username = 'caja' AND s.ended_at IS NULL`,
+  );
+  return rows[0].n;
+}
+
+test('sin conexión la sesión se cierra por inactividad y no se puede volver a entrar sin internet', async () => {
+  const { page, context, errors } = await openReadyPage({ beforeOpen: (p) => p.clock.install() });
+  await context.setOffline(true);
+  await page.clock.fastForward('29:00');
+  await indicator(page, 'Sincronizado').waitFor();
+  await page.clock.fastForward('02:00');
+  await page.getByText('La sesión terminó por inactividad. Iniciar sesión de nuevo.').waitFor();
+  await page.reload();
+  await page.getByText('Sin conexión con el servidor. Para entrar en este equipo hace falta internet.').waitFor();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('al recargar sin conexión con la última actividad vencida, no entra con el usuario guardado', async () => {
+  const { page, context } = await openReadyPage();
+  await context.setOffline(true);
+  await page.evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const request = indexedDB.open('inventario');
+        request.onsuccess = () => {
+          const tx = request.result.transaction('cache', 'readwrite');
+          tx.objectStore('cache').put(Date.now() - 31 * 60_000, 'lastActivityAt');
+          tx.oncomplete = resolve;
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+  );
+  await page.reload();
+  await page.getByText('La sesión terminó por inactividad. Para entrar de nuevo hace falta internet.').waitFor();
+  assert.equal(await page.getByRole('button', { name: /Estado de sincronización/ }).count(), 0);
+  await context.close();
+});
+
+test('cerrar sesión sin conexión cierra la sesión del servidor al volver internet; el administrador ve y descarta lo pendiente de otro', async () => {
+  const productId = await productWithStock('Pipeta sin conexión', '4');
+  const { page, context, errors } = await openReadyPage();
+  const before = await openSessions();
+  await context.setOffline(true);
+  await page.keyboard.press('Alt+S');
+  const output = page.getByRole('dialog', { name: 'Registrar salida' });
+  await pickProduct(page, output, 'Pipeta sin conexión');
+  await output.getByLabel(/Cantidad/).fill('1');
+  await output.getByRole('button', { name: 'Guardar salida' }).click();
+  await indicator(page, '1 pendiente').waitFor();
+
+  await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+  const confirm = page.getByRole('dialog', { name: 'Cerrar sesión' });
+  await confirm.getByText('Queda 1 operación de Cajero A sin subir.', { exact: false }).waitFor();
+  await confirm.getByRole('button', { name: 'Cerrar sesión' }).click();
+  await page.getByText('En este navegador hay entradas o salidas sin subir: 1 operación de Cajero A.', { exact: false }).waitFor();
+  assert.equal(await openSessions(), before);
+
+  await context.setOffline(false);
+  await page.reload();
+  await page.getByLabel('Usuario').waitFor();
+  await page.waitForTimeout(300);
+  assert.equal(await page.getByRole('button', { name: /Estado de sincronización/ }).count(), 0);
+  assert.equal(await openSessions(), before - 1);
+
+  await page.getByLabel('Usuario').fill('admin');
+  await page.getByLabel('Contraseña').fill('admin12345');
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await indicator(page, '1 de otro usuario').click();
+  const panel = page.getByRole('dialog', { name: 'Operaciones sin subir' });
+  const row = panel.getByRole('row').filter({ hasText: 'Pipeta sin conexión' });
+  await row.getByText('Cajero A').waitFor();
+  await row.getByRole('button', { name: 'Descartar' }).click();
+  await row.getByText('Descartar esta salida de Cajero A: no se va a subir.').waitFor();
+  await row.getByRole('group', { name: 'Confirmar descarte' }).getByRole('button', { name: 'Descartar' }).click();
+  await panel.getByText('No hay operaciones sin subir.', { exact: false }).waitFor();
+  assert.equal(await stock(productId), '4.000');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('con el servidor caído detrás de nginx (502) la app abre y guarda como sin conexión', async () => {
+  const productId = await productWithStock('Gotas servidor caído', '5');
+  const { page, context, errors } = await openReadyPage();
+  await context.route('**/*', (route) => route.fulfill({ status: 502, contentType: 'text/html', body: '<html>502 Bad Gateway</html>' }));
+  await page.reload();
+  await page.getByText(/^Sin conexión con el servidor\. Las entradas y salidas se guardan en este navegador/).waitFor();
+  await page.keyboard.press('Alt+S');
+  const output = page.getByRole('dialog', { name: 'Registrar salida' });
+  await pickProduct(page, output, 'Gotas servidor caído');
+  await output.getByLabel(/Cantidad/).fill('2');
+  await output.getByRole('button', { name: 'Guardar salida' }).click();
+  await page.getByText('Salida guardada sin conexión. Se subirá al volver internet.').waitFor();
+  await context.unroute('**/*');
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await indicator(page, 'Sincronizado').waitFor();
+  assert.equal(await stock(productId), '3.000');
+  assert.deepEqual(errors, []);
   await context.close();
 });

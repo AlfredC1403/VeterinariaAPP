@@ -183,7 +183,7 @@ export async function renderInventory(container, { query }) {
     const notice = h(
       'p',
       { class: 'form-notice', role: 'status' },
-      `Sin conexión. Existencia guardada en este equipo el ${dateTime(catalog.savedAt)}; no incluye lo que falta subir. Los productos y su detalle necesitan conexión.`,
+      `Sin conexión. Existencia guardada en este equipo el ${dateTime(catalog.savedAt)}; no incluye lo que falta subir. Los productos y su detalle necesitan conexión.${inactive ? ' Los productos desactivados no se guardan en el equipo, así que no aparecen.' : ''}`,
     );
     if (data.total === 0) {
       results.replaceChildren(

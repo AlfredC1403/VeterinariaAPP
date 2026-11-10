@@ -1,4 +1,5 @@
 import { h, uid } from './dom.js';
+import { moveToastsInto, moveToastsOut } from './toast.js';
 
 let current = null;
 
@@ -44,6 +45,7 @@ export function openModal({
   const previousFocus = document.activeElement;
 
   const formError = h('div', { class: 'form-error', role: 'alert', hidden: true });
+  const toasts = h('div', { class: 'modal-toasts', role: 'status', 'aria-live': 'polite' });
   const submit = onSubmit ? h('button', { type: 'submit', class: `btn ${danger ? 'btn-danger' : 'btn-primary'}` }, submitLabel) : null;
   const cancel = h('button', { type: 'button', class: 'btn', onclick: () => requestClose() }, onSubmit ? 'Cancelar' : 'Cerrar');
   const keepEditing = h('button', { type: 'button', class: 'btn btn-small', onclick: () => hideDiscard() }, 'Seguir editando');
@@ -62,6 +64,7 @@ export function openModal({
     'form',
     { class: `modal modal-${size}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId, novalidate: true },
     h('div', { class: 'modal-head' }, h('h2', { id: titleId }, title)),
+    toasts,
     discard,
     h('div', { class: 'modal-body stack' }, formError, body),
     h('div', { class: 'modal-foot' }, cancel, submit),
@@ -88,6 +91,7 @@ export function openModal({
 
   function close() {
     if (!current) return;
+    moveToastsOut(toasts);
     backdrop.remove();
     document.removeEventListener('keydown', onKeys);
     current = null;
@@ -165,6 +169,7 @@ export function openModal({
 
   document.addEventListener('keydown', onKeys);
   document.body.append(backdrop);
+  moveToastsInto(toasts);
   current = api;
   focusFirst();
   return api;

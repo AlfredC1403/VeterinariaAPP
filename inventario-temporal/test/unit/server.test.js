@@ -108,8 +108,11 @@ test('el service worker lleva la lista de archivos de la app y una versión que 
     assert.deepEqual(first.files, ['/index.html', '/js/main.js']);
     const source = await serviceWorkerSource(dir);
     assert.equal(source, `const VERSION = "${first.version}";\nconst FILES = ["/index.html","/js/main.js"];\n`);
+    assert.equal(await serviceWorkerSource(dir), source);
     await writeFile(join(dir, 'js', 'main.js'), 'export const cambio = 1;');
-    assert.notEqual((await shellManifest(dir)).version, first.version);
+    const changed = await shellManifest(dir);
+    assert.notEqual(changed.version, first.version);
+    assert.match(await serviceWorkerSource(dir), new RegExp(changed.version));
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

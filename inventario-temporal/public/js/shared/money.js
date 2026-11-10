@@ -1,15 +1,17 @@
 // Dinero en centavos enteros.
+import { withoutThousands } from './number-text.js';
 
 const MONEY_PATTERN = /^(\d{1,12})(?:\.(\d{1,2}))?$/;
 
 export function parseMoney(input, { required = true } = {}) {
-  const text = String(input ?? '')
+  const raw = String(input ?? '')
     .trim()
-    .replace(/^L\s*/i, '')
-    .replaceAll(',', '');
-  if (text === '') {
+    .replace(/^L\s*/i, '');
+  if (raw === '') {
     return required ? { ok: false, error: 'Ingresar el monto.' } : { ok: true, value: null };
   }
+  const text = withoutThousands(raw);
+  if (text === null) return { ok: false, error: 'La coma solo separa miles, por ejemplo 1,250.00. Para los centavos usar punto: 125.50.' };
   const match = MONEY_PATTERN.exec(text);
   if (!match) {
     return { ok: false, error: 'El monto tiene que ser un número con hasta 2 decimales, por ejemplo 125.50.' };

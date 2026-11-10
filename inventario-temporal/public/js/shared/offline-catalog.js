@@ -1,12 +1,6 @@
-// Búsqueda y filtros sobre el catálogo guardado en el navegador, con las mismas reglas
-// que la lista de inventario del servidor.
-
-function normalize(text) {
-  return String(text ?? '')
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '');
-}
+// Búsqueda y filtros sobre el catálogo guardado en el navegador. Como el buscador de las
+// listas desplegables, ignora mayúsculas y tildes (el servidor solo ignora mayúsculas).
+import { normalizeText } from './text.js';
 
 const STATUS_TESTS = {
   all: () => true,
@@ -18,11 +12,11 @@ const STATUS_TESTS = {
 };
 
 export function filterCatalog(items, { q = '', categoryId = null, status = 'all' } = {}) {
-  const query = normalize(q.trim());
+  const query = normalizeText(q.trim());
   const matchesStatus = STATUS_TESTS[status] ?? STATUS_TESTS.all;
   return items.filter(
     (p) =>
-      (!query || normalize(p.name).includes(query) || normalize(p.code).includes(query)) &&
+      (!query || normalizeText(p.name).includes(query) || normalizeText(p.code).includes(query)) &&
       (!categoryId || p.categoryId === categoryId) &&
       matchesStatus(p),
   );

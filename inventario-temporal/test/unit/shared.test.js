@@ -24,9 +24,18 @@ test('parseQuantity acepta enteros y hasta 3 decimales con punto', () => {
 test('parseQuantity toma la coma como separador de miles, igual que parseMoney y formatQuantity', () => {
   assert.deepEqual(parseQuantity('1,000'), { ok: true, value: 1_000_000 });
   assert.deepEqual(parseQuantity('1,500.25'), { ok: true, value: 1_500_250 });
-  assert.deepEqual(parseQuantity('2,5'), { ok: true, value: 25_000 });
-  assert.equal(parseMoney('2,5').value, 2500);
+  assert.deepEqual(parseQuantity('12,345,678.5'), { ok: true, value: 12_345_678_500 });
   assert.equal(parseQuantity(formatQuantity(1234567)).value, 1234567);
+  assert.equal(parseMoney('L 1,250.00').value, 125000);
+});
+
+test('una coma que no separa miles se rechaza en cantidades y montos, en vez de leer 1,5 como 15', () => {
+  for (const bad of ['1,5', '12,34', '2,5', '1,50', '1,5000', ',500', '1,500,', '1,,500', '1,500,00']) {
+    assert.match(parseQuantity(bad).error, /La coma solo separa miles/, bad);
+    assert.match(parseMoney(bad).error, /La coma solo separa miles/, bad);
+  }
+  assert.match(parseMoney('L 12,5').error, /Para los centavos usar punto: 125.50/);
+  assert.equal(parseQuantity('1,5', { allowFraction: false }).ok, false);
 });
 
 test('parseQuantity admite 0 solo si se pide (existencia mínima)', () => {
@@ -135,6 +144,11 @@ test('la auditoría muestra montos, cantidades, roles y tipos con el formato de 
   assert.equal(describeAuditValue({ lowStockMin: 2500, expiryRedDays: 30 }), 'existencia mínima: 2.5 · aviso rojo (días): 30');
   assert.equal(describeAuditValue({ otro: 'x' }), 'otro: x');
   assert.equal(describeAuditValue(null), '');
+  assert.equal(describeAuditValue({ occurredAt: '2026-11-10T17:30:00.000Z' }), 'registrada sin conexión el: 2026-11-10 11:30');
+  assert.equal(
+    describeAuditValue({ occurredAt: '2026-11-10T17:30:00.000Z' }, { timeZone: 'America/New_York' }),
+    'registrada sin conexión el: 2026-11-10 12:30',
+  );
 });
 
 test('fechas aaaa-mm-dd en la hora local de la sucursal', () => {

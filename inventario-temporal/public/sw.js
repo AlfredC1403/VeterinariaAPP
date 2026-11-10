@@ -22,19 +22,24 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Con conexión siempre se pide al servidor y se actualiza la copia; sin conexión se usa la copia.
+// Con conexión siempre se pide al servidor y se actualiza la copia; sin conexión, o si el servidor
+// responde con error (502 de nginx con la app caída), se usa la copia.
 // Las llamadas a /api/ no pasan por aquí: nunca se guardan en caché.
 async function networkFirst(request, key) {
   const cache = await caches.open(CACHE);
+  let response;
   try {
-    const response = await fetch(request);
-    if (response.ok) await cache.put(key, response.clone());
-    return response;
+    response = await fetch(request);
   } catch (error) {
     const cached = await cache.match(key);
     if (cached) return cached;
     throw error;
   }
+  if (response.ok) {
+    await cache.put(key, response.clone());
+    return response;
+  }
+  return (await cache.match(key)) ?? response;
 }
 
 self.addEventListener('fetch', (event) => {

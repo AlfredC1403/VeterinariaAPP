@@ -5,11 +5,12 @@ import {
   classifyFailure,
   createSyncQueue,
   failureMessage,
+  isRetryable,
   pendingStockChange,
   queueCounts,
   syncStatusLabel,
+  waitingByUser,
 } from '../../public/js/shared/sync-queue.js';
-import { filterCatalog, pageOf } from '../../public/js/shared/offline-catalog.js';
 
 function memoryStore() {
   const items = new Map();
@@ -40,19 +41,43 @@ function operation(overrides = {}) {
 }
 
 // `responses` asigna a cada id lo que contesta el servidor: undefined es 201, un Error se lanza.
-function setup(responses = {}) {
-  const store = memoryStore();
-  const sent = [];
+function setup(responses = {}, { store = memoryStore(), sent = [], ...options } = {}) {
   const queue = createSyncQueue({
     store,
+    ...options,
     send: async (item) => {
       sent.push(item.id);
+      await new Promise((resolve) => setTimeout(resolve, 1));
       const response = typeof responses[item.id] === 'function' ? responses[item.id]() : responses[item.id];
       if (response instanceof Error) throw response;
       return response ?? { id: item.id, duplicate: false };
     },
   });
   return { store, sent, queue };
+}
+
+// Lo que en el navegador hacen navigator.locks y BroadcastChannel entre pestañas.
+function sharedLock() {
+  let tail = Promise.resolve();
+  return (work) => {
+    const result = tail.then(work);
+    tail = result.catch(() => {});
+    return result;
+  };
+}
+
+function sharedChannel() {
+  const members = new Set();
+  return () => {
+    const handlers = new Set();
+    const member = {
+      postMessage: (data) => members.forEach((other) => other !== member && other.handlers.forEach((handler) => handler({ data }))),
+      addEventListener: (_, handler) => handlers.add(handler),
+      handlers,
+    };
+    members.add(member);
+    return member;
+  };
 }
 
 describe('cola de operaciones sin conexión', () => {
@@ -153,7 +178,6 @@ describe('cola de operaciones sin conexión', () => {
     await queue.add(operation({ id: 'a' }));
     await queue.add(operation({ id: 'b' }));
     assert.equal((await queue.sync('u1')).status, 'paused');
-    assert.equal(queue.paused, true);
     assert.equal((await queue.sync('u1')).status, 'paused');
     assert.deepEqual(sent, ['a']);
     expired = false;
@@ -180,10 +204,65 @@ describe('cola de operaciones sin conexión', () => {
     const [first, second] = await Promise.all([queue.sync('u1'), queue.sync('u1')]);
     assert.equal(first, second);
     assert.deepEqual(sent, ['a', 'b']);
-    assert.equal(queue.running, false);
+    assert.equal((await queue.sync('u1')).sent, 0);
   });
 
-  test('descartar solo borra las que tienen error', async () => {
+  test('dos pestañas con la misma cola no envían la misma operación dos veces', async () => {
+    const store = memoryStore();
+    const sent = [];
+    const withLock = sharedLock();
+    const tabA = setup({}, { store, sent, withLock }).queue;
+    const tabB = setup({}, { store, sent, withLock }).queue;
+    for (const id of ['a', 'b', 'c']) await tabA.add(operation({ id }));
+    const [resultA, resultB] = await Promise.all([tabA.sync('u1'), tabB.sync('u1')]);
+    assert.deepEqual(sent, ['a', 'b', 'c']);
+    assert.equal(resultA.sent + resultB.sent, 3);
+    assert.equal(store.items.size, 0);
+  });
+
+  test('sin el bloqueo entre pestañas la misma operación se enviaría dos veces', async () => {
+    const store = memoryStore();
+    const sent = [];
+    const tabA = setup({}, { store, sent }).queue;
+    const tabB = setup({}, { store, sent }).queue;
+    await tabA.add(operation({ id: 'a' }));
+    await Promise.all([tabA.sync('u1'), tabB.sync('u1')]);
+    assert.deepEqual(sent, ['a', 'a']);
+  });
+
+  test('dos pestañas que registran a la vez reciben el mismo número; el orden lo decide la hora de registro', async () => {
+    const store = memoryStore();
+    const sent = [];
+    const tabA = setup({}, { store, sent }).queue;
+    const tabB = setup({}, { store, sent }).queue;
+    await Promise.all([
+      tabA.add(operation({ id: 'tarde', recordedAt: '2026-11-10T15:00:02.000Z' })),
+      tabB.add(operation({ id: 'temprano', recordedAt: '2026-11-10T15:00:01.000Z' })),
+    ]);
+    const items = await tabA.list();
+    assert.equal(items[0].seq, items[1].seq);
+    await tabA.sync('u1');
+    assert.deepEqual(sent, ['temprano', 'tarde']);
+  });
+
+  test('cada cambio en una pestaña avisa a las demás', async () => {
+    const store = memoryStore();
+    const channel = sharedChannel();
+    const tabA = setup({ a: httpError(422, 'x') }, { store, channel: channel() }).queue;
+    const tabB = setup({}, { store, channel: channel() }).queue;
+    let seenInB = 0;
+    let seenInA = 0;
+    tabB.subscribe(() => (seenInB += 1));
+    tabA.subscribe(() => (seenInA += 1));
+    await tabA.add(operation({ id: 'a' }));
+    assert.equal(seenInB, 1);
+    await tabA.sync('u1');
+    assert.equal(seenInB, 2);
+    await tabB.retry('a');
+    assert.equal(seenInA, 3);
+  });
+
+  test('descartar solo borra las que tienen error, salvo que se pidan también las pendientes', async () => {
     const { queue } = setup({ a: httpError(422, 'Producto desactivado.') });
     await queue.add(operation({ id: 'a' }));
     await queue.add(operation({ id: 'b', userId: 'u2' }));
@@ -196,6 +275,30 @@ describe('cola de operaciones sin conexión', () => {
       (await queue.list()).map((i) => i.id),
       ['b'],
     );
+    assert.equal(await queue.discard('b', { includePending: true }), true);
+    assert.deepEqual(await queue.list(), []);
+  });
+
+  test('las rechazadas por la hora, la sucursal o un permiso no se pueden reintentar', async () => {
+    const { queue } = setup({
+      stock: httpError(422, 'x', { quantity: 'No hay suficiente existencia.' }),
+      old: httpError(422, 'x', { occurredAt: 'La operación se registró hace más de 7 días.' }),
+      branch: httpError(409, 'Este usuario ya no está asignado a la sucursal.'),
+      forbidden: httpError(403, 'Sin permiso.'),
+    });
+    for (const id of ['stock', 'old', 'branch', 'forbidden']) await queue.add(operation({ id }));
+    await queue.sync('u1');
+    assert.deepEqual(
+      (await queue.list()).map((i) => [i.id, i.retryable]),
+      [
+        ['stock', true],
+        ['old', false],
+        ['branch', false],
+        ['forbidden', false],
+      ],
+    );
+    assert.equal(await queue.retry('old'), false);
+    assert.equal(await queue.retry('stock'), true);
   });
 
   test('avisa a los suscriptores de cada cambio', async () => {
@@ -221,6 +324,26 @@ describe('clasificación de respuestas', () => {
     assert.equal(classifyFailure(undefined), 'retry-later');
     assert.equal(classifyFailure(httpError(401, 'x')), 'paused');
     for (const status of [400, 403, 404, 409, 422]) assert.equal(classifyFailure(httpError(status, 'x')), 'failed');
+  });
+
+  test('solo un rechazo por los datos de la operación se puede reintentar', () => {
+    assert.equal(isRetryable(httpError(422, 'x', { quantity: 'No hay suficiente existencia.' })), true);
+    assert.equal(isRetryable(httpError(422, 'x', { productId: 'El producto está desactivado.' })), true);
+    assert.equal(isRetryable(httpError(422, 'x', { occurredAt: 'adelantada' })), false);
+    for (const status of [400, 403, 404, 409]) assert.equal(isRetryable(httpError(status, 'x')), false, String(status));
+  });
+
+  test('agrupa lo guardado por usuario para la pantalla de entrada', () => {
+    const items = [
+      operation({ userId: 'u1', summary: { userName: 'Cajero A' } }),
+      operation({ userId: 'u2', summary: { userName: 'Cajera B' } }),
+      operation({ userId: 'u1', summary: { userName: 'Cajero A' } }),
+    ];
+    assert.deepEqual(waitingByUser(items), [
+      { userName: 'Cajero A', count: 2 },
+      { userName: 'Cajera B', count: 1 },
+    ]);
+    assert.deepEqual(waitingByUser([]), []);
   });
 
   test('el mensaje usa los errores por campo y si no hay, el general', () => {
@@ -255,53 +378,5 @@ describe('estado e indicadores', () => {
     ].map((item) => ({ status: 'pending', ...item }));
     assert.equal(pendingStockChange(items, { productId: 'p1', branchId: 'b1' }), 10500 - 2250 - 1000000);
     assert.equal(pendingStockChange([], { productId: 'p1', branchId: 'b1' }), 0);
-  });
-});
-
-describe('catálogo guardado', () => {
-  const items = [
-    { id: '1', name: 'Vacuna Rabia', code: 'VR-1', categoryId: 'c1', stock: 0, lowStock: true, expiryStatus: 'none' },
-    { id: '2', name: 'Alimento Cachorro', code: null, categoryId: 'c2', stock: 5000, lowStock: true, expiryStatus: 'red' },
-    { id: '3', name: 'Antipulgas', code: 'AP', categoryId: 'c1', stock: 20000, lowStock: false, expiryStatus: 'expired' },
-    { id: '4', name: 'Collar', code: 'COL', categoryId: 'c2', stock: 3000, lowStock: false, expiryStatus: 'yellow' },
-  ];
-
-  test('busca por nombre sin tildes ni mayúsculas, y por código', () => {
-    assert.deepEqual(
-      filterCatalog(items, { q: 'VACÚNA' }).map((p) => p.id),
-      ['1'],
-    );
-    assert.deepEqual(
-      filterCatalog(items, { q: 'ap' }).map((p) => p.id),
-      ['3'],
-    );
-    assert.equal(filterCatalog(items).length, 4);
-  });
-
-  test('filtra por categoría y por estado', () => {
-    assert.deepEqual(
-      filterCatalog(items, { categoryId: 'c2' }).map((p) => p.id),
-      ['2', '4'],
-    );
-    assert.deepEqual(
-      filterCatalog(items, { status: 'out' }).map((p) => p.id),
-      ['1'],
-    );
-    assert.deepEqual(
-      filterCatalog(items, { status: 'low' }).map((p) => p.id),
-      ['1', '2'],
-    );
-    assert.deepEqual(
-      ['expired', 'red', 'yellow'].map((status) => filterCatalog(items, { status }).map((p) => p.id)),
-      [['3'], ['2'], ['4']],
-    );
-    assert.equal(filterCatalog(items, { status: 'raro' }).length, 4);
-  });
-
-  test('pagina y ajusta la página si se pasa del total', () => {
-    const list = Array.from({ length: 27 }, (_, i) => i);
-    assert.deepEqual(pageOf(list, { page: 2, pageSize: 25 }), { items: [25, 26], total: 27, page: 2, pageSize: 25, pages: 2 });
-    assert.equal(pageOf(list, { page: 9, pageSize: 10 }).page, 3);
-    assert.deepEqual(pageOf([], { page: 1, pageSize: 10 }), { items: [], total: 0, page: 1, pageSize: 10, pages: 1 });
   });
 });

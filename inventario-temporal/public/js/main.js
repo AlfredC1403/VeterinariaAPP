@@ -6,8 +6,21 @@ import { toast } from './ui/toast.js';
 import { errorState, loadingState } from './ui/states.js';
 import { can, currentBranch, onMeChange, session, setBranch, setMe } from './state.js';
 import { todayLocal } from './shared/format.js';
-import { SYNC_INTERVAL_MS, cacheMe, cachedMe, clearOfflineCache, countsFor, queue, refreshCatalog } from './offline/sync.js';
-import { createSyncIndicator, openQueuePanel } from './views/sync-status.js';
+import { idleExpired } from './shared/idle.js';
+import {
+  SYNC_INTERVAL_MS,
+  cacheMe,
+  cachedMe,
+  clearOfflineCache,
+  countsFor,
+  hasPendingLogout,
+  lastActivity,
+  queue,
+  refreshCatalog,
+  saveLastActivity,
+  setPendingLogout,
+} from './offline/sync.js';
+import { createSyncIndicator, isQueuePanelOpen, openQueuePanel } from './views/sync-status.js';
 import { renderLogin } from './views/login.js';
 import { renderHome } from './views/home.js';
 import { renderInventory } from './views/inventory.js';
@@ -25,6 +38,11 @@ let syncIndicator;
 let currentScreen = 'inicio';
 // Usuario que tenía un formulario abierto cuando venció la sesión.
 let suspendedFormUserId = null;
+let lastActivityAt = null;
+let lastActivitySavedAt = 0;
+const ACTIVITY_SAVE_MS = 30_000;
+const IDLE_CHECK_MS = 15_000;
+const OFFLINE_ENTRY_MESSAGE = 'Sin conexión con el servidor. Para entrar en este equipo hace falta internet.';
 
 const ROUTES = [
   { pattern: /^#\/inicio$/, nav: 'inicio', render: renderHome },
@@ -45,16 +63,60 @@ function navItems() {
   ].filter(Boolean);
 }
 
-async function logout() {
+// Sin conexión, el cierre queda pendiente y se envía antes de volver a usar la sesión (RD-37).
+async function endServerSession() {
+  await clearOfflineCache();
   try {
     await api('/api/auth/logout', { method: 'POST' });
   } catch {
-    // Si no hay conexión igual se vuelve a la pantalla de entrada.
+    await setPendingLogout(true);
   }
-  await clearOfflineCache();
+}
+
+// Devuelve false si queda un cierre de sesión pendiente que todavía no se pudo enviar.
+async function flushPendingLogout() {
+  if (!(await hasPendingLogout())) return true;
+  try {
+    await api('/api/auth/logout', { method: 'POST' });
+  } catch {
+    return false;
+  }
+  await setPendingLogout(false);
+  return true;
+}
+
+async function logout() {
+  await endServerSession();
   session.me = null;
   session.offline = false;
   showLogin();
+}
+
+// La hora en memoria es exacta; en el navegador se guarda como mucho cada 30 segundos.
+function recordActivity() {
+  if (!session.me) return;
+  lastActivityAt = Date.now();
+  if (lastActivityAt - lastActivitySavedAt < ACTIVITY_SAVE_MS) return;
+  lastActivitySavedAt = lastActivityAt;
+  saveLastActivity(lastActivityAt);
+}
+
+// Si había un formulario abierto, se oculta con lo escrito hasta que el mismo usuario vuelva a entrar.
+function expireSession(message, formMessage) {
+  const hadForm = suspendModal();
+  suspendedFormUserId = hadForm ? session.me.user.id : null;
+  session.me = null;
+  session.offline = false;
+  showLogin(hadForm ? formMessage : message);
+}
+
+function checkIdle() {
+  if (!session.me || !idleExpired(lastActivityAt, session.me.idleMinutes)) return;
+  expireSession(
+    'La sesión terminó por inactividad. Iniciar sesión de nuevo.',
+    'La sesión terminó por inactividad. Al iniciar sesión de nuevo con el mismo usuario, el formulario vuelve con lo escrito.',
+  );
+  endServerSession();
 }
 
 // Lo que falta subir no se borra al salir: queda para cuando ese usuario vuelva a entrar.
@@ -105,6 +167,23 @@ async function reconnect() {
   return true;
 }
 
+// Un solo aviso por sincronización; la lista de operaciones sin subir ya muestra lo mismo.
+function syncMessage({ sent, failed }) {
+  const parts = [];
+  if (sent)
+    parts.push(
+      sent === 1 ? '1 operación guardada sin conexión ya se subió.' : `${sent} operaciones guardadas sin conexión ya se subieron.`,
+    );
+  if (failed) {
+    parts.push(
+      failed === 1
+        ? '1 operación no se pudo subir. El detalle está en el botón de sincronización, arriba a la derecha.'
+        : `${failed} operaciones no se pudieron subir. El detalle está en el botón de sincronización, arriba a la derecha.`,
+    );
+  }
+  return parts.join(' ');
+}
+
 let syncing = false;
 async function syncTick() {
   if (!session.me || syncing) return;
@@ -114,22 +193,9 @@ async function syncTick() {
     const userId = session.me?.user.id;
     if (!userId || !(await countsFor(userId)).pending) return;
     const result = await queue.sync(userId);
-    if (result.sent) {
-      toast(
-        result.sent === 1
-          ? '1 operación guardada sin conexión ya se subió.'
-          : `${result.sent} operaciones guardadas sin conexión ya se subieron.`,
-      );
-      refreshCatalog(session.branchId);
-    }
-    if (result.failed) {
-      toast(
-        result.failed === 1
-          ? '1 operación no se pudo subir. Revisarla en el estado de sincronización, arriba a la derecha.'
-          : `${result.failed} operaciones no se pudieron subir. Revisarlas en el estado de sincronización, arriba a la derecha.`,
-        { type: 'error' },
-      );
-    }
+    if (result.sent) refreshCatalog(session.branchId);
+    const message = syncMessage(result);
+    if (message && !isQueuePanelOpen()) toast(message, { type: result.failed ? 'error' : 'info', key: 'sync' });
   } catch (error) {
     reportError(error);
   } finally {
@@ -158,7 +224,7 @@ function renderShell() {
   const userId = session.me.user.id;
   syncIndicator = createSyncIndicator({
     userId,
-    onOpen: () => openQueuePanel({ userId, isOffline, syncNow: syncTick }),
+    onOpen: () => openQueuePanel({ userId, isOffline, syncNow: syncTick, canDiscardOthers: can('users.manage') }),
   });
   offlineBanner = h(
     'div',
@@ -237,26 +303,35 @@ async function route() {
 
 async function start() {
   app.replaceChildren(loadingState('Abriendo...'));
+  if (!(await flushPendingLogout())) {
+    app.replaceChildren(errorState({ message: OFFLINE_ENTRY_MESSAGE }, start));
+    return;
+  }
   try {
     const me = await api('/api/auth/me');
     session.offline = false;
     setMe(me);
   } catch (error) {
-    if (error.status === 401) return showLogin();
+    if (error.status === 401) {
+      await clearOfflineCache();
+      return showLogin();
+    }
     const saved = error.offline ? await cachedMe() : null;
+    if (saved && idleExpired(await lastActivity(), saved.idleMinutes)) {
+      await clearOfflineCache();
+      app.replaceChildren(errorState({ message: 'La sesión terminó por inactividad. Para entrar de nuevo hace falta internet.' }, start));
+      return;
+    }
     if (!saved) {
-      app.replaceChildren(
-        errorState(
-          error.offline ? { message: 'Sin conexión con el servidor. Para entrar en este equipo hace falta internet.' } : error,
-          start,
-        ),
-      );
+      app.replaceChildren(errorState(error.offline ? { message: OFFLINE_ENTRY_MESSAGE } : error, start));
       return;
     }
     // Excepción a RD-31: sin conexión se entra con el usuario guardado en el navegador, como pidió Moises.
     session.offline = true;
     setMe({ ...saved, today: todayLocal(saved.timeZone) });
   }
+  lastActivitySavedAt = 0;
+  recordActivity();
   if (!session.offline) refreshCatalog(session.branchId);
   queue.resume();
   renderShell();
@@ -275,7 +350,13 @@ async function start() {
 
 function showLogin(message) {
   main = null;
-  renderLogin(app, { message, onLogin: start });
+  syncIndicator?.destroy();
+  syncIndicator = null;
+  renderLogin(app, {
+    message,
+    onLogin: start,
+    beforeLogin: async () => ((await flushPendingLogout()) ? null : OFFLINE_ENTRY_MESSAGE),
+  });
 }
 
 function reportError(error) {
@@ -285,15 +366,13 @@ function reportError(error) {
   );
 }
 
+// El servidor ya cerró la sesión: se borra el usuario guardado para no volver a entrar sin conexión con ella.
 onApiEvent('unauthenticated', (message) => {
   if (!session.me) return;
-  const hadForm = suspendModal();
-  suspendedFormUserId = hadForm ? session.me.user.id : null;
-  session.me = null;
-  showLogin(
-    hadForm
-      ? 'La sesión terminó. Al iniciar sesión de nuevo con el mismo usuario, el formulario vuelve con lo escrito.'
-      : (message ?? 'La sesión terminó. Iniciar sesión de nuevo.'),
+  clearOfflineCache();
+  expireSession(
+    message ?? 'La sesión terminó. Iniciar sesión de nuevo.',
+    'La sesión terminó. Al iniciar sesión de nuevo con el mismo usuario, el formulario vuelve con lo escrito.',
   );
 });
 // Al crear o desactivar sucursales desde Administración, el selector se actualiza sin recargar.
@@ -311,6 +390,8 @@ window.addEventListener('online', () => {
   syncTick();
 });
 setInterval(syncTick, SYNC_INTERVAL_MS);
+setInterval(checkIdle, IDLE_CHECK_MS);
+for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, recordActivity, { capture: true, passive: true });
 // El service worker guarda los archivos de la app para poder abrirla sin conexión.
 navigator.serviceWorker?.register('/sw.js').catch((error) => reportError(error));
 

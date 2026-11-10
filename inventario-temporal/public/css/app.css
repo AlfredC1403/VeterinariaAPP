@@ -593,6 +593,9 @@ tr.row-voided td {
   table.responsive td.num {
     text-align: right;
   }
+  table.responsive td:empty {
+    display: none;
+  }
   .cell-actions {
     justify-content: flex-end;
   }
@@ -731,6 +734,9 @@ tr.row-voided td {
 }
 tr.row-error td {
   background: var(--color-danger-soft);
+}
+.queue-list td {
+  overflow-wrap: break-word;
 }
 .queue-confirm {
   display: flex;
@@ -931,6 +937,19 @@ tr.row-error td {
 }
 .toast-error {
   background: var(--color-danger);
+}
+.modal-toasts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-5) 0;
+}
+.modal-toasts:empty {
+  display: none;
+}
+.modal-toasts .toast {
+  max-width: none;
+  box-shadow: none;
 }
 .toast button {
   font: inherit;

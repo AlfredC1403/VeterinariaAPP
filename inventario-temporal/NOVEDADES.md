@@ -8,6 +8,11 @@
 - Sin internet, el formulario de salida avisa si la cantidad supera lo que había según lo guardado en el equipo, pero deja guardarla; al subirla se revisa la existencia real.
 - En Movimientos, una operación registrada sin internet muestra la hora en que se hizo y la hora en que se subió. Los filtros por fecha y el archivo para Excel usan la hora en que se hizo; el archivo trae además una columna con la hora de subida.
 - Al cerrar sesión con operaciones sin subir, la herramienta avisa y las conserva para cuando esa persona vuelva a entrar en el mismo equipo.
+- La sesión se cierra sola después de 30 minutos sin uso también cuando no hay internet, y cerrar sesión sin internet cierra de verdad la sesión en cuanto vuelve la conexión.
+- La pantalla de entrada avisa si en ese navegador quedaron entradas o salidas sin subir y de quién son. En la lista de pendientes el administrador puede descartar las de un usuario que ya no va a volver a entrar.
+- Si a un cajero lo cambian de sucursal antes de que se suba lo que registró sin internet, eso no se aplica en la sucursal nueva: queda con error para revisarlo.
+- Si el servidor deja de responder un momento, la herramienta sigue funcionando como si no hubiera internet.
+- Al escribir cantidades, costos o precios, una coma que no separa miles (por ejemplo 1,5) se marca como error para no guardar 15 por equivocación. Los decimales van con punto: 1.5.
 - Importante: lo que falta subir está solo en ese navegador. Si se borran los datos del navegador o se cambia de equipo antes de que se suba, se pierde. Antes de limpiar el navegador, revisar que diga Sincronizado.
 
 ## Versión 0.1

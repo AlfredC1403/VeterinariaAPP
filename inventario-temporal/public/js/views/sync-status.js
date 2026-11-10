@@ -2,13 +2,18 @@ import { append, h } from '../ui/dom.js';
 import { openModal } from '../ui/modal.js';
 import { pagination } from '../ui/pagination.js';
 import { emptyState } from '../ui/states.js';
-import { toast } from '../ui/toast.js';
-import { KIND_LABELS } from '../shared/constants.js';
+import { dismissToast, toast } from '../ui/toast.js';
+import { DEFAULT_PAGE_SIZE, KIND_LABELS } from '../shared/constants.js';
 import { QUEUE_STATUS, queueCounts, syncStatusLabel } from '../shared/sync-queue.js';
 import { queue, queueItems } from '../offline/sync.js';
 import { dataTable, dateTime, qty } from './common.js';
 
-const PANEL_PAGE_SIZE = 10;
+let panelOpen = false;
+
+// Con la lista abierta, los cambios se ven en ella y no hace falta un aviso aparte.
+export function isQueuePanelOpen() {
+  return panelOpen;
+}
 
 // Botón de la barra superior con el estado de sincronización (RD-31). Se actualiza con cada cambio de la cola.
 export function createSyncIndicator({ userId, onOpen }) {
@@ -27,7 +32,7 @@ export function createSyncIndicator({ userId, onOpen }) {
   }
   const unsubscribe = queue.subscribe(update);
   update();
-  return { el: button, update, destroy: unsubscribe };
+  return { el: button, destroy: unsubscribe };
 }
 
 function statusChip(item) {
@@ -40,10 +45,11 @@ function pluralOps(n) {
   return n === 1 ? '1 operación' : `${n} operaciones`;
 }
 
-export function openQueuePanel({ userId, isOffline, syncNow }) {
+// canDiscardOthers: el administrador puede descartar lo de un usuario que ya no va a volver a entrar.
+export function openQueuePanel({ userId, isOffline, syncNow, canDiscardOthers }) {
   const content = h('div', { class: 'stack' });
   let page = 1;
-  let pageSize = PANEL_PAGE_SIZE;
+  let pageSize = DEFAULT_PAGE_SIZE;
   let confirming = null;
   let busy = false;
 
@@ -60,57 +66,64 @@ export function openQueuePanel({ userId, isOffline, syncNow }) {
     }
   }
 
+  function confirmDiscard(item, own) {
+    const kind = KIND_LABELS[item.kind].toLowerCase();
+    return h(
+      'div',
+      { class: 'queue-confirm', role: 'group', 'aria-label': 'Confirmar descarte' },
+      h(
+        'span',
+        { class: 'small' },
+        own ? `Descartar esta ${kind}: no se va a subir.` : `Descartar esta ${kind} de ${item.summary.userName}: no se va a subir.`,
+      ),
+      h('div', { class: 'cell-actions' }, [
+        h('button', { type: 'button', class: 'btn btn-small', onclick: () => ((confirming = null), render()) }, 'Cancelar'),
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'btn btn-small btn-danger',
+            onclick: () =>
+              act(async () => {
+                confirming = null;
+                if (await queue.discard(item.id, { includePending: !own })) toast(`${KIND_LABELS[item.kind]} descartada.`);
+              }),
+          },
+          'Descartar',
+        ),
+      ]),
+    );
+  }
+
   function actions(item) {
-    if (item.status !== QUEUE_STATUS.error) return null;
-    if (confirming === item.id) {
-      return h(
-        'div',
-        { class: 'queue-confirm', role: 'group', 'aria-label': 'Confirmar descarte' },
-        h('span', { class: 'small' }, `Descartar esta ${KIND_LABELS[item.kind].toLowerCase()}: no se va a subir.`),
-        h('div', { class: 'cell-actions' }, [
-          h('button', { type: 'button', class: 'btn btn-small', onclick: () => ((confirming = null), render()) }, 'Cancelar'),
-          h(
+    const own = item.userId === userId;
+    if (own ? item.status !== QUEUE_STATUS.error : !canDiscardOthers) return null;
+    if (confirming === item.id) return confirmDiscard(item, own);
+    const retry =
+      own && item.retryable
+        ? h(
             'button',
             {
               type: 'button',
-              class: 'btn btn-small btn-danger',
+              class: 'btn btn-small',
               onclick: () =>
                 act(async () => {
-                  confirming = null;
-                  if (await queue.discard(item.id)) toast(`${KIND_LABELS[item.kind]} descartada.`);
+                  await queue.retry(item.id);
+                  syncNow();
                 }),
             },
-            'Descartar',
-          ),
-        ]),
-      );
-    }
+            'Reintentar',
+          )
+        : null;
     return h(
       'div',
       { class: 'cell-actions' },
-      h(
-        'button',
-        {
-          type: 'button',
-          class: 'btn btn-small',
-          onclick: () =>
-            act(async () => {
-              await queue.retry(item.id);
-              syncNow();
-            }),
-        },
-        'Reintentar',
-      ),
+      retry,
       h('button', { type: 'button', class: 'btn btn-small btn-danger', onclick: () => ((confirming = item.id), render()) }, 'Descartar'),
     );
   }
 
-  async function render() {
-    const all = await queueItems();
-    const own = all.filter((item) => item.userId === userId);
-    const counts = queueCounts(all, userId);
-    const pages = Math.max(1, Math.ceil(own.length / pageSize));
-    page = Math.min(page, pages);
+  function notesFor(counts) {
     const notes = [];
     if (counts.pending) {
       notes.push(
@@ -128,7 +141,7 @@ export function openQueuePanel({ userId, isOffline, syncNow }) {
         h(
           'p',
           { class: 'form-notice' },
-          `${pluralOps(counts.failed)} con error: el servidor no las aceptó. Revisar el mensaje, corregir con una entrada o salida nueva si hace falta, y descartar o reintentar.`,
+          `${pluralOps(counts.failed)} con error: el servidor no ${counts.failed === 1 ? 'la' : 'las'} aceptó. Revisar el mensaje y corregir con una entrada o salida nueva si hace falta. Reintentar solo aparece cuando volver a enviarla puede funcionar.`,
         ),
       );
     }
@@ -137,43 +150,57 @@ export function openQueuePanel({ userId, isOffline, syncNow }) {
         h(
           'p',
           { class: 'muted' },
-          `Además hay ${pluralOps(counts.others)} de otro usuario guardadas en este navegador. Se suben cuando ese usuario vuelva a entrar en este equipo.`,
+          `${pluralOps(counts.others)} de otro usuario: se suben cuando ese usuario vuelva a entrar en este equipo.${canDiscardOthers ? ' Si no va a volver, se pueden descartar.' : ''}`,
         ),
       );
     }
-    const list = own.length
+    return notes;
+  }
+
+  async function render() {
+    const all = await queueItems();
+    // Primero lo del usuario con sesión; después lo de los demás.
+    const items = [...all.filter((item) => item.userId === userId), ...all.filter((item) => item.userId !== userId)];
+    const counts = queueCounts(all, userId);
+    const pages = Math.max(1, Math.ceil(items.length / pageSize));
+    page = Math.min(page, pages);
+    const columns = [
+      { label: 'Tipo', render: (item) => h('span', { class: 'cell-title' }, KIND_LABELS[item.kind]) },
+      { label: 'Producto', render: (item) => item.summary.productName },
+      { label: 'Cantidad', num: true, render: (item) => qty(item.summary.quantity, item.summary.unit) },
+      { label: 'Registrada', render: (item) => h('span', { class: 'nowrap' }, dateTime(item.recordedAt)) },
+      counts.others ? { label: 'Usuario', render: (item) => item.summary.userName } : null,
+      { label: 'Estado', render: statusChip },
+      counts.failed ? { label: 'Mensaje', render: (item) => item.error } : null,
+      counts.failed || (counts.others && canDiscardOthers) ? { label: 'Acciones', render: actions } : null,
+    ].filter(Boolean);
+    const list = items.length
       ? [
-          dataTable({
-            caption: 'Operaciones sin subir',
-            rows: own.slice((page - 1) * pageSize, page * pageSize),
-            rowClass: (item) => (item.status === QUEUE_STATUS.error ? 'row-error' : ''),
-            columns: [
-              { label: 'Tipo', render: (item) => h('span', { class: 'cell-title' }, KIND_LABELS[item.kind]) },
-              { label: 'Producto', render: (item) => item.summary.productName },
-              { label: 'Cantidad', num: true, render: (item) => qty(item.summary.quantity, item.summary.unit) },
-              { label: 'Registrada', render: (item) => h('span', { class: 'nowrap' }, dateTime(item.recordedAt)) },
-              { label: 'Estado', render: statusChip },
-              { label: 'Mensaje', render: (item) => item.error ?? '' },
-              { label: 'Acciones', render: actions },
-            ],
+          h(
+            'div',
+            { class: 'queue-list' },
+            dataTable({
+              caption: 'Operaciones sin subir',
+              rows: items.slice((page - 1) * pageSize, page * pageSize),
+              rowClass: (item) => (item.status === QUEUE_STATUS.error ? 'row-error' : ''),
+              columns,
+            }),
+          ),
+          pagination({
+            total: items.length,
+            page,
+            pageSize,
+            pages,
+            onChange: (changes) => {
+              ({ page, pageSize } = changes);
+              render();
+            },
           }),
-          own.length > PANEL_PAGE_SIZE
-            ? pagination({
-                total: own.length,
-                page,
-                pageSize,
-                pages,
-                onChange: (changes) => {
-                  ({ page, pageSize } = changes);
-                  render();
-                },
-              })
-            : null,
         ]
       : [emptyState('No hay operaciones sin subir. Todo lo registrado en este equipo ya está en el servidor.')];
     content.replaceChildren();
     append(content, [
-      notes,
+      notesFor(counts),
       list,
       counts.pending && !isOffline() ? h('button', { type: 'button', class: 'btn', onclick: () => syncNow() }, 'Subir ahora') : null,
       h(
@@ -185,6 +212,12 @@ export function openQueuePanel({ userId, isOffline, syncNow }) {
   }
 
   const unsubscribe = queue.subscribe(render);
+  const close = () => {
+    panelOpen = false;
+    unsubscribe();
+  };
+  dismissToast('sync');
   render();
-  if (!openModal({ title: 'Operaciones sin subir', size: 'lg', body: content, onClose: unsubscribe })) unsubscribe();
+  if (openModal({ title: 'Operaciones sin subir', size: 'lg', body: content, onClose: close })) panelOpen = true;
+  else unsubscribe();
 }

@@ -18,6 +18,15 @@ function emit(name, value) {
   listeners[name].forEach((listener) => listener(value));
 }
 
+const GATEWAY_STATUSES = new Set([502, 503, 504]);
+
+function offlineError() {
+  emit('connection', false);
+  return new ApiError('Sin conexión con el servidor. Lo escrito sigue en el formulario; volver a guardar cuando regrese el internet.', {
+    offline: true,
+  });
+}
+
 export async function api(path, { method = 'GET', body, query } = {}) {
   const url = new URL(path, location.origin);
   for (const [key, value] of Object.entries(query ?? {})) {
@@ -32,11 +41,10 @@ export async function api(path, { method = 'GET', body, query } = {}) {
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch {
-    emit('connection', false);
-    throw new ApiError('Sin conexión con el servidor. Lo escrito sigue en el formulario; volver a guardar cuando regrese el internet.', {
-      offline: true,
-    });
+    throw offlineError();
   }
+  // Con el servidor caído, nginx responde 502, 503 o 504: para la app es lo mismo que no tener conexión.
+  if (GATEWAY_STATUSES.has(response.status)) throw offlineError();
   emit('connection', true);
   if (response.status === 204) return null;
   const data = await response.json().catch(() => null);

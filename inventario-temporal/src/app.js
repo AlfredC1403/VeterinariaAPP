@@ -58,6 +58,18 @@ function buildRoutes() {
     const branch = await requireBranch(ctx.pool, resolveBranch(user, requested));
     return branch.id;
   };
+  // Al escribir, una sucursal que ya no es la del cajero se rechaza: una operación guardada sin
+  // conexión antes de que lo cambiaran de sucursal no debe aplicarse en la nueva.
+  const writeBranchFor = (ctx, user, requested) => {
+    if (requested && !can(user, 'branches.all') && requested !== user.branchId) {
+      throw new HttpError(
+        409,
+        'Este usuario ya no está asignado a la sucursal de esta operación, así que no se registró. Si hace falta, registrarla de nuevo en la sucursal actual.',
+        { code: 'branch_changed' },
+      );
+    }
+    return branchFor(ctx, user, requested);
+  };
   const tx = (ctx, work) => withTransaction(ctx.pool, work);
   const today = (ctx) => todayLocal(ctx.config.timeZone);
 
@@ -137,7 +149,7 @@ function buildRoutes() {
   r.post('/api/products', async (ctx) => {
     const user = requirePermission(ctx, 'products.create');
     const body = await ctx.body();
-    const branchId = await branchFor(ctx, user, body.branchId);
+    const branchId = await writeBranchFor(ctx, user, body.branchId);
     const result = await tx(ctx, (db) => createProduct(db, user, branchId, body));
     return { status: result.duplicate ? 200 : 201, body: result };
   });
@@ -153,7 +165,7 @@ function buildRoutes() {
   r.put('/api/products/:id/price', async (ctx) => {
     const user = requirePermission(ctx, 'prices.edit');
     const body = await ctx.body();
-    const branchId = await branchFor(ctx, user, body.branchId);
+    const branchId = await writeBranchFor(ctx, user, body.branchId);
     await tx(ctx, (db) => setPrice(db, user, branchId, ctx.params.id, body));
     return { body: { ok: true } };
   });
@@ -161,7 +173,7 @@ function buildRoutes() {
   r.post('/api/operations/entry', async (ctx) => {
     const user = requirePermission(ctx, 'inventory.entry');
     const body = await ctx.body();
-    const branchId = await branchFor(ctx, user, body.branchId);
+    const branchId = await writeBranchFor(ctx, user, body.branchId);
     const result = await tx(ctx, (db) => registerEntry(db, user, branchId, body));
     return { status: result.duplicate ? 200 : 201, body: result };
   });
@@ -169,7 +181,7 @@ function buildRoutes() {
   r.post('/api/operations/output', async (ctx) => {
     const user = requirePermission(ctx, 'inventory.output');
     const body = await ctx.body();
-    const branchId = await branchFor(ctx, user, body.branchId);
+    const branchId = await writeBranchFor(ctx, user, body.branchId);
     const result = await tx(ctx, (db) => registerOutput(db, user, branchId, body, today(ctx)));
     return { status: result.duplicate ? 200 : 201, body: result };
   });

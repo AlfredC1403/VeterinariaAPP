@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import { extname, join, relative, sep } from 'node:path';
 
 const SHELL_EXTENSIONS = new Set(['.html', '.js', '.css', '.svg', '.ico']);
@@ -28,9 +28,19 @@ export async function shellManifest(publicDir) {
   return { version: hash.digest('hex').slice(0, 16), files: files.map((path) => `/${path}`) };
 }
 
+const built = new Map();
+
+// Se arma de nuevo solo si cambió algún archivo (ruta, tamaño o fecha); así cada carga no relee y hashea public/.
 export async function serviceWorkerSource(publicDir) {
+  const files = await listFiles(publicDir);
+  const stats = await Promise.all(files.map((file) => stat(file)));
+  const fingerprint = files.map((file, i) => `${file}:${stats[i].size}:${stats[i].mtimeMs}`).join('|');
+  const cached = built.get(publicDir);
+  if (cached?.fingerprint === fingerprint) return cached.source;
   const [template, manifest] = await Promise.all([readFile(join(publicDir, SERVICE_WORKER_FILE), 'utf8'), shellManifest(publicDir)]);
-  return template
+  const source = template
     .replace("'__SHELL_VERSION__'", JSON.stringify(manifest.version))
     .replace("['__SHELL_FILES__']", JSON.stringify(manifest.files));
+  built.set(publicDir, { fingerprint, source });
+  return source;
 }
