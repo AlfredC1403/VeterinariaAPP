@@ -67,8 +67,8 @@ export async function renderHome(container, { refresh }) {
         { class: 'panel' },
         emptyState(
           can('products.create')
-            ? 'Todavía no hay productos en el catálogo.'
-            : 'Todavía no hay productos en el catálogo. Aparecen aquí cuando los cajeros los crean.',
+            ? 'Todavía no hay productos en esta sucursal.'
+            : 'Todavía no hay productos en esta sucursal. Aparecen aquí cuando el cajero los crea.',
           can('products.create')
             ? h(
                 'button',

@@ -311,7 +311,7 @@ export function openProductModal({ product = null, onDone }) {
             h(
               'p',
               { class: 'field-hint' },
-              'Un producto inactivo deja de aparecer en las búsquedas de todas las sucursales; su historial se conserva.',
+              'Un producto inactivo deja de aparecer en las búsquedas de esta sucursal; su historial se conserva.',
             ),
           )
         : null,
@@ -326,7 +326,7 @@ export function openProductModal({ product = null, onDone }) {
       if (!c.ok) errors.cost = c.error;
       if (c.ok && c.value !== null && p.ok && p.value === null) errors.salePrice = 'Ingresar el precio de venta para guardar el costo.';
       if (editing && p.ok && p.value === null && product.salePriceCents !== null) {
-        errors.salePrice = 'El precio de venta no se puede dejar vacío. Escribir el precio de esta sucursal.';
+        errors.salePrice = 'El precio de venta no se puede dejar vacío. Escribir el precio.';
       }
       if (applyFieldErrors(fields, errors)) return false;
       const body = {

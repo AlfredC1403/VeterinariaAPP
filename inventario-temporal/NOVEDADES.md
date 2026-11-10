@@ -2,6 +2,10 @@
 
 ## Versión 0.4.4
 
+- Cada sucursal tiene su propio catálogo de productos. Lo que se crea o se cambia en una sucursal, como el nombre, la unidad o desactivar un producto, ya no aparece ni afecta a las otras. Otra sucursal puede tener un producto con el mismo nombre o código.
+- Al actualizar, cada producto que ya existía queda copiado en todas las sucursales, como un producto aparte en cada una, con su existencia, sus lotes, su precio y sus movimientos de esa sucursal. Así ninguna sucursal pierde productos; cada una puede desactivar los que no use.
+- Lo que se registró sin internet antes de este cambio se sube al producto de su sucursal.
+- Para quien ve todas las sucursales, cambiar de sucursal con un producto abierto lleva al inventario de la sucursal elegida.
 - Anular un movimiento mientras otra persona registra una salida del mismo producto ya no falla con "No se pudo completar la acción": las dos se guardan, una después de la otra.
 - Si un movimiento ya se había guardado pero la respuesta no llegó, al volver a enviarlo la herramienta dice que ya quedó registrado, aunque mientras tanto hayan cambiado al usuario de sucursal. Antes podía decir que no se registró, y al registrarlo de nuevo quedaba repetido.
 - Los caracteres invisibles que a veces llegan al pegar texto en una nota, un lote o un nombre se quitan al guardar. Antes podían impedir que se guardara el movimiento, y si era un movimiento hecho sin internet, también los que venían detrás.

@@ -21,7 +21,14 @@ import {
   updateSettings,
 } from './services/catalog.js';
 import { inventoryCsv, operationsCsv } from './services/export.js';
-import { findOwnOperation, listOperations, registerEntry, registerOutput, voidOperation } from './services/inventory.js';
+import {
+  findOwnOperation,
+  listOperations,
+  withCurrentProductId,
+  registerEntry,
+  registerOutput,
+  voidOperation,
+} from './services/inventory.js';
 import { createProduct, getProduct, inventoryAlerts, listInventory, offlineCatalog, updateProduct } from './services/products.js';
 import { login, logout, resolveSession } from './services/sessions.js';
 import { createUser, listUsers, setPassword, updateUser } from './services/users.js';
@@ -162,7 +169,7 @@ function buildRoutes() {
 
   r.post('/api/operations/entry', async (ctx) => {
     const actor = requireUser(ctx);
-    const body = await ctx.body();
+    const body = await withCurrentProductId(ctx.pool, actor, await ctx.body());
     const retried = await findOwnOperation(ctx.pool, actor, 'entry', body);
     if (retried) return { body: retried };
     const user = requirePermission(ctx, 'inventory.entry');
@@ -173,7 +180,7 @@ function buildRoutes() {
 
   r.post('/api/operations/output', async (ctx) => {
     const actor = requireUser(ctx);
-    const body = await ctx.body();
+    const body = await withCurrentProductId(ctx.pool, actor, await ctx.body());
     const retried = await findOwnOperation(ctx.pool, actor, 'output', body);
     if (retried) return { body: retried };
     const user = requirePermission(ctx, 'inventory.output');

@@ -15,7 +15,11 @@ export async function renderProduct(container, { params }) {
   try {
     product = await api(`/api/products/${params.id}`, { query: { branchId: session.branchId } });
   } catch (error) {
-    container.replaceChildren(h('p', {}, h('a', { href: '#/inventario' }, 'Volver al inventario')), errorState(error, reload));
+    // Un producto de otra sucursal no aparece por reintentar: solo queda volver al inventario.
+    container.replaceChildren(
+      h('p', {}, h('a', { href: '#/inventario' }, 'Volver al inventario')),
+      errorState(error, error.status === 404 ? null : reload),
+    );
     return;
   }
 

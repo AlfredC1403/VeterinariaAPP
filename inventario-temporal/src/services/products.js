@@ -63,7 +63,8 @@ export async function listInventory(
        JOIN categories c ON c.id = p.category_id
        LEFT JOIN product_stock ps ON ps.product_id = p.id
        LEFT JOIN product_prices pp ON pp.product_id = p.id AND pp.branch_id = $1
-      WHERE ($2 OR p.active)
+      WHERE p.branch_id = $1
+        AND ($2 OR p.active)
         AND ($3 = '' OR p.name ILIKE '%' || $3 || '%' OR p.code ILIKE '%' || $3 || '%')
         AND ($4::uuid IS NULL OR p.category_id = $4)
         AND CASE $5
@@ -104,7 +105,7 @@ export async function inventoryAlerts(db, branchId, settings, today) {
        count(*) FILTER (WHERE ps.next_expiry > $3::date + $4::int AND ps.next_expiry <= $3::date + $5::int) AS yellow,
        count(*) AS products
        FROM products p LEFT JOIN product_stock ps ON ps.product_id = p.id
-      WHERE p.active`,
+      WHERE p.branch_id = $1 AND p.active`,
     [branchId, quantityToDb(settings.lowStockMin), today, settings.expiryRedDays, settings.expiryYellowDays],
   );
   const r = rows[0];
@@ -125,7 +126,7 @@ export async function offlineCatalog(db, branchId, settings, today) {
      SELECT p.id, p.code, p.name, p.category_id, p.unit, p.allows_fraction, p.tracks_expiry,
             coalesce(ps.stock, 0)::text AS stock, to_char(ps.next_expiry, 'YYYY-MM-DD') AS next_expiry
        FROM products p LEFT JOIN product_stock ps ON ps.product_id = p.id
-      WHERE p.active
+      WHERE p.branch_id = $1 AND p.active
       ORDER BY lower(p.name)`,
     [branchId],
   );
@@ -158,10 +159,10 @@ export async function getProduct(db, id, branchId, settings, today) {
        JOIN categories c ON c.id = p.category_id
        LEFT JOIN product_stock ps ON ps.product_id = p.id
        LEFT JOIN product_prices pp ON pp.product_id = p.id AND pp.branch_id = $1
-      WHERE p.id = $2`,
+      WHERE p.id = $2 AND p.branch_id = $1`,
     [branchId, id],
   );
-  if (!rows[0]) throw new HttpError(404, 'El producto no existe.');
+  if (!rows[0]) throw new HttpError(404, 'El producto no existe en esta sucursal. Buscarlo en el inventario.');
   const product = productRow(rows[0], settings, today);
   const batches = await db.query(
     `SELECT b.id, b.lot_code, to_char(b.expires_on, 'YYYY-MM-DD') AS expires_on, b.created_at,
@@ -188,7 +189,7 @@ async function snapshot(db, id, branchId) {
     `SELECT p.code, p.name, p.category_id, p.unit, p.allows_fraction, p.tracks_expiry, p.active,
             pp.sale_price_cents, pp.cost_cents
        FROM products p LEFT JOIN product_prices pp ON pp.product_id = p.id AND pp.branch_id = $2
-      WHERE p.id = $1`,
+      WHERE p.id = $1 AND p.branch_id = $2`,
     [id, branchId],
   );
   return rows[0] ?? null;
@@ -198,7 +199,10 @@ function duplicateProduct(error) {
   if (error.code === '23505') {
     const field = String(error.constraint).includes('code') ? 'code' : 'name';
     throw new ValidationError({
-      [field]: field === 'code' ? 'Ya existe un producto con ese código.' : 'Ya existe un producto con ese nombre.',
+      [field]:
+        field === 'code'
+          ? 'Ya existe un producto con ese código en esta sucursal.'
+          : 'Ya existe un producto con ese nombre en esta sucursal.',
     });
   }
   if (error.code === '23503') throw new ValidationError({ categoryId: 'Seleccionar una categoría.' });
@@ -221,8 +225,8 @@ export async function createProduct(db, actor, branchId, input) {
   }
   if (input.id) {
     await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [input.id]);
-    const existing = (await db.query('SELECT created_by FROM products WHERE id = $1', [input.id])).rows[0];
-    if (existing && existing.created_by !== actor.id) {
+    const existing = (await db.query('SELECT created_by, branch_id FROM products WHERE id = $1', [input.id])).rows[0];
+    if (existing && (existing.created_by !== actor.id || existing.branch_id !== branchId)) {
       throw new HttpError(409, 'Este producto ya se registró. Recargar la pantalla para ver el estado actual.', { code: 'conflict' });
     }
     if (existing) return { id: input.id, duplicate: true };
@@ -231,9 +235,9 @@ export async function createProduct(db, actor, branchId, input) {
   let id;
   try {
     const { rows } = await db.query(
-      `INSERT INTO products (id, code, name, category_id, unit, allows_fraction, tracks_expiry, created_by)
-       VALUES (coalesce($1::uuid, gen_random_uuid()), $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-      [input.id ?? null, data.code, data.name, data.categoryId, data.unit, data.allowsFraction, data.tracksExpiry, actor.id],
+      `INSERT INTO products (id, code, name, category_id, unit, allows_fraction, tracks_expiry, created_by, branch_id)
+       VALUES (coalesce($1::uuid, gen_random_uuid()), $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+      [input.id ?? null, data.code, data.name, data.categoryId, data.unit, data.allowsFraction, data.tracksExpiry, actor.id, branchId],
     );
     id = rows[0].id;
   } catch (error) {
@@ -251,36 +255,29 @@ export async function createProduct(db, actor, branchId, input) {
   return { id, duplicate: false };
 }
 
-// Sucursales donde la existencia del producto tiene decimales.
-async function branchesWithFractionalStock(db, productId) {
+async function hasFractionalStock(db, productId) {
   const { rows } = await db.query(
-    `SELECT br.name
-       FROM batches b
-       JOIN movements m ON m.batch_id = b.id
-       JOIN branches br ON br.id = b.branch_id
+    `SELECT 1 FROM batches b JOIN movements m ON m.batch_id = b.id
       WHERE b.product_id = $1
-      GROUP BY br.id, br.name
-     HAVING sum(m.quantity) <> trunc(sum(m.quantity))
-      ORDER BY lower(br.name)`,
+     HAVING sum(m.quantity) <> trunc(sum(m.quantity))`,
     [productId],
   );
-  return rows.map((r) => r.name);
+  return rows.length > 0;
 }
 
 export async function updateProduct(db, actor, branchId, id, input) {
   if (!isUuid(id)) throw new HttpError(404, 'El producto no existe.');
   // Bloquea el producto para que una salida no cambie la existencia mientras se revisa la fracción.
-  await db.query('SELECT id FROM products WHERE id = $1 FOR UPDATE', [id]);
+  await db.query('SELECT id FROM products WHERE id = $1 AND branch_id = $2 FOR UPDATE', [id, branchId]);
   const before = await snapshot(db, id, branchId);
-  if (!before) throw new HttpError(404, 'El producto no existe.');
+  if (!before) throw new HttpError(404, 'El producto no existe en esta sucursal. Buscarlo en el inventario.');
   const data = validateProduct(input);
   if (data.salePriceCents === null && before.sale_price_cents !== null) {
-    throw new ValidationError({ salePrice: 'El precio de venta no se puede dejar vacío. Escribir el precio de esta sucursal.' });
+    throw new ValidationError({ salePrice: 'El precio de venta no se puede dejar vacío. Escribir el precio.' });
   }
   if (before.allows_fraction && !data.allowsFraction) {
-    const branches = await branchesWithFractionalStock(db, id);
-    if (branches.length) {
-      const message = `No se puede quitar Se vende por fracción: hay existencia con decimales en ${branches.join(', ')}. Ajustarla a un número entero antes.`;
+    if (await hasFractionalStock(db, id)) {
+      const message = 'No se puede quitar Se vende por fracción: hay existencia con decimales. Ajustarla a un número entero antes.';
       throw new ValidationError({ allowsFraction: message }, message);
     }
   }
@@ -288,8 +285,8 @@ export async function updateProduct(db, actor, branchId, id, input) {
   try {
     await db.query(
       `UPDATE products SET code = $2, name = $3, category_id = $4, unit = $5, allows_fraction = $6,
-              tracks_expiry = $7, active = $8, updated_at = now() WHERE id = $1`,
-      [id, data.code, data.name, data.categoryId, data.unit, data.allowsFraction, data.tracksExpiry, active],
+              tracks_expiry = $7, active = $8, updated_at = now() WHERE id = $1 AND branch_id = $9`,
+      [id, data.code, data.name, data.categoryId, data.unit, data.allowsFraction, data.tracksExpiry, active, branchId],
     );
   } catch (error) {
     duplicateProduct(error);

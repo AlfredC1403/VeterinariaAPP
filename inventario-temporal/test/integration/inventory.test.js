@@ -143,7 +143,8 @@ describe('anulaciones', () => {
 
   test('el cajero anula solo en su sucursal y el motivo es obligatorio', async () => {
     const id = await createProduct(superadmin, data.b1);
-    const other = await entry(superadmin, { branchId: data.b2, productId: id, quantity: '1', expiresOn: '2027-01-01' });
+    const otherId = await createProduct(superadmin, data.b2);
+    const other = await entry(superadmin, { branchId: data.b2, productId: otherId, quantity: '1', expiresOn: '2027-01-01' });
     assert.equal((await cashier.post(`/api/operations/${other.data.id}/void`, { id: newId(), reason: 'x' })).status, 404);
     const e = await entry(superadmin, { branchId: data.b1, productId: id, quantity: '1', expiresOn: '2027-01-01' });
     assert.equal((await cashier.post(`/api/operations/${e.data.id}/void`, { id: newId(), reason: 'Mal contado' })).status, 201);
@@ -164,8 +165,8 @@ describe('sucursales y permisos', () => {
   test('el cajero solo ve su sucursal aunque pida otra, y no puede mover otra', async () => {
     const id = await createProduct(superadmin, data.b2);
     await entry(superadmin, { branchId: data.b2, productId: id, quantity: '7', expiresOn: '2027-01-01' });
-    const seen = await product(cashier, id, data.b2);
-    assert.equal(seen.stock, 0);
+    // El producto es de la sucursal B: para el cajero de A no existe.
+    assert.equal((await cashier.get(`/api/products/${id}?branchId=${data.b2}`)).status, 404);
     const res = await entry(cashier, { branchId: data.b2, productId: id, quantity: '1', expiresOn: '2027-01-01' });
     assert.equal(res.status, 409);
     assert.equal(res.data.code, 'branch_changed');
@@ -178,12 +179,43 @@ describe('sucursales y permisos', () => {
       salePrice: '1',
     };
     assert.equal((await cashier.put(`/api/products/${id}`, edit)).status, 409);
-    assert.equal((await entry(cashier, { branchId: data.b1, productId: id, quantity: '1', expiresOn: '2027-01-01' })).status, 201);
+    assert.equal((await cashier.put(`/api/products/${id}`, { ...edit, branchId: data.b1 })).status, 404);
+    const own = await entry(cashier, { branchId: data.b1, productId: id, quantity: '1', expiresOn: '2027-01-01' });
+    assert.equal(own.status, 422);
+    assert.ok(own.data.fields.productId);
     assert.equal((await product(superadmin, id, data.b2)).stock, 7000);
-    assert.equal((await product(superadmin, id, data.b1)).stock, 1000);
   });
 
-  test('cada sucursal tiene su propio precio', async () => {
+  test('cada sucursal tiene su propio catálogo: lo que crea o cambia una no aparece en la otra', async () => {
+    const name = `Propio ${newId().slice(0, 8)}`;
+    const inA = await createProduct(cashier, data.b1, { name, code: name.toUpperCase().replace(' ', '-') });
+    // El mismo nombre y código se pueden usar en otra sucursal.
+    const inB = await createProduct(superadmin, data.b2, { name, code: name.toUpperCase().replace(' ', '-') });
+    assert.notEqual(inA, inB);
+    const q = `q=${encodeURIComponent(name)}`;
+    assert.deepEqual(
+      (await superadmin.get(`/api/inventory?branchId=${data.b1}&${q}`)).data.items.map((p) => p.id),
+      [inA],
+    );
+    assert.deepEqual(
+      (await superadmin.get(`/api/inventory?branchId=${data.b2}&${q}`)).data.items.map((p) => p.id),
+      [inB],
+    );
+    const catalogB = (await superadmin.get(`/api/inventory/catalog?branchId=${data.b2}`)).data.items.map((p) => p.id);
+    assert.ok(catalogB.includes(inB) && !catalogB.includes(inA));
+    const edit = { branchId: data.b1, name: `${name} cambiado`, categoryId: data.categoryId, unit: 'libra', salePrice: '1', active: false };
+    assert.equal((await cashier.put(`/api/products/${inA}`, edit)).status, 200);
+    const b = await product(superadmin, inB, data.b2);
+    assert.equal(b.name, name);
+    assert.equal(b.active, true);
+    // En la base de datos tampoco puede quedar un lote de una sucursal en un producto de otra.
+    await assert.rejects(
+      db.pool.query(`INSERT INTO batches (product_id, branch_id) VALUES ($1, $2)`, [inB, data.b1]),
+      /batches_product_branch_fkey/,
+    );
+  });
+
+  test('un producto solo se edita desde su sucursal', async () => {
     const id = await createProduct(superadmin, data.b1, { salePrice: '100' });
     const base = {
       name: `Precios ${id.slice(0, 8)}`,
@@ -192,12 +224,9 @@ describe('sucursales y permisos', () => {
       allowsFraction: true,
       tracksExpiry: true,
     };
-    assert.equal((await superadmin.put(`/api/products/${id}`, { ...base, branchId: data.b2, salePrice: '120.75', cost: '' })).status, 200);
-    assert.equal((await product(superadmin, id, data.b1)).salePriceCents, 10000);
-    assert.equal((await product(superadmin, id, data.b2)).salePriceCents, 12075);
+    assert.equal((await superadmin.put(`/api/products/${id}`, { ...base, branchId: data.b2, salePrice: '120.75' })).status, 404);
     assert.equal((await cashier.put(`/api/products/${id}`, { ...base, salePrice: '99.99' })).status, 200);
     assert.equal((await product(superadmin, id, data.b1)).salePriceCents, 9999);
-    assert.equal((await product(superadmin, id, data.b2)).salePriceCents, 12075);
   });
 
   test('el cajero crea y edita productos de su sucursal pero no administra', async () => {
@@ -214,7 +243,7 @@ describe('sucursales y permisos', () => {
   test('nombres y códigos de producto únicos', async () => {
     await createProduct(superadmin, data.b1, { name: 'Único', code: 'U-1' });
     let res = await superadmin.post('/api/products', { branchId: data.b1, name: 'único', categoryId: data.categoryId, unit: 'unidad' });
-    assert.equal(res.data.fields.name, 'Ya existe un producto con ese nombre.');
+    assert.equal(res.data.fields.name, 'Ya existe un producto con ese nombre en esta sucursal.');
     res = await superadmin.post('/api/products', {
       branchId: data.b1,
       name: 'Otro',
@@ -222,7 +251,7 @@ describe('sucursales y permisos', () => {
       categoryId: data.categoryId,
       unit: 'unidad',
     });
-    assert.equal(res.data.fields.code, 'Ya existe un producto con ese código.');
+    assert.equal(res.data.fields.code, 'Ya existe un producto con ese código en esta sucursal.');
   });
 
   test('el superadmin edita y desactiva un producto', async () => {
@@ -370,9 +399,9 @@ describe('correcciones de la validación', () => {
   });
 
   test('quien edita productos puede listar los desactivados; el administrador no', async () => {
-    const id = await createProduct(superadmin, data.b2, { name: 'Desactivado para listar' });
+    const id = await createProduct(superadmin, data.b1, { name: 'Desactivado para listar' });
     await superadmin.put(`/api/products/${id}`, {
-      branchId: data.b2,
+      branchId: data.b1,
       name: 'Desactivado para listar',
       categoryId: data.categoryId,
       unit: 'libra',
@@ -381,13 +410,13 @@ describe('correcciones de la validación', () => {
       active: false,
     });
     const q = `q=${encodeURIComponent('Desactivado para listar')}`;
-    assert.equal((await superadmin.get(`/api/inventory?branchId=${data.b2}&${q}`)).data.total, 0);
-    const withInactive = await superadmin.get(`/api/inventory?branchId=${data.b2}&${q}&includeInactive=true`);
+    assert.equal((await superadmin.get(`/api/inventory?branchId=${data.b1}&${q}`)).data.total, 0);
+    const withInactive = await superadmin.get(`/api/inventory?branchId=${data.b1}&${q}&includeInactive=true`);
     assert.equal(withInactive.data.items[0].active, false);
     assert.equal((await cashier.get(`/api/inventory?${q}&includeInactive=true`)).data.total, 1);
     const owner = client(server.baseUrl);
     await owner.login('dueno', 'dueno12345');
-    assert.equal((await owner.get(`/api/inventory?branchId=${data.b2}&${q}&includeInactive=true`)).data.total, 0);
+    assert.equal((await owner.get(`/api/inventory?branchId=${data.b1}&${q}&includeInactive=true`)).data.total, 0);
   });
 
   test('filtros Vence pronto y Por vencer separan los días del aviso rojo y del amarillo', async () => {
@@ -412,7 +441,7 @@ describe('correcciones de la validación', () => {
     const id = await createProduct(superadmin, data.b2, { name: 'Fracción a entero', tracksExpiry: false });
     await entry(superadmin, { branchId: data.b2, productId: id, quantity: '2.5' });
     const body = {
-      branchId: data.b1,
+      branchId: data.b2,
       name: 'Fracción a entero',
       categoryId: data.categoryId,
       unit: 'libra',
@@ -421,7 +450,7 @@ describe('correcciones de la validación', () => {
     };
     const res = await superadmin.put(`/api/products/${id}`, body);
     assert.equal(res.status, 422);
-    assert.match(res.data.error, /decimales en Sucursal B/);
+    assert.match(res.data.error, /existencia con decimales/);
     await output(superadmin, { branchId: data.b2, productId: id, quantity: '0.5' });
     assert.equal((await superadmin.put(`/api/products/${id}`, body)).status, 200);
   });

@@ -377,6 +377,7 @@ const ACTION_LABELS = {
   settings_updated: 'Alertas modificadas',
   product_created: 'Producto creado',
   product_updated: 'Producto modificado',
+  product_split: 'Producto copiado a la sucursal (catálogo por sucursal)',
   price_changed: 'Precio cambiado',
   inventory_entry: 'Entrada de inventario',
   inventory_output: 'Salida de inventario',
