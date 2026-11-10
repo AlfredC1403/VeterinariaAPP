@@ -77,7 +77,7 @@ test('el cajero crea un producto, registra entradas por lote y una salida que to
     const entry = page.getByRole('dialog');
     await entry.getByLabel(/Cantidad/).fill(quantity);
     await entry.getByLabel('Lote').fill(lot);
-    await entry.getByLabel(/Fecha de vencimiento/).fill(expires);
+    await entry.getByRole('textbox', { name: /Fecha de vencimiento/ }).fill(expires);
     await entry.getByRole('button', { name: 'Guardar entrada' }).click();
     await entry.waitFor({ state: 'detached' });
   }
@@ -171,7 +171,7 @@ test('si la sesión vence con un formulario abierto, el login queda al frente y 
   await page.getByRole('button', { name: 'Registrar entrada' }).click();
   const entry = page.getByRole('dialog');
   await entry.getByLabel(/Cantidad/).fill('1,000');
-  await entry.getByLabel(/Fecha de vencimiento/).fill('2027-08-01');
+  await entry.getByRole('textbox', { name: /Fecha de vencimiento/ }).fill('2027-08-01');
   await entry.getByLabel('Lote').fill('L-B');
 
   await db.pool.query(`UPDATE sessions SET last_seen_at = now() - interval '31 minutes' WHERE ended_at IS NULL`);

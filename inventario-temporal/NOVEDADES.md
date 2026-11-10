@@ -1,5 +1,17 @@
 # Novedades
 
+## Versión 0.4.3
+
+- Las fechas se eligen como en un campo de fecha normal: el icono de calendario va dentro del campo, a la derecha, y abre el calendario junto al campo. El botón Calendario de al lado ya no está.
+- La fecha se sigue pudiendo escribir directo como aaaa-mm-dd. Con el teclado, Alt + Flecha abajo abre el calendario y Esc lo cierra y deja el cursor en el campo.
+- En el celular y dentro del formulario de entrada, el calendario no se sale de la pantalla.
+- En el calendario, un clic en el nombre del mes muestra los 12 meses del año, para llegar rápido a un vencimiento de dentro de uno o más años. Con el teclado, Shift + Av Pág y Shift + Re Pág cambian de año.
+- El calendario tiene los botones Hoy, que pone la fecha de hoy, y Borrar, que deja el campo vacío.
+- Al escribir en el campo de fecha con el calendario abierto, el calendario se cierra.
+- Una fecha pegada con espacios al principio o al final ya no queda cortada.
+- La lista Por página, al pie de las tablas, se abre hacia arriba cuando abajo no cabe y se ve completa.
+- En Movimientos, los filtros Desde y Hasta ocupan menos espacio y caben junto a Tipo en pantallas medianas, como una laptop.
+
 ## Versión 0.4.2
 
 - La pestaña del navegador muestra el icono definitivo de Veterinaria Castro: la herradura con la vaca sobre un cuadro crema con borde rojo. En las pestañas oscuras, el borde rojo lo separa del fondo. En los tamaños más pequeños la vaca casi no se distingue, pero la herradura y el borde rojo sí.

@@ -1,5 +1,6 @@
 import { clear, h, uid } from './dom.js';
 import { normalizeText } from '../shared/text.js';
+import { createPopover } from './popover.js';
 
 const FILTER_THRESHOLD = 7;
 
@@ -49,6 +50,7 @@ export function createSelect({
   const list = h('ul', { class: 'select-list', role: 'listbox', id: listId });
   const popup = h('div', { class: 'select-popup', hidden: true }, filter, list);
   const root = h('div', { class: 'select' }, trigger, popup);
+  const popover = createPopover({ root, popup, onOutside: () => closePopup({ focusTrigger: false }) });
 
   const usesFilter = () => Boolean(search) || items.length >= FILTER_THRESHOLD;
 
@@ -110,6 +112,10 @@ export function createSelect({
         if (token !== searchToken) return;
         visible = found;
         renderList(found.length ? null : query ? 'Sin resultados' : 'Escribir para buscar');
+        if (open) {
+          popover.place();
+          popover.reveal();
+        }
       } catch (error) {
         if (token === searchToken) renderList(error?.searchMessage ?? 'No se pudo buscar. Revisar la conexión.');
       }
@@ -123,27 +129,23 @@ export function createSelect({
   function openPopup(initialText = '') {
     if (open) return;
     open = true;
-    popup.hidden = false;
     trigger.setAttribute('aria-expanded', 'true');
     filter.hidden = !usesFilter();
     filter.value = initialText;
     applyFilter();
+    popover.show();
+    // Con la lista oculta no se pudo llevar la opción elegida a la vista; ahora sí.
+    setActive(activeIndex);
     if (usesFilter()) filter.focus();
-    document.addEventListener('mousedown', onOutside, true);
   }
 
   function closePopup({ focusTrigger = true } = {}) {
     if (!open) return;
     open = false;
-    popup.hidden = true;
+    popover.hide();
     trigger.setAttribute('aria-expanded', 'false');
     trigger.removeAttribute('aria-activedescendant');
-    document.removeEventListener('mousedown', onOutside, true);
     if (focusTrigger) trigger.focus();
-  }
-
-  function onOutside(event) {
-    if (!root.contains(event.target)) closePopup({ focusTrigger: false });
   }
 
   function choose(option) {
