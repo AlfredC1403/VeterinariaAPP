@@ -126,6 +126,11 @@
   --checkmark-stroke: 3px;
   --checkmark-nudge: -1px;
   --datepicker-width: 19rem;
+  /* El anillo de foco del icono va por dentro, para no taparse con el del campo. */
+  --datepicker-toggle-focus-inset: -5px;
+  --invalid-ring-width: 2px;
+  /* Distancia mínima entre un desplegable y el borde de la pantalla. */
+  --popover-viewport-gap: var(--space-4);
   --table-max-height: 70vh;
   --page-size-width: 5.5rem;
   --cell-wrap-min: 9rem;

@@ -252,16 +252,28 @@ test('entre 1024 y 1279 px caben la tabla de usuarios y las fechas de Movimiento
 
     await page.goto(`${server.baseUrl}/#/movimientos`);
     await page.getByRole('heading', { name: 'Movimientos', level: 1 }).waitFor();
-    const dates = await page.locator('.toolbar .datepicker .input').evaluateAll((inputs) =>
-      inputs.map((input) => {
+    const dates = await page.locator('.toolbar .datepicker').evaluateAll((pickers) =>
+      pickers.map((picker) => {
+        const input = picker.querySelector('.datepicker-input');
         const style = getComputedStyle(input);
         const ctx = document.createElement('canvas').getContext('2d');
         ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
         const room = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-        return room >= ctx.measureText('2026-11-10').width && room >= ctx.measureText(input.placeholder).width;
+        const field = picker.closest('.field').getBoundingClientRect();
+        const toggle = picker.querySelector('.datepicker-toggle').getBoundingClientRect();
+        return {
+          text: room >= ctx.measureText('2026-11-10').width && room >= ctx.measureText(input.placeholder).width,
+          icon: toggle.right <= field.right + 0.5 && toggle.width > 0,
+        };
       }),
     );
-    assert.deepEqual(dates, [true, true], `fechas de Movimientos a ${width} px`);
+    const fits = { text: true, icon: true };
+    assert.deepEqual(dates, [fits, fits], `fechas de Movimientos a ${width} px`);
+    const toolbar = await page.locator('#main .toolbar').evaluate((bar) => {
+      const edge = bar.getBoundingClientRect().right;
+      return [...bar.querySelectorAll('.field')].every((f) => f.getBoundingClientRect().right <= edge + 0.5);
+    });
+    assert.equal(toolbar, true, `filtros de Movimientos cortados a ${width} px`);
     await context.close();
   }
 });

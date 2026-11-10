@@ -1,5 +1,12 @@
 # Novedades
 
+## Versión 0.4.3
+
+- Las fechas se eligen como en un campo de fecha normal: el icono de calendario va dentro del campo, a la derecha, y abre el calendario justo debajo. El botón Calendario de al lado ya no está.
+- La fecha se sigue pudiendo escribir directo como aaaa-mm-dd. Con el teclado, Alt + Flecha abajo abre el calendario y Esc lo cierra y deja el cursor en el campo.
+- En el celular y dentro del formulario de entrada, el calendario no se sale de la pantalla.
+- En Movimientos, los filtros Desde y Hasta ocupan menos espacio y caben junto a Tipo en pantallas de 1024 a 1279 px.
+
 ## Versión 0.4.2
 
 - La pestaña del navegador muestra el icono definitivo de Veterinaria Castro: la herradura con la vaca sobre un cuadro crema con borde rojo. En las pestañas oscuras, el borde rojo lo separa del fondo. En los tamaños más pequeños la vaca casi no se distingue, pero la herradura y el borde rojo sí.

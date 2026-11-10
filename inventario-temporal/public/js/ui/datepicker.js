@@ -1,4 +1,6 @@
 import { clear, h, uid } from './dom.js';
+import { icon } from './icons.js';
+import { createPopover } from './popover.js';
 
 const MONTHS = [
   'enero',
@@ -38,12 +40,14 @@ function addMonths(date, months) {
   return d;
 }
 
-// Campo de fecha aaaa-mm-dd que se puede escribir o elegir en el calendario.
-// `today` es la fecha local de la sucursal.
+// Campo de fecha aaaa-mm-dd que se puede escribir o elegir en el calendario, que se abre
+// con el icono de la derecha o con Alt+Flecha abajo. `today` es la fecha local de la sucursal.
+// Un clic en el texto no abre el calendario: abrirlo mueve el foco a los días y cortaría lo que se escribe.
 export function createDatePicker({ id = uid('date'), value = '', today, onChange, ariaLabel } = {}) {
+  const popupId = `${id}-calendar`;
   const input = h('input', {
     id,
-    class: 'input',
+    class: 'datepicker-input',
     type: 'text',
     inputmode: 'numeric',
     autocomplete: 'off',
@@ -52,18 +56,31 @@ export function createDatePicker({ id = uid('date'), value = '', today, onChange
     value: value ?? '',
     'aria-label': ariaLabel,
   });
-  const button = h('button', { type: 'button', class: 'btn', 'aria-haspopup': 'dialog', 'aria-expanded': 'false' }, 'Calendario');
+  const button = h(
+    'button',
+    {
+      type: 'button',
+      class: 'datepicker-toggle',
+      'aria-label': 'Abrir calendario',
+      'aria-haspopup': 'dialog',
+      'aria-expanded': 'false',
+      'aria-controls': popupId,
+    },
+    icon('calendar'),
+  );
   const title = h('span', { 'aria-live': 'polite' });
   const grid = h('div', { class: 'datepicker-grid', role: 'grid' });
   const prev = h('button', { type: 'button', class: 'btn btn-small btn-link', 'aria-label': 'Mes anterior' }, 'Anterior');
   const next = h('button', { type: 'button', class: 'btn btn-small btn-link', 'aria-label': 'Mes siguiente' }, 'Siguiente');
   const popup = h(
     'div',
-    { class: 'datepicker-popup', role: 'dialog', 'aria-label': 'Elegir fecha', hidden: true },
+    { id: popupId, class: 'datepicker-popup', role: 'dialog', 'aria-label': 'Elegir fecha', hidden: true },
     h('div', { class: 'datepicker-head' }, prev, title, next),
     grid,
   );
-  const root = h('div', { class: 'datepicker' }, input, button, popup);
+  const control = h('div', { class: 'datepicker-control' }, input, button);
+  const root = h('div', { class: 'datepicker' }, control, popup);
+  const popover = createPopover({ root, popup, onOutside: () => closePopup({ focusInput: false }) });
   let focusDate = null;
   let open = false;
 
@@ -104,24 +121,18 @@ export function createDatePicker({ id = uid('date'), value = '', today, onChange
   function openPopup() {
     focusDate = fromIso(input.value) ?? fromIso(today) ?? new Date();
     open = true;
-    popup.hidden = false;
     button.setAttribute('aria-expanded', 'true');
     renderMonth();
+    popover.show();
     focusDay();
-    document.addEventListener('mousedown', onOutside, true);
   }
 
   function closePopup({ focusInput = true } = {}) {
     if (!open) return;
     open = false;
-    popup.hidden = true;
+    popover.hide();
     button.setAttribute('aria-expanded', 'false');
-    document.removeEventListener('mousedown', onOutside, true);
     if (focusInput) input.focus();
-  }
-
-  function onOutside(event) {
-    if (!root.contains(event.target)) closePopup({ focusInput: false });
   }
 
   // Al salir con Tab el calendario se cierra. Se revisa después del evento porque
@@ -198,6 +209,7 @@ export function createDatePicker({ id = uid('date'), value = '', today, onChange
     setInvalid(invalid) {
       if (invalid) input.setAttribute('aria-invalid', 'true');
       else input.removeAttribute('aria-invalid');
+      control.classList.toggle('invalid', invalid);
     },
   };
 }
