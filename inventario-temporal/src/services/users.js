@@ -1,0 +1,110 @@
+import { hashPassword } from '../auth/password.js';
+import { HttpError, pageResult } from '../http/http.js';
+import { ValidationError, isUuid, validatePassword, validateUser } from '../domain/validation.js';
+import { audit } from './audit.js';
+import { requireBranch } from './catalog.js';
+
+const PUBLIC_COLUMNS = `u.id, u.username, u.full_name, u.role, u.branch_id, u.active, u.locked_until, u.created_at, b.name AS branch_name`;
+
+function toPublic(row) {
+  return {
+    id: row.id,
+    username: row.username,
+    fullName: row.full_name,
+    role: row.role,
+    branchId: row.branch_id,
+    branchName: row.branch_name,
+    active: row.active,
+    locked: Boolean(row.locked_until && row.locked_until > new Date()),
+    createdAt: row.created_at,
+  };
+}
+
+async function findUser(db, id) {
+  if (!isUuid(id)) return null;
+  const { rows } = await db.query(`SELECT ${PUBLIC_COLUMNS} FROM users u LEFT JOIN branches b ON b.id = u.branch_id WHERE u.id = $1`, [id]);
+  return rows[0] ? toPublic(rows[0]) : null;
+}
+
+export async function listUsers(db, paging, { q = '' } = {}) {
+  const { rows } = await db.query(
+    `SELECT ${PUBLIC_COLUMNS}, count(*) OVER () AS total
+       FROM users u LEFT JOIN branches b ON b.id = u.branch_id
+      WHERE $1 = '' OR u.username ILIKE '%' || $1 || '%' OR u.full_name ILIKE '%' || $1 || '%'
+      ORDER BY u.active DESC, lower(u.full_name)
+      LIMIT $2 OFFSET $3`,
+    [q, paging.pageSize, paging.offset],
+  );
+  return pageResult(rows.map(toPublic), rows.length ? Number(rows[0].total) : 0, paging);
+}
+
+async function countActiveAdmins(db, exceptId) {
+  const { rows } = await db.query(`SELECT count(*)::int AS n FROM users WHERE role = 'admin' AND active AND id <> $1`, [exceptId]);
+  return rows[0].n;
+}
+
+export async function createUser(db, actor, input) {
+  const data = validateUser(input, { requirePassword: true });
+  if (data.branchId) await requireBranch(db, data.branchId);
+  try {
+    const { rows } = await db.query(
+      `INSERT INTO users (username, full_name, password_hash, role, branch_id) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+      [data.username, data.fullName, await hashPassword(data.password), data.role, data.branchId],
+    );
+    const user = await findUser(db, rows[0].id);
+    await audit(db, { userId: actor.id, branchId: user.branchId, action: 'user_created', entity: 'user', entityId: user.id, after: user });
+    return user;
+  } catch (error) {
+    if (error.code === '23505') throw new ValidationError({ username: 'Ya existe un usuario con ese nombre.' });
+    throw error;
+  }
+}
+
+export async function updateUser(db, actor, id, input) {
+  const before = await findUser(db, id);
+  if (!before) throw new HttpError(404, 'El usuario no existe.');
+  const data = validateUser({ ...input, password: undefined }, { requirePassword: false });
+  const active = input.active !== false;
+  if (data.branchId) await requireBranch(db, data.branchId);
+  if (before.role === 'admin' && (data.role !== 'admin' || !active) && (await countActiveAdmins(db, id)) === 0) {
+    throw new ValidationError({ role: 'Tiene que quedar al menos un administrador activo.' });
+  }
+  try {
+    await db.query(
+      `UPDATE users SET username = $2, full_name = $3, role = $4, branch_id = $5, active = $6, updated_at = now() WHERE id = $1`,
+      [id, data.username, data.fullName, data.role, data.branchId, active],
+    );
+  } catch (error) {
+    if (error.code === '23505') throw new ValidationError({ username: 'Ya existe un usuario con ese nombre.' });
+    throw error;
+  }
+  if (!active) await db.query('UPDATE sessions SET ended_at = now() WHERE user_id = $1 AND ended_at IS NULL', [id]);
+  const after = await findUser(db, id);
+  const action = before.active && !active ? 'user_deactivated' : 'user_updated';
+  await audit(db, { userId: actor.id, branchId: after.branchId, action, entity: 'user', entityId: id, before, after });
+  return after;
+}
+
+// Cambiar la contraseña también desbloquea al usuario y cierra sus sesiones abiertas.
+export async function setPassword(db, actor, id, password) {
+  const user = await findUser(db, id);
+  if (!user) throw new HttpError(404, 'El usuario no existe.');
+  const error = validatePassword(password);
+  if (error) throw new ValidationError({ password: error });
+  await db.query(`UPDATE users SET password_hash = $2, failed_attempts = 0, locked_until = NULL, updated_at = now() WHERE id = $1`, [
+    id,
+    await hashPassword(password),
+  ]);
+  await db.query('UPDATE sessions SET ended_at = now() WHERE user_id = $1 AND ended_at IS NULL', [id]);
+  await audit(db, { userId: actor.id, branchId: user.branchId, action: 'user_password_changed', entity: 'user', entityId: id });
+}
+
+export async function createInitialAdmin(db, { username, fullName, password }) {
+  const data = validateUser({ username, fullName, password, role: 'admin' }, { requirePassword: true });
+  const { rows } = await db.query(
+    `INSERT INTO users (username, full_name, password_hash, role) VALUES ($1, $2, $3, 'admin') RETURNING id`,
+    [data.username, data.fullName, await hashPassword(data.password)],
+  );
+  await audit(db, { action: 'user_created', entity: 'user', entityId: rows[0].id, after: { username: data.username, role: 'admin' } });
+  return rows[0].id;
+}

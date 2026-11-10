@@ -1,0 +1,74 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRouter, pageResult, parseCookies, parsePage, serializeCookie } from '../../src/http/http.js';
+import { hashPassword, verifyPassword } from '../../src/auth/password.js';
+import { hashToken, newToken } from '../../src/auth/tokens.js';
+import { toCsv } from '../../src/services/export.js';
+import { loadConfig } from '../../src/config.js';
+
+test('parsePage solo admite 10, 25 y 50 por página', () => {
+  assert.deepEqual(parsePage(new URLSearchParams('page=3&pageSize=10')), { page: 3, pageSize: 10, offset: 20 });
+  assert.deepEqual(parsePage(new URLSearchParams('pageSize=1000')), { page: 1, pageSize: 25, offset: 0 });
+  assert.deepEqual(parsePage(new URLSearchParams('page=-4')), { page: 1, pageSize: 25, offset: 0 });
+  assert.deepEqual(parsePage(new URLSearchParams('page=abc&pageSize=50')), { page: 1, pageSize: 50, offset: 0 });
+  assert.deepEqual(pageResult([1], 51, { page: 1, pageSize: 25 }), { items: [1], total: 51, page: 1, pageSize: 25, pages: 3 });
+  assert.equal(pageResult([], 0, { page: 1, pageSize: 25 }).pages, 1);
+});
+
+test('cookies de sesión: HttpOnly, SameSite=Strict y Secure si se pide', () => {
+  assert.deepEqual(parseCookies('sid=abc; otra=x%20y'), { sid: 'abc', otra: 'x y' });
+  assert.deepEqual(parseCookies(''), {});
+  const cookie = serializeCookie('sid', 'tok', { secure: true, maxAge: 0 });
+  assert.match(cookie, /HttpOnly/);
+  assert.match(cookie, /SameSite=Strict/);
+  assert.match(cookie, /Secure/);
+  assert.match(cookie, /Max-Age=0/);
+  assert.doesNotMatch(serializeCookie('sid', 'tok', { secure: false }), /Secure/);
+});
+
+test('router con parámetros y método', () => {
+  const r = createRouter();
+  const handler = () => 'ok';
+  r.get('/api/products/:id', handler);
+  assert.deepEqual(r.match('GET', '/api/products/abc'), { handler, params: { id: 'abc' } });
+  assert.equal(r.match('PUT', '/api/products/abc').pathMatched, true);
+  assert.equal(r.match('GET', '/api/nada').pathMatched, false);
+});
+
+test('contraseñas con hash scrypt y sal distinta cada vez', async () => {
+  const a = await hashPassword('secreta123');
+  const b = await hashPassword('secreta123');
+  assert.notEqual(a, b);
+  assert.equal(await verifyPassword('secreta123', a), true);
+  assert.equal(await verifyPassword('otra', a), false);
+  assert.equal(await verifyPassword('secreta123', 'basura'), false);
+});
+
+test('tokens de sesión aleatorios y guardados como hash', () => {
+  const token = newToken();
+  assert.notEqual(token, newToken());
+  assert.equal(hashToken(token).length, 64);
+  assert.equal(hashToken(token), hashToken(token));
+});
+
+test('CSV escapa comas, comillas y fórmulas', () => {
+  const csv = toCsv(
+    ['A', 'B'],
+    [
+      ['uno, dos', 'dice "hola"'],
+      ['=SUMA(A1)', -5],
+      [null, '-3.5'],
+    ],
+  );
+  assert.equal(csv, 'A,B\r\n"uno, dos","dice ""hola"""\r\n\'=SUMA(A1),-5\r\n,-3.5\r\n');
+});
+
+test('configuración con valores por defecto y DATABASE_URL obligatoria', () => {
+  assert.throws(() => loadConfig({}), /DATABASE_URL/);
+  const config = loadConfig({ DATABASE_URL: 'postgres://x' });
+  assert.equal(config.port, 3000);
+  assert.equal(config.secureCookies, true);
+  assert.equal(config.sessionIdleMinutes, 30);
+  assert.equal(config.timeZone, 'America/Tegucigalpa');
+  assert.equal(loadConfig({ DATABASE_URL: 'x', SECURE_COOKIES: 'false' }).secureCookies, false);
+});

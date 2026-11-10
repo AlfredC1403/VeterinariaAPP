@@ -1,0 +1,73 @@
+# Inventario temporal
+
+Aplicación web para llevar el inventario de cada sucursal mientras se desarrolla el sistema completo. Registra productos, precios por sucursal, entradas por lote con fecha de vencimiento, salidas que descuentan primero el lote que vence antes, y anulaciones. Muestra alertas de vencimiento y de existencia baja, guarda una auditoría de cada cambio y exporta inventario y movimientos a CSV.
+
+## Stack
+
+| Capa          | Tecnología                                             | Versión |
+| ------------- | ------------------------------------------------------ | ------- |
+| Servidor      | Node.js, sin framework (`node:http`)                   | 22      |
+| Base de datos | PostgreSQL, driver `pg`                                | 16      |
+| Interfaz      | HTML, CSS y JavaScript con módulos ES, sin compilación |         |
+| Pruebas       | `node:test` y Playwright                               | 1.63    |
+
+## Requisitos
+
+- Node.js 22
+- PostgreSQL 16, con un usuario que pueda crear bases de datos para las pruebas
+- Chromium de Playwright (solo para las pruebas de punta a punta)
+
+## Configuración
+
+Copia `.env.example` a `.env` y rellena las variables:
+
+| Variable               | Qué es                                                            | Ejemplo                                              | Obligatoria    |
+| ---------------------- | ----------------------------------------------------------------- | ---------------------------------------------------- | -------------- |
+| `DATABASE_URL`         | Conexión a PostgreSQL                                             | `postgres://usuario:clave@localhost:5432/inventario` | Sí             |
+| `PORT`                 | Puerto del servidor                                               | `3000`                                               | No (3000)      |
+| `HOST`                 | Interfaz en la que escucha                                        | `127.0.0.1`                                          | No (127.0.0.1) |
+| `SECURE_COOKIES`       | Cookie de sesión solo por HTTPS. En desarrollo sin HTTPS, `false` | `true`                                               | No (true)      |
+| `SESSION_IDLE_MINUTES` | Minutos sin uso antes de cerrar la sesión                         | `30`                                                 | No (30)        |
+| `APP_TIME_ZONE`        | Zona horaria de las sucursales                                    | `America/Tegucigalpa`                                | No             |
+| `TEST_DATABASE_URL`    | Conexión con permiso para crear bases, usada por las pruebas      | `postgres://postgres@localhost:5432/postgres`        | Solo pruebas   |
+
+## Ejecución
+
+```bash
+npm install
+node --env-file=.env src/cli.js create-admin <usuario> "<Nombre completo>"
+node --env-file=.env src/cli.js create-branch "<Sucursal>"
+npm run dev
+```
+
+Escucha en `http://localhost:3000`. Las migraciones de `migrations/` se aplican al arrancar.
+
+## Comandos disponibles
+
+| Comando            | Qué hace                                                    |
+| ------------------ | ----------------------------------------------------------- |
+| `npm run dev`      | Arranca con recarga al guardar, leyendo `.env`              |
+| `npm start`        | Arranca para producción                                     |
+| `npm test`         | Pruebas unitarias y de integración                          |
+| `npm run test:e2e` | Pruebas de punta a punta en Chromium                        |
+| `npm run coverage` | Pruebas con cobertura de la lógica de negocio (mínimo 80 %) |
+| `npm run lint`     | ESLint y Prettier                                           |
+| `npm run format`   | Formatea con Prettier                                       |
+
+## Estructura del proyecto
+
+```text
+migrations/      Cambios de la base de datos, uno por archivo
+src/domain/      Reglas de negocio sin base de datos (lotes, permisos, validación)
+src/services/    Consultas y operaciones sobre la base de datos
+src/app.js       Rutas de la API y archivos estáticos
+public/js/shared Formatos, cantidades y dinero; los usan el servidor y el navegador
+public/js/ui     Componentes propios: select, calendario, modal, paginación
+public/js/views  Pantallas
+scripts/         Respaldo diario con prueba de restauración
+deploy/          Servicios de systemd
+```
+
+## Despliegue
+
+La guía de despliegue está en [../docs/despliegue-inventario-temporal.md](../docs/despliegue-inventario-temporal.md).

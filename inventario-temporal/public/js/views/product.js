@@ -1,0 +1,100 @@
+import { api } from '../api.js';
+import { h } from '../ui/dom.js';
+import { errorState, loadingState } from '../ui/states.js';
+import { pagination } from '../ui/pagination.js';
+import { can, session } from '../state.js';
+import { openEntryModal, openOutputModal, openPriceModal, openProductModal } from './forms.js';
+import { operationsList } from './operations.js';
+import { dataTable, expiryChip, money, pageHead, qty } from './common.js';
+
+export async function renderProduct(container, { params }) {
+  container.replaceChildren(loadingState());
+  let product;
+  const reload = () => renderProduct(container, { params });
+  try {
+    product = await api(`/api/products/${params.id}`, { query: { branchId: session.branchId } });
+  } catch (error) {
+    container.replaceChildren(h('p', {}, h('a', { href: '#/inventario' }, 'Volver al inventario')), errorState(error, reload));
+    return;
+  }
+
+  const batchesEl = h('div', {});
+  const renderBatches = ({ page, pageSize }) => {
+    const pages = Math.max(1, Math.ceil(product.batches.length / pageSize));
+    batchesEl.replaceChildren(
+      dataTable({
+        caption: 'Lotes con existencia',
+        rows: product.batches.slice((page - 1) * pageSize, page * pageSize),
+        columns: [
+          { label: 'Lote', render: (b) => b.lotCode ?? 'Sin lote' },
+          { label: 'Vencimiento', render: (b) => expiryChip(b.expiryStatus, b.expiresOn) },
+          { label: 'Existencia', num: true, render: (b) => qty(b.stock, product.unit) },
+        ],
+      }),
+      ...(product.batches.length > 10
+        ? [pagination({ total: product.batches.length, page, pageSize, pages, onChange: renderBatches })]
+        : []),
+    );
+  };
+  renderBatches({ page: 1, pageSize: 10 });
+
+  const history = operationsList({ listKey: `product-ops`, productId: product.id, onChanged: reload });
+  const actions = [
+    can('products.edit')
+      ? h('button', { type: 'button', class: 'btn', onclick: () => openProductModal({ product, onDone: reload }) }, 'Editar producto')
+      : h('button', { type: 'button', class: 'btn', onclick: () => openPriceModal({ product, onDone: reload }) }, 'Cambiar precio'),
+    h(
+      'button',
+      { type: 'button', class: 'btn', disabled: product.stock <= 0, onclick: () => openOutputModal({ product, onDone: reload }) },
+      'Registrar salida',
+    ),
+    h(
+      'button',
+      { type: 'button', class: 'btn btn-primary', onclick: () => openEntryModal({ product, onDone: reload }) },
+      'Registrar entrada',
+    ),
+  ];
+
+  container.replaceChildren(
+    h('p', {}, h('a', { href: '#/inventario' }, 'Volver al inventario')),
+    pageHead(
+      product.name,
+      [product.code ? `Código ${product.code}` : null, product.categoryName, product.active ? null : 'Inactivo']
+        .filter(Boolean)
+        .join(' · '),
+      ...actions,
+    ),
+    h(
+      'section',
+      { class: 'panel' },
+      h(
+        'dl',
+        { class: 'summary' },
+        h(
+          'div',
+          {},
+          h('dt', {}, 'Existencia'),
+          h(
+            'dd',
+            {},
+            qty(product.stock, product.unit),
+            product.lowStock ? h('span', { class: 'chip chip-low' }, product.stock <= 0 ? ' Agotado' : ' Existencia baja') : null,
+          ),
+        ),
+        h('div', {}, h('dt', {}, 'Próximo vencimiento'), h('dd', {}, expiryChip(product.expiryStatus, product.nextExpiry))),
+        h('div', {}, h('dt', {}, 'Precio de venta'), h('dd', {}, money(product.salePriceCents))),
+        h('div', {}, h('dt', {}, 'Costo'), h('dd', {}, money(product.costCents))),
+        h('div', {}, h('dt', {}, 'Se maneja por'), h('dd', {}, product.allowsFraction ? `${product.unit}, con fracciones` : product.unit)),
+      ),
+    ),
+    h(
+      'section',
+      { class: 'panel' },
+      h('div', { class: 'panel-head' }, h('h2', {}, 'Lotes con existencia')),
+      product.batches.length ? batchesEl : h('p', { class: 'muted' }, 'Sin existencia. Registrar una entrada para agregar un lote.'),
+      product.batches.length > 1 ? h('p', { class: 'muted small' }, 'Las salidas descuentan primero del lote que vence antes.') : null,
+    ),
+    h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', {}, 'Movimientos')), history.el),
+  );
+  await history.load();
+}

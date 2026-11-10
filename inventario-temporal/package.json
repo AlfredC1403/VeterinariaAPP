@@ -1,0 +1,33 @@
+{
+  "name": "inventario-temporal",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Web temporal de control de inventario por sucursal",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch --env-file=.env src/server.js",
+    "migrate": "node src/cli.js migrate",
+    "cli": "node src/cli.js",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
+    "test": "node --test --test-concurrency=1 \"test/unit/**/*.test.js\" \"test/integration/**/*.test.js\"",
+    "test:unit": "node --test \"test/unit/**/*.test.js\"",
+    "test:integration": "node --test --test-concurrency=1 \"test/integration/**/*.test.js\"",
+    "test:e2e": "node --test --test-concurrency=1 \"test/e2e/**/*.test.js\"",
+    "coverage": "node --test --test-concurrency=1 --experimental-test-coverage --test-coverage-include=\"src/domain/**\" --test-coverage-include=\"src/services/**\" --test-coverage-include=\"public/js/shared/**\" --test-coverage-lines=80 \"test/unit/**/*.test.js\" \"test/integration/**/*.test.js\""
+  },
+  "dependencies": {
+    "pg": "8.16.3"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.1",
+    "eslint": "9.39.1",
+    "globals": "16.5.0",
+    "playwright": "1.63.0",
+    "prettier": "3.6.2"
+  }
+}

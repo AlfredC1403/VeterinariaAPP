@@ -1,0 +1,163 @@
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { createTestDatabase, seed, startServer } from '../helpers.js';
+
+let db;
+let server;
+let browser;
+let data;
+
+before(async () => {
+  db = await createTestDatabase();
+  data = await seed(db.pool);
+  server = await startServer(db.pool);
+  browser = await chromium.launch();
+});
+
+after(async () => {
+  await browser?.close();
+  await server?.close();
+  await db?.drop();
+});
+
+async function openPage() {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  return { page, context, errors };
+}
+
+async function login(page, username, password) {
+  await page.goto(server.baseUrl);
+  await page.getByLabel('Usuario').fill(username);
+  await page.getByLabel('Contraseña').fill(password);
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await page
+    .getByRole('heading', { name: /Requiere atención|Sin alertas|Todavía no hay productos/ })
+    .or(page.getByText('Todavía no hay productos'))
+    .first()
+    .waitFor();
+}
+
+async function stock(productName) {
+  const { rows } = await db.pool.query(
+    `SELECT coalesce(sum(m.quantity), 0)::text AS stock FROM products p
+       LEFT JOIN batches b ON b.product_id = p.id AND b.branch_id = $2
+       LEFT JOIN movements m ON m.batch_id = b.id
+      WHERE p.name = $1`,
+    [productName, data.b1],
+  );
+  return rows[0].stock;
+}
+
+test('el cajero crea un producto, registra entradas por lote y una salida que toma primero el lote que vence antes', async () => {
+  const { page, context, errors } = await openPage();
+  await login(page, 'caja', 'caja12345');
+
+  await page.getByRole('button', { name: 'Crear el primer producto' }).click();
+  const modal = page.getByRole('dialog', { name: 'Nuevo producto' });
+  await modal.getByLabel('Nombre').fill('Alimento cachorro');
+  await modal.getByRole('combobox', { name: 'Categoría' }).press('Enter');
+  await page.getByRole('option', { name: 'Alimento' }).click();
+  await modal.getByRole('combobox', { name: 'Unidad de medida' }).click();
+  await page.getByRole('option', { name: 'libra' }).click();
+  await modal.getByLabel('Precio de venta en esta sucursal').fill('38.50');
+  await modal.getByRole('checkbox', { name: /fracción/ }).click();
+  await modal.getByRole('checkbox', { name: /vencimiento/ }).click();
+  await modal.getByRole('button', { name: 'Crear producto' }).click();
+  await page.getByRole('heading', { name: 'Alimento cachorro' }).waitFor();
+
+  for (const [quantity, lot, expires] of [
+    ['10', 'L-B', '2027-08-01'],
+    ['4.5', 'L-A', '2027-01-15'],
+  ]) {
+    await page.getByRole('button', { name: 'Registrar entrada' }).click();
+    const entry = page.getByRole('dialog');
+    await entry.getByLabel(/Cantidad/).fill(quantity);
+    await entry.getByLabel('Lote').fill(lot);
+    await entry.getByLabel(/Fecha de vencimiento/).fill(expires);
+    await entry.getByRole('button', { name: 'Guardar entrada' }).click();
+    await entry.waitFor({ state: 'detached' });
+  }
+  assert.equal(await stock('Alimento cachorro'), '14.500');
+
+  await page.getByRole('button', { name: 'Registrar salida' }).click();
+  const out = page.getByRole('dialog');
+  await out.getByLabel(/Cantidad/).fill('20');
+  await out.getByRole('button', { name: 'Guardar salida' }).click();
+  await out.getByText('No hay suficiente existencia. Disponible: 14.5 libra.').waitFor();
+  await out.getByLabel(/Cantidad/).fill('5');
+  await out.getByRole('button', { name: 'Guardar salida' }).click();
+  await out.waitFor({ state: 'detached' });
+  assert.equal(await stock('Alimento cachorro'), '9.500');
+
+  const lots = page.locator('table').first();
+  await lots.getByRole('cell', { name: 'L-B' }).waitFor();
+  assert.equal(await lots.getByRole('cell', { name: 'L-A' }).count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('sin conexión el formulario conserva lo escrito y al reintentar guarda una sola vez', async () => {
+  const { page, context, errors } = await openPage();
+  await login(page, 'caja', 'caja12345');
+  await page.goto(`${server.baseUrl}/#/inventario`);
+  await page.getByRole('link', { name: 'Alimento cachorro' }).click();
+  await page.getByRole('button', { name: 'Registrar entrada' }).click();
+  const entry = page.getByRole('dialog');
+  await entry.getByLabel(/Cantidad/).fill('2');
+  await entry.getByLabel(/Fecha de vencimiento/).fill('2027-08-01');
+  await entry.getByLabel('Lote').fill('L-B');
+
+  await context.setOffline(true);
+  await entry.getByRole('button', { name: 'Guardar entrada' }).click();
+  await entry.getByText(/Sin conexión con el servidor/).waitFor();
+  assert.equal(await entry.getByLabel(/Cantidad/).inputValue(), '2');
+  await page
+    .getByText(/Lo escrito no se pierde/)
+    .first()
+    .waitFor();
+
+  await context.setOffline(false);
+  await entry.getByRole('button', { name: 'Guardar entrada' }).click();
+  await entry.waitFor({ state: 'detached' });
+  assert.equal(await stock('Alimento cachorro'), '11.500');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('el administrador anula una salida desde Movimientos y la existencia vuelve', async () => {
+  const { page, context, errors } = await openPage();
+  await login(page, 'admin', 'admin12345');
+  await page.getByRole('link', { name: 'Movimientos' }).click();
+  const row = page.getByRole('row').filter({ hasText: 'Salida' });
+  await row.getByRole('button', { name: 'Anular' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Anular operación' });
+  await dialog.getByRole('button', { name: 'Anular' }).click();
+  await dialog.getByText('Ingresar el motivo de la anulación.').waitFor();
+  await dialog.getByLabel('Motivo de la anulación').fill('Se registró dos veces');
+  await dialog.getByRole('button', { name: 'Anular' }).click();
+  await dialog.waitFor({ state: 'detached' });
+  await page.getByText(/Anulada \d{4}-\d{2}-\d{2}/).waitFor();
+  assert.equal(await stock('Alimento cachorro'), '16.500');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('un formulario con datos pide confirmación antes de cerrarse con Esc', async () => {
+  const { page, context } = await openPage();
+  await login(page, 'admin', 'admin12345');
+  await page.keyboard.press('Alt+E');
+  const dialog = page.getByRole('dialog', { name: 'Registrar entrada' });
+  await dialog.getByLabel(/Cantidad/).fill('3');
+  await page.keyboard.press('Escape');
+  await dialog.getByText('Hay cambios sin guardar.').waitFor();
+  await dialog.getByRole('button', { name: 'Seguir editando' }).click();
+  assert.equal(await dialog.getByLabel(/Cantidad/).inputValue(), '3');
+  await page.keyboard.press('Escape');
+  await dialog.getByRole('button', { name: 'Descartar cambios' }).click();
+  await dialog.waitFor({ state: 'detached' });
+  await context.close();
+});

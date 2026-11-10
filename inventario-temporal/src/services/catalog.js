@@ -1,0 +1,121 @@
+import { HttpError } from '../http/http.js';
+import { ValidationError, cleanText, isUuid } from '../domain/validation.js';
+import { parseQuantity, quantityFromDb, quantityToDb } from '../../public/js/shared/quantity.js';
+import { audit } from './audit.js';
+
+export async function getSettings(db) {
+  const { rows } = await db.query('SELECT key, value FROM settings');
+  const map = Object.fromEntries(rows.map((r) => [r.key, r.value]));
+  return {
+    expiryYellowDays: Number(map.expiry_yellow_days),
+    expiryRedDays: Number(map.expiry_red_days),
+    lowStockMin: quantityFromDb(map.low_stock_min),
+  };
+}
+
+function parseDays(value, field, fields) {
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 1 || n > 365) {
+    fields[field] = 'Ingresar un número entero de días entre 1 y 365.';
+  }
+  return n;
+}
+
+export async function updateSettings(db, actor, input) {
+  const fields = {};
+  const yellow = parseDays(input.expiryYellowDays, 'expiryYellowDays', fields);
+  const red = parseDays(input.expiryRedDays, 'expiryRedDays', fields);
+  if (!fields.expiryYellowDays && !fields.expiryRedDays && red >= yellow) {
+    fields.expiryRedDays = 'Los días del aviso rojo tienen que ser menos que los del amarillo.';
+  }
+  const min = parseQuantity(input.lowStockMin);
+  if (!min.ok) fields.lowStockMin = min.error;
+  if (Object.keys(fields).length) throw new ValidationError(fields);
+  const before = await getSettings(db);
+  await db.query(
+    `UPDATE settings SET value = v.value::jsonb, updated_at = now()
+       FROM (VALUES ('expiry_yellow_days', $1), ('expiry_red_days', $2), ('low_stock_min', $3)) AS v(key, value)
+      WHERE settings.key = v.key`,
+    [JSON.stringify(yellow), JSON.stringify(red), JSON.stringify(quantityToDb(min.value))],
+  );
+  const after = await getSettings(db);
+  await audit(db, { userId: actor.id, action: 'settings_updated', entity: 'settings', before, after });
+  return after;
+}
+
+export async function listBranches(db, { includeInactive = false } = {}) {
+  const { rows } = await db.query(`SELECT id, name, active FROM branches ${includeInactive ? '' : 'WHERE active'} ORDER BY lower(name)`);
+  return rows;
+}
+
+export async function requireBranch(db, branchId) {
+  if (!isUuid(branchId)) throw new HttpError(400, 'Seleccionar una sucursal.', { code: 'branch_required' });
+  const { rows } = await db.query('SELECT id, name, active FROM branches WHERE id = $1', [branchId]);
+  if (!rows[0] || !rows[0].active) throw new HttpError(404, 'La sucursal no existe o está desactivada.');
+  return rows[0];
+}
+
+function validateName(input, label) {
+  const name = cleanText(input.name, 200);
+  if (!name) throw new ValidationError({ name: `Ingresar el nombre de la ${label}.` });
+  if (name.length > 60) throw new ValidationError({ name: 'El nombre admite hasta 60 caracteres.' });
+  return name;
+}
+
+function rethrowDuplicate(error, message) {
+  if (error.code === '23505') throw new ValidationError({ name: message });
+  throw error;
+}
+
+export async function createBranch(db, actor, input) {
+  const name = validateName(input, 'sucursal');
+  try {
+    const { rows } = await db.query('INSERT INTO branches (name) VALUES ($1) RETURNING id, name, active', [name]);
+    await audit(db, {
+      userId: actor.id,
+      branchId: rows[0].id,
+      action: 'branch_created',
+      entity: 'branch',
+      entityId: rows[0].id,
+      after: rows[0],
+    });
+    return rows[0];
+  } catch (error) {
+    rethrowDuplicate(error, 'Ya existe una sucursal con ese nombre.');
+  }
+}
+
+export async function updateBranch(db, actor, id, input) {
+  if (!isUuid(id)) throw new HttpError(404, 'La sucursal no existe.');
+  const name = validateName(input, 'sucursal');
+  const active = input.active !== false;
+  const before = (await db.query('SELECT id, name, active FROM branches WHERE id = $1', [id])).rows[0];
+  if (!before) throw new HttpError(404, 'La sucursal no existe.');
+  try {
+    const { rows } = await db.query('UPDATE branches SET name = $2, active = $3 WHERE id = $1 RETURNING id, name, active', [
+      id,
+      name,
+      active,
+    ]);
+    await audit(db, { userId: actor.id, branchId: id, action: 'branch_updated', entity: 'branch', entityId: id, before, after: rows[0] });
+    return rows[0];
+  } catch (error) {
+    rethrowDuplicate(error, 'Ya existe una sucursal con ese nombre.');
+  }
+}
+
+export async function listCategories(db) {
+  const { rows } = await db.query('SELECT id, name FROM categories WHERE active ORDER BY lower(name)');
+  return rows;
+}
+
+export async function createCategory(db, actor, input) {
+  const name = validateName(input, 'categoría');
+  try {
+    const { rows } = await db.query('INSERT INTO categories (name) VALUES ($1) RETURNING id, name', [name]);
+    await audit(db, { userId: actor.id, action: 'category_created', entity: 'category', entityId: rows[0].id, after: rows[0] });
+    return rows[0];
+  } catch (error) {
+    rethrowDuplicate(error, 'Ya existe una categoría con ese nombre.');
+  }
+}

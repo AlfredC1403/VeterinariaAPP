@@ -1,0 +1,350 @@
+import { api, newOperationId } from '../api.js';
+import { h } from '../ui/dom.js';
+import { applyFieldErrors, field, textArea, textInput } from '../ui/field.js';
+import { createSelect } from '../ui/select.js';
+import { createDatePicker } from '../ui/datepicker.js';
+import { createCheckbox } from '../ui/checkbox.js';
+import { openModal } from '../ui/modal.js';
+import { toast } from '../ui/toast.js';
+import { session } from '../state.js';
+import { parseQuantity } from '../shared/quantity.js';
+import { parseMoney } from '../shared/money.js';
+import { EXPIRY_LABELS } from '../shared/expiry.js';
+import { money, qty, today } from './common.js';
+
+function centsToInput(cents) {
+  if (cents === null || cents === undefined) return '';
+  return `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, '0')}`;
+}
+
+// Muestra el error del servidor: por campo si los trae, si no arriba del formulario.
+function showServerError(modal, fields, error) {
+  if (error.fields && applyFieldErrors(fields, error.fields)) return;
+  modal.setFormError(error.message);
+}
+
+function productSearch() {
+  return async (q) => {
+    const result = await api('/api/inventory', { query: { branchId: session.branchId, q, pageSize: 10 } });
+    return result.items.map((p) => ({
+      value: p.id,
+      label: p.name,
+      detail: `Existencia: ${qty(p.stock, p.unit)}${p.code ? ` · Código ${p.code}` : ''}`,
+      product: p,
+    }));
+  };
+}
+
+function productPicker(product, onPick) {
+  if (product) return null;
+  const select = createSelect({
+    placeholder: 'Buscar por nombre o código',
+    search: productSearch(),
+    onChange: (_, option) => onPick(option.product),
+  });
+  return select;
+}
+
+export function openEntryModal({ product = null, onDone }) {
+  const operationId = newOperationId();
+  let selected = product;
+  const picker = productPicker(product, (p) => {
+    selected = p;
+    updateUnit();
+  });
+  const quantity = textInput({ inputmode: 'decimal', maxlength: 16 });
+  const lot = textInput({ maxlength: 40 });
+  const expires = createDatePicker({ today: today() });
+  const cost = textInput({ inputmode: 'decimal', maxlength: 16, placeholder: 'Opcional' });
+  const reason = createSelect({ options: session.me.entryReasons.map((r) => ({ value: r, label: r })), value: 'Compra' });
+  const note = textArea({ maxlength: 300 });
+  const fields = {
+    productId: picker ? field({ label: 'Producto', control: picker, span2: true }) : null,
+    quantity: field({ label: 'Cantidad', control: quantity }),
+    reason: field({ label: 'Motivo', control: reason }),
+    lotCode: field({ label: 'Lote', control: lot, hint: 'Opcional. El número que trae la caja o el frasco.' }),
+    expiresOn: field({ label: 'Fecha de vencimiento', control: expires }),
+    unitCost: field({ label: 'Costo por unidad', control: cost, hint: 'En lempiras, por ejemplo 125.50.' }),
+    note: field({ label: 'Nota', control: note, span2: true }),
+  };
+  if (!fields.productId) delete fields.productId;
+
+  function updateUnit() {
+    const unit = selected?.unit;
+    fields.quantity.el.querySelector('.field-label').textContent = unit ? `Cantidad (${unit})` : 'Cantidad';
+    fields.expiresOn.el.querySelector('.field-label').textContent = selected?.tracksExpiry
+      ? 'Fecha de vencimiento'
+      : 'Fecha de vencimiento (opcional)';
+  }
+  updateUnit();
+
+  openModal({
+    title: product ? `Registrar entrada: ${product.name}` : 'Registrar entrada',
+    size: product ? 'md' : 'lg',
+    submitLabel: 'Guardar entrada',
+    body: h(
+      'div',
+      { class: 'form-grid' },
+      Object.values(fields).map((f) => f.el),
+    ),
+    onSubmit: async (modal) => {
+      const errors = {};
+      if (!selected) errors.productId = 'Seleccionar un producto.';
+      const q = parseQuantity(quantity.value, { allowFraction: selected?.allowsFraction ?? true });
+      if (!q.ok) errors.quantity = q.error;
+      if (!expires.isValid()) errors.expiresOn = 'Escribir la fecha como aaaa-mm-dd o elegirla en el calendario.';
+      else if (selected?.tracksExpiry && !expires.value) errors.expiresOn = 'Este producto vence: seleccionar la fecha de vencimiento.';
+      const c = parseMoney(cost.value, { required: false });
+      if (!c.ok) errors.unitCost = c.error;
+      if (applyFieldErrors(fields, errors)) return false;
+      try {
+        await api('/api/operations/entry', {
+          method: 'POST',
+          body: {
+            id: operationId,
+            branchId: session.branchId,
+            productId: selected.id,
+            quantity: quantity.value,
+            lotCode: lot.value,
+            expiresOn: expires.value || null,
+            unitCost: cost.value,
+            reason: reason.value,
+            note: note.value,
+          },
+        });
+      } catch (error) {
+        showServerError(modal, fields, error);
+        return false;
+      }
+      toast(`Entrada guardada: ${quantity.value} ${selected.unit} de ${selected.name}.`);
+      onDone?.();
+    },
+  });
+}
+
+export function openOutputModal({ product = null, onDone }) {
+  const operationId = newOperationId();
+  let selected = product;
+  const stockInfo = h('p', { class: 'field-hint', 'aria-live': 'polite' });
+  const expiredNotice = h('p', { class: 'form-notice span-2', role: 'status', hidden: true });
+  const picker = productPicker(product, (p) => {
+    selected = p;
+    describeStock();
+  });
+  const quantity = textInput({ inputmode: 'decimal', maxlength: 16 });
+  const reason = createSelect({ options: session.me.outputReasons.map((r) => ({ value: r, label: r })), value: 'Venta' });
+  const note = textArea({ maxlength: 300 });
+  const fields = {
+    productId: picker ? field({ label: 'Producto', control: picker, span2: true }) : null,
+    quantity: field({ label: 'Cantidad', control: quantity }),
+    reason: field({ label: 'Motivo', control: reason }),
+    note: field({ label: 'Nota', control: note, span2: true }),
+  };
+  if (!fields.productId) delete fields.productId;
+  fields.quantity.el.insertBefore(stockInfo, fields.quantity.el.querySelector('.field-error'));
+
+  async function describeStock() {
+    if (!selected) return;
+    fields.quantity.el.querySelector('.field-label').textContent = `Cantidad (${selected.unit})`;
+    stockInfo.textContent = `Disponible: ${qty(selected.stock, selected.unit)}`;
+    expiredNotice.hidden = true;
+    if (selected.expiryStatus === 'expired') {
+      expiredNotice.textContent = `El lote que sale primero está ${EXPIRY_LABELS.expired.toLowerCase()} (${selected.nextExpiry}). La salida se puede guardar; revisar el producto antes de entregarlo.`;
+      expiredNotice.hidden = false;
+    }
+  }
+  describeStock();
+
+  openModal({
+    title: product ? `Registrar salida: ${product.name}` : 'Registrar salida',
+    size: 'md',
+    submitLabel: 'Guardar salida',
+    body: h(
+      'div',
+      { class: 'form-grid' },
+      expiredNotice,
+      Object.values(fields).map((f) => f.el),
+    ),
+    onSubmit: async (modal) => {
+      const errors = {};
+      if (!selected) errors.productId = 'Seleccionar un producto.';
+      const q = parseQuantity(quantity.value, { allowFraction: selected?.allowsFraction ?? true });
+      if (!q.ok) errors.quantity = q.error;
+      else if (selected && q.value > selected.stock)
+        errors.quantity = `No hay suficiente existencia. Disponible: ${qty(selected.stock, selected.unit)}.`;
+      if (applyFieldErrors(fields, errors)) return false;
+      let result;
+      try {
+        result = await api('/api/operations/output', {
+          method: 'POST',
+          body: {
+            id: operationId,
+            branchId: session.branchId,
+            productId: selected.id,
+            quantity: quantity.value,
+            reason: reason.value,
+            note: note.value,
+          },
+        });
+      } catch (error) {
+        showServerError(modal, fields, error);
+        return false;
+      }
+      toast(
+        result.usedExpired
+          ? `Salida guardada. Incluye producto vencido de ${selected.name}.`
+          : `Salida guardada: ${quantity.value} ${selected.unit} de ${selected.name}.`,
+      );
+      onDone?.();
+    },
+  });
+}
+
+export function openProductModal({ product = null, onDone }) {
+  const editing = Boolean(product);
+  const name = textInput({ value: product?.name, maxlength: 120 });
+  const code = textInput({ value: product?.code, maxlength: 40, placeholder: 'Opcional' });
+  const category = createSelect({
+    options: session.me.categories.map((c) => ({ value: c.id, label: c.name })),
+    value: product?.categoryId ?? null,
+  });
+  const unit = createSelect({ options: session.me.units.map((u) => ({ value: u, label: u })), value: product?.unit ?? 'unidad' });
+  const price = textInput({ value: centsToInput(product?.salePriceCents), inputmode: 'decimal', maxlength: 16 });
+  const cost = textInput({ value: centsToInput(product?.costCents), inputmode: 'decimal', maxlength: 16, placeholder: 'Opcional' });
+  const fraction = createCheckbox({ label: 'Se vende por fracción (libras, pastillas sueltas)', checked: product?.allowsFraction });
+  const expiry = createCheckbox({ label: 'Tiene fecha de vencimiento', checked: product?.tracksExpiry });
+  const active = editing ? createCheckbox({ label: 'Producto activo', checked: product.active }) : null;
+  const fields = {
+    name: field({ label: 'Nombre', control: name, span2: true }),
+    code: field({ label: 'Código', control: code }),
+    categoryId: field({ label: 'Categoría', control: category }),
+    unit: field({ label: 'Unidad de medida', control: unit }),
+    salePrice: field({ label: 'Precio de venta en esta sucursal', control: price, hint: 'En lempiras. Opcional.' }),
+    cost: field({ label: 'Costo en esta sucursal', control: cost }),
+  };
+  openModal({
+    title: editing ? `Editar producto: ${product.name}` : 'Nuevo producto',
+    size: 'lg',
+    submitLabel: editing ? 'Guardar cambios' : 'Crear producto',
+    body: h(
+      'div',
+      { class: 'form-grid' },
+      Object.values(fields).map((f) => f.el),
+      h('div', { class: 'span-2' }, fraction.el),
+      h('div', { class: 'span-2' }, expiry.el),
+      active
+        ? h(
+            'div',
+            { class: 'span-2' },
+            active.el,
+            h('p', { class: 'field-hint' }, 'Un producto inactivo no aparece en las búsquedas; su historial se conserva.'),
+          )
+        : null,
+    ),
+    onSubmit: async (modal) => {
+      const errors = {};
+      if (!name.value.trim()) errors.name = 'Ingresar el nombre del producto.';
+      if (!category.value) errors.categoryId = 'Seleccionar una categoría.';
+      const p = parseMoney(price.value, { required: false });
+      if (!p.ok) errors.salePrice = p.error;
+      const c = parseMoney(cost.value, { required: false });
+      if (!c.ok) errors.cost = c.error;
+      if (c.ok && c.value !== null && p.ok && p.value === null) errors.salePrice = 'Ingresar el precio de venta para guardar el costo.';
+      if (applyFieldErrors(fields, errors)) return false;
+      const body = {
+        branchId: session.branchId,
+        name: name.value,
+        code: code.value,
+        categoryId: category.value,
+        unit: unit.value,
+        salePrice: price.value,
+        cost: cost.value,
+        allowsFraction: fraction.checked,
+        tracksExpiry: expiry.checked,
+        active: active ? active.checked : true,
+      };
+      let id = product?.id;
+      try {
+        if (editing) await api(`/api/products/${product.id}`, { method: 'PUT', body });
+        else id = (await api('/api/products', { method: 'POST', body })).id;
+      } catch (error) {
+        showServerError(modal, fields, error);
+        return false;
+      }
+      toast(editing ? 'Producto actualizado.' : `Producto creado: ${name.value.trim()}.`);
+      onDone?.(id);
+    },
+  });
+}
+
+export function openPriceModal({ product, onDone }) {
+  const price = textInput({ value: centsToInput(product.salePriceCents), inputmode: 'decimal', maxlength: 16 });
+  const cost = textInput({ value: centsToInput(product.costCents), inputmode: 'decimal', maxlength: 16, placeholder: 'Opcional' });
+  const fields = {
+    salePrice: field({ label: 'Precio de venta', control: price, hint: `Actual: ${money(product.salePriceCents)}` }),
+    cost: field({ label: 'Costo', control: cost, hint: `Actual: ${money(product.costCents)}` }),
+  };
+  openModal({
+    title: `Cambiar precio: ${product.name}`,
+    size: 'sm',
+    submitLabel: 'Guardar precio',
+    body: h('div', { class: 'stack' }, fields.salePrice.el, fields.cost.el),
+    onSubmit: async (modal) => {
+      const errors = {};
+      const p = parseMoney(price.value);
+      if (!p.ok) errors.salePrice = p.error;
+      const c = parseMoney(cost.value, { required: false });
+      if (!c.ok) errors.cost = c.error;
+      if (applyFieldErrors(fields, errors)) return false;
+      try {
+        await api(`/api/products/${product.id}/price`, {
+          method: 'PUT',
+          body: { branchId: session.branchId, salePrice: price.value, cost: cost.value },
+        });
+      } catch (error) {
+        showServerError(modal, fields, error);
+        return false;
+      }
+      toast('Precio guardado.');
+      onDone?.();
+    },
+  });
+}
+
+export function openVoidModal({ operation, onDone }) {
+  const voidId = newOperationId();
+  const reason = textArea({ maxlength: 300 });
+  const fields = { reason: field({ label: 'Motivo de la anulación', control: reason }) };
+  const kind = operation.kind === 'entry' ? 'la entrada' : 'la salida';
+  openModal({
+    title: 'Anular operación',
+    size: 'sm',
+    danger: true,
+    submitLabel: 'Anular',
+    busyLabel: 'Anulando...',
+    body: h(
+      'div',
+      { class: 'stack' },
+      h(
+        'p',
+        {},
+        `Se anulará ${kind} de ${qty(Math.abs(operation.quantity), operation.unit)} de ${operation.productName}. La existencia vuelve a como estaba y el registro queda visible como anulado.`,
+      ),
+      fields.reason.el,
+    ),
+    onSubmit: async (modal) => {
+      if (!reason.value.trim()) {
+        applyFieldErrors(fields, { reason: 'Ingresar el motivo de la anulación.' });
+        return false;
+      }
+      try {
+        await api(`/api/operations/${operation.id}/void`, { method: 'POST', body: { id: voidId, reason: reason.value } });
+      } catch (error) {
+        showServerError(modal, fields, error);
+        return false;
+      }
+      toast('Operación anulada.');
+      onDone?.();
+    },
+  });
+}

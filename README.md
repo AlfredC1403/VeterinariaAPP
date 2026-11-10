@@ -9,6 +9,10 @@ Sistema de ventas, inventario y reportes para una veterinaria con 3 sucursales.
 
 **Estado:** diseño. Todavía no hay código.
 
+## Inventario temporal (`inventario-temporal/`)
+
+Web de inventario por sucursal que se usa mientras se desarrolla el sistema completo. Ver [`inventario-temporal/README.md`](inventario-temporal/README.md) y la guía [`docs/despliegue-inventario-temporal.md`](docs/despliegue-inventario-temporal.md).
+
 ## Documentos (`docs/`)
 
 | Archivo | Para qué |
