@@ -1,18 +1,68 @@
-/* Único archivo con colores, tipografía y medidas (RD-15). */
+/* Único archivo con colores, tipografía y medidas (RD-15). Base: diseño de Veterinaria Castro aprobado por el cliente. */
+
+/* Nunito y Rye (SIL OFL 1.1, licencias en /fonts). Van en el servidor porque la app abre sin internet. */
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/nunito-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/nunito-latin-600-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/nunito-latin-700-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url('/fonts/nunito-latin-800-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Rye';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/rye-latin-400-normal.woff2') format('woff2');
+}
+
 :root {
-  /* Verde hoja: color de la marca en la interfaz; tinta y papel cálidos para leer largo rato. */
-  --color-primary: #2e6b4f;
-  --color-primary-hover: #245640;
-  --color-primary-soft: #e3efe8;
+  /* Rojo de la marca, crema de fondo y ámbar de acento. Contraste medido con la fórmula WCAG. */
+  --color-brand: #8b2821;
+  --color-brand-light: #a3332a;
+  --color-brand-soft: #f8ebe8;
+  --color-on-brand: #fdfbf7;
+  /* Crema al 80 % sobre el rojo, para el menú no seleccionado: 5.92:1. */
+  --color-on-brand-muted: #e6d1cc;
+  /* El ámbar no llega a 3:1 sobre crema: solo marca el foco en la barra roja (4.02:1) y el fondo de un icono. */
+  --color-accent: #e6a356;
+  --color-on-accent: #5c3200;
+
+  --color-primary: var(--color-brand);
+  --color-primary-hover: var(--color-brand-light);
+  --color-primary-soft: var(--color-brand-soft);
   --color-on-primary: #ffffff;
-  --color-ink: #1f2a24;
-  --color-ink-muted: #4f5b55;
-  --color-paper: #f6f4ee;
+  --color-ink: #333333;
+  --color-ink-muted: #6b5e55;
+  --color-paper: #fdfbf7;
   --color-surface: #ffffff;
-  --color-surface-sunken: #efece4;
-  --color-border: #d6d1c4;
-  --color-border-strong: #8a8576;
-  --color-focus: #1d4ed8;
+  --color-surface-sunken: #f7f1ea;
+  --color-row-hover: #fdf6ee;
+  --color-border: #efe4da;
+  --color-border-strong: #8f7f72;
+  --color-focus: #333333;
+  --color-focus-on-brand: var(--color-accent);
 
   /* Estados del semáforo y avisos. Siempre van con texto, nunca solo color. */
   --color-danger: #b42318;
@@ -22,24 +72,33 @@
   --color-warning-soft: #fdf1dc;
   --color-success: #23613f;
   --color-success-soft: #e3f1e7;
-  --color-neutral-soft: #ecebe6;
+  --color-neutral-soft: #f1ece4;
 
-  --color-overlay: rgb(31 42 36 / 45%);
-  --color-scrollbar: #b9b3a3;
-  --color-scrollbar-track: #ece8de;
+  --color-overlay: rgb(51 51 51 / 50%);
+  --color-scrollbar: #cfc0b3;
+  --color-scrollbar-track: #f7f1ea;
 
-  --font-family: 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif;
+  /* Huellas de la marca como marca de agua del fondo; a 2.5 % no cambia el contraste del texto. */
+  --pattern-paw: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M25.4 17.5c-2.4 0-4.4 2-4.4 4.4s2 4.4 4.4 4.4 4.4-2 4.4-4.4-2-4.4-4.4-4.4zm10.1 0c-2.4 0-4.4 2-4.4 4.4s2 4.4 4.4 4.4 4.4-2 4.4-4.4-2-4.4-4.4-4.4zm-19.6 8.5c-2.8 0-5.1 2.3-5.1 5.1 0 2.8 2.3 5.1 5.1 5.1s5.1-2.3 5.1-5.1c0-2.8-2.3-5.1-5.1-5.1zm29.1 0c-2.8 0-5.1 2.3-5.1 5.1 0 2.8 2.3 5.1 5.1 5.1s5.1-2.3 5.1-5.1c0-2.8-2.3-5.1-5.1-5.1zm-14.7 1.1c-5.8 0-10.6 4.7-10.6 10.6 0 5.4 6.7 9.8 10.6 12 3.9-2.2 10.6-6.6 10.6-12 0-5.9-4.8-10.6-10.6-10.6z' fill='%238B2821' fill-opacity='0.025' fill-rule='evenodd'/%3E%3C/svg%3E");
+  /* Triángulo de aviso (Font Awesome Free, CC BY 4.0) en los botones que borran o anulan, para no depender del rojo. */
+  --icon-warning: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cpath d='M256 0c14.7 0 28.2 8.1 35.2 21l216 400c6.7 12.4 6.4 27.4-.8 39.5S486.1 480 472 480L40 480c-14.1 0-27.2-7.4-34.4-19.5s-7.5-27.1-.8-39.5l216-400c7-12.9 20.5-21 35.2-21zm0 352a32 32 0 1 0 0 64 32 32 0 1 0 0-64zm0-192c-18.2 0-32.7 15.5-31.4 33.7l7.4 104c.9 12.5 11.4 22.3 23.9 22.3 12.6 0 23-9.7 23.9-22.3l7.4-104c1.3-18.2-13.1-33.7-31.4-33.7z'/%3E%3C/svg%3E");
+
+  --font-family: 'Nunito', 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif;
+  --font-family-brand: 'Rye', Georgia, serif;
   --font-size-xs: 0.8125rem;
   --font-size-sm: 0.875rem;
   --font-size-md: 1rem;
   --font-size-lg: 1.25rem;
   --font-size-xl: 1.625rem;
-  --font-size-xxl: 2.25rem;
+  --font-size-xxl: 2rem;
+  --font-size-brand: 1.5rem;
   --font-weight-regular: 400;
   --font-weight-semibold: 600;
   --font-weight-bold: 700;
+  --font-weight-black: 800;
   --line-height: 1.5;
   --line-height-tight: 1.25;
+  --letter-spacing-brand: 0.05em;
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -49,8 +108,9 @@
   --space-6: 2rem;
   --space-7: 3rem;
 
-  --radius-sm: 4px;
-  --radius-md: 8px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-round: 50%;
   --border-width: 1px;
   --focus-width: 3px;
   --focus-offset: 2px;
@@ -74,23 +134,43 @@
   --page-size-width: 5.5rem;
   --chip-height: 1.75rem;
   --chip-mark-size: 0.625rem;
-  --alert-tile-min: 14rem;
+  --alert-tile-min: 15rem;
   --spinner-size: 1.5rem;
   --spinner-stroke: 3px;
   --toast-max: 28rem;
-  --login-max: 24rem;
+  --login-max: 26rem;
   --help-max: 48rem;
-  --scrollbar-size: 12px;
-  --scrollbar-thumb-inset: 3px;
+  --scrollbar-size: 10px;
+  --scrollbar-thumb-inset: 2px;
   --content-max: 76rem;
   --modal-sm: 28rem;
   --modal-md: 40rem;
   --modal-lg: 60rem;
-  --shadow-raised: 0 8px 24px rgb(31 42 36 / 18%);
+
+  --sidebar-width: 16rem;
+  --topbar-height: 4.5rem;
+  --icon-size: 1.125rem;
+  --icon-size-lg: 1.5rem;
+  --icon-tile-size: 3.5rem;
+  --logo-size: 4rem;
+  --logo-horse-size: 1.75rem;
+  --logo-dog-size: 1.375rem;
+  --logo-horse-shift: -0.625rem;
+  --logo-dog-shift: 0.625rem;
+  --avatar-size: 2.5rem;
+
+  /* La sombra solo separa del fondo crema lo que se lee encima: tarjetas, tablas y lo que flota. */
+  --shadow-card: 0 1px 3px rgb(139 40 33 / 8%);
+  --shadow-raised: 0 8px 24px rgb(51 51 51 / 18%);
+  --shadow-sidebar: 4px 0 24px rgb(51 51 51 / 25%);
+  --z-topbar: 20;
+  --z-drawer-overlay: 34;
+  --z-drawer: 35;
   --z-popover: 30;
   --z-modal: 40;
   --z-toast: 50;
   --duration-fast: 120ms;
+  --duration-drawer: 250ms;
   --duration-spin: 0.8s;
   --duration-spin-reduced: 3s;
 }

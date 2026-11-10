@@ -102,12 +102,15 @@ test('el service worker lleva la lista de archivos de la app y una versión que 
     await mkdir(join(dir, 'js'));
     await writeFile(join(dir, 'index.html'), '<!doctype html>');
     await writeFile(join(dir, 'js', 'main.js'), 'export {};');
+    await mkdir(join(dir, 'fonts'));
+    await writeFile(join(dir, 'fonts', 'letra.woff2'), 'woff2');
+    await writeFile(join(dir, 'fonts', 'LICENSE.txt'), 'no va');
     await writeFile(join(dir, 'notas.txt'), 'no va');
     await writeFile(join(dir, 'sw.js'), "const VERSION = '__SHELL_VERSION__';\nconst FILES = ['__SHELL_FILES__'];\n");
     const first = await shellManifest(dir);
-    assert.deepEqual(first.files, ['/index.html', '/js/main.js']);
+    assert.deepEqual(first.files, ['/fonts/letra.woff2', '/index.html', '/js/main.js']);
     const source = await serviceWorkerSource(dir);
-    assert.equal(source, `const VERSION = "${first.version}";\nconst FILES = ["/index.html","/js/main.js"];\n`);
+    assert.equal(source, `const VERSION = "${first.version}";\nconst FILES = ["/fonts/letra.woff2","/index.html","/js/main.js"];\n`);
     assert.equal(await serviceWorkerSource(dir), source);
     await writeFile(join(dir, 'js', 'main.js'), 'export const cambio = 1;');
     const changed = await shellManifest(dir);

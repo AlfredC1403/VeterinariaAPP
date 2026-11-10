@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { extname, join, relative, sep } from 'node:path';
 
-const SHELL_EXTENSIONS = new Set(['.html', '.js', '.css', '.svg', '.ico']);
+const SHELL_EXTENSIONS = new Set(['.html', '.js', '.css', '.svg', '.ico', '.woff2']);
 export const SERVICE_WORKER_FILE = 'sw.js';
 
 async function listFiles(dir) {

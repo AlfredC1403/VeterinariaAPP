@@ -1,11 +1,15 @@
 import { api, onApiEvent } from './api.js';
 import { h } from './ui/dom.js';
 import { createSelect } from './ui/select.js';
+import { createDrawer } from './ui/drawer.js';
+import { icon } from './ui/icons.js';
+import { brandMark } from './ui/brand.js';
 import { discardModal, isModalOpen, openModal, resumeModal, suspendModal } from './ui/modal.js';
 import { toast } from './ui/toast.js';
 import { errorState, loadingState } from './ui/states.js';
 import { can, currentBranch, onMeChange, session, setBranch, setMe } from './state.js';
 import { todayLocal } from './shared/format.js';
+import { ROLE_LABELS } from './shared/constants.js';
 import { idleExpired } from './shared/idle.js';
 import {
   SYNC_INTERVAL_MS,
@@ -35,6 +39,7 @@ let main;
 let offlineBanner;
 let branchSlot;
 let syncIndicator;
+let drawer;
 // Rol con el que se dibujó la barra; si cambia al reconectar, se vuelve a dibujar.
 let shellRole = null;
 let currentScreen = 'inicio';
@@ -44,6 +49,8 @@ let lastActivityAt = null;
 let lastActivitySavedAt = 0;
 const ACTIVITY_SAVE_MS = 30_000;
 const IDLE_CHECK_MS = 15_000;
+// Mismo corte que en app.css: debajo de este ancho el menú lateral es un cajón.
+const DRAWER_QUERY = '(max-width: 63.9375rem)';
 const OFFLINE_ENTRY_MESSAGE = 'Sin conexión con el servidor. Para entrar en este equipo hace falta internet.';
 
 const ROUTES = [
@@ -57,15 +64,15 @@ const ROUTES = [
 
 function navItems() {
   return [
-    { key: 'inicio', href: '#/inicio', label: 'Inicio' },
-    { key: 'inventario', href: '#/inventario', label: 'Inventario' },
-    { key: 'movimientos', href: '#/movimientos', label: 'Movimientos' },
+    { key: 'inicio', href: '#/inicio', label: 'Inicio', icon: 'home' },
+    { key: 'inventario', href: '#/inventario', label: 'Inventario', icon: 'inventory' },
+    { key: 'movimientos', href: '#/movimientos', label: 'Movimientos', icon: 'operations' },
     can('users.manage')
-      ? { key: 'admin', href: '#/admin/usuarios', label: 'Administración' }
+      ? { key: 'admin', href: '#/admin/usuarios', label: 'Administración', icon: 'admin' }
       : can('audit.view')
-        ? { key: 'admin', href: '#/admin/auditoria', label: 'Auditoría' }
+        ? { key: 'admin', href: '#/admin/auditoria', label: 'Auditoría', icon: 'audit' }
         : null,
-    { key: 'ayuda', href: '#/ayuda', label: 'Ayuda' },
+    { key: 'ayuda', href: '#/ayuda', label: 'Ayuda', icon: 'help' },
   ].filter(Boolean);
 }
 
@@ -127,6 +134,7 @@ function checkIdle() {
 
 // Lo que falta subir no se borra al salir: queda para cuando ese usuario vuelva a entrar.
 async function requestLogout() {
+  drawer?.close();
   const { user } = session.me;
   const counts = await countsFor(user.id);
   const left = counts.pending + counts.failed;
@@ -223,19 +231,29 @@ function branchControl() {
           route();
         },
       }).el
-    : h('span', { class: 'muted' }, currentBranch()?.name ?? '');
+    : h('span', { class: 'branch-name' }, currentBranch()?.name ?? '');
+}
+
+function initials(fullName) {
+  return fullName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0].toUpperCase())
+    .join('');
 }
 
 function renderShell() {
+  drawer?.destroy();
   branchSlot = h('span', { class: 'branch-slot' }, branchControl());
   syncIndicator?.destroy();
-  const userId = session.me.user.id;
+  const { user } = session.me;
   const canRegister = can('inventory.entry') || can('inventory.output');
-  shellRole = session.me.user.role;
+  shellRole = user.role;
   syncIndicator = createSyncIndicator({
-    userId,
+    userId: user.id,
     hideWhenEmpty: !canRegister,
-    onOpen: () => openQueuePanel({ userId, isOffline, syncNow: syncTick, canDiscardOthers: can('users.manage') }),
+    onOpen: () => openQueuePanel({ userId: user.id, isOffline, syncNow: syncTick, canDiscardOthers: can('users.manage') }),
   });
   offlineBanner = h(
     'div',
@@ -245,33 +263,78 @@ function renderShell() {
       : 'Sin conexión con el servidor. Se muestra lo guardado en este equipo; para ver la información al día hace falta internet.',
   );
   main = h('main', { id: 'main', tabindex: '-1' });
-  app.replaceChildren(
+  const menuButton = h(
+    'button',
+    { type: 'button', class: 'icon-button menu-button', 'aria-controls': 'sidebar', 'aria-expanded': 'false' },
+    icon('menu'),
+    'Menú',
+  );
+  const closeButton = h(
+    'button',
+    { type: 'button', class: 'icon-button drawer-close', onclick: () => drawer.hide() },
+    icon('close'),
+    h('span', { class: 'visually-hidden' }, 'Cerrar menú'),
+  );
+  const sidebar = h(
+    'aside',
+    { class: 'sidebar', id: 'sidebar', 'aria-label': 'Menú' },
+    h(
+      'div',
+      { class: 'sidebar-brand' },
+      h('a', { href: '#/inicio', class: 'brand-link', 'aria-label': 'Veterinaria Castro' }, brandMark()),
+      closeButton,
+    ),
+    h(
+      'nav',
+      { class: 'nav', 'aria-label': 'Secciones' },
+      navItems().map((item) => h('a', { href: item.href, dataset: { nav: item.key } }, icon(item.icon), h('span', {}, item.label))),
+    ),
+    h(
+      'div',
+      { class: 'sidebar-foot' },
+      h('p', { class: 'sidebar-user' }, `${user.fullName} · ${ROLE_LABELS[user.role]}`),
+      h('button', { type: 'button', class: 'btn btn-on-brand', onclick: requestLogout }, icon('logout'), 'Cerrar sesión'),
+    ),
+  );
+  const overlay = h('div', { class: 'drawer-overlay', hidden: true });
+  const workspace = h(
+    'div',
+    { class: 'workspace' },
     h(
       'header',
       { class: 'topbar' },
+      menuButton,
       h(
         'div',
-        { class: 'topbar-inner' },
-        h('a', { class: 'brand', href: '#/inicio' }, 'Inventario'),
-        h(
-          'div',
-          { class: 'topbar-tools' },
-          h('span', { class: 'visually-hidden' }, 'Sucursal:'),
-          branchSlot,
-          syncIndicator.el,
-          h('span', { class: 'small' }, session.me.user.fullName),
-          h('button', { type: 'button', class: 'btn btn-small', onclick: requestLogout }, 'Cerrar sesión'),
-        ),
+        { class: 'topbar-branch' },
+        h('span', { class: 'topbar-label', 'aria-hidden': 'true' }, icon('branch'), 'Sucursal'),
+        h('span', { class: 'visually-hidden' }, 'Sucursal:'),
+        branchSlot,
       ),
       h(
-        'nav',
-        { class: 'nav', 'aria-label': 'Secciones' },
-        navItems().map((item) => h('a', { href: item.href, dataset: { nav: item.key } }, item.label)),
+        'div',
+        { class: 'topbar-tools' },
+        syncIndicator.el,
+        h(
+          'div',
+          { class: 'user-card' },
+          h('span', { class: 'avatar', 'aria-hidden': 'true' }, initials(user.fullName)),
+          h(
+            'span',
+            { class: 'user-meta' },
+            h('span', { class: 'user-name' }, user.fullName),
+            h('span', { class: 'user-role' }, ROLE_LABELS[user.role]),
+          ),
+        ),
       ),
     ),
     offlineBanner,
     main,
   );
+  // El enlace no cambia la dirección: #main no es una pantalla y el router lo mandaría a Inicio.
+  const skip = h('a', { class: 'skip-link', href: '#main', onclick: (event) => (event.preventDefault(), main.focus()) }, 'Ir al contenido');
+  app.replaceChildren(skip, h('div', { class: 'shell' }, sidebar, overlay, workspace));
+  drawer = createDrawer({ panel: sidebar, toggle: menuButton, overlay, background: workspace, query: DRAWER_QUERY });
 }
 
 async function route() {
@@ -286,6 +349,7 @@ async function route() {
   const params = {};
   (match.r.keys ?? []).forEach((key, i) => (params[key] = match.m[i + 1]));
   currentScreen = path;
+  drawer?.close();
   app
     .querySelectorAll('[data-nav]')
     .forEach((a) => (a.dataset.nav === match.r.nav ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
@@ -363,6 +427,8 @@ async function start() {
 
 function showLogin(message) {
   main = null;
+  drawer?.destroy();
+  drawer = null;
   syncIndicator?.destroy();
   syncIndicator = null;
   renderLogin(app, {
@@ -422,13 +488,16 @@ document.addEventListener('keydown', (event) => {
   const typing = event.target.closest?.('input, textarea, [role="combobox"]');
   if (event.key === '/' && !typing) {
     event.preventDefault();
+    drawer?.close();
     if (location.hash !== '#/inventario') location.hash = '#/inventario';
     setTimeout(() => document.querySelector('[data-shortcut="search"]')?.focus(), 50);
   } else if (event.altKey && (event.key === 'e' || event.key === 'E') && can('inventory.entry')) {
     event.preventDefault();
+    drawer?.close();
     openEntryModal({ onDone: route });
   } else if (event.altKey && (event.key === 's' || event.key === 'S') && can('inventory.output')) {
     event.preventDefault();
+    drawer?.close();
     openOutputModal({ onDone: route });
   }
 });

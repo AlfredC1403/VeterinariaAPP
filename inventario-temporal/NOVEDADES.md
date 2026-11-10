@@ -1,5 +1,17 @@
 # Novedades
 
+## Versión 0.4
+
+- La herramienta tiene el diseño nuevo de Veterinaria Castro: el rojo de la marca, fondo crema con huellas, letra Nunito y el nombre VETERINARIA CASTRO en la parte de arriba del menú.
+- El menú ahora está a la izquierda, con un icono junto a cada pantalla. La pantalla abierta aparece resaltada en blanco y Cerrar sesión quedó abajo en el mismo menú.
+- Arriba se ve la sucursal y, a la derecha, el estado de sincronización y el nombre y el tipo de usuario. Quien ve todas las sucursales las cambia con el selector Sucursal de esa misma barra.
+- En el celular el menú se esconde para dejar lugar a la información. Se abre con el botón Menú, arriba a la izquierda, y se cierra con la X, tocando fuera del menú o al elegir una pantalla.
+- En Inicio, cada alerta tiene su icono y su color, y el número se ve más grande. En el celular las alertas se acomodan de dos en dos.
+- Los botones que anulan o descartan llevan un triángulo de aviso, para no confundirlos con los botones normales.
+- La pantalla de entrada muestra el nombre y el logo de la veterinaria.
+- Todo sigue funcionando sin internet: las letras y los iconos están guardados en la herramienta.
+- La ayuda explica dónde está cada cosa con el menú nuevo.
+
 ## Versión 0.3
 
 - Hay tres tipos de usuario: Cajero, Administrador y Superadmin.

@@ -1,5 +1,6 @@
 import { api } from '../api.js';
 import { h } from '../ui/dom.js';
+import { brandMark } from '../ui/brand.js';
 import { field, textInput } from '../ui/field.js';
 import { waitingByUser } from '../shared/sync-queue.js';
 import { queueItems } from '../offline/sync.js';
@@ -55,10 +56,15 @@ export function renderLogin(container, { message, onLogin, beforeLogin }) {
       { class: 'login' },
       h(
         'div',
-        { class: 'panel stack' },
-        h('div', {}, h('h1', {}, 'Inventario'), h('p', { class: 'muted' }, 'Iniciar sesión con el usuario asignado.')),
-        waiting,
-        form,
+        { class: 'login-card' },
+        h('div', { class: 'login-brand' }, brandMark()),
+        h(
+          'div',
+          { class: 'login-body stack' },
+          h('div', {}, h('h1', {}, 'Inventario'), h('p', { class: 'muted' }, 'Iniciar sesión con el usuario asignado.')),
+          waiting,
+          form,
+        ),
       ),
     ),
   );
