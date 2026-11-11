@@ -100,7 +100,7 @@ function openUserModal({ user = null, onDone }) {
     role: field({
       label: 'Rol',
       control: role,
-      hint: 'Cajero: registra y ajusta en su sucursal. Administrador: solo consulta todas las sucursales. Superadmin: además administra usuarios y sucursales.',
+      hint: 'Cajero: registra y ajusta en su sucursal. Administrador: registra y ajusta en todas las sucursales. Superadmin: además administra usuarios y sucursales, y ve la auditoría.',
     }),
     branchId: field({ label: 'Sucursal', control: branch }),
   };
@@ -426,7 +426,6 @@ function auditTab() {
   return { actions: [], el: list.el, load: list.load };
 }
 
-// El administrador solo tiene la auditoría: se muestra sola, sin pestañas.
 export async function renderAdmin(container, { params }) {
   const tabs = TABS.filter((t) => can(t.permission));
   const tabKey = (tabs.find((t) => t.key === params.tab) ?? tabs[0]).key;

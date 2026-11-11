@@ -459,7 +459,7 @@ El respaldo se ejecuta todos los días a las 02:30 hora de Honduras (`America/Te
 
 1. Desde tu equipo, abre `https://www.veterinariacastro.com`. Se muestra el logo de Veterinaria Castro con los campos **Usuario** y **Contraseña**. Abre también `veterinariacastro.com`: la barra de direcciones cambia a `https://www.veterinariacastro.com`.
 2. Entra con el superadmin de la sección 7.
-3. En **Administración**, **Usuarios**, haz clic en **Nuevo usuario** y crea el usuario del dueño con rol **Administrador**. Este rol es de solo consulta: ve todas las sucursales, el inventario, los movimientos y la auditoría, y descarga los CSV, pero no registra, no edita ni anula. No lleva sucursal.
+3. En **Administración**, **Usuarios**, haz clic en **Nuevo usuario** y crea el usuario del dueño con rol **Administrador**. Este rol ve todas las sucursales, crea productos eligiendo la sucursal, registra entradas, salidas y anulaciones, y descarga los CSV. No ve la auditoría, que es solo del superadmin. No lleva sucursal.
 4. Crea un usuario con rol **Cajero** para cada sucursal y elige la suya en **Sucursal**: uno para **Principal**, uno para **Culuco** y uno para **El Carbón**. El cajero solo ve y registra en su sucursal.
 5. Cierra sesión y entra con el usuario del dueño. Arriba aparece el selector **Sucursal** con las tres sucursales, y en el menú aparece **Auditoría** en lugar de **Administración**.
 6. Cierra sesión y entra con uno de los cajeros. El inventario está vacío: cada sucursal tiene su propio catálogo, y el cajero crea los productos de la suya con **Nuevo producto**, en **Inventario**.

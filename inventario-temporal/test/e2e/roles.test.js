@@ -45,7 +45,7 @@ async function login(page, username, password) {
   await page.getByRole('navigation', { name: 'Secciones' }).waitFor();
 }
 
-test('el administrador ve todas las sucursales y no tiene botones para registrar, editar, anular ni administrar usuarios', async () => {
+test('el administrador crea un producto con existencia en la sucursal que elige y no ve la auditoría', async () => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
   const errors = [];
@@ -55,38 +55,50 @@ test('el administrador ve todas las sucursales y no tiene botones para registrar
   const branch = page.getByRole('combobox', { name: 'Sucursal' });
   await branch.click();
   assert.deepEqual(await page.getByRole('option').allTextContents(), ['Sucursal A', 'Sucursal B']);
-  await page.getByRole('option', { name: 'Sucursal B' }).click();
-  await branch.filter({ hasText: 'Sucursal B' }).waitFor();
+  await page.getByRole('option', { name: 'Sucursal A' }).click();
 
   const nav = page.getByRole('navigation', { name: 'Secciones' });
   assert.equal(await nav.getByRole('link', { name: 'Administración' }).count(), 0);
-  await nav.getByRole('link', { name: 'Auditoría' }).waitFor();
-  assert.equal(await page.getByRole('button', { name: /Registrar (entrada|salida)/ }).count(), 0);
-  assert.equal(await page.getByRole('button', { name: /Estado de sincronización/ }).count(), 0);
-  await page.keyboard.press('Alt+E');
-  await page.keyboard.press('Alt+S');
-  assert.equal(await page.getByRole('dialog').count(), 0);
+  assert.equal(await nav.getByRole('link', { name: 'Auditoría' }).count(), 0);
+  await page.goto(`${server.baseUrl}/#/admin/auditoria`);
+  await page.getByRole('heading', { name: 'Inicio' }).waitFor();
 
   await nav.getByRole('link', { name: 'Inventario' }).click();
-  await page.getByRole('link', { name: 'Desparasitante' }).waitFor();
-  assert.equal(await page.getByRole('button', { name: /^(Nuevo producto|Entrada|Salida)$/ }).count(), 0);
-  assert.equal(await page.getByRole('columnheader', { name: 'Acciones' }).count(), 0);
-  await page.getByRole('link', { name: 'Desparasitante' }).click();
-  await page.getByRole('heading', { name: 'Desparasitante' }).waitFor();
-  assert.equal(await page.getByRole('button', { name: /Editar producto|Registrar/ }).count(), 0);
-  await page.getByRole('cell', { name: 'Compra' }).waitFor();
-  assert.equal(await page.getByRole('button', { name: 'Anular' }).count(), 0);
+  await page.getByRole('button', { name: 'Nuevo producto' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Nuevo producto' });
+  await dialog.getByRole('combobox', { name: 'Sucursal' }).click();
+  await page.getByRole('option', { name: 'Sucursal B' }).click();
+  await dialog.getByLabel('Nombre del producto').fill('Vacuna triple');
+  await dialog.getByLabel('Código del producto').fill('VT-1');
+  await dialog.getByRole('combobox', { name: 'Categoría' }).click();
+  await page.getByRole('option').first().click();
+  await dialog.getByLabel('Precio de costo').fill('120.50');
+  await dialog.getByLabel('Precio de venta').fill('180');
+  await dialog.getByLabel('Cantidad').fill('6');
+  await dialog.getByRole('checkbox', { name: 'Tiene fecha de vencimiento' }).click();
+  await dialog.getByRole('button', { name: 'Crear producto' }).click();
+  await dialog.getByText('Este producto vence: seleccionar la fecha de vencimiento.').waitFor();
+  await dialog.getByLabel('Fecha de vencimiento', { exact: true }).fill('2027-08-01');
+  await dialog.getByRole('button', { name: 'Crear producto' }).click();
+  await dialog.waitFor({ state: 'detached' });
+  await page.getByText('Producto creado en Sucursal B: Vacuna triple.', { exact: false }).waitFor();
 
-  await nav.getByRole('link', { name: 'Movimientos' }).click();
-  await page.getByRole('cell', { name: 'Compra' }).waitFor();
-  assert.equal(await page.getByRole('button', { name: 'Anular' }).count(), 0);
+  const created = (
+    await db.pool.query(
+      `SELECT p.branch_id, sum(m.quantity)::text AS stock, max(m.unit_cost_cents) AS cost, max(o.reason) AS reason
+         FROM products p JOIN operations o ON o.product_id = p.id JOIN movements m ON m.operation_id = o.id
+        WHERE p.name = 'Vacuna triple' GROUP BY p.branch_id`,
+    )
+  ).rows;
+  assert.deepEqual(created, [{ branch_id: data.b2, stock: '6.000', cost: '12050', reason: 'Inventario inicial' }]);
 
-  await page.goto(`${server.baseUrl}/#/admin/usuarios`);
-  await page.getByRole('heading', { name: 'Auditoría' }).waitFor();
-  assert.equal(await page.getByRole('navigation', { name: 'Secciones de administración' }).count(), 0);
-  assert.equal(await page.getByRole('button', { name: 'Nuevo usuario' }).count(), 0);
-  await page.getByRole('cell', { name: 'Entrada de inventario' }).first().waitFor();
-  assert.doesNotMatch(await page.locator('main').innerText(), /null|undefined/);
+  await branch.click();
+  await page.getByRole('option', { name: 'Sucursal B' }).click();
+  await page.getByRole('link', { name: 'Vacuna triple' }).click();
+  await page.getByRole('heading', { name: 'Vacuna triple' }).waitFor();
+  await page.getByRole('button', { name: 'Registrar entrada' }).click();
+  const entry = page.getByRole('dialog');
+  assert.equal(await entry.getByLabel('Precio de costo').inputValue(), '120.50');
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -108,7 +120,7 @@ test('el superadmin crea el administrador del dueño y un cajero con su sucursal
     const dialog = page.getByRole('dialog', { name: 'Nuevo usuario' });
     await dialog.getByLabel('Nombre de la persona').fill(user.fullName);
     await dialog.getByLabel('Usuario para entrar').fill(user.username);
-    await dialog.getByText('Administrador: solo consulta todas las sucursales.', { exact: false }).waitFor();
+    await dialog.getByText('Administrador: registra y ajusta en todas las sucursales.', { exact: false }).waitFor();
     await dialog.getByRole('combobox', { name: 'Rol' }).click();
     await page.getByRole('option', { name: user.role, exact: true }).click();
     const branch = dialog.getByRole('combobox', { name: 'Sucursal' });

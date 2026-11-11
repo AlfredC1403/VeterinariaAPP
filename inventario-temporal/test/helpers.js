@@ -70,7 +70,7 @@ export function client(baseUrl) {
   };
 }
 
-// Datos base: superadmin, administrador de solo consulta, dos sucursales y un cajero en la primera.
+// Datos base: superadmin, administrador, dos sucursales y un cajero en la primera.
 export async function seed(pool) {
   const superadminId = await createInitialSuperadmin(pool, { username: 'super', fullName: 'Superadmin', password: 'super12345' });
   const ownerId = (

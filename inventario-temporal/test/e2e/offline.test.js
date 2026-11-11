@@ -295,7 +295,7 @@ test('con el servidor caído detrás de nginx (502) la app abre y guarda como si
   await context.close();
 });
 
-test('si el rol cambia mientras estaba sin conexión, al volver internet la barra se ajusta y sigue mostrando lo que quedó sin subir', async () => {
+test('si el rol cambia mientras estaba sin conexión, al volver internet la barra se ajusta y lo que quedó sin subir se sube', async () => {
   await productWithStock('Collar rol cambiado', '5');
   const { page, context, errors } = await openReadyPage();
   await context.setOffline(true);
@@ -307,15 +307,15 @@ test('si el rol cambia mientras estaba sin conexión, al volver internet la barr
   await entry.getByLabel(/Cantidad/).fill('1');
   await entry.getByRole('button', { name: 'Guardar entrada' }).click();
   await indicator(page, '1 pendiente').waitFor();
-  await db.pool.query(`UPDATE users SET role = 'admin' WHERE username = 'caja'`);
+  await db.pool.query(`UPDATE users SET role = 'superadmin', branch_id = NULL WHERE username = 'caja'`);
   try {
     await context.setOffline(false);
     const nav = page.getByRole('navigation', { name: 'Secciones' });
-    await nav.getByRole('link', { name: 'Auditoría' }).waitFor();
-    assert.equal(await page.getByRole('button', { name: /Registrar (entrada|salida)/ }).count(), 0);
-    await page.getByRole('button', { name: /Estado de sincronización: 1 (pendiente|con error)/ }).waitFor();
+    await nav.getByRole('link', { name: 'Administración' }).waitFor();
+    // Como superadmin puede registrar en esa sucursal, lo que quedó sin subir se sube.
+    await indicator(page, 'Sincronizado').waitFor();
   } finally {
-    await db.pool.query(`UPDATE users SET role = 'cashier' WHERE username = 'caja'`);
+    await db.pool.query(`UPDATE users SET role = 'cashier', branch_id = $1 WHERE username = 'caja'`, [data.b1]);
   }
   assert.deepEqual(errors, []);
   await context.close();

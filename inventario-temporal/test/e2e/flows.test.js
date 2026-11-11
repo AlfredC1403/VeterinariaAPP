@@ -63,7 +63,7 @@ test('el cajero crea un producto, registra entradas por lote y una salida que to
   await page.getByRole('option', { name: 'Alimento' }).click();
   await modal.getByRole('combobox', { name: 'Unidad de medida' }).click();
   await page.getByRole('option', { name: 'libra' }).click();
-  await modal.getByLabel('Precio de venta en esta sucursal').fill('38.50');
+  await modal.getByLabel('Precio de venta').fill('38.50');
   await modal.getByRole('checkbox', { name: /fracción/ }).click();
   await modal.getByRole('checkbox', { name: /vencimiento/ }).click();
   await modal.getByRole('button', { name: 'Crear producto' }).click();
@@ -107,14 +107,14 @@ test('sin conexión un formulario que no es entrada ni salida conserva lo escrit
   await page.getByRole('link', { name: 'Alimento cachorro' }).click();
   await page.getByRole('button', { name: 'Editar producto' }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Precio de venta en esta sucursal').fill('41.25');
+  await dialog.getByLabel('Precio de venta').fill('41.25');
 
   await context.setOffline(true);
   await dialog.getByRole('button', { name: 'Guardar cambios' }).click();
   await dialog
     .getByText('Sin conexión con el servidor. Lo escrito sigue en el formulario; volver a guardar cuando regrese el internet.')
     .waitFor();
-  assert.equal(await dialog.getByLabel('Precio de venta en esta sucursal').inputValue(), '41.25');
+  assert.equal(await dialog.getByLabel('Precio de venta').inputValue(), '41.25');
   await page.getByText(/Las entradas y salidas se guardan en este navegador/).waitFor();
 
   await context.setOffline(false);

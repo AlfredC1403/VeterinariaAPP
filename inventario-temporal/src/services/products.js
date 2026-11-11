@@ -1,9 +1,11 @@
+import { randomUUID } from 'node:crypto';
 import { HttpError } from '../http/http.js';
 import { ValidationError, isUuid, likePattern, validateProduct } from '../domain/validation.js';
 import { centsFromDb } from '../../public/js/shared/money.js';
 import { quantityFromDb, quantityToDb } from '../../public/js/shared/quantity.js';
 import { expiryStatus } from '../../public/js/shared/expiry.js';
 import { audit } from './audit.js';
+import { registerEntry } from './inventory.js';
 import { queryPage } from './paging.js';
 
 // red: vence en los días del aviso rojo o menos; yellow: después del rojo y hasta los del amarillo.
@@ -252,7 +254,30 @@ export async function createProduct(db, actor, branchId, input) {
     entityId: id,
     after: await snapshot(db, id, branchId),
   });
+  await registerInitialStock(db, actor, branchId, id, input);
   return { id, duplicate: false };
+}
+
+// La existencia escrita al crear el producto se guarda como una entrada de Inventario inicial, con el
+// precio de costo como costo por unidad. Va en la misma transacción: si la entrada falla, el producto no se crea.
+async function registerInitialStock(db, actor, branchId, productId, input) {
+  const hasQuantity = String(input.quantity ?? '').trim() !== '';
+  if (!hasQuantity) {
+    if (input.expiresOn) {
+      throw new ValidationError({
+        expiresOn: 'La fecha de vencimiento se guarda con la cantidad: ingresar la cantidad o dejar la fecha vacía.',
+      });
+    }
+    return;
+  }
+  await registerEntry(db, actor, branchId, {
+    id: randomUUID(),
+    productId,
+    quantity: input.quantity,
+    expiresOn: input.expiresOn || null,
+    unitCost: input.cost,
+    reason: 'Inventario inicial',
+  });
 }
 
 async function hasFractionalStock(db, productId) {

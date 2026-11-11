@@ -1,5 +1,17 @@
 # Novedades
 
+## Versión 0.5.0
+
+- Las pantallas y la ayuda usan todo el ancho de la pantalla.
+- En pantallas grandes, el nombre de la sucursal de arriba se ve más grande.
+- El administrador ahora puede crear productos, eligiendo en qué sucursal, y registrar entradas, salidas y anulaciones en cualquier sucursal.
+- La auditoría solo la ve el superadmin.
+- El logo de la pantalla de entrada aparece junto con el resto de la página.
+- En el formulario de producto los campos se llaman Nombre del producto, Código del producto, Precio de costo y Precio de venta.
+- Un producto nuevo se puede crear con su existencia: se escribe la cantidad y la fecha de vencimiento, y queda como una entrada de Inventario inicial.
+- Al registrar una entrada, el precio de costo ya viene con el del producto. Se puede cambiar si esa compra costó distinto.
+- La ayuda explica solo el uso diario de la página.
+
 ## Versión 0.4.4
 
 - Cada sucursal tiene su propio catálogo de productos. Lo que se crea o se cambia en una sucursal, como el nombre, la unidad o desactivar un producto, ya no aparece ni afecta a las otras. Otra sucursal puede tener un producto con el mismo nombre o código.

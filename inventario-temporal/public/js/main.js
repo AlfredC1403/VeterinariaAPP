@@ -69,11 +69,7 @@ function navItems() {
     { key: 'inicio', href: '#/inicio', label: 'Inicio', icon: 'home' },
     { key: 'inventario', href: '#/inventario', label: 'Inventario', icon: 'inventory' },
     { key: 'movimientos', href: '#/movimientos', label: 'Movimientos', icon: 'operations' },
-    can('users.manage')
-      ? { key: 'admin', href: '#/admin/usuarios', label: 'Administración', icon: 'admin' }
-      : can('audit.view')
-        ? { key: 'admin', href: '#/admin/auditoria', label: 'Auditoría', icon: 'audit' }
-        : null,
+    can('users.manage') ? { key: 'admin', href: '#/admin/usuarios', label: 'Administración', icon: 'admin' } : null,
     { key: 'ayuda', href: '#/ayuda', label: 'Ayuda', icon: 'help' },
   ].filter(Boolean);
 }

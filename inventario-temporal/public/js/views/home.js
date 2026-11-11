@@ -19,12 +19,11 @@ function alertItem(count, label, status, tone, iconName) {
   );
 }
 
-// Cada rol ve solo lo que tiene en pantalla: el cajero no tiene administración ni el administrador registra.
+// Solo el superadmin tiene administración.
 function offlineHomeText() {
   const register = 'Las entradas y salidas se pueden registrar: quedan guardadas en este navegador y se suben solas al volver internet.';
   if (can('users.manage')) return `${register} Las alertas, los movimientos, los productos nuevos y la administración necesitan conexión.`;
-  if (can('inventory.entry')) return `${register} Las alertas, los movimientos y los productos nuevos necesitan conexión.`;
-  return 'Las alertas, los movimientos y la auditoría necesitan conexión.';
+  return `${register} Las alertas, los movimientos y los productos nuevos necesitan conexión.`;
 }
 
 export async function renderHome(container, { refresh }) {
