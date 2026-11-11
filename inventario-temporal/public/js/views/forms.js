@@ -6,7 +6,7 @@ import { createDatePicker } from '../ui/datepicker.js';
 import { createCheckbox } from '../ui/checkbox.js';
 import { openModal } from '../ui/modal.js';
 import { toast } from '../ui/toast.js';
-import { session } from '../state.js';
+import { can, session } from '../state.js';
 import { parseQuantity } from '../shared/quantity.js';
 import { centsToPlain, parseMoney } from '../shared/money.js';
 import { EXPIRY_LABELS } from '../shared/expiry.js';
@@ -80,9 +80,13 @@ function productPicker(product, onPick) {
 export function openEntryModal({ product = null, onDone }) {
   const operationId = newOperationId();
   let selected = product;
+  // El costo viene con el precio de costo del producto; si se cambia a mano, elegir otro producto no lo pisa.
+  let costEdited = false;
   const picker = productPicker(product, (p) => {
     selected = p;
     updateUnit();
+    // El catálogo guardado para trabajar sin conexión no trae precios: ahí el costo queda como está.
+    if (!costEdited && !p.fromCache) cost.value = centsToPlain(p.costCents);
   });
   const quantity = textInput({ inputmode: 'decimal', maxlength: 16 });
   const lot = textInput({ maxlength: 40 });
@@ -95,7 +99,10 @@ export function openEntryModal({ product = null, onDone }) {
   };
   const expires = createDatePicker({ label: 'Fecha de vencimiento', today, onChange: warnIfPast });
   expires.input.addEventListener('input', warnIfPast);
-  const cost = textInput({ inputmode: 'decimal', maxlength: 16, placeholder: 'Opcional' });
+  const cost = textInput({ value: centsToPlain(product?.costCents), inputmode: 'decimal', maxlength: 16, placeholder: 'Opcional' });
+  cost.addEventListener('input', () => {
+    costEdited = true;
+  });
   const reason = createSelect({ options: session.me.entryReasons.map((r) => ({ value: r, label: r })), value: 'Compra' });
   const note = textArea({ maxlength: 300 });
   const fields = {
@@ -104,7 +111,11 @@ export function openEntryModal({ product = null, onDone }) {
     reason: field({ label: 'Motivo', control: reason }),
     lotCode: field({ label: 'Lote', control: lot, hint: 'Opcional. El número que trae la caja o el frasco.' }),
     expiresOn: field({ label: 'Fecha de vencimiento', control: expires }),
-    unitCost: field({ label: 'Costo por unidad', control: cost, hint: 'En lempiras, por ejemplo 125.50.' }),
+    unitCost: field({
+      label: 'Precio de costo',
+      control: cost,
+      hint: 'Por unidad, en lempiras. Viene con el precio de costo del producto; cambiarlo si esta compra costó distinto.',
+    }),
     note: field({ label: 'Nota', control: note, span2: true }),
   };
   if (!fields.productId) delete fields.productId;
@@ -266,9 +277,15 @@ export function openOutputModal({ product = null, onDone }) {
   });
 }
 
+// Al crear se puede escribir la existencia con la que empieza: el servidor la guarda como una entrada
+// de Inventario inicial. El administrador y el superadmin eligen la sucursal del producto.
 export function openProductModal({ product = null, onDone }) {
   const editing = Boolean(product);
   const newId = editing ? null : newOperationId();
+  const branch =
+    !editing && can('branches.all')
+      ? createSelect({ options: session.me.branches.map((b) => ({ value: b.id, label: b.name })), value: session.branchId })
+      : null;
   const name = textInput({ value: product?.name, maxlength: 120 });
   const code = textInput({ value: product?.code, maxlength: 40, placeholder: 'Opcional' });
   const category = createSelect({
@@ -276,23 +293,55 @@ export function openProductModal({ product = null, onDone }) {
     value: product?.categoryId ?? null,
   });
   const unit = createSelect({ options: session.me.units.map((u) => ({ value: u, label: u })), value: product?.unit ?? 'unidad' });
-  const price = textInput({ value: centsToPlain(product?.salePriceCents), inputmode: 'decimal', maxlength: 16 });
   const cost = textInput({ value: centsToPlain(product?.costCents), inputmode: 'decimal', maxlength: 16, placeholder: 'Opcional' });
+  const price = textInput({ value: centsToPlain(product?.salePriceCents), inputmode: 'decimal', maxlength: 16 });
+  const quantity = editing ? null : textInput({ inputmode: 'decimal', maxlength: 16, placeholder: 'Opcional' });
+  const pastNotice = h('p', { class: 'form-notice span-2', role: 'status', hidden: true });
+  const warnIfPast = () => {
+    const value = expires.value;
+    pastNotice.hidden = !(value && !expires.error() && value < today());
+    pastNotice.textContent = `La fecha de vencimiento ${value} ya pasó. El producto se puede guardar; revisar que la fecha esté bien.`;
+  };
+  const expires = editing ? null : createDatePicker({ label: 'Fecha de vencimiento', today, onChange: warnIfPast });
+  expires?.input.addEventListener('input', warnIfPast);
   const fraction = createCheckbox({ label: 'Se vende por fracción (libras, pastillas sueltas)', checked: product?.allowsFraction });
-  const expiry = createCheckbox({ label: 'Tiene fecha de vencimiento', checked: product?.tracksExpiry });
+  const expiry = createCheckbox({
+    label: 'Tiene fecha de vencimiento',
+    checked: product?.tracksExpiry,
+    onChange: () => updateExpiryLabel(),
+  });
   const active = editing ? createCheckbox({ label: 'Producto activo', checked: product.active }) : null;
   const fields = {
-    name: field({ label: 'Nombre', control: name, span2: true }),
-    code: field({ label: 'Código', control: code }),
+    branchId: branch ? field({ label: 'Sucursal', control: branch, span2: true }) : null,
+    name: field({ label: 'Nombre del producto', control: name }),
+    code: field({ label: 'Código del producto', control: code }),
     categoryId: field({ label: 'Categoría', control: category }),
     unit: field({ label: 'Unidad de medida', control: unit }),
+    cost: field({ label: 'Precio de costo', control: cost, hint: 'En lempiras, por unidad.' }),
     salePrice: field({
-      label: 'Precio de venta en esta sucursal',
+      label: 'Precio de venta',
       control: price,
-      hint: editing && product.salePriceCents !== null ? 'En lempiras.' : 'En lempiras. Opcional.',
+      hint: editing && product.salePriceCents !== null ? 'En lempiras.' : 'En lempiras. Hace falta si se escribe el precio de costo.',
     }),
-    cost: field({ label: 'Costo en esta sucursal', control: cost }),
+    quantity: quantity
+      ? field({
+          label: 'Cantidad',
+          control: quantity,
+          hint: 'Existencia con la que empieza. Se guarda como entrada de Inventario inicial.',
+        })
+      : null,
+    expiresOn: expires ? field({ label: 'Fecha de vencimiento', control: expires }) : null,
   };
+  for (const key of Object.keys(fields)) if (!fields[key]) delete fields[key];
+
+  function updateExpiryLabel() {
+    if (!fields.expiresOn) return;
+    fields.expiresOn.el.querySelector('.field-label').textContent = expiry.checked
+      ? 'Fecha de vencimiento'
+      : 'Fecha de vencimiento (opcional)';
+  }
+  updateExpiryLabel();
+
   openModal({
     title: editing ? `Editar producto: ${product.name}` : 'Nuevo producto',
     size: 'lg',
@@ -301,6 +350,7 @@ export function openProductModal({ product = null, onDone }) {
       'div',
       { class: 'form-grid' },
       Object.values(fields).map((f) => f.el),
+      pastNotice,
       h('div', { class: 'span-2' }, fraction.el),
       h('div', { class: 'span-2' }, expiry.el),
       active
@@ -318,6 +368,7 @@ export function openProductModal({ product = null, onDone }) {
     ),
     onSubmit: async (modal) => {
       const errors = {};
+      if (branch && !branch.value) errors.branchId = 'Seleccionar la sucursal del producto.';
       if (!name.value.trim()) errors.name = 'Ingresar el nombre del producto.';
       if (!category.value) errors.categoryId = 'Seleccionar una categoría.';
       const p = parseMoney(price.value, { required: false });
@@ -328,10 +379,24 @@ export function openProductModal({ product = null, onDone }) {
       if (editing && p.ok && p.value === null && product.salePriceCents !== null) {
         errors.salePrice = 'El precio de venta no se puede dejar vacío. Escribir el precio.';
       }
+      const hasQuantity = Boolean(quantity?.value.trim());
+      if (hasQuantity) {
+        const q = parseQuantity(quantity.value, { allowFraction: fraction.checked });
+        if (!q.ok) errors.quantity = q.error;
+      }
+      if (expires) {
+        if (expires.error()) errors.expiresOn = expires.error();
+        else if (expires.value && !hasQuantity) {
+          errors.expiresOn = 'La fecha de vencimiento se guarda con la cantidad: ingresar la cantidad o dejar la fecha vacía.';
+        } else if (hasQuantity && expiry.checked && !expires.value) {
+          errors.expiresOn = 'Este producto vence: seleccionar la fecha de vencimiento.';
+        }
+      }
       if (applyFieldErrors(fields, errors)) return false;
+      const branchId = branch ? branch.value : session.branchId;
       const body = {
         id: newId ?? undefined,
-        branchId: session.branchId,
+        branchId,
         name: name.value,
         code: code.value,
         categoryId: category.value,
@@ -342,6 +407,10 @@ export function openProductModal({ product = null, onDone }) {
         tracksExpiry: expiry.checked,
         active: active ? active.checked : true,
       };
+      if (!editing) {
+        body.quantity = quantity.value;
+        body.expiresOn = expires.value || null;
+      }
       let id = product?.id;
       try {
         if (editing) await api(`/api/products/${product.id}`, { method: 'PUT', body });
@@ -349,7 +418,18 @@ export function openProductModal({ product = null, onDone }) {
       } catch (error) {
         return showServerError(modal, fields, error);
       }
-      toast(editing ? 'Producto actualizado.' : `Producto creado: ${name.value.trim()}.`);
+      if (editing) {
+        toast('Producto actualizado.');
+        return onDone?.(id);
+      }
+      refreshCatalog(branchId);
+      // Creado en otra sucursal: no se abre, porque la pantalla muestra la sucursal elegida arriba.
+      if (branchId !== session.branchId) {
+        const branchName = session.me.branches.find((b) => b.id === branchId)?.name ?? '';
+        toast(`Producto creado en ${branchName}: ${name.value.trim()}. Para verlo, cambiar la sucursal de arriba.`);
+        return;
+      }
+      toast(`Producto creado: ${name.value.trim()}.`);
       onDone?.(id);
     },
   });

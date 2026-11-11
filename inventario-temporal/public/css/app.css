@@ -355,8 +355,6 @@ a {
 
 main {
   width: 100%;
-  max-width: var(--content-max);
-  margin: 0 auto;
   padding: var(--space-6) var(--space-6) var(--space-7);
 }
 main:focus {
@@ -411,6 +409,19 @@ main:focus-visible {
   /* La columna roja sigue hasta abajo aunque la página sea más alta que la pantalla. */
   .shell {
     background: linear-gradient(to right, var(--color-brand) var(--sidebar-width), transparent var(--sidebar-width));
+  }
+  /* En pantallas anchas la sucursal se lee de lejos: el nombre y la lista para cambiarla van más grandes. */
+  .branch-name {
+    font-size: var(--font-size-xl);
+  }
+  .topbar-branch .select-trigger {
+    min-height: var(--branch-select-height-wide);
+    font-size: var(--font-size-xl);
+    font-weight: var(--font-weight-bold);
+    color: var(--color-brand);
+  }
+  .branch-slot {
+    max-width: var(--branch-select-max-wide);
   }
 }
 @media (max-width: 48rem) {
@@ -1531,7 +1542,6 @@ tr.row-error td {
 }
 
 .help {
-  max-width: var(--help-max);
   padding: var(--space-6);
   background: var(--color-surface);
   border: var(--border-width) solid var(--color-border);

@@ -3,18 +3,19 @@
 
 export const ROLES = ['cashier', 'admin', 'superadmin'];
 
-// El administrador es de solo consulta; el superadmin es el único que administra usuarios.
+// El administrador registra y ajusta en cualquier sucursal; el superadmin además administra usuarios
+// y ajustes, y es el único que ve la auditoría.
 const RULES = {
   'inventory.view': ['cashier', 'admin', 'superadmin'],
-  'inventory.entry': ['cashier', 'superadmin'],
-  'inventory.output': ['cashier', 'superadmin'],
-  'inventory.void': ['cashier', 'superadmin'],
-  'products.create': ['cashier', 'superadmin'],
-  'products.edit': ['cashier', 'superadmin'],
+  'inventory.entry': ['cashier', 'admin', 'superadmin'],
+  'inventory.output': ['cashier', 'admin', 'superadmin'],
+  'inventory.void': ['cashier', 'admin', 'superadmin'],
+  'products.create': ['cashier', 'admin', 'superadmin'],
+  'products.edit': ['cashier', 'admin', 'superadmin'],
   'export.csv': ['cashier', 'admin', 'superadmin'],
   'users.manage': ['superadmin'],
   'settings.manage': ['superadmin'],
-  'audit.view': ['admin', 'superadmin'],
+  'audit.view': ['superadmin'],
   'branches.all': ['admin', 'superadmin'],
 };
 

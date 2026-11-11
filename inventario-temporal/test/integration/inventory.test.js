@@ -116,6 +116,76 @@ describe('entradas y salidas', () => {
   });
 });
 
+describe('producto nuevo con existencia', () => {
+  const newProduct = (overrides = {}) =>
+    cashier.post('/api/products', {
+      id: newId(),
+      branchId: data.b1,
+      name: `Con existencia ${newId().slice(0, 8)}`,
+      categoryId: data.categoryId,
+      unit: 'libra',
+      allowsFraction: true,
+      tracksExpiry: true,
+      salePrice: '45.50',
+      cost: '30.25',
+      ...overrides,
+    });
+  const productCount = async (name) => (await db.pool.query('SELECT count(*)::int AS n FROM products WHERE name = $1', [name])).rows[0].n;
+
+  test('la cantidad se guarda como entrada de Inventario inicial con el precio de costo y la fecha', async () => {
+    const res = await newProduct({ quantity: '12.375', expiresOn: '2027-03-15' });
+    assert.equal(res.status, 201, JSON.stringify(res.data));
+    const p = await product(cashier, res.data.id, data.b1);
+    assert.equal(p.stock, 12375);
+    assert.deepEqual(
+      p.batches.map((b) => [b.expiresOn, b.stock]),
+      [['2027-03-15', 12375]],
+    );
+    const ops = await cashier.get(`/api/operations?productId=${res.data.id}`);
+    assert.equal(ops.data.total, 1);
+    assert.equal(ops.data.items[0].reason, 'Inventario inicial');
+    const movement = await db.pool.query(
+      'SELECT m.unit_cost_cents FROM movements m JOIN operations o ON o.id = m.operation_id WHERE o.product_id = $1',
+      [res.data.id],
+    );
+    assert.equal(Number(movement.rows[0].unit_cost_cents), 3025);
+  });
+
+  test('sin cantidad el producto se crea sin existencia ni movimientos', async () => {
+    const res = await newProduct({ quantity: '', tracksExpiry: false });
+    assert.equal(res.status, 201);
+    assert.equal((await product(cashier, res.data.id, data.b1)).stock, 0);
+    assert.equal((await cashier.get(`/api/operations?productId=${res.data.id}`)).data.total, 0);
+  });
+
+  test('con un error en la cantidad o la fecha no se crea el producto', async () => {
+    const cases = [
+      [{ quantity: '0' }, 'quantity', 'La cantidad tiene que ser mayor que 0.'],
+      [{ quantity: '-2', expiresOn: '2027-01-01' }, 'quantity', null],
+      [{ quantity: '1.5', allowsFraction: false, expiresOn: '2027-01-01' }, 'quantity', null],
+      [{ quantity: '3' }, 'expiresOn', 'Este producto vence: seleccionar la fecha de vencimiento.'],
+      [{ quantity: '3', expiresOn: '2027-02-30' }, 'expiresOn', 'Seleccionar una fecha válida.'],
+      [{ expiresOn: '2027-01-01' }, 'expiresOn', null],
+    ];
+    for (const [overrides, fieldName, message] of cases) {
+      const name = `Fallido ${newId().slice(0, 8)}`;
+      const res = await newProduct({ name, ...overrides });
+      assert.equal(res.status, 422, JSON.stringify(overrides));
+      assert.ok(res.data.fields[fieldName], JSON.stringify(res.data));
+      if (message) assert.equal(res.data.fields[fieldName], message);
+      assert.equal(await productCount(name), 0, JSON.stringify(overrides));
+    }
+  });
+
+  test('el reintento con el mismo id no duplica la existencia', async () => {
+    const body = { id: newId(), name: `Reintento ${newId().slice(0, 8)}`, quantity: '5', expiresOn: '2027-01-01' };
+    assert.equal((await newProduct(body)).status, 201);
+    const again = await newProduct(body);
+    assert.equal(again.status, 200);
+    assert.equal((await product(cashier, body.id, data.b1)).stock, 5000);
+  });
+});
+
 describe('anulaciones', () => {
   test('anular una salida devuelve la existencia a sus lotes y queda registrada', async () => {
     const id = await createProduct(superadmin, data.b1);
@@ -398,7 +468,7 @@ describe('correcciones de la validación', () => {
     assert.equal(users.data.total, 0);
   });
 
-  test('quien edita productos puede listar los desactivados; el administrador no', async () => {
+  test('quien edita productos puede listar los desactivados, también el administrador', async () => {
     const id = await createProduct(superadmin, data.b1, { name: 'Desactivado para listar' });
     await superadmin.put(`/api/products/${id}`, {
       branchId: data.b1,
@@ -416,7 +486,7 @@ describe('correcciones de la validación', () => {
     assert.equal((await cashier.get(`/api/inventory?${q}&includeInactive=true`)).data.total, 1);
     const owner = client(server.baseUrl);
     await owner.login('dueno', 'dueno12345');
-    assert.equal((await owner.get(`/api/inventory?branchId=${data.b1}&${q}&includeInactive=true`)).data.total, 0);
+    assert.equal((await owner.get(`/api/inventory?branchId=${data.b1}&${q}&includeInactive=true`)).data.total, 1);
   });
 
   test('filtros Vence pronto y Por vencer separan los días del aviso rojo y del amarillo', async () => {

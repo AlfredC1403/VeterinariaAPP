@@ -116,6 +116,8 @@
   --toolbar-field-min: 12rem;
   --toolbar-search-min: 16rem;
   --branch-select-max: 16rem;
+  --branch-select-max-wide: 22rem;
+  --branch-select-height-wide: 3rem;
   --summary-col-min: 12rem;
   --caret-size: 5px;
   --popover-min-width: 12rem;
@@ -143,10 +145,8 @@
   --spinner-stroke: 3px;
   --toast-max: 28rem;
   --login-max: 26rem;
-  --help-max: 48rem;
   --scrollbar-size: 10px;
   --scrollbar-thumb-inset: 2px;
-  --content-max: 76rem;
   --modal-sm: 28rem;
   --modal-md: 40rem;
   --modal-lg: 60rem;

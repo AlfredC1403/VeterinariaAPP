@@ -82,8 +82,17 @@ test('el cajero registra, edita y anula en su sucursal, pero no administra', () 
   }
 });
 
-test('el administrador solo consulta: ve todas las sucursales y la auditoría', () => {
-  const allowed = ['inventory.view', 'export.csv', 'audit.view', 'branches.all'];
+test('el administrador registra en todas las sucursales, pero no administra ni ve la auditoría', () => {
+  const allowed = [
+    'inventory.view',
+    'inventory.entry',
+    'inventory.output',
+    'inventory.void',
+    'products.create',
+    'products.edit',
+    'export.csv',
+    'branches.all',
+  ];
   for (const permission of PERMISSIONS) assert.equal(can(admin, permission), allowed.includes(permission), permission);
 });
 

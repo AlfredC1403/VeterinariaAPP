@@ -100,7 +100,7 @@ function openUserModal({ user = null, onDone }) {
     role: field({
       label: 'Rol',
       control: role,
-      hint: 'Cajero: registra y ajusta en su sucursal. Administrador: solo consulta todas las sucursales. Superadmin: además administra usuarios y sucursales.',
+      hint: 'Cajero: registra y ajusta en su sucursal. Administrador: registra y ajusta en todas las sucursales. Superadmin: además administra usuarios y sucursales, y ve la auditoría.',
     }),
     branchId: field({ label: 'Sucursal', control: branch }),
   };
@@ -426,20 +426,17 @@ function auditTab() {
   return { actions: [], el: list.el, load: list.load };
 }
 
-// El administrador solo tiene la auditoría: se muestra sola, sin pestañas.
 export async function renderAdmin(container, { params }) {
   const tabs = TABS.filter((t) => can(t.permission));
   const tabKey = (tabs.find((t) => t.key === params.tab) ?? tabs[0]).key;
   const tab = { usuarios: usersTab, sucursales: branchesTab, ajustes: settingsTab, auditoria: auditTab }[tabKey]();
   append(clear(container), [
-    pageHead(tabs.length > 1 ? 'Administración' : tabs[0].label, null, ...tab.actions),
-    tabs.length > 1
-      ? h(
-          'nav',
-          { class: 'tabs', 'aria-label': 'Secciones de administración' },
-          tabs.map((t) => h('a', { href: `#/admin/${t.key}`, 'aria-current': t.key === tabKey ? 'page' : null }, t.label)),
-        )
-      : null,
+    pageHead('Administración', null, ...tab.actions),
+    h(
+      'nav',
+      { class: 'tabs', 'aria-label': 'Secciones de administración' },
+      tabs.map((t) => h('a', { href: `#/admin/${t.key}`, 'aria-current': t.key === tabKey ? 'page' : null }, t.label)),
+    ),
     tab.el,
   ]);
   await tab.load();

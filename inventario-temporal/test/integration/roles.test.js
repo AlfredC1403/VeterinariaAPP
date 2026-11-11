@@ -42,8 +42,8 @@ after(async () => {
 
 const product = (branchId) => ({ branchId, name: 'Producto de consulta', categoryId: data.categoryId, unit: 'unidad', salePrice: '12' });
 
-// Cada ruta de escritura con un cuerpo válido para el superadmin.
-function writeRoutes() {
+// Rutas de productos e inventario, con un cuerpo válido para el administrador y el superadmin.
+function inventoryRoutes() {
   return [
     [
       'post',
@@ -54,6 +54,12 @@ function writeRoutes() {
     ['post', '/api/operations/entry', () => ({ id: newId(), branchId: data.b2, productId, quantity: '1', reason: 'Compra' })],
     ['post', '/api/operations/output', () => ({ id: newId(), branchId: data.b2, productId, quantity: '1', reason: 'Venta' })],
     ['post', () => `/api/operations/${entryId}/void`, () => ({ id: newId(), reason: 'Prueba de permisos' })],
+  ].map(([method, path, body]) => ({ method, path: typeof path === 'function' ? path : () => path, body }));
+}
+
+// Rutas de administración, solo para el superadmin.
+function adminRoutes() {
+  return [
     [
       'post',
       '/api/users',
@@ -68,13 +74,12 @@ function writeRoutes() {
   ].map(([method, path, body]) => ({ method, path: typeof path === 'function' ? path : () => path, body }));
 }
 
-describe('administrador de solo consulta', () => {
-  test('ve todas las sucursales y consulta inventario, movimientos, CSV y auditoría', async () => {
+describe('administrador', () => {
+  test('ve todas las sucursales y consulta inventario, movimientos y CSV, pero no la auditoría', async () => {
     const me = await owner.get('/api/auth/me');
     assert.equal(me.data.user.role, 'admin');
     assert.equal(me.data.user.branchId, null);
-    assert.equal(me.data.permissions['inventory.void'], false);
-    assert.equal(me.data.permissions['audit.view'], true);
+    assert.equal(me.data.permissions['audit.view'], false);
     assert.deepEqual(me.data.branches.map((b) => b.id).sort(), [data.b1, data.b2].sort());
     for (const branchId of [data.b1, data.b2]) {
       for (const path of ['/api/inventory', '/api/inventory/alerts', '/api/inventory/catalog', '/api/operations']) {
@@ -85,24 +90,57 @@ describe('administrador de solo consulta', () => {
     }
     const detail = await owner.get(`/api/products/${productId}?branchId=${data.b2}`);
     assert.equal(detail.data.stock, 3000);
-    assert.equal((await owner.get('/api/audit')).status, 200);
+    const audit = await owner.get('/api/audit');
+    assert.equal(audit.status, 403);
+    assert.equal(audit.data.code, 'forbidden');
   });
 
-  test('cada ruta de escritura y de administración le responde 403 y no cambia nada', async () => {
-    const before = (await db.pool.query('SELECT count(*)::int AS n FROM operations')).rows[0].n;
-    for (const route of writeRoutes()) {
+  test('crea productos en la sucursal que elige y registra entradas, salidas y anulaciones', async () => {
+    for (const branchId of [data.b1, data.b2]) {
+      const created = await owner.post('/api/products', {
+        id: newId(),
+        branchId,
+        name: `Del administrador ${newId().slice(0, 8)}`,
+        categoryId: data.categoryId,
+        unit: 'unidad',
+        cost: '8',
+        salePrice: '10',
+        quantity: '4',
+      });
+      assert.equal(created.status, 201, JSON.stringify(created.data));
+      const product = await owner.get(`/api/products/${created.data.id}?branchId=${branchId}`);
+      assert.equal(product.data.stock, 4000);
+      const other = branchId === data.b1 ? data.b2 : data.b1;
+      assert.equal((await owner.get(`/api/products/${created.data.id}?branchId=${other}`)).status, 404);
+    }
+    const withoutBranch = await owner.post('/api/products', { name: 'Sin sucursal', categoryId: data.categoryId, unit: 'unidad' });
+    assert.equal(withoutBranch.status, 422);
+    assert.equal(withoutBranch.data.fields.branchId, 'Seleccionar la sucursal del producto.');
+    for (const route of inventoryRoutes()) {
+      const res = await owner[route.method](route.path(), route.body());
+      assert.ok([200, 201].includes(res.status), `${route.method} ${route.path()} ${res.status} ${JSON.stringify(res.data)}`);
+    }
+    // Para que el superadmin tenga otra entrada que anular en su prueba.
+    entryId = (
+      await superadmin.post('/api/operations/entry', { id: newId(), branchId: data.b2, productId, quantity: '3', reason: 'Compra' })
+    ).data.id;
+  });
+
+  test('cada ruta de administración le responde 403 y no cambia nada', async () => {
+    const before = (await db.pool.query('SELECT count(*)::int AS n FROM audit_log')).rows[0].n;
+    for (const route of adminRoutes()) {
       const res = await owner[route.method](route.path(), route.body());
       assert.equal(res.status, 403, `${route.method} ${route.path()}`);
       assert.equal(res.data.code, 'forbidden');
     }
     for (const path of ['/api/users', '/api/branches']) assert.equal((await owner.get(path)).status, 403, path);
-    assert.equal((await db.pool.query('SELECT count(*)::int AS n FROM operations')).rows[0].n, before);
+    assert.equal((await db.pool.query('SELECT count(*)::int AS n FROM audit_log')).rows[0].n, before);
   });
 });
 
 describe('superadmin', () => {
   test('cada ruta de escritura y de administración le funciona', async () => {
-    for (const route of writeRoutes()) {
+    for (const route of [...inventoryRoutes(), ...adminRoutes()]) {
       const res = await superadmin[route.method](route.path(), route.body());
       assert.ok([200, 201].includes(res.status), `${route.method} ${route.path()} ${res.status} ${JSON.stringify(res.data)}`);
     }

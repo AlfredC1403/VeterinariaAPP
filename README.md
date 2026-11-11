@@ -14,7 +14,7 @@ Sistema de ventas, inventario y reportes para una veterinaria con 3 sucursales.
 Web de inventario que se usa mientras se desarrolla el sistema completo:
 
 - Sucursales Principal, Culuco y El Carbón, cada una con su propio catálogo de productos.
-- Tres roles: un cajero por sucursal, el administrador del dueño (solo consulta, ve todas las sucursales) y el superadmin del programador, que crea usuarios y sucursales.
+- Tres roles: un cajero por sucursal, el administrador del dueño (registra productos, entradas y salidas en cualquier sucursal) y el superadmin del programador, que crea usuarios y sucursales.
 - Entradas por lote con vencimiento, salidas que descuentan primero el lote que vence antes, aviso de lote vencido, alertas de vencimiento y existencia baja, anulaciones con motivo y auditoría.
 - Entradas y salidas sin internet, que se suben solas al volver la conexión.
 - Bloqueo del usuario por equipo tras 5 contraseñas equivocadas, y en todos los equipos si se bloquea en 3.
