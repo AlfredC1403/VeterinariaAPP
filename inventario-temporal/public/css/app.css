@@ -304,21 +304,6 @@ a {
   font-weight: var(--font-weight-bold);
   color: var(--color-brand);
 }
-/* En pantallas anchas la sucursal se lee de lejos: el nombre y la lista para cambiarla van más grandes. */
-@media (min-width: 80rem) {
-  .branch-name {
-    font-size: var(--font-size-xl);
-  }
-  .topbar-branch .select-trigger {
-    min-height: var(--branch-select-height-wide);
-    font-size: var(--font-size-xl);
-    font-weight: var(--font-weight-bold);
-    color: var(--color-brand);
-  }
-  .branch-slot {
-    max-width: var(--branch-select-max-wide);
-  }
-}
 .topbar-tools {
   display: flex;
   align-items: center;
@@ -424,6 +409,19 @@ main:focus-visible {
   /* La columna roja sigue hasta abajo aunque la página sea más alta que la pantalla. */
   .shell {
     background: linear-gradient(to right, var(--color-brand) var(--sidebar-width), transparent var(--sidebar-width));
+  }
+  /* En pantallas anchas la sucursal se lee de lejos: el nombre y la lista para cambiarla van más grandes. */
+  .branch-name {
+    font-size: var(--font-size-xl);
+  }
+  .topbar-branch .select-trigger {
+    min-height: var(--branch-select-height-wide);
+    font-size: var(--font-size-xl);
+    font-weight: var(--font-weight-bold);
+    color: var(--color-brand);
+  }
+  .branch-slot {
+    max-width: var(--branch-select-max-wide);
   }
 }
 @media (max-width: 48rem) {

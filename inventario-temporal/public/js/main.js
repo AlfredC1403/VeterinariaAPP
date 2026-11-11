@@ -60,7 +60,7 @@ const ROUTES = [
   { pattern: /^#\/inventario$/, nav: 'inventario', render: renderInventory },
   { pattern: /^#\/producto\/([\w-]+)$/, nav: 'inventario', keys: ['id'], render: renderProduct },
   { pattern: /^#\/movimientos$/, nav: 'movimientos', render: renderOperations },
-  { pattern: /^#\/admin(?:\/(\w+))?$/, nav: 'admin', keys: ['tab'], permission: 'audit.view', render: renderAdmin },
+  { pattern: /^#\/admin(?:\/(\w+))?$/, nav: 'admin', keys: ['tab'], permission: 'users.manage', render: renderAdmin },
   { pattern: /^#\/ayuda$/, nav: 'ayuda', render: renderHelp },
 ];
 

@@ -15,7 +15,7 @@ const LONG_PRODUCT = 'Champúdermatológicoconclorhexidinaalcuatroporcientoparap
 
 const ROLES = [
   { username: 'caja', password: 'caja12345', admin: [] },
-  { username: 'dueno', password: 'dueno12345', admin: ['auditoria'] },
+  { username: 'dueno', password: 'dueno12345', admin: [] },
   { username: 'super', password: 'super12345', admin: ['usuarios', 'sucursales', 'ajustes', 'auditoria'] },
 ];
 

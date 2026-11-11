@@ -113,6 +113,9 @@ describe('administrador', () => {
       const other = branchId === data.b1 ? data.b2 : data.b1;
       assert.equal((await owner.get(`/api/products/${created.data.id}?branchId=${other}`)).status, 404);
     }
+    const withoutBranch = await owner.post('/api/products', { name: 'Sin sucursal', categoryId: data.categoryId, unit: 'unidad' });
+    assert.equal(withoutBranch.status, 422);
+    assert.equal(withoutBranch.data.fields.branchId, 'Seleccionar la sucursal del producto.');
     for (const route of inventoryRoutes()) {
       const res = await owner[route.method](route.path(), route.body());
       assert.ok([200, 201].includes(res.status), `${route.method} ${route.path()} ${res.status} ${JSON.stringify(res.data)}`);

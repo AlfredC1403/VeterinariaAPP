@@ -461,7 +461,7 @@ El respaldo se ejecuta todos los días a las 02:30 hora de Honduras (`America/Te
 2. Entra con el superadmin de la sección 7.
 3. En **Administración**, **Usuarios**, haz clic en **Nuevo usuario** y crea el usuario del dueño con rol **Administrador**. Este rol ve todas las sucursales, crea productos eligiendo la sucursal, registra entradas, salidas y anulaciones, y descarga los CSV. No ve la auditoría, que es solo del superadmin. No lleva sucursal.
 4. Crea un usuario con rol **Cajero** para cada sucursal y elige la suya en **Sucursal**: uno para **Principal**, uno para **Culuco** y uno para **El Carbón**. El cajero solo ve y registra en su sucursal.
-5. Cierra sesión y entra con el usuario del dueño. Arriba aparece el selector **Sucursal** con las tres sucursales, y en el menú aparece **Auditoría** en lugar de **Administración**.
+5. Cierra sesión y entra con el usuario del dueño. Arriba aparece el selector **Sucursal** con las tres sucursales, y en el menú no aparece **Administración**.
 6. Cierra sesión y entra con uno de los cajeros. El inventario está vacío: cada sucursal tiene su propio catálogo, y el cajero crea los productos de la suya con **Nuevo producto**, en **Inventario**.
 
 ## Operación

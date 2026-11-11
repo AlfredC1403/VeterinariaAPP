@@ -78,7 +78,10 @@ test('el administrador crea un producto con existencia en la sucursal que elige 
   await dialog.getByRole('checkbox', { name: 'Tiene fecha de vencimiento' }).click();
   await dialog.getByRole('button', { name: 'Crear producto' }).click();
   await dialog.getByText('Este producto vence: seleccionar la fecha de vencimiento.').waitFor();
+  await dialog.getByLabel('Fecha de vencimiento', { exact: true }).fill('2020-01-01');
+  await dialog.getByText('La fecha de vencimiento 2020-01-01 ya pasó.', { exact: false }).waitFor();
   await dialog.getByLabel('Fecha de vencimiento', { exact: true }).fill('2027-08-01');
+  await dialog.getByText('ya pasó', { exact: false }).waitFor({ state: 'hidden' });
   await dialog.getByRole('button', { name: 'Crear producto' }).click();
   await dialog.waitFor({ state: 'detached' });
   await page.getByText('Producto creado en Sucursal B: Vacuna triple.', { exact: false }).waitFor();

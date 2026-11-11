@@ -431,14 +431,12 @@ export async function renderAdmin(container, { params }) {
   const tabKey = (tabs.find((t) => t.key === params.tab) ?? tabs[0]).key;
   const tab = { usuarios: usersTab, sucursales: branchesTab, ajustes: settingsTab, auditoria: auditTab }[tabKey]();
   append(clear(container), [
-    pageHead(tabs.length > 1 ? 'Administración' : tabs[0].label, null, ...tab.actions),
-    tabs.length > 1
-      ? h(
-          'nav',
-          { class: 'tabs', 'aria-label': 'Secciones de administración' },
-          tabs.map((t) => h('a', { href: `#/admin/${t.key}`, 'aria-current': t.key === tabKey ? 'page' : null }, t.label)),
-        )
-      : null,
+    pageHead('Administración', null, ...tab.actions),
+    h(
+      'nav',
+      { class: 'tabs', 'aria-label': 'Secciones de administración' },
+      tabs.map((t) => h('a', { href: `#/admin/${t.key}`, 'aria-current': t.key === tabKey ? 'page' : null }, t.label)),
+    ),
     tab.el,
   ]);
   await tab.load();

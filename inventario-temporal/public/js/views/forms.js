@@ -85,7 +85,8 @@ export function openEntryModal({ product = null, onDone }) {
   const picker = productPicker(product, (p) => {
     selected = p;
     updateUnit();
-    if (!costEdited) cost.value = centsToPlain(p.costCents);
+    // El catálogo guardado para trabajar sin conexión no trae precios: ahí el costo queda como está.
+    if (!costEdited && !p.fromCache) cost.value = centsToPlain(p.costCents);
   });
   const quantity = textInput({ inputmode: 'decimal', maxlength: 16 });
   const lot = textInput({ maxlength: 40 });
@@ -295,7 +296,14 @@ export function openProductModal({ product = null, onDone }) {
   const cost = textInput({ value: centsToPlain(product?.costCents), inputmode: 'decimal', maxlength: 16, placeholder: 'Opcional' });
   const price = textInput({ value: centsToPlain(product?.salePriceCents), inputmode: 'decimal', maxlength: 16 });
   const quantity = editing ? null : textInput({ inputmode: 'decimal', maxlength: 16, placeholder: 'Opcional' });
-  const expires = editing ? null : createDatePicker({ label: 'Fecha de vencimiento', today });
+  const pastNotice = h('p', { class: 'form-notice span-2', role: 'status', hidden: true });
+  const warnIfPast = () => {
+    const value = expires.value;
+    pastNotice.hidden = !(value && !expires.error() && value < today());
+    pastNotice.textContent = `La fecha de vencimiento ${value} ya pasó. El producto se puede guardar; revisar que la fecha esté bien.`;
+  };
+  const expires = editing ? null : createDatePicker({ label: 'Fecha de vencimiento', today, onChange: warnIfPast });
+  expires?.input.addEventListener('input', warnIfPast);
   const fraction = createCheckbox({ label: 'Se vende por fracción (libras, pastillas sueltas)', checked: product?.allowsFraction });
   const expiry = createCheckbox({
     label: 'Tiene fecha de vencimiento',
@@ -313,7 +321,7 @@ export function openProductModal({ product = null, onDone }) {
     salePrice: field({
       label: 'Precio de venta',
       control: price,
-      hint: editing && product.salePriceCents !== null ? 'En lempiras.' : 'En lempiras. Opcional.',
+      hint: editing && product.salePriceCents !== null ? 'En lempiras.' : 'En lempiras. Hace falta si se escribe el precio de costo.',
     }),
     quantity: quantity
       ? field({
@@ -342,6 +350,7 @@ export function openProductModal({ product = null, onDone }) {
       'div',
       { class: 'form-grid' },
       Object.values(fields).map((f) => f.el),
+      pastNotice,
       h('div', { class: 'span-2' }, fraction.el),
       h('div', { class: 'span-2' }, expiry.el),
       active

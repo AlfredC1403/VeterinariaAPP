@@ -154,6 +154,7 @@ function buildRoutes() {
   r.post('/api/products', async (ctx) => {
     const user = requirePermission(ctx, 'products.create');
     const body = await ctx.body();
+    if (can(user, 'branches.all') && !body.branchId) throw new ValidationError({ branchId: 'Seleccionar la sucursal del producto.' });
     const branchId = await writeBranchFor(ctx, user, body.branchId);
     const result = await tx(ctx, (db) => createProduct(db, user, branchId, body));
     return { status: result.duplicate ? 200 : 201, body: result };
