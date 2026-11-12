@@ -1,6 +1,8 @@
 // Reportes que comparan las sucursales activas. Cada sucursal tiene sus propios productos, así que
 // se comparan totales y categorías (que son comunes a todas), nunca producto contra producto.
 import { OUTPUT_REASONS, ValidationError, isIsoDate, isUuid, likePattern } from '../domain/validation.js';
+import { periodDays } from '../../public/js/shared/calendar.js';
+import { MAX_REPORT_DAYS, MAX_REPORT_DAYS_MESSAGE } from '../../public/js/shared/constants.js';
 import { centsFromDb } from '../../public/js/shared/money.js';
 import { quantityFromDb, quantityToDb } from '../../public/js/shared/quantity.js';
 import { listBranches } from './catalog.js';
@@ -121,6 +123,7 @@ function validatePeriod(from, to) {
   if (!isIsoDate(from)) fields.from = 'Seleccionar la fecha Desde.';
   if (!isIsoDate(to)) fields.to = 'Seleccionar la fecha Hasta.';
   if (!fields.from && !fields.to && from > to) fields.to = 'La fecha Hasta tiene que ser igual o posterior a Desde.';
+  else if (!fields.from && !fields.to && periodDays(from, to) > MAX_REPORT_DAYS) fields.from = MAX_REPORT_DAYS_MESSAGE;
   if (Object.keys(fields).length) throw new ValidationError(fields);
   return { from, to };
 }
@@ -245,21 +248,32 @@ export async function movementsReport(db, { from, to, timeZone }, filters) {
 }
 
 // Un renglón por producto activo: existencia y valor de hoy, y lo que salió en el período.
-// Sin precio, el valor queda en null para no mostrarlo como L 0.00.
+// Sin precio, el valor queda en null para no mostrarlo como L 0.00; sin ventas en el período, es 0.
 export async function productsReport(db, { from, to, timeZone, q }, filters, paging) {
   const period = validatePeriod(from, to);
   const search = likePattern(q ?? '');
   return queryPage(
     db,
-    `${stockCte()}, period_outputs AS (
-       SELECT o.product_id,
-              sum(-m.quantity) AS quantity,
-              coalesce(sum(-m.quantity) FILTER (WHERE o.reason = 'Venta'), 0) AS sold
-         FROM operations o JOIN movements m ON m.operation_id = o.id
+    `${stockCte()}, period_ops AS (
+       SELECT o.id, o.product_id, o.branch_id, o.reason, sum(-m.quantity) AS quantity
+         FROM operations o
+         JOIN movements m ON m.operation_id = o.id
+         JOIN products p ON p.id = o.product_id
         WHERE o.kind = 'output'
           AND (o.occurred_at AT TIME ZONE $3)::date BETWEEN $1::date AND $2::date
+          AND ($4::uuid IS NULL OR o.branch_id = $4)
+          AND ($5::uuid IS NULL OR p.category_id = $5)
           AND NOT EXISTS (SELECT 1 FROM operations v WHERE v.voids_operation_id = o.id)
-        GROUP BY o.product_id
+        GROUP BY o.id, o.product_id, o.branch_id, o.reason
+     ), period_outputs AS (
+       -- Cada venta se redondea a centavos antes de sumar, igual que en el reporte de movimientos.
+       SELECT op.product_id,
+              sum(op.quantity) AS quantity,
+              coalesce(sum(op.quantity) FILTER (WHERE op.reason = 'Venta'), 0) AS sold,
+              sum(round(op.quantity * pp.sale_price_cents)) FILTER (WHERE op.reason = 'Venta') AS sold_value
+         FROM period_ops op
+         LEFT JOIN product_prices pp ON pp.product_id = op.product_id AND pp.branch_id = op.branch_id
+        GROUP BY op.product_id
      ), product_rows AS (
        SELECT p.id, p.name, p.code, p.unit, p.branch_id, b.name AS branch_name, c.name AS category_name,
               coalesce(ps.stock, 0) AS stock,
@@ -267,7 +281,7 @@ export async function productsReport(db, { from, to, timeZone, q }, filters, pag
               CASE WHEN ps.stock > 0 AND pp.sale_price_cents IS NOT NULL THEN round(ps.stock * pp.sale_price_cents) END AS sale_value,
               coalesce(po.quantity, 0) AS outputs,
               coalesce(po.sold, 0) AS sold,
-              round(coalesce(po.sold, 0) * pp.sale_price_cents) AS sold_value
+              CASE WHEN coalesce(po.sold, 0) = 0 THEN 0 ELSE po.sold_value END AS sold_value
          FROM products p
          JOIN branches b ON b.id = p.branch_id AND b.active
          JOIN categories c ON c.id = p.category_id

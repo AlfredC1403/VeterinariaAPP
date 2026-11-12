@@ -268,8 +268,29 @@ test('el administrador ve el tablero de Reportes y lo filtra por sucursal, fecha
   await page.getByText('La fecha Hasta tiene que ser igual o posterior a Desde.').waitFor();
   await page.getByText('Corregir las fechas para ver los reportes.').waitFor();
   assert.equal(await stock.count(), 0);
+  // Cambiar la categoría con la fecha con error no vuelve a cargar los reportes.
+  const reportRequests = [];
+  page.on('request', (request) => request.url().includes('/api/reports/') && reportRequests.push(request.url()));
+  await filters.getByRole('combobox', { name: 'Categoría' }).click();
+  await page.getByRole('option', { name: 'Vacunas' }).click();
+  await filters.getByRole('combobox', { name: 'Categoría' }).click();
+  await page.getByRole('option', { name: 'Todas las categorías' }).click();
+  await page.waitForTimeout(300);
+  assert.deepEqual(reportRequests, []);
+  await page.getByText('Corregir las fechas para ver los reportes.').waitFor();
   await to.fill(previousTo);
   await to.press('Tab');
+  await stock.waitFor();
+
+  // El período puede ser de hasta 5 años.
+  const from = filters.getByRole('textbox', { name: 'Desde' });
+  const previousFrom = await from.inputValue();
+  await from.fill('2000-01-01');
+  await from.press('Tab');
+  await page.getByText('El período puede ser de hasta 5 años. Elegir una fecha Desde más reciente.').waitFor();
+  await page.getByText('Corregir las fechas para ver los reportes.').waitFor();
+  await from.fill(previousFrom);
+  await from.press('Tab');
   await stock.waitFor();
 
   // Una categoría sin productos en esa sucursal lo dice, y se puede volver a todas.

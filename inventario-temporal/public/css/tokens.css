@@ -156,7 +156,7 @@
   --chart-label-min: 9rem;
   --chart-col-gap: 2px;
   /* Espacio que necesita cada fecha del eje; si no caben todas, se muestra una de cada tantas. */
-  --chart-x-label-space: 4.5rem;
+  --chart-x-label-space: 6rem;
   --chart-min-width: 24rem;
   --stat-tile-min: 13rem;
   --report-filter-min: 13rem;

@@ -1,13 +1,13 @@
 import { api } from '../api.js';
 import { h } from '../ui/dom.js';
-import { field } from '../ui/field.js';
+import { field, textInput } from '../ui/field.js';
 import { createDatePicker } from '../ui/datepicker.js';
 import { pagination } from '../ui/pagination.js';
 import { emptyState, errorState, loadingState } from '../ui/states.js';
 import { createSelect } from '../ui/select.js';
-import { textInput } from '../ui/field.js';
 import { loadListState, saveListState, session } from '../state.js';
-import { DEFAULT_PAGE_SIZE } from '../shared/constants.js';
+import { periodDays } from '../shared/calendar.js';
+import { DEFAULT_PAGE_SIZE, MAX_REPORT_DAYS, MAX_REPORT_DAYS_MESSAGE } from '../shared/constants.js';
 import { formatCount } from '../shared/format.js';
 import { dataTable, money, pageHead, qty, today } from './common.js';
 import { renderDashboard } from './report-dashboard.js';
@@ -154,7 +154,8 @@ function productsSection(filters) {
   let timer;
   search.addEventListener('input', () => {
     clearTimeout(timer);
-    timer = setTimeout(() => update({ q: search.value, page: 1 }), 300);
+    // Un filtro arriba vuelve a armar la sección; la búsqueda de la sección anterior ya no carga nada.
+    timer = setTimeout(() => search.isConnected && update({ q: search.value, page: 1 }), 300);
   });
   function update(changes) {
     Object.assign(state, changes);
@@ -223,7 +224,11 @@ function productsSection(filters) {
     'section',
     { class: 'panel stack', 'aria-labelledby': 'report-products-title' },
     h('div', { class: 'panel-head' }, h('h2', { id: 'report-products-title' }, 'Productos')),
-    h('p', { class: 'muted small' }, 'Existencia y valor de hoy, y lo que salió de cada producto entre las fechas Desde y Hasta.'),
+    h(
+      'p',
+      { class: 'muted small' },
+      'Existencia y valor de hoy, y lo que salió de cada producto entre las fechas Desde y Hasta. Solo productos activos.',
+    ),
     h('div', { class: 'toolbar' }, field({ label: 'Buscar producto', control: search, className: 'field-search' }).el),
     results,
   );
@@ -288,6 +293,8 @@ function loadFilters() {
 const filterQuery = (f) => ({ branchId: f.branchId, categoryId: f.categoryId, from: f.from, to: f.to });
 
 function filterBar(filters, { onChange, onInvalid }) {
+  // Con una fecha con error, cambiar la sucursal o la categoría no carga: los resultados siguen ocultos.
+  let datesInvalid = false;
   const save = () => saveListState(FILTERS_KEY, filters);
   const branch = createSelect({
     options: [{ value: null, label: 'Todas las sucursales' }, ...session.me.branches.map((b) => ({ value: b.id, label: b.name }))],
@@ -295,7 +302,7 @@ function filterBar(filters, { onChange, onInvalid }) {
     onChange: (value) => {
       filters.branchId = value;
       save();
-      onChange();
+      if (!datesInvalid) onChange();
     },
   });
   const category = createSelect({
@@ -307,7 +314,7 @@ function filterBar(filters, { onChange, onInvalid }) {
     onChange: (value) => {
       filters.categoryId = value;
       save();
-      onChange();
+      if (!datesInvalid) onChange();
     },
   });
   const from = createDatePicker({ label: 'Desde', value: filters.from, today, onChange: applyDates });
@@ -323,10 +330,12 @@ function filterBar(filters, { onChange, onInvalid }) {
       if (!from.value) fromError = 'Seleccionar la fecha Desde.';
       else if (!to.value) toError = 'Seleccionar la fecha Hasta.';
       else if (from.value > to.value) toError = 'La fecha Hasta tiene que ser igual o posterior a Desde.';
+      else if (periodDays(from.value, to.value) > MAX_REPORT_DAYS) fromError = MAX_REPORT_DAYS_MESSAGE;
     }
     fromField.setError(fromError);
     toField.setError(toError);
-    if (fromError || toError) return onInvalid();
+    datesInvalid = Boolean(fromError || toError);
+    if (datesInvalid) return onInvalid();
     Object.assign(filters, { from: from.value, to: to.value });
     save();
     onChange();
@@ -373,7 +382,8 @@ export async function renderReports(container, { params }) {
   // Al cambiar un filtro, lo anterior queda atenuado mientras carga, sin que la página salte.
   async function load() {
     const token = ++loadToken;
-    if (body.childElementCount && !body.querySelector('.state')) body.classList.add('is-reloading');
+    // Solo se atenúan resultados: un aviso de carga, vacío o error de la página se reemplaza.
+    if (body.childElementCount && !body.querySelector(':scope > .state, :scope > .panel > .state')) body.classList.add('is-reloading');
     else body.replaceChildren(loadingState('Cargando reportes...'));
     const query = filterQuery(filters);
     let inventory;

@@ -83,7 +83,8 @@ export function columnChart({ title, points, tickText, emptyText }) {
     if (labels.clientWidth === width) return;
     width = labels.clientWidth;
     const step = labelStep(points.length, labelsThatFit(labels));
-    labelSlots.forEach((slot, i) => (slot.textContent = i % step === 0 ? points[i].axisLabel : ''));
+    // Una fecha sin `step` columnas a su derecha se saldría de la gráfica, así que no se pone.
+    labelSlots.forEach((slot, i) => (slot.textContent = i % step === 0 && points.length - i >= step ? points[i].axisLabel : ''));
   });
   observer.observe(labels);
 
@@ -123,15 +124,20 @@ export function columnChart({ title, points, tickText, emptyText }) {
     show(moves[event.key]);
   });
 
+  // La tabla va dentro de un div: una tabla no respeta el alto de 1px de .visually-hidden.
   const table = h(
-    'table',
+    'div',
     { class: 'visually-hidden' },
-    h('caption', {}, title),
-    h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Fecha'), h('th', { scope: 'col' }, 'Valor'))),
     h(
-      'tbody',
+      'table',
       {},
-      points.map((p) => h('tr', {}, h('th', { scope: 'row' }, p.name), h('td', {}, [p.text, p.detail ? `, ${p.detail}` : '']))),
+      h('caption', {}, title),
+      h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Fecha'), h('th', { scope: 'col' }, 'Valor'))),
+      h(
+        'tbody',
+        {},
+        points.map((p) => h('tr', {}, h('th', { scope: 'row' }, p.name), h('td', {}, [p.text, p.detail ? `, ${p.detail}` : '']))),
+      ),
     ),
   );
   figure.append(h('div', { class: 'col-chart' }, axis, plot, h('span', {}), labels), table);

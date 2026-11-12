@@ -85,3 +85,9 @@ export function monthKeyTarget(date, { key }) {
 export function cleanPastedDate(text) {
   return String(text ?? '').trim();
 }
+
+// Días entre dos fechas aaaa-mm-dd, contando la primera y la última. Usa Date.parse y no fromIso
+// porque Date.UTC cambia los años 0 a 99 por 1900 a 1999.
+export function periodDays(from, to) {
+  return (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000 + 1;
+}

@@ -30,7 +30,7 @@ function tiles(inventory, movements) {
       note: `${plural(sales, 'venta', 'ventas')}, al precio de venta actual`,
     }),
     statTile({
-      label: `Vencidos o que vencen en ${red} días o menos`,
+      label: `Vencidos o que vencen en ${plural(red, 'día', 'días')} o menos`,
       value: formatCount(stock.expired + stock.red),
       note: plural(stock.expired, 'vencido', 'vencidos'),
     }),
@@ -47,7 +47,7 @@ function salesChart(movements) {
   return columnChart({
     title: byDay ? 'Ventas por día' : 'Ventas por mes',
     points: movements.sales.map((s) => ({
-      axisLabel: byDay ? s.period.slice(5) : s.period,
+      axisLabel: s.period,
       name: s.period,
       value: s.saleCents,
       text: money(s.saleCents),
@@ -86,7 +86,10 @@ function categoryCostChart(inventory) {
   return barChart({
     title: 'Valor al costo por categoría',
     rows: foldTail(
-      inventory.categories.map((c) => ({ label: c.name, value: c.total.costCents })).sort(byValue),
+      inventory.categories
+        .map((c) => ({ label: c.name, value: c.total.costCents }))
+        .filter((r) => r.value > 0)
+        .sort(byValue),
       (count) => `Otras ${formatCount(count)} categorías`,
     ).map((r) => ({ ...r, text: money(r.value) })),
     emptyText: 'Ninguna categoría tiene existencia con precio de costo.',
@@ -105,7 +108,10 @@ function outputsChart(movements) {
   });
 }
 
-const chartPanel = (chart, wide = false) => h('section', { class: `panel${wide ? ' chart-wide' : ''}` }, chart);
+const chartPanel = (chart, wide = false, note = null) =>
+  h('section', { class: `panel${wide ? ' chart-wide' : ''}` }, chart, note ? h('p', { class: 'muted small' }, note) : null);
+
+const MONTH_NOTE = 'Cada columna es un mes; el primero y el último pueden estar incompletos.';
 
 // Con una sola sucursal o una sola categoría, la gráfica por sucursal o por categoría sería una barra sola:
 // ese dato ya está en los recuadros de arriba.
@@ -118,7 +124,7 @@ export function renderDashboard(inventory, movements, filters) {
     h(
       'div',
       { class: 'chart-grid' },
-      chartPanel(salesChart(movements), true),
+      chartPanel(salesChart(movements), true, movements.salesBucket === 'month' ? MONTH_NOTE : null),
       severalBranches ? chartPanel(branchSalesChart(movements)) : null,
       severalBranches ? chartPanel(branchCostChart(inventory)) : null,
       filters.categoryId ? null : chartPanel(categoryCostChart(inventory)),

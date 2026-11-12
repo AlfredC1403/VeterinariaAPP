@@ -366,6 +366,8 @@ describe('detalle por producto', () => {
     assert.equal(amoxicillin.costCents, 2583);
     assert.equal(empty.costCents, null);
     assert.equal(empty.sold, 0);
+    // Sin precio pero sin ventas en el período, lo vendido es L 0.00, no "Sin precio".
+    assert.equal(empty.soldCents, 0);
   });
 
   test('un producto sin costo no muestra valor al costo, y se busca por nombre o código', async () => {
@@ -388,5 +390,52 @@ describe('detalle por producto', () => {
     const res = await owner.get('/api/reports/products');
     assert.equal(res.status, 422);
     assert.equal(res.data.fields.from, 'Seleccionar la fecha Desde.');
+  });
+
+  test('el período puede ser de hasta 5 años', async () => {
+    const message = 'El período puede ser de hasta 5 años. Elegir una fecha Desde más reciente.';
+    for (const path of ['/api/reports/movements', '/api/reports/products']) {
+      const long = await owner.get(`${path}?from=2021-01-01&to=2026-01-02`);
+      assert.equal(long.status, 422);
+      assert.equal(long.data.fields.from, message);
+      assert.equal((await owner.get(`${path}?from=1900-01-01&to=9999-12-31`)).data.fields.from, message);
+      assert.equal((await owner.get(`${path}?from=2021-01-01&to=2025-12-31`)).status, 200);
+    }
+  });
+
+  test('redondea cada venta, no cuenta las anuladas, marca la venta sin precio y filtra por categoría', async () => {
+    const branchId = (await superadmin.post('/api/branches', { name: 'Sucursal D' })).data.id;
+    const accessories = await categoryId('Accesorios');
+    const output = async (productId, quantity) => {
+      const res = await superadmin.post('/api/operations/output', { id: newId(), branchId, productId, quantity, reason: 'Venta' });
+      assert.equal(res.status, 201, JSON.stringify(res.data));
+      return res.data.id;
+    };
+    const loose = await product(branchId, { name: 'Suelto', allowsFraction: true, categoryId: accessories, salePrice: '0.35' });
+    await entry(branchId, loose, { quantity: '10' });
+    await output(loose, '1.5');
+    await output(loose, '1.5');
+    const voided = await output(loose, '1.5');
+    assert.equal((await superadmin.post(`/api/operations/${voided}/void`, { id: newId(), reason: 'Se registró dos veces' })).status, 201);
+    const unpriced = await product(branchId, { name: 'Sin precio vendido' });
+    await entry(branchId, unpriced, { quantity: '5' });
+    await output(unpriced, '2');
+
+    const { data: d } = await owner.get(`/api/reports/products?from=${today}&to=${today}&branchId=${branchId}`);
+    const byName = Object.fromEntries(d.items.map((p) => [p.name, p]));
+    // 1.5 × L 0.35 = L 0.525 redondea a L 0.53 en cada venta: L 1.06, no L 1.05 del total.
+    assert.equal(byName.Suelto.sold, 3000);
+    assert.equal(byName.Suelto.outputs, 3000);
+    assert.equal(byName.Suelto.soldCents, 106);
+    assert.equal(byName['Sin precio vendido'].sold, 2000);
+    assert.equal(byName['Sin precio vendido'].soldCents, null);
+    const { data: m } = await owner.get(`/api/reports/movements?from=${today}&to=${today}&branchId=${branchId}`);
+    assert.equal(m.total.saleCents, 106);
+
+    const { data: c } = await owner.get(`/api/reports/products?from=${today}&to=${today}&branchId=${branchId}&categoryId=${accessories}`);
+    assert.deepEqual(
+      c.items.map((p) => p.name),
+      ['Suelto'],
+    );
   });
 });

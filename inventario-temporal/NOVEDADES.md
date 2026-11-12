@@ -4,7 +4,7 @@
 
 - Reportes ahora tiene dos pestañas. La pestaña Reportes es un tablero con recuadros de los datos principales y gráficas de barras: ventas por día, ventas y valor al costo por sucursal, valor al costo por categoría y salidas por motivo.
 - La pestaña Detalle tiene las tablas que ya existían y una tabla nueva con cada producto: su existencia, su valor, sus salidas y lo vendido en el período. Se puede buscar por nombre o código.
-- Arriba de las pestañas hay filtros por sucursal, por fechas y por categoría. Valen para las dos pestañas y se conservan al cambiar de una a otra.
+- Arriba de las pestañas hay filtros por sucursal, por fechas y por categoría. Valen para las dos pestañas y se conservan al cambiar de una a otra. El período puede ser de hasta 5 años.
 
 ## Versión 0.6.1
 
