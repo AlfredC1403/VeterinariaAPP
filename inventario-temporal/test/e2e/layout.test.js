@@ -115,7 +115,7 @@ for (const width of [1280, 390]) {
         '#/movimientos',
         '#/ayuda',
         ...role.admin.map((t) => `#/admin/${t}`),
-        ...(role.reports ? ['#/reportes'] : []),
+        ...(role.reports ? ['#/reportes', '#/reportes/detalle'] : []),
       ];
       for (const hash of screens) assert.equal(await screenFits(page, hash), true, `${hash} se desborda`);
       assert.deepEqual(errors, []);
@@ -126,7 +126,7 @@ for (const width of [1280, 390]) {
 
 test('a 390 px los valores de Reportes se ven dentro de la tarjeta aunque una sucursal tenga un nombre largo', async () => {
   const { context, page } = await signIn(390, 'dueno', 'dueno12345');
-  await page.goto(`${server.baseUrl}/#/reportes`);
+  await page.goto(`${server.baseUrl}/#/reportes/detalle`);
   await page.getByRole('table', { name: 'Movimientos por sucursal' }).waitFor();
   const problems = await page.evaluate(() => {
     const found = [];

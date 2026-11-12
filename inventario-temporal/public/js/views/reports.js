@@ -4,10 +4,13 @@ import { field } from '../ui/field.js';
 import { createDatePicker } from '../ui/datepicker.js';
 import { pagination } from '../ui/pagination.js';
 import { emptyState, errorState, loadingState } from '../ui/states.js';
+import { createSelect } from '../ui/select.js';
+import { textInput } from '../ui/field.js';
 import { loadListState, saveListState, session } from '../state.js';
 import { DEFAULT_PAGE_SIZE } from '../shared/constants.js';
 import { formatCount } from '../shared/format.js';
-import { dataTable, money, pageHead, today } from './common.js';
+import { dataTable, money, pageHead, qty, today } from './common.js';
+import { renderDashboard } from './report-dashboard.js';
 
 // Cada sucursal es una columna. Las filas son datos que se pueden comparar aunque cada una tenga sus
 // propios productos: totales, alertas y categorías, que son las mismas en todas.
@@ -59,7 +62,7 @@ function stockTable(report) {
   return dataTable({
     caption: 'Existencia por sucursal',
     rows,
-    columns: [labelColumn('Dato'), ...branchColumns(report.branches, cell)],
+    columns: [labelColumn('Dato'), ...branchColumns(report.branches, cell, { total: report.branches.length > 1 })],
     rowClass: (row) => (row.label.startsWith('Valor') ? 'report-row-strong' : ''),
   });
 }
@@ -84,7 +87,7 @@ function categoryTable(report) {
         rows: report.categories.slice(start, start + state.pageSize),
         columns: [
           { label: 'Categoría', className: 'cell-wrap', render: (c) => h('span', { class: 'cell-title' }, c.name) },
-          ...branchColumns(report.branches, cell),
+          ...branchColumns(report.branches, cell, { total: report.branches.length > 1 }),
         ],
       }),
       pagination({
@@ -125,17 +128,192 @@ function movementRows() {
   ];
 }
 
+function movementsTable(report) {
+  const rows = movementRows();
+  const cell = (row, branchId) => row.value(branchId ? report.byBranch[branchId] : report.total);
+  return [
+    dataTable({
+      caption: 'Movimientos por sucursal',
+      rows,
+      columns: [labelColumn('Movimiento'), ...branchColumns(report.branches, cell, { total: report.branches.length > 1 })],
+    }),
+    h(
+      'p',
+      { class: 'muted small' },
+      'No cuenta las entradas y salidas que después se anularon. Las ventas se calculan con el precio de venta que cada producto tiene hoy.',
+    ),
+  ];
+}
+
+// Un renglón por producto, con búsqueda y paginación en el servidor: puede haber cientos.
+function productsSection(filters) {
+  const state = loadListState('reports-products', { q: '', page: 1, pageSize: DEFAULT_PAGE_SIZE });
+  const search = textInput({ value: state.q, maxlength: 100, placeholder: 'Nombre o código' });
+  search.setAttribute('type', 'search');
+  const results = h('div', {});
+  let timer;
+  search.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => update({ q: search.value, page: 1 }), 300);
+  });
+  function update(changes) {
+    Object.assign(state, changes);
+    saveListState('reports-products', state);
+    load();
+  }
+
+  // Sucursal y categoría van debajo del nombre para que la tabla quepa sin desplazarse de lado.
+  const severalBranches = !filters.branchId && session.me.branches.length > 1;
+  const columns = [
+    {
+      label: 'Producto',
+      className: 'cell-wrap',
+      render: (p) =>
+        h(
+          'div',
+          {},
+          h('span', { class: 'cell-title' }, p.name),
+          h('div', { class: 'muted small' }, [p.code, severalBranches ? p.branchName : null, p.categoryName].filter(Boolean).join(', ')),
+        ),
+    },
+    { label: 'Existencia', num: true, render: (p) => qty(p.stock, p.unit) },
+    { label: 'Valor al costo', num: true, render: (p) => (p.costCents === null ? missing(p.stock, 'Sin costo') : money(p.costCents)) },
+    {
+      label: 'Valor a precio de venta',
+      num: true,
+      render: (p) => (p.saleCents === null ? missing(p.stock, 'Sin precio') : money(p.saleCents)),
+    },
+    { label: 'Salidas del período', num: true, render: (p) => qty(p.outputs, p.unit) },
+    {
+      label: 'Vendido en el período',
+      num: true,
+      render: (p) => withNote(p.soldCents === null ? 'Sin precio' : money(p.soldCents), p.sold ? qty(p.sold, p.unit) : null),
+    },
+  ];
+
+  let loadToken = 0;
+  async function load() {
+    results.replaceChildren(loadingState('Cargando productos...'));
+    const token = ++loadToken;
+    let data;
+    try {
+      data = await api('/api/reports/products', {
+        query: { ...filterQuery(filters), q: state.q, page: state.page, pageSize: state.pageSize },
+      });
+    } catch (error) {
+      if (token !== loadToken) return;
+      results.replaceChildren(errorState(error, load));
+      return;
+    }
+    if (token !== loadToken) return;
+    if (state.page > data.pages) return update({ page: data.pages });
+    if (data.total === 0) {
+      results.replaceChildren(
+        emptyState(state.q ? 'Ningún producto coincide con la búsqueda.' : 'No hay productos activos con estos filtros.'),
+      );
+      return;
+    }
+    results.replaceChildren(
+      dataTable({ caption: 'Productos', rows: data.items, columns }),
+      pagination({ total: data.total, page: data.page, pageSize: data.pageSize, pages: data.pages, onChange: update }),
+    );
+  }
+
+  const el = h(
+    'section',
+    { class: 'panel stack', 'aria-labelledby': 'report-products-title' },
+    h('div', { class: 'panel-head' }, h('h2', { id: 'report-products-title' }, 'Productos')),
+    h('p', { class: 'muted small' }, 'Existencia y valor de hoy, y lo que salió de cada producto entre las fechas Desde y Hasta.'),
+    h('div', { class: 'toolbar' }, field({ label: 'Buscar producto', control: search, className: 'field-search' }).el),
+    results,
+  );
+  return { el, load };
+}
+
+// Sin precio solo se avisa si hay existencia: con cero, el valor es cero de todas formas.
+function missing(stock, text) {
+  return stock > 0 ? h('span', { class: 'muted' }, text) : money(0);
+}
+
+function renderDetail(inventory, movements, filters) {
+  const products = productsSection(filters);
+  const el = h(
+    'div',
+    {},
+    h(
+      'section',
+      { class: 'panel stack', 'aria-labelledby': 'report-stock-title' },
+      h('div', { class: 'panel-head' }, h('h2', { id: 'report-stock-title' }, 'Existencia de hoy')),
+      stockTable(inventory),
+      h(
+        'p',
+        { class: 'muted small' },
+        'Los valores suman la existencia de cada producto por su precio actual. Un número con enlace abre esos productos en el inventario de la sucursal.',
+      ),
+    ),
+    filters.categoryId
+      ? null
+      : h(
+          'section',
+          { class: 'panel stack', 'aria-labelledby': 'report-categories-title' },
+          h('div', { class: 'panel-head' }, h('h2', { id: 'report-categories-title' }, 'Valor al costo por categoría')),
+          categoryTable(inventory),
+        ),
+    h(
+      'section',
+      { class: 'panel stack', 'aria-labelledby': 'report-movements-title' },
+      h('div', { class: 'panel-head' }, h('h2', { id: 'report-movements-title' }, 'Movimientos del período')),
+      movementsTable(movements),
+    ),
+    products.el,
+  );
+  return { el, load: products.load };
+}
+
 function firstOfMonth(iso) {
   return `${iso.slice(0, 8)}01`;
 }
 
-function movementsSection() {
-  const period = loadListState('reports-period', { from: firstOfMonth(today()), to: today() });
-  const from = createDatePicker({ label: 'Desde', value: period.from, today, onChange: applyDates });
-  const to = createDatePicker({ label: 'Hasta', value: period.to, today, onChange: applyDates });
+const FILTERS_KEY = 'reports-filters';
+
+// Los filtros se conservan al cambiar de pestaña y hasta cerrar la pestaña del navegador.
+// Una sucursal o categoría guardada que ya no existe vuelve a "Todas".
+function loadFilters() {
+  const filters = loadListState(FILTERS_KEY, { branchId: null, categoryId: null, from: firstOfMonth(today()), to: today() });
+  if (!session.me.branches.some((b) => b.id === filters.branchId)) filters.branchId = null;
+  if (!session.me.categories.some((c) => c.id === filters.categoryId)) filters.categoryId = null;
+  return filters;
+}
+
+const filterQuery = (f) => ({ branchId: f.branchId, categoryId: f.categoryId, from: f.from, to: f.to });
+
+function filterBar(filters, { onChange, onInvalid }) {
+  const save = () => saveListState(FILTERS_KEY, filters);
+  const branch = createSelect({
+    options: [{ value: null, label: 'Todas las sucursales' }, ...session.me.branches.map((b) => ({ value: b.id, label: b.name }))],
+    value: filters.branchId,
+    onChange: (value) => {
+      filters.branchId = value;
+      save();
+      onChange();
+    },
+  });
+  const category = createSelect({
+    options: [
+      { value: null, label: 'Todas las categorías' },
+      ...session.me.categories.map((c) => ({ value: c.id, label: c.active ? c.name : `${c.name} (desactivada)` })),
+    ],
+    value: filters.categoryId,
+    onChange: (value) => {
+      filters.categoryId = value;
+      save();
+      onChange();
+    },
+  });
+  const from = createDatePicker({ label: 'Desde', value: filters.from, today, onChange: applyDates });
+  const to = createDatePicker({ label: 'Hasta', value: filters.to, today, onChange: applyDates });
   const fromField = field({ label: 'Desde', control: from });
   const toField = field({ label: 'Hasta', control: to });
-  const results = h('div', {});
 
   // Igual que en Movimientos: se aplican las dos fechas visibles juntas.
   function applyDates() {
@@ -148,109 +326,101 @@ function movementsSection() {
     }
     fromField.setError(fromError);
     toField.setError(toError);
-    if (fromError || toError) return hideResults();
-    Object.assign(period, { from: from.value, to: to.value });
-    saveListState('reports-period', period);
-    load();
+    if (fromError || toError) return onInvalid();
+    Object.assign(filters, { from: from.value, to: to.value });
+    save();
+    onChange();
   }
+
+  return h(
+    'div',
+    { class: 'report-filters', role: 'group', 'aria-label': 'Filtros de los reportes' },
+    field({ label: 'Sucursal', control: branch }).el,
+    fromField.el,
+    toField.el,
+    field({ label: 'Categoría', control: category }).el,
+  );
+}
+
+const TABS = [
+  { key: null, href: '#/reportes', label: 'Reportes' },
+  { key: 'detalle', href: '#/reportes/detalle', label: 'Detalle' },
+];
+
+export async function renderReports(container, { params }) {
+  const tabKey = params.tab === 'detalle' ? 'detalle' : null;
+  const filters = loadFilters();
+  const body = h('div', { class: 'report-body' });
+  container.replaceChildren(
+    pageHead('Reportes', 'Inventario de las sucursales. Cada sucursal tiene sus propios productos.'),
+    filterBar(filters, { onChange: load, onInvalid: hideResults }),
+    h(
+      'nav',
+      { class: 'tabs', 'aria-label': 'Secciones de reportes' },
+      TABS.map((t) => h('a', { href: t.href, 'aria-current': t.key === tabKey ? 'page' : null }, t.label)),
+    ),
+    body,
+  );
 
   let loadToken = 0;
-  // Con una fecha mal escrita, la tabla del período anterior haría creer que es la de las fechas nuevas.
+  // Con una fecha mal escrita, los datos del período anterior harían creer que son de las fechas nuevas.
   function hideResults() {
     loadToken++;
-    results.replaceChildren(h('p', { class: 'muted' }, 'Corregir las fechas para ver los movimientos.'));
+    body.classList.remove('is-reloading');
+    body.replaceChildren(h('section', { class: 'panel' }, emptyState('Corregir las fechas para ver los reportes.')));
   }
 
+  // Al cambiar un filtro, lo anterior queda atenuado mientras carga, sin que la página salte.
   async function load() {
-    results.replaceChildren(loadingState('Cargando movimientos...'));
     const token = ++loadToken;
-    let report;
+    if (body.childElementCount && !body.querySelector('.state')) body.classList.add('is-reloading');
+    else body.replaceChildren(loadingState('Cargando reportes...'));
+    const query = filterQuery(filters);
+    let inventory;
+    let movements;
     try {
-      report = await api('/api/reports/movements', { query: { from: period.from, to: period.to } });
+      [inventory, movements] = await Promise.all([
+        api('/api/reports/inventory', { query: { branchId: query.branchId, categoryId: query.categoryId } }),
+        api('/api/reports/movements', { query }),
+      ]);
     } catch (error) {
       if (token !== loadToken) return;
-      results.replaceChildren(errorState(error, load));
+      body.classList.remove('is-reloading');
+      body.replaceChildren(errorState(error, load));
       return;
     }
     if (token !== loadToken) return;
-    const rows = movementRows();
-    const cell = (row, branchId) => row.value(branchId ? report.byBranch[branchId] : report.total);
-    results.replaceChildren(
-      dataTable({
-        caption: 'Movimientos por sucursal',
-        rows,
-        columns: [labelColumn('Movimiento'), ...branchColumns(report.branches, cell)],
-      }),
-      h(
-        'p',
-        { class: 'muted small' },
-        'No cuenta las entradas y salidas que después se anularon. Las ventas se calculan con el precio de venta que cada producto tiene hoy.',
-      ),
-    );
+    body.classList.remove('is-reloading');
+    if (inventory.stock.total.products === 0) return body.replaceChildren(noProducts(inventory, filters));
+    if (tabKey === 'detalle') {
+      const detail = renderDetail(inventory, movements, filters);
+      body.replaceChildren(detail.el);
+      await detail.load();
+    } else {
+      body.replaceChildren(renderDashboard(inventory, movements, filters));
+    }
   }
 
-  const el = h(
-    'section',
-    { class: 'panel stack', 'aria-labelledby': 'report-movements-title' },
-    h('div', { class: 'panel-head' }, h('h2', { id: 'report-movements-title' }, 'Movimientos del período')),
-    h('div', { class: 'toolbar' }, fromField.el, toField.el),
-    results,
-  );
-  return { el, load };
+  await load();
 }
 
-export async function renderReports(container, { refresh }) {
-  const body = h('div', {}, loadingState('Cargando reportes...'));
-  container.replaceChildren(
-    pageHead('Reportes', `Inventario de todas las sucursales al ${today()}. Cada sucursal tiene sus propios productos.`),
-    body,
-  );
-  let report;
-  try {
-    report = await api('/api/reports/inventory');
-  } catch (error) {
-    body.replaceChildren(errorState(error, refresh));
-    return;
+function noProducts(inventory, filters) {
+  if (inventory.branches.length === 0) {
+    return h('section', { class: 'panel' }, emptyState('Todavía no hay sucursales activas. El superadmin las crea en Administración.'));
   }
-  if (report.branches.length === 0) {
-    body.replaceChildren(
-      h('section', { class: 'panel' }, emptyState('Todavía no hay sucursales activas. El superadmin las crea en Administración.')),
-    );
-    return;
-  }
-  if (report.stock.total.products === 0) {
-    body.replaceChildren(
-      h(
-        'section',
-        { class: 'panel' },
-        emptyState(
-          'Todavía no hay productos en ninguna sucursal. El reporte se llena al crear productos en Inventario.',
-          h('a', { class: 'btn btn-primary', href: '#/inventario' }, 'Ir a Inventario'),
-        ),
-      ),
-    );
-    return;
-  }
-  const movements = movementsSection();
-  body.replaceChildren(
-    h(
+  if (filters.branchId || filters.categoryId) {
+    return h(
       'section',
-      { class: 'panel stack', 'aria-labelledby': 'report-stock-title' },
-      h('div', { class: 'panel-head' }, h('h2', { id: 'report-stock-title' }, 'Existencia de hoy')),
-      stockTable(report),
-      h(
-        'p',
-        { class: 'muted small' },
-        'Los valores suman la existencia de cada producto por su precio actual. Un número con enlace abre esos productos en el inventario de la sucursal.',
-      ),
+      { class: 'panel' },
+      emptyState('No hay productos activos con estos filtros. Elegir otra sucursal u otra categoría.'),
+    );
+  }
+  return h(
+    'section',
+    { class: 'panel' },
+    emptyState(
+      'Todavía no hay productos en ninguna sucursal. El reporte se llena al crear productos en Inventario.',
+      h('a', { class: 'btn btn-primary', href: '#/inventario' }, 'Ir a Inventario'),
     ),
-    h(
-      'section',
-      { class: 'panel stack', 'aria-labelledby': 'report-categories-title' },
-      h('div', { class: 'panel-head' }, h('h2', { id: 'report-categories-title' }, 'Valor al costo por categoría')),
-      categoryTable(report),
-    ),
-    movements.el,
   );
-  await movements.load();
 }

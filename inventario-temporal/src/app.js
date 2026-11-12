@@ -36,7 +36,7 @@ import {
   voidOperation,
 } from './services/inventory.js';
 import { createProduct, getProduct, inventoryAlerts, listInventory, offlineCatalog, updateProduct } from './services/products.js';
-import { inventoryReport, movementsReport } from './services/reports.js';
+import { inventoryReport, movementsReport, productsReport, reportFilters } from './services/reports.js';
 import { login, logout, resolveSession } from './services/sessions.js';
 import { createUser, listUsers, setPassword, updateUser } from './services/users.js';
 
@@ -233,15 +233,24 @@ function buildRoutes() {
     return { csv: { filename: `movimientos-${today(ctx)}.csv`, content: await operationsCsv(ctx.pool, branchId, ctx.config.timeZone) } };
   });
 
+  // Filtros de los reportes en la URL: branchId y categoryId vacíos cubren todas.
+  const filtersOf = (ctx) => reportFilters(ctx.pool, { branchId: ctx.query.get('branchId'), categoryId: ctx.query.get('categoryId') });
+  const periodOf = (ctx) => ({ from: ctx.query.get('from'), to: ctx.query.get('to'), timeZone: ctx.config.timeZone });
+
   r.get('/api/reports/inventory', async (ctx) => {
     requirePermission(ctx, 'reports.view');
-    return { body: await inventoryReport(ctx.pool, await getSettings(ctx.pool), today(ctx)) };
+    return { body: await inventoryReport(ctx.pool, await getSettings(ctx.pool), today(ctx), await filtersOf(ctx)) };
   });
 
   r.get('/api/reports/movements', async (ctx) => {
     requirePermission(ctx, 'reports.view');
-    const period = { from: ctx.query.get('from'), to: ctx.query.get('to'), timeZone: ctx.config.timeZone };
-    return { body: await movementsReport(ctx.pool, period) };
+    return { body: await movementsReport(ctx.pool, periodOf(ctx), await filtersOf(ctx)) };
+  });
+
+  r.get('/api/reports/products', async (ctx) => {
+    requirePermission(ctx, 'reports.view');
+    const options = { ...periodOf(ctx), q: cleanText(ctx.query.get('q'), 100) };
+    return { body: await productsReport(ctx.pool, options, await filtersOf(ctx), parsePage(ctx.query)) };
   });
 
   r.get('/api/users', async (ctx) => {

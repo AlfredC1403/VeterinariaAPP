@@ -29,6 +29,14 @@ before(async () => {
     quantity: '4',
     reason: 'Compra',
   });
+  // Una venta para que la gráfica de ventas de Reportes tenga un día con valor.
+  await superadmin.post('/api/operations/output', {
+    id: newId(),
+    branchId: data.b2,
+    productId: created.data.id,
+    quantity: '1',
+    reason: 'Venta',
+  });
 });
 
 after(async () => {
@@ -205,42 +213,77 @@ test('el administrador agrega una unidad y la usa en un producto nuevo', async (
   await context.close();
 });
 
-test('el administrador ve las sucursales lado a lado en Reportes y abre las alertas de una', async () => {
+test('el administrador ve el tablero de Reportes y lo filtra por sucursal, fechas y categoría', async () => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await login(page, 'dueno', 'dueno12345');
-  await page.getByRole('combobox', { name: 'Sucursal' }).click();
-  await page.getByRole('option', { name: 'Sucursal A' }).click();
   await page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: 'Reportes' }).click();
-  await page.getByRole('heading', { name: 'Existencia de hoy' }).waitFor();
+  await page.locator('.stat-grid').waitFor();
+  assert.equal(await page.getByRole('link', { name: 'Reportes', exact: true }).last().getAttribute('aria-current'), 'page');
+  for (const title of [
+    'Ventas por día',
+    'Ventas del período por sucursal',
+    'Valor al costo por sucursal',
+    'Valor al costo por categoría',
+  ]) {
+    await page.getByRole('figure', { name: title }).waitFor();
+  }
 
+  // Las flechas recorren los días de la gráfica de ventas y muestran el valor de cada uno.
+  const plot = page.getByRole('group', { name: /Ventas por día/ });
+  await plot.focus();
+  await page.keyboard.press('Home');
+  const tooltip = plot.locator('.chart-tooltip');
+  await tooltip.waitFor();
+  assert.match(await tooltip.textContent(), /L [\d,]+\.\d{2}\d{4}-\d{2}-01/);
+  await page.keyboard.press('Escape');
+  await tooltip.waitFor({ state: 'hidden' });
+
+  // Con una sola sucursal desaparecen las gráficas por sucursal.
+  const filters = page.getByRole('group', { name: 'Filtros de los reportes' });
+  await filters.getByRole('combobox', { name: 'Sucursal' }).click();
+  await page.getByRole('option', { name: 'Sucursal B' }).click();
+  await page.getByRole('figure', { name: 'Valor al costo por sucursal' }).waitFor({ state: 'detached' });
+  await page.getByRole('figure', { name: 'Ventas por día' }).waitFor();
+
+  // El filtro se conserva en la pestaña Detalle, que muestra solo esa sucursal.
+  await page.getByRole('link', { name: 'Detalle' }).click();
   const stock = page.getByRole('table', { name: 'Existencia por sucursal' });
-  const headers = await stock.getByRole('columnheader').allTextContents();
-  assert.ok(
-    ['Sucursal A', 'Sucursal B', 'Total'].every((name) => headers.includes(name)),
-    headers.join(', '),
-  );
-  const movements = page.getByRole('table', { name: 'Movimientos por sucursal' });
-  await movements.getByRole('row').filter({ hasText: 'Ventas del período, al precio de venta actual' }).waitFor();
+  await stock.waitFor();
+  assert.deepEqual(await stock.getByRole('columnheader').allTextContents(), ['Dato', 'Sucursal B']);
+  const products = page.getByRole('table', { name: 'Productos' });
+  await products.getByRole('row').filter({ hasText: 'Desparasitante' }).waitFor();
+  await page.getByRole('searchbox', { name: 'Buscar producto' }).fill('no existe');
+  await page.getByText('Ningún producto coincide con la búsqueda.').waitFor();
+  await page.getByRole('searchbox', { name: 'Buscar producto' }).fill('');
+  await products.waitFor();
 
-  // Con Hasta antes de Desde no queda la tabla del período anterior; al corregir vuelve.
-  const to = page.getByRole('textbox', { name: 'Hasta' });
+  // Con Hasta antes de Desde no quedan los datos del período anterior; al corregir vuelven.
+  const to = filters.getByRole('textbox', { name: 'Hasta' });
   const previousTo = await to.inputValue();
   await to.fill('2000-01-01');
   await to.press('Tab');
   await page.getByText('La fecha Hasta tiene que ser igual o posterior a Desde.').waitFor();
-  await page.getByText('Corregir las fechas para ver los movimientos.').waitFor();
-  assert.equal(await movements.count(), 0);
+  await page.getByText('Corregir las fechas para ver los reportes.').waitFor();
+  assert.equal(await stock.count(), 0);
   await to.fill(previousTo);
   await to.press('Tab');
-  await movements.waitFor();
-  assert.equal(await page.getByText('Corregir las fechas para ver los movimientos.').count(), 0);
+  await stock.waitFor();
 
-  // Sucursal B tiene un producto activo: el enlace abre el inventario de B aunque se estaba en A.
-  const products = stock.getByRole('row').filter({ hasText: 'Productos activos' });
-  await products.getByRole('link').last().click();
+  // Una categoría sin productos en esa sucursal lo dice, y se puede volver a todas.
+  await filters.getByRole('combobox', { name: 'Categoría' }).click();
+  await page.getByRole('option', { name: 'Vacunas' }).click();
+  await page.getByText('No hay productos activos con estos filtros. Elegir otra sucursal u otra categoría.').waitFor();
+  await filters.getByRole('combobox', { name: 'Categoría' }).click();
+  await page.getByRole('option', { name: 'Todas las categorías' }).click();
+  await filters.getByRole('combobox', { name: 'Sucursal' }).click();
+  await page.getByRole('option', { name: 'Todas las sucursales' }).click();
+  await stock.getByRole('columnheader', { name: 'Total' }).waitFor();
+
+  // Sucursal B tiene un producto activo: el enlace abre el inventario de B.
+  await stock.getByRole('row').filter({ hasText: 'Productos activos' }).getByRole('link').last().click();
   await page.getByRole('heading', { name: 'Inventario' }).waitFor();
   assert.equal(await page.getByRole('combobox', { name: 'Sucursal' }).textContent(), 'Sucursal B');
   await page.getByRole('link', { name: 'Desparasitante' }).waitFor();

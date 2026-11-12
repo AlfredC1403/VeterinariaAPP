@@ -72,6 +72,10 @@
   --color-neutral-soft: #f1ece4;
 
   --color-overlay: rgb(51 51 51 / 50%);
+  /* Una sola serie por gráfica, así que todas las barras llevan el color de la marca. */
+  --color-chart-bar: var(--color-brand);
+  --color-chart-bar-active: var(--color-brand-light);
+  --color-chart-grid: var(--color-border);
   --color-scrollbar: #cfc0b3;
   --color-scrollbar-track: #f7f1ea;
 
@@ -144,6 +148,18 @@
   --catalog-col-min: 22rem;
   /* Alto de la etiqueta de un campo más su separación: el botón junto a un campo queda a la altura del campo. */
   --catalog-add-offset: calc(var(--font-size-sm) * var(--line-height) + var(--space-1));
+  /* Gráficas de Reportes: barras delgadas con punta redondeada y cuadradas en la base. */
+  --chart-bar-thickness: 0.75rem;
+  --chart-bar-radius: 4px;
+  --chart-plot-height: 12rem;
+  --chart-axis-width: 6.5rem;
+  --chart-label-min: 9rem;
+  --chart-col-gap: 2px;
+  /* Espacio que necesita cada fecha del eje; si no caben todas, se muestra una de cada tantas. */
+  --chart-x-label-space: 4.5rem;
+  --chart-min-width: 24rem;
+  --stat-tile-min: 13rem;
+  --report-filter-min: 13rem;
   --spinner-size: 1.5rem;
   --spinner-stroke: 3px;
   --toast-max: 28rem;
