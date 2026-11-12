@@ -38,7 +38,7 @@ function adminSections() {
       'Debajo, cada tabla muestra las que ya existen y cuántos productos activos las usan. Cambiar nombre corrige el nombre en todos los productos que la usan, en todas las sucursales.',
     ),
     p(
-      'Desactivar no borra: los productos que ya la tienen la conservan, pero no se puede elegir para otros productos. Activar la vuelve a mostrar en la lista.',
+      'Desactivar no borra: los productos que ya la tienen la conservan, pero no se puede elegir para otros productos. Al editar uno de esos productos aparece con la marca (desactivada), y el filtro de categoría del Inventario también la muestra así mientras algún producto activo la use. Activar la vuelve a mostrar en la lista. Si al agregar o renombrar el nombre ya existe en una desactivada, el aviso pide activarla en su tabla.',
     ),
     capture('administración con las tablas de categorías y unidades'),
   ];

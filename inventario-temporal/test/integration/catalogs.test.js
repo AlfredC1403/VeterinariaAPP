@@ -1,6 +1,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { client, createTestDatabase, newId, seed, startServer } from '../helpers.js';
+import { updateCategory, updateUnit } from '../../src/services/catalog.js';
 
 let db;
 let server;
@@ -58,10 +59,12 @@ test('al renombrar una unidad cambia en los productos de todas las sucursales', 
   const audit = (await db.pool.query(`SELECT before_value, after_value FROM audit_log WHERE action = 'unit_updated'`)).rows[0];
   assert.equal(audit.before_value.name, 'frasco');
   assert.equal(audit.after_value.productsRenamed, 2);
+  const stamps = await db.pool.query(`SELECT bool_and(updated_at > created_at) AS touched FROM products WHERE name = 'Jarabe'`);
+  assert.equal(stamps.rows[0].touched, true);
 
   const taken = await owner.put(`/api/units/${id}`, { name: 'Dósis', active: true });
   assert.equal(taken.status, 422);
-  assert.equal(taken.data.fields.name, 'Ya existe una unidad con ese nombre. Elegirla en la lista al crear el producto.');
+  assert.equal(taken.data.fields.name, 'Ya existe otra unidad con ese nombre. Escribir un nombre distinto.');
   // Cambiar solo mayúsculas del mismo nombre no choca consigo misma.
   assert.equal((await owner.put(`/api/units/${id}`, { name: 'BOTELLA', active: true })).status, 200);
   assert.equal((await owner.put(`/api/units/${id}`, { name: '', active: true })).data.fields.name, 'Ingresar el nombre de la unidad.');
@@ -105,10 +108,12 @@ test('una categoría se renombra y se desactiva sin perder sus productos', async
   const renamed = await owner.put(`/api/categories/${higiene.id}`, { name: 'Higiene y limpieza', active: true });
   assert.equal(renamed.data.name, 'Higiene y limpieza');
   const taken = await owner.put(`/api/categories/${higiene.id}`, { name: 'medicinas', active: true });
-  assert.equal(taken.data.fields.name, 'Ya existe una categoría con ese nombre. Elegirla en la lista al crear el producto.');
+  assert.equal(taken.data.fields.name, 'Ya existe otra categoría con ese nombre. Escribir un nombre distinto.');
 
   assert.equal((await owner.put(`/api/categories/${higiene.id}`, { name: 'Higiene y limpieza', active: false })).status, 200);
-  assert.ok(!(await owner.get('/api/auth/me')).data.categories.some((c) => c.id === higiene.id));
+  // Sigue en la sesión, marcada, porque un producto activo la usa: sirve para filtrar el inventario.
+  const kept0 = (await owner.get('/api/auth/me')).data.categories.find((c) => c.id === higiene.id);
+  assert.deepEqual(kept0, { id: higiene.id, name: 'Higiene y limpieza', active: false });
   const product = await owner.get(`/api/products/${productId}?branchId=${data.b2}`);
   assert.equal(product.data.categoryName, 'Higiene y limpieza');
 
@@ -133,4 +138,88 @@ test('una categoría se renombra y se desactiva sin perder sus productos', async
   assert.equal(audit.rows.at(-1).after_value.active, false);
   const list = await owner.get('/api/categories');
   assert.deepEqual(list.data.items.at(-1), { id: higiene.id, name: 'Higiene y limpieza', active: false, products: 1 });
+});
+
+test('cada cambio guarda solo el dato enviado, y sin cambios no se audita', async () => {
+  const cat = (await owner.post('/api/categories', { name: 'Juguetes' })).data;
+  const count = async () => Number((await db.pool.query(`SELECT count(*) FROM audit_log WHERE entity_id = $1`, [cat.id])).rows[0].count);
+  const created = await count();
+
+  // Un Desactivar abierto antes de que otra persona cambiara el nombre no lo deshace.
+  assert.equal((await owner.put(`/api/categories/${cat.id}`, { name: 'Juguetes y premios' })).data.active, true);
+  assert.deepEqual((await owner.put(`/api/categories/${cat.id}`, { active: false })).data, {
+    id: cat.id,
+    name: 'Juguetes y premios',
+    active: false,
+  });
+  // Cambiar el nombre no la vuelve a activar.
+  assert.equal((await owner.put(`/api/categories/${cat.id}`, { name: 'Juguetes' })).data.active, false);
+  assert.equal(await count(), created + 3);
+
+  const same = await owner.put(`/api/categories/${cat.id}`, { name: 'Juguetes' });
+  assert.equal(same.status, 200);
+  assert.equal((await owner.put(`/api/categories/${cat.id}`, { active: false })).status, 200);
+  assert.equal(await count(), created + 3);
+
+  const unitRes = await owner.put(`/api/units/${await unitId('unidad')}`, {});
+  assert.deepEqual(unitRes.data, { id: await unitId('unidad'), name: 'unidad', active: true });
+});
+
+test('un nombre que ya tiene una desactivada pide activarla en vez de elegirla', async () => {
+  const cat = (await owner.post('/api/categories', { name: 'Temporada' })).data;
+  await owner.put(`/api/categories/${cat.id}`, { active: false });
+  const again = await owner.post('/api/categories', { name: 'temporada' });
+  assert.equal(again.data.fields.name, 'Ya existe una categoría desactivada con ese nombre. Activarla en la tabla de categorías.');
+  const other = (await owner.post('/api/categories', { name: 'Ofertas' })).data;
+  const rename = await owner.put(`/api/categories/${other.id}`, { name: 'Temporada' });
+  assert.equal(rename.data.fields.name, 'Ya existe una categoría desactivada con ese nombre. Activarla en la tabla de categorías.');
+
+  const sobre = (await owner.post('/api/units', { name: 'sobre' })).data;
+  await owner.put(`/api/units/${sobre.id}`, { active: false });
+  const unit = await owner.post('/api/units', { name: 'Sobre' });
+  assert.equal(unit.data.fields.name, 'Ya existe una unidad desactivada con ese nombre. Activarla en la tabla de unidades.');
+  assert.equal(
+    (await owner.post('/api/units', { name: 'Libra' })).data.fields.name,
+    'Ya existe una unidad con ese nombre. Elegirla en la lista al crear el producto.',
+  );
+});
+
+test('un producto guardado mientras se renombra su unidad espera y pide elegirla otra vez', async () => {
+  const actor = (await db.pool.query(`SELECT id FROM users WHERE username = 'dueno'`)).rows[0];
+  const pack = (await owner.post('/api/units', { name: 'paquete' })).data;
+  const renaming = await db.pool.connect();
+  try {
+    await renaming.query('BEGIN');
+    await updateUnit(renaming, actor, pack.id, { name: 'paquete de 10' });
+    const saving = owner.post('/api/products', {
+      id: newId(),
+      branchId: data.b1,
+      name: 'Guantes',
+      categoryId: data.categoryId,
+      unit: 'paquete',
+    });
+    // Le da tiempo de llegar al bloqueo de la unidad; sin el bloqueo se guardaría con el nombre viejo.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await renaming.query('COMMIT');
+    const res = await saving;
+    assert.equal(res.status, 422);
+    assert.equal(res.data.fields.unit, 'Seleccionar la unidad de medida.');
+  } finally {
+    renaming.release();
+  }
+  assert.equal((await db.pool.query(`SELECT count(*) FROM products WHERE unit = 'paquete'`)).rows[0].count, '0');
+});
+
+test('un nombre repetido guardado al mismo tiempo por otra persona da el aviso del campo', async () => {
+  const actor = (await db.pool.query(`SELECT id FROM users WHERE username = 'dueno'`)).rows[0];
+  const cat = (await owner.post('/api/categories', { name: 'Arena' })).data;
+  // Simula que el índice único rechaza el nombre después de la revisión previa.
+  const racing = {
+    query: (sql, params) =>
+      sql.startsWith('UPDATE') ? Promise.reject(Object.assign(new Error('duplicate'), { code: '23505' })) : db.pool.query(sql, params),
+  };
+  await assert.rejects(updateCategory(racing, actor, cat.id, { name: 'Arena fina' }), (error) => {
+    assert.equal(error.fields.name, 'Ya existe otra categoría con ese nombre. Escribir un nombre distinto.');
+    return true;
+  });
 });

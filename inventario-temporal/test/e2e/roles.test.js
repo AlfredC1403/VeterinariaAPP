@@ -276,11 +276,12 @@ test('el administrador renombra y desactiva una categoría desde su tabla', asyn
   const rename = page.getByRole('dialog', { name: 'Cambiar nombre: Accesorios' });
   await rename.getByLabel('Nombre de la categoría').fill('Medicinas');
   await rename.getByRole('button', { name: 'Guardar nombre' }).click();
-  await rename.getByText('Ya existe una categoría con ese nombre.', { exact: false }).waitFor();
+  await rename.getByText('Ya existe otra categoría con ese nombre. Escribir un nombre distinto.').waitFor();
   await rename.getByLabel('Nombre de la categoría').fill('Accesorios y collares');
   await rename.getByRole('button', { name: 'Guardar nombre' }).click();
   await rename.waitFor({ state: 'detached' });
   await page.getByText('Nombre de la categoría cambiado.').waitFor();
+  assert.equal(await page.locator('.toast', { hasText: 'Nombre de la categoría cambiado.' }).count(), 1);
 
   const renamed = categories.getByRole('row').filter({ hasText: 'Accesorios y collares' });
   await renamed.getByRole('button', { name: 'Desactivar' }).click();
@@ -292,6 +293,11 @@ test('el administrador renombra y desactiva una categoría desde su tabla', asyn
   await renamed.getByRole('button', { name: 'Activar' }).waitFor();
 
   await page.goto(`${server.baseUrl}/#/inventario`);
+  // En el filtro del inventario solo aparece marcada, y solo si algún producto activo la usa.
+  await page.getByRole('combobox', { name: 'Categoría' }).click();
+  await page.getByRole('option', { name: 'Medicinas' }).waitFor();
+  assert.equal(await page.getByRole('option', { name: 'Accesorios y collares', exact: true }).count(), 0);
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Nuevo producto' }).click();
   await page.getByRole('dialog', { name: 'Nuevo producto' }).getByRole('combobox', { name: 'Categoría' }).click();
   await page.getByRole('option', { name: 'Medicinas' }).waitFor();

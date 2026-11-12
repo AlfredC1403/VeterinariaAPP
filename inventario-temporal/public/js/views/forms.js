@@ -289,7 +289,7 @@ export function openProductModal({ product = null, onDone }) {
   const name = textInput({ value: product?.name, maxlength: 120 });
   const code = textInput({ value: product?.code, maxlength: 40, placeholder: 'Opcional' });
   // Una categoría o unidad desactivada se sigue mostrando en el producto que ya la tiene.
-  const categoryOptions = session.me.categories.map((c) => ({ value: c.id, label: c.name }));
+  const categoryOptions = session.me.categories.filter((c) => c.active).map((c) => ({ value: c.id, label: c.name }));
   if (product?.categoryId && !categoryOptions.some((o) => o.value === product.categoryId)) {
     categoryOptions.push({ value: product.categoryId, label: `${product.categoryName} (desactivada)` });
   }

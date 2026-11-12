@@ -5,7 +5,7 @@ import { centsFromDb } from '../../public/js/shared/money.js';
 import { quantityFromDb, quantityToDb } from '../../public/js/shared/quantity.js';
 import { expiryStatus } from '../../public/js/shared/expiry.js';
 import { audit } from './audit.js';
-import { listUnits } from './catalog.js';
+import { listUnits, lockUnit } from './catalog.js';
 import { registerEntry } from './inventory.js';
 import { queryPage } from './paging.js';
 import { alertConditions, stockCte } from './stock-sql.js';
@@ -233,6 +233,7 @@ export async function createProduct(db, actor, branchId, input) {
     }
     if (existing) return { id: input.id, duplicate: true };
   }
+  await lockUnit(db, input.unit);
   const data = validateProduct(input, await listUnits(db));
   await requireActiveCategory(db, data.categoryId);
   let id;
@@ -293,6 +294,8 @@ async function hasFractionalStock(db, productId) {
 
 export async function updateProduct(db, actor, branchId, id, input) {
   if (!isUuid(id)) throw new HttpError(404, 'El producto no existe.');
+  // La unidad antes que el producto, en el mismo orden que al renombrarla, para que no se bloqueen entre sí.
+  await lockUnit(db, input.unit);
   // Bloquea el producto para que una salida no cambie la existencia mientras se revisa la fracción.
   await db.query('SELECT id FROM products WHERE id = $1 AND branch_id = $2 FOR UPDATE', [id, branchId]);
   const before = await snapshot(db, id, branchId);

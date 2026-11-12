@@ -348,8 +348,10 @@ function openCatalogNameModal({ kind, item, onDone }) {
         applyFieldErrors(fields, { name: kind.emptyMessage });
         return false;
       }
+      // Con el mismo nombre se cierra sin guardar, para no avisar un cambio que no hubo.
+      if (name.value.trim() === item.name) return;
       try {
-        await api(`${kind.path}/${item.id}`, { method: 'PUT', body: { name: name.value, active: item.active } });
+        await api(`${kind.path}/${item.id}`, { method: 'PUT', body: { name: name.value } });
         await refreshMe();
       } catch (error) {
         return showServerError(modal, fields, error);
@@ -363,10 +365,9 @@ function openCatalogNameModal({ kind, item, onDone }) {
 // Desactivar no borra: los productos que ya la usan la conservan y se puede volver a activar.
 function openCatalogActiveModal({ kind, item, onDone }) {
   const deactivate = item.active;
-  const used =
-    item.products === 0
-      ? 'Ningún producto activo la usa.'
-      : `${item.products === 1 ? '1 producto activo la usa' : `${item.products} productos activos la usan`} y la conserva${item.products === 1 ? '' : 'n'}.`;
+  let used = 'Ningún producto activo la usa.';
+  if (item.products === 1) used = '1 producto activo la usa y la conserva.';
+  if (item.products > 1) used = `${formatCount(item.products)} productos activos la usan y la conservan.`;
   openModal({
     title: `${deactivate ? 'Desactivar' : 'Activar'} ${kind.singular}: ${item.name}`,
     size: 'sm',
@@ -381,7 +382,7 @@ function openCatalogActiveModal({ kind, item, onDone }) {
     ),
     onSubmit: async (modal) => {
       try {
-        await api(`${kind.path}/${item.id}`, { method: 'PUT', body: { name: item.name, active: !deactivate } });
+        await api(`${kind.path}/${item.id}`, { method: 'PUT', body: { active: !deactivate } });
         await refreshMe();
       } catch (error) {
         return showServerError(modal, {}, error);

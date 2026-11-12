@@ -46,7 +46,10 @@ export async function renderInventory(container, { query }) {
   search.setAttribute('type', 'search');
   search.dataset.shortcut = 'search';
   const category = createSelect({
-    options: [{ value: null, label: 'Todas' }, ...session.me.categories.map((c) => ({ value: c.id, label: c.name }))],
+    options: [
+      { value: null, label: 'Todas' },
+      ...session.me.categories.map((c) => ({ value: c.id, label: c.active ? c.name : `${c.name} (desactivada)` })),
+    ],
     value: state.categoryId,
     onChange: (value) => update({ categoryId: value, page: 1 }),
   });
