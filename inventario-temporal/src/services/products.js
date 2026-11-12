@@ -5,6 +5,7 @@ import { centsFromDb } from '../../public/js/shared/money.js';
 import { quantityFromDb, quantityToDb } from '../../public/js/shared/quantity.js';
 import { expiryStatus } from '../../public/js/shared/expiry.js';
 import { audit } from './audit.js';
+import { listUnits } from './catalog.js';
 import { registerEntry } from './inventory.js';
 import { queryPage } from './paging.js';
 
@@ -233,7 +234,7 @@ export async function createProduct(db, actor, branchId, input) {
     }
     if (existing) return { id: input.id, duplicate: true };
   }
-  const data = validateProduct(input);
+  const data = validateProduct(input, await listUnits(db));
   let id;
   try {
     const { rows } = await db.query(
@@ -296,7 +297,7 @@ export async function updateProduct(db, actor, branchId, id, input) {
   await db.query('SELECT id FROM products WHERE id = $1 AND branch_id = $2 FOR UPDATE', [id, branchId]);
   const before = await snapshot(db, id, branchId);
   if (!before) throw new HttpError(404, 'El producto no existe en esta sucursal. Buscarlo en el inventario.');
-  const data = validateProduct(input);
+  const data = validateProduct(input, await listUnits(db));
   if (data.salePriceCents === null && before.sale_price_cents !== null) {
     throw new ValidationError({ salePrice: 'El precio de venta no se puede dejar vacío. Escribir el precio.' });
   }

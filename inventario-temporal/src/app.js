@@ -2,7 +2,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PERMISSIONS, can, resolveBranch } from './domain/permissions.js';
-import { ENTRY_REASONS, OUTPUT_REASONS, UNITS, ValidationError, cleanText } from './domain/validation.js';
+import { ENTRY_REASONS, OUTPUT_REASONS, ValidationError, cleanText } from './domain/validation.js';
 import { withTransaction } from './db/pool.js';
 import { HttpError, createRouter, parseCookies, parsePage, readJson, sendCsv, sendJson, serializeCookie } from './http/http.js';
 import { logEvent } from './log.js';
@@ -12,10 +12,12 @@ import { listAudit } from './services/audit.js';
 import {
   createBranch,
   createCategory,
+  createUnit,
   getSettings,
   listBranches,
   listBranchesPage,
   listCategories,
+  listUnits,
   requireBranch,
   updateBranch,
   updateSettings,
@@ -30,6 +32,7 @@ import {
   voidOperation,
 } from './services/inventory.js';
 import { createProduct, getProduct, inventoryAlerts, listInventory, offlineCatalog, updateProduct } from './services/products.js';
+import { inventoryReport, movementsReport } from './services/reports.js';
 import { login, logout, resolveSession } from './services/sessions.js';
 import { createUser, listUsers, setPassword, updateUser } from './services/users.js';
 
@@ -112,7 +115,7 @@ function buildRoutes() {
         timeZone: ctx.config.timeZone,
         today: today(ctx),
         idleMinutes: ctx.config.sessionIdleMinutes,
-        units: UNITS,
+        units: await listUnits(ctx.pool),
         entryReasons: ENTRY_REASONS,
         outputReasons: OUTPUT_REASONS,
       },
@@ -226,6 +229,17 @@ function buildRoutes() {
     return { csv: { filename: `movimientos-${today(ctx)}.csv`, content: await operationsCsv(ctx.pool, branchId, ctx.config.timeZone) } };
   });
 
+  r.get('/api/reports/inventory', async (ctx) => {
+    requirePermission(ctx, 'reports.view');
+    return { body: await inventoryReport(ctx.pool, await getSettings(ctx.pool), today(ctx)) };
+  });
+
+  r.get('/api/reports/movements', async (ctx) => {
+    requirePermission(ctx, 'reports.view');
+    const period = { from: ctx.query.get('from'), to: ctx.query.get('to'), timeZone: ctx.config.timeZone };
+    return { body: await movementsReport(ctx.pool, period) };
+  });
+
   r.get('/api/users', async (ctx) => {
     requirePermission(ctx, 'users.manage');
     return { body: await listUsers(ctx.pool, parsePage(ctx.query), { q: cleanText(ctx.query.get('q'), 100) }) };
@@ -263,9 +277,14 @@ function buildRoutes() {
   });
 
   r.post('/api/categories', async (ctx) => {
-    const user = requirePermission(ctx, 'settings.manage');
+    const user = requirePermission(ctx, 'catalog.manage');
     const body = await ctx.body();
     return { status: 201, body: await tx(ctx, (db) => createCategory(db, user, body)) };
+  });
+  r.post('/api/units', async (ctx) => {
+    const user = requirePermission(ctx, 'catalog.manage');
+    const body = await ctx.body();
+    return { status: 201, body: await tx(ctx, (db) => createUnit(db, user, body)) };
   });
 
   r.put('/api/settings', async (ctx) => {

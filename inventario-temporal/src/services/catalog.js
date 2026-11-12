@@ -130,3 +130,21 @@ export async function createCategory(db, actor, input) {
     rethrowDuplicate(error, 'Ya existe una categoría con ese nombre.');
   }
 }
+
+// Solo los nombres: los productos guardan el nombre de la unidad.
+export async function listUnits(db) {
+  const { rows } = await db.query('SELECT name FROM units WHERE active ORDER BY lower(name)');
+  return rows.map((r) => r.name);
+}
+
+// En minúscula y en singular, como las demás: la cantidad se muestra «2 galones».
+export async function createUnit(db, actor, input) {
+  const name = validateName(input, 'unidad').toLocaleLowerCase('es');
+  try {
+    const { rows } = await db.query('INSERT INTO units (name) VALUES ($1) RETURNING id, name', [name]);
+    await audit(db, { userId: actor.id, action: 'unit_created', entity: 'unit', entityId: rows[0].id, after: rows[0] });
+    return rows[0];
+  } catch (error) {
+    rethrowDuplicate(error, 'Ya existe una unidad con ese nombre.');
+  }
+}

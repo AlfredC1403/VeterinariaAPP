@@ -77,12 +77,12 @@ test('el cajero registra, edita y anula en su sucursal, pero no administra', () 
     assert.equal(can(cashier, permission), true, permission);
   }
   assert.equal(can(cashier, 'export.csv'), true);
-  for (const permission of ['users.manage', 'settings.manage', 'audit.view', 'branches.all']) {
+  for (const permission of ['users.manage', 'settings.manage', 'audit.view', 'branches.all', 'catalog.manage', 'reports.view']) {
     assert.equal(can(cashier, permission), false, permission);
   }
 });
 
-test('el administrador registra en todas las sucursales, pero no administra ni ve la auditoría', () => {
+test('el administrador registra en todas las sucursales, agrega categorías y unidades y ve reportes, pero no administra ni ve la auditoría', () => {
   const allowed = [
     'inventory.view',
     'inventory.entry',
@@ -92,6 +92,8 @@ test('el administrador registra en todas las sucursales, pero no administra ni v
     'products.edit',
     'export.csv',
     'branches.all',
+    'catalog.manage',
+    'reports.view',
   ];
   for (const permission of PERMISSIONS) assert.equal(can(admin, permission), allowed.includes(permission), permission);
 });
@@ -130,17 +132,21 @@ test('validaciones básicas de formato', () => {
 });
 
 const CATEGORY = '3f2b8c1e-1d2a-4b3c-8d4e-5f6a7b8c9d0e';
+const UNIT_NAMES = ['unidad', 'dosis', 'galón'];
 
 test('validateProduct limpia y convierte a centavos', () => {
-  const p = validateProduct({
-    name: '  Vacuna triple ',
-    code: '',
-    categoryId: CATEGORY,
-    unit: 'dosis',
-    salePrice: '350',
-    cost: '210.5',
-    tracksExpiry: true,
-  });
+  const p = validateProduct(
+    {
+      name: '  Vacuna triple ',
+      code: '',
+      categoryId: CATEGORY,
+      unit: 'dosis',
+      salePrice: '350',
+      cost: '210.5',
+      tracksExpiry: true,
+    },
+    UNIT_NAMES,
+  );
   assert.deepEqual(p, {
     name: 'Vacuna triple',
     code: null,
@@ -155,7 +161,7 @@ test('validateProduct limpia y convierte a centavos', () => {
 
 test('validateProduct devuelve un mensaje por campo', () => {
   assert.throws(
-    () => validateProduct({ name: '', code: 'x'.repeat(41), categoryId: 'mal', unit: 'barril', salePrice: 'abc', cost: '-1' }),
+    () => validateProduct({ name: '', code: 'x'.repeat(41), categoryId: 'mal', unit: 'barril', salePrice: 'abc', cost: '-1' }, UNIT_NAMES),
     (error) => {
       assert.ok(error instanceof ValidationError);
       assert.deepEqual(Object.keys(error.fields).sort(), ['categoryId', 'code', 'cost', 'name', 'salePrice', 'unit']);
@@ -163,8 +169,17 @@ test('validateProduct devuelve un mensaje por campo', () => {
     },
   );
   assert.throws(
-    () => validateProduct({ name: 'x'.repeat(121), categoryId: CATEGORY, unit: 'unidad' }),
+    () => validateProduct({ name: 'x'.repeat(121), categoryId: CATEGORY, unit: 'unidad' }, UNIT_NAMES),
     (e) => Boolean(e.fields.name),
+  );
+});
+
+test('validateProduct acepta solo las unidades recibidas', () => {
+  const input = { name: 'Desinfectante', categoryId: CATEGORY, unit: 'galón' };
+  assert.equal(validateProduct(input, UNIT_NAMES).unit, 'galón');
+  assert.throws(
+    () => validateProduct(input, ['unidad']),
+    (e) => e.fields.unit === 'Seleccionar la unidad de medida.',
   );
 });
 

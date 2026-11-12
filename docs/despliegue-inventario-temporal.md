@@ -219,7 +219,7 @@ Deberías ver algo como `v22.19.0`.
 
    Muestra `Base de datos actualizada.`
 
-2. Crea el superadmin. Es el usuario del programador que da mantenimiento: el único que crea usuarios y sucursales, cambia las alertas (días de aviso y existencia mínima) y agrega categorías. Cambia `<usuario-superadmin>` por el nombre de usuario para entrar (de 3 a 40 letras sin tilde, números, punto o guion) y `<Nombre completo>` por el nombre de la persona. El comando pide la contraseña, de 8 caracteres como mínimo:
+2. Crea el superadmin. Es el usuario del programador que da mantenimiento: el único que crea usuarios y sucursales y cambia las alertas (días de aviso y existencia mínima). Cambia `<usuario-superadmin>` por el nombre de usuario para entrar (de 3 a 40 letras sin tilde, números, punto o guion) y `<Nombre completo>` por el nombre de la persona. El comando pide la contraseña, de 8 caracteres como mínimo:
 
    ```bash
    sudo -u inventario node --env-file=.env src/cli.js create-superadmin <usuario-superadmin> "<Nombre completo>"

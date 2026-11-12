@@ -9,7 +9,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 
 export const OUTPUT_REASONS = ['Venta', 'Uso en consulta', 'Merma o daño', 'Vencido', 'Ajuste por conteo', 'Otro'];
 export const ENTRY_REASONS = ['Compra', 'Inventario inicial', 'Devolución', 'Ajuste por conteo', 'Otro'];
-export const UNITS = ['unidad', 'libra', 'kilogramo', 'caja', 'frasco', 'dosis', 'tableta', 'mililitro'];
 
 export class ValidationError extends Error {
   constructor(fields, message = 'Revisar los campos marcados.') {
@@ -75,7 +74,8 @@ export function cleanText(value, maxLength) {
   return t.length > maxLength ? t.slice(0, maxLength) : t;
 }
 
-export function validateProduct(input) {
+// `units` son los nombres de las unidades activas.
+export function validateProduct(input, units) {
   const fields = {};
   const name = text(input.name);
   if (!name) fields.name = 'Ingresar el nombre del producto.';
@@ -83,7 +83,7 @@ export function validateProduct(input) {
   const code = text(input.code);
   if (code.length > 40) fields.code = 'El código admite hasta 40 caracteres.';
   if (!isUuid(input.categoryId)) fields.categoryId = 'Seleccionar una categoría.';
-  if (!UNITS.includes(input.unit)) fields.unit = 'Seleccionar la unidad de medida.';
+  if (!units.includes(input.unit)) fields.unit = 'Seleccionar la unidad de medida.';
   const price = parseMoney(input.salePrice, { required: false });
   if (!price.ok) fields.salePrice = price.error;
   const cost = parseMoney(input.cost, { required: false });

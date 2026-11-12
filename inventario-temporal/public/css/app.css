@@ -1051,6 +1051,32 @@ tr.row-voided td {
   }
 }
 
+/* Reportes y catálogos */
+
+/* Los dos montos de dinero son lo primero que se compara entre sucursales. */
+tr.report-row-strong td {
+  font-weight: var(--font-weight-bold);
+}
+/* En el celular el número es lo único que se toca para abrir esa alerta: necesita área de dedo. */
+@media (max-width: 48rem) {
+  .report-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    min-width: var(--control-height);
+    min-height: var(--control-height);
+  }
+}
+.catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+.catalog-grid .panel + .panel {
+  margin-top: 0;
+}
+
 /* Paginación */
 
 .pagination {

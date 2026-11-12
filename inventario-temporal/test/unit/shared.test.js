@@ -4,6 +4,7 @@ import { parseQuantity, quantityFromDb, quantityToDb } from '../../public/js/sha
 import { centsFromDb, centsToPlain, parseMoney } from '../../public/js/shared/money.js';
 import { describeAuditValue } from '../../public/js/shared/audit-format.js';
 import {
+  formatCount,
   formatDate,
   formatDateTime,
   formatMoney,
@@ -188,4 +189,20 @@ test('initials toma la primera letra de las dos primeras palabras, con tildes y 
   assert.equal(initials(''), '');
   assert.equal(initials('   '), '');
   assert.equal(initials(null), '');
+});
+
+test('formatQuantityWithUnit pone en plural las unidades que agrega el administrador', () => {
+  assert.equal(formatQuantityWithUnit(4000, 'galón'), '4 galones');
+  assert.equal(formatQuantityWithUnit(1000, 'galón'), '1 galón');
+  assert.equal(formatQuantityWithUnit(2500, 'sobre'), '2.5 sobres');
+  assert.equal(formatQuantityWithUnit(2000, 'cruz'), '2 cruces');
+  assert.equal(formatQuantityWithUnit(3000, 'bebé'), '3 bebés');
+  assert.equal(formatQuantityWithUnit(2000, 'cóctel'), '2 cócteles');
+});
+
+test('formatCount agrupa miles', () => {
+  assert.equal(formatCount(0), '0');
+  assert.equal(formatCount(999), '999');
+  assert.equal(formatCount(1250), '1,250');
+  assert.equal(formatCount(-1234567), '-1,234,567');
 });

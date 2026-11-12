@@ -31,6 +31,7 @@ import { renderInventory } from './views/inventory.js';
 import { renderProduct } from './views/product.js';
 import { renderOperations } from './views/operations.js';
 import { renderAdmin } from './views/admin.js';
+import { renderReports } from './views/reports.js';
 import { renderHelp } from './views/help.js';
 import { openEntryModal, openOutputModal } from './views/forms.js';
 
@@ -60,7 +61,8 @@ const ROUTES = [
   { pattern: /^#\/inventario$/, nav: 'inventario', render: renderInventory },
   { pattern: /^#\/producto\/([\w-]+)$/, nav: 'inventario', keys: ['id'], render: renderProduct },
   { pattern: /^#\/movimientos$/, nav: 'movimientos', render: renderOperations },
-  { pattern: /^#\/admin(?:\/(\w+))?$/, nav: 'admin', keys: ['tab'], permission: 'users.manage', render: renderAdmin },
+  { pattern: /^#\/reportes$/, nav: 'reportes', permission: 'reports.view', render: renderReports },
+  { pattern: /^#\/admin(?:\/(\w+))?$/, nav: 'admin', keys: ['tab'], permission: 'catalog.manage', render: renderAdmin },
   { pattern: /^#\/ayuda$/, nav: 'ayuda', render: renderHelp },
 ];
 
@@ -69,7 +71,8 @@ function navItems() {
     { key: 'inicio', href: '#/inicio', label: 'Inicio', icon: 'home' },
     { key: 'inventario', href: '#/inventario', label: 'Inventario', icon: 'inventory' },
     { key: 'movimientos', href: '#/movimientos', label: 'Movimientos', icon: 'operations' },
-    can('users.manage') ? { key: 'admin', href: '#/admin/usuarios', label: 'Administración', icon: 'admin' } : null,
+    can('reports.view') ? { key: 'reportes', href: '#/reportes', label: 'Reportes', icon: 'reports' } : null,
+    can('catalog.manage') ? { key: 'admin', href: '#/admin', label: 'Administración', icon: 'admin' } : null,
     { key: 'ayuda', href: '#/ayuda', label: 'Ayuda', icon: 'help' },
   ].filter(Boolean);
 }
@@ -350,6 +353,18 @@ function renderShell() {
   drawer = createDrawer({ panel: sidebar, toggle: menuButton, overlay, background: workspace, query: DRAWER_QUERY });
 }
 
+// Los enlaces de Reportes llevan la sucursal (?sucursal=id). Se cambia la sucursal elegida y se quita de la
+// dirección: si quedara, al elegir otra sucursal arriba la pantalla volvería a la del enlace.
+function applyBranchFromLink(path, query) {
+  const branchId = query.get('sucursal');
+  query.delete('sucursal');
+  history.replaceState(null, '', query.toString() ? `${path}?${query}` : path);
+  if (!can('branches.all') || branchId === session.branchId || !session.me.branches.some((b) => b.id === branchId)) return;
+  setBranch(branchId);
+  refreshCatalog(branchId);
+  branchSlot?.replaceChildren(branchControl());
+}
+
 async function route() {
   if (!session.me || !main) return;
   const hash = location.hash || '#/inicio';
@@ -359,6 +374,8 @@ async function route() {
     location.hash = '#/inicio';
     return;
   }
+  const query = new URLSearchParams(queryString);
+  if (query.has('sucursal')) applyBranchFromLink(path, query);
   const params = {};
   (match.r.keys ?? []).forEach((key, i) => (params[key] = match.m[i + 1]));
   currentScreen = path;
@@ -388,7 +405,7 @@ async function route() {
   const screen = h('div', { class: 'screen' });
   main.replaceChildren(screen);
   try {
-    await match.r.render(screen, { params, query: new URLSearchParams(queryString), refresh });
+    await match.r.render(screen, { params, query, refresh });
   } catch (error) {
     reportError(error);
     if (screen.isConnected) {

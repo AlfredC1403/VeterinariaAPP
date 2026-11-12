@@ -3,8 +3,8 @@
 
 export const ROLES = ['cashier', 'admin', 'superadmin'];
 
-// El administrador registra y ajusta en cualquier sucursal; el superadmin además administra usuarios
-// y ajustes, y es el único que ve la auditoría.
+// El administrador registra y ajusta en cualquier sucursal, agrega categorías y unidades y ve los reportes;
+// el superadmin además administra usuarios y ajustes, y es el único que ve la auditoría.
 const RULES = {
   'inventory.view': ['cashier', 'admin', 'superadmin'],
   'inventory.entry': ['cashier', 'admin', 'superadmin'],
@@ -13,6 +13,8 @@ const RULES = {
   'products.create': ['cashier', 'admin', 'superadmin'],
   'products.edit': ['cashier', 'admin', 'superadmin'],
   'export.csv': ['cashier', 'admin', 'superadmin'],
+  'catalog.manage': ['admin', 'superadmin'],
+  'reports.view': ['admin', 'superadmin'],
   'users.manage': ['superadmin'],
   'settings.manage': ['superadmin'],
   'audit.view': ['superadmin'],

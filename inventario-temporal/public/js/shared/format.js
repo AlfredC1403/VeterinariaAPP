@@ -26,10 +26,20 @@ export function formatQuantity(milli) {
   return `${negative ? '-' : ''}${whole}${fraction ? `.${fraction}` : ''}`;
 }
 
-// "1 libra", "2.5 libras", "3 unidades", "2 dosis".
+// Conteos enteros, como productos u operaciones: 1,250.
+export function formatCount(n) {
+  return `${n < 0 ? '-' : ''}${groupThousands(String(Math.abs(n)))}`;
+}
+
+const WITHOUT_ACCENT = { á: 'a', é: 'e', í: 'i', ó: 'o', ú: 'u' };
+
+// "1 libra", "2.5 libras", "3 unidades", "2 dosis", "4 galones", "2 cruces".
 function pluralUnit(unit, milli) {
   if (Math.abs(milli) === QUANTITY_SCALE || /s$/.test(unit)) return unit;
-  return /[aeiou]$/.test(unit) ? `${unit}s` : `${unit}es`;
+  if (/[aeiouáéíóú]$/.test(unit)) return `${unit}s`;
+  if (/z$/.test(unit)) return `${unit.slice(0, -1)}ces`;
+  // La tilde de la última sílaba se pierde en plural: galón, galones.
+  return `${unit.replace(/[áéíóú](?=[^aeiouáéíóú]*$)/, (vowel) => WITHOUT_ACCENT[vowel])}es`;
 }
 
 export function formatQuantityWithUnit(milli, unit) {

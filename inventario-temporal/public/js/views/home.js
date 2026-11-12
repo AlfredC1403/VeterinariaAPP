@@ -19,10 +19,11 @@ function alertItem(count, label, status, tone, iconName) {
   );
 }
 
-// Solo el superadmin tiene administración.
 function offlineHomeText() {
   const register = 'Las entradas y salidas se pueden registrar: quedan guardadas en este navegador y se suben solas al volver internet.';
-  if (can('users.manage')) return `${register} Las alertas, los movimientos, los productos nuevos y la administración necesitan conexión.`;
+  if (can('catalog.manage')) {
+    return `${register} Las alertas, los movimientos, los productos nuevos, los reportes y la administración necesitan conexión.`;
+  }
   return `${register} Las alertas, los movimientos y los productos nuevos necesitan conexión.`;
 }
 

@@ -14,9 +14,9 @@ const LONG_USER = 'MaríaFernandaRodríguezHernándezDeCastellanos Pérez';
 const LONG_PRODUCT = 'Champúdermatológicoconclorhexidinaalcuatroporcientoparaperrosygatos';
 
 const ROLES = [
-  { username: 'caja', password: 'caja12345', admin: [] },
-  { username: 'dueno', password: 'dueno12345', admin: [] },
-  { username: 'super', password: 'super12345', admin: ['usuarios', 'sucursales', 'ajustes', 'auditoria'] },
+  { username: 'caja', password: 'caja12345', admin: [], reports: false },
+  { username: 'dueno', password: 'dueno12345', admin: ['catalogos'], reports: true },
+  { username: 'super', password: 'super12345', admin: ['usuarios', 'sucursales', 'ajustes', 'catalogos', 'auditoria'], reports: true },
 ];
 
 before(async () => {
@@ -114,6 +114,7 @@ for (const width of [1280, 390]) {
         '#/movimientos',
         '#/ayuda',
         ...role.admin.map((t) => `#/admin/${t}`),
+        ...(role.reports ? ['#/reportes'] : []),
       ];
       for (const hash of screens) assert.equal(await screenFits(page, hash), true, `${hash} se desborda`);
       assert.deepEqual(errors, []);
