@@ -13,22 +13,43 @@ function adminSections() {
   return [
     h('h2', {}, 'Reportes'),
     p(
-      'Muestra el inventario de todas las sucursales al mismo tiempo, una sucursal por columna, con el total a la derecha. Cada sucursal tiene sus propios productos, así que se comparan totales y categorías, no producto por producto.',
+      'Muestra el inventario y los movimientos de todas las sucursales. Cada sucursal tiene sus propios productos, así que se comparan totales y categorías, no producto por producto.',
     ),
+    p(
+      'Arriba están los filtros, que valen para las dos pestañas: Sucursal, Desde, Hasta y Categoría. Las fechas solo cambian las ventas y las salidas; la existencia y su valor siempre son los de hoy. La primera vez las fechas van del día 1 del mes a hoy, y los filtros se conservan hasta cerrar la pestaña del navegador. El período puede ser de hasta 5 años. Mientras una fecha tenga un error, los reportes no se muestran, aunque se cambie la sucursal o la categoría.',
+    ),
+    h('h3', {}, 'Pestaña Reportes'),
     h(
       'ul',
       {},
-      li('Existencia de hoy: valor al costo, valor a precio de venta, productos activos y alertas de cada sucursal.'),
-      li('Al hacer clic en un número de alerta se abre el inventario de esa sucursal con esos productos.'),
-      li('Valor al costo por categoría: cuánto hay en cada categoría y cuántos productos tiene en cada sucursal.'),
       li(
-        'Movimientos del período: entradas, salidas por motivo, ventas y anulaciones entre las fechas Desde y Hasta. La primera vez va del día 1 del mes a hoy; después conserva las últimas fechas elegidas hasta cerrar la pestaña. Las ventas se valoran con el precio de venta actual de cada producto, no con el que tenía el día de la venta.',
+        'Recuadros con el valor al costo y a precio de venta de hoy, las ventas del período, los productos vencidos o por vencer y los que tienen existencia baja.',
+      ),
+      li(
+        'Ventas por día. Con más de 62 días entre Desde y Hasta, las ventas van por mes, y el primer y el último mes pueden estar incompletos si Desde no es día 1 o Hasta no es fin de mes. Al pasar el mouse o tocar una columna se ve su valor; con el teclado, llegar a la gráfica con Tab y usar las flechas.',
+      ),
+      li(
+        'Barras de ventas y de valor al costo por sucursal, valor al costo por categoría y salidas por motivo. La gráfica por categoría deja fuera las categorías sin valor al costo; la tabla de la pestaña Detalle las muestra todas. Con una sola sucursal o una sola categoría elegida, esa gráfica no aparece porque tendría una sola barra.',
+      ),
+    ),
+    h('h3', {}, 'Pestaña Detalle'),
+    h(
+      'ul',
+      {},
+      li(
+        'Existencia de hoy: valor al costo, valor a precio de venta, productos activos y alertas de cada sucursal. Al hacer clic en un número de alerta se abre el inventario de esa sucursal con esos productos.',
+      ),
+      li('Valor al costo por categoría: cuánto hay en cada categoría y cuántos productos tiene en cada sucursal.'),
+      li('Movimientos del período: entradas, salidas por motivo, ventas y anulaciones.'),
+      li(
+        'Productos: cada producto con su existencia, su valor, sus salidas y lo vendido en el período. Solo aparecen los productos activos, así que lo vendido de un producto que después se desactivó suma en las ventas del período pero no tiene renglón en esta tabla. Se puede buscar por nombre o código.',
       ),
     ),
     p(
-      'Un producto con existencia y sin precio de costo no suma al valor al costo; el reporte dice cuántos hay así en cada sucursal y en cada categoría.',
+      'Las ventas se valoran con el precio de venta actual de cada producto, no con el que tenía el día de la venta. Un producto con existencia y sin precio de costo no suma al valor al costo; el reporte dice cuántos hay así.',
     ),
-    capture('reportes con las sucursales lado a lado'),
+    capture('pestaña Reportes con los recuadros y las gráficas'),
+    capture('pestaña Detalle con la tabla de productos'),
 
     h('h2', {}, 'Categorías y unidades'),
     p(
@@ -185,7 +206,7 @@ export function renderHelp(container) {
           keyRow([kbd('Alt'), ' + ', kbd('S')], 'Registrar salida.'),
           keyRow([kbd('Esc')], 'Cerrar una lista, el calendario o un formulario.'),
           keyRow([kbd('Enter'), ' o ', kbd('Espacio')], 'Abrir una lista y elegir la opción marcada.'),
-          keyRow(['Flechas'], 'Recorrer las opciones de una lista o los días del calendario.'),
+          keyRow(['Flechas'], 'Recorrer las opciones de una lista, los días del calendario o las columnas de la gráfica de ventas.'),
         ),
       ),
     ),

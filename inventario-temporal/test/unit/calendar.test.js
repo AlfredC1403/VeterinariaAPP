@@ -9,6 +9,7 @@ import {
   fromIso,
   monthKeyTarget,
   monthTitle,
+  periodDays,
   toIso,
 } from '../../public/js/shared/calendar.js';
 
@@ -75,4 +76,11 @@ test('cleanPastedDate quita los espacios de los extremos', () => {
   assert.equal(cleanPastedDate('  2026-11-10 \n'), '2026-11-10');
   assert.equal(cleanPastedDate('2026-11-10'), '2026-11-10');
   assert.equal(cleanPastedDate(undefined), '');
+});
+
+test('periodDays cuenta el primer y el último día, también con bisiestos y años antes de 100', () => {
+  assert.equal(periodDays('2026-11-12', '2026-11-12'), 1);
+  assert.equal(periodDays('2024-02-28', '2024-03-01'), 3);
+  assert.equal(periodDays('2021-01-01', '2025-12-31'), 1826);
+  assert.equal(periodDays('0001-01-01', '0001-01-02'), 2);
 });

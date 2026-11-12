@@ -61,7 +61,7 @@ const ROUTES = [
   { pattern: /^#\/inventario$/, nav: 'inventario', render: renderInventory },
   { pattern: /^#\/producto\/([\w-]+)$/, nav: 'inventario', keys: ['id'], render: renderProduct },
   { pattern: /^#\/movimientos$/, nav: 'movimientos', render: renderOperations },
-  { pattern: /^#\/reportes$/, nav: 'reportes', permission: 'reports.view', render: renderReports },
+  { pattern: /^#\/reportes(?:\/(\w+))?$/, nav: 'reportes', keys: ['tab'], permission: 'reports.view', render: renderReports },
   { pattern: /^#\/admin(?:\/(\w+))?$/, nav: 'admin', keys: ['tab'], permission: 'catalog.manage', render: renderAdmin },
   { pattern: /^#\/ayuda$/, nav: 'ayuda', render: renderHelp },
 ];

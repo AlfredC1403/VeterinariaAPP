@@ -1105,6 +1105,200 @@ tr.report-row-strong td {
   margin-top: 0;
 }
 
+/* Tablero de Reportes */
+
+.report-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--report-filter-min)), 1fr));
+  gap: var(--space-3);
+  align-items: start;
+  margin-bottom: var(--space-4);
+}
+.report-body.is-reloading {
+  opacity: 0.6;
+}
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--stat-tile-min)), 1fr));
+  gap: var(--space-4);
+}
+.stat-tile {
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  padding: var(--space-4);
+}
+.stat-label {
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-muted);
+  font-weight: var(--font-weight-semibold);
+}
+.stat-value {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-semibold);
+  margin-top: var(--space-1);
+  overflow-wrap: anywhere;
+}
+.stat-note {
+  margin-top: var(--space-1);
+}
+.chart-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--chart-min-width)), 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+.chart-grid > .panel + .panel {
+  margin-top: 0;
+}
+.chart-wide {
+  grid-column: 1 / -1;
+}
+.chart {
+  margin: 0;
+}
+.chart-title {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-brand);
+  margin-bottom: var(--space-4);
+}
+
+/* Barras horizontales: etiqueta, barra y valor en una línea; en el celular la etiqueta va arriba. */
+.bar-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, var(--chart-label-min)) minmax(0, 1fr) auto;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+}
+.bar-row {
+  display: contents;
+}
+.bar-label {
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+}
+.bar-track {
+  display: block;
+}
+.bar {
+  display: block;
+  width: var(--bar-size);
+  height: var(--chart-bar-thickness);
+  background: var(--color-chart-bar);
+  border-radius: 0 var(--chart-bar-radius) var(--chart-bar-radius) 0;
+}
+.bar-value {
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+@media (max-width: 48rem) {
+  .bar-list {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--space-1);
+  }
+  .bar-label {
+    grid-column: 1 / -1;
+    margin-top: var(--space-2);
+  }
+}
+
+/* Columnas en el tiempo: eje de valores a la izquierda, fechas abajo. */
+.col-chart {
+  display: grid;
+  grid-template-columns: var(--chart-axis-width) minmax(0, 1fr);
+  column-gap: var(--space-2);
+}
+.col-axis,
+.col-plot {
+  position: relative;
+  height: var(--chart-plot-height);
+}
+.col-tick {
+  position: absolute;
+  right: 0;
+  bottom: var(--grid-at);
+  translate: 0 50%;
+  font-size: var(--font-size-xs);
+  color: var(--color-ink-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.col-grid {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--grid-at);
+  border-top: var(--border-width) solid var(--color-chart-grid);
+}
+.col-plot:focus-visible {
+  outline-offset: var(--focus-offset);
+}
+.col-row {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--chart-col-gap);
+}
+.col {
+  flex: 1 1 0;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.col-bar {
+  display: block;
+  width: min(100%, var(--chart-bar-thickness) * 2);
+  height: var(--bar-size);
+  background: var(--color-chart-bar);
+  border-radius: var(--chart-bar-radius) var(--chart-bar-radius) 0 0;
+}
+.col.is-active .col-bar {
+  background: var(--color-chart-bar-active);
+}
+.col-labels {
+  /* Alto fijo: al poner las fechas no cambia de tamaño y no vuelve a disparar el reparto de fechas. */
+  min-height: calc(var(--font-size-xs) * var(--line-height));
+  display: flex;
+  gap: var(--chart-col-gap);
+  margin-top: var(--space-1);
+}
+.col-labels span {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: var(--font-size-xs);
+  color: var(--color-ink-muted);
+  white-space: nowrap;
+  text-align: center;
+}
+.chart-tooltip {
+  position: absolute;
+  top: 0;
+  left: var(--tip-at);
+  z-index: 1;
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-raised);
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.chart-tooltip.tip-left {
+  translate: -100% 0;
+}
+
 /* Paginación */
 
 .pagination {
