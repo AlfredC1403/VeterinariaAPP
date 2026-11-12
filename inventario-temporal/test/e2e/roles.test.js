@@ -183,7 +183,11 @@ test('el administrador agrega una unidad y la usa en un producto nuevo', async (
   await page.getByText('galón', { exact: false }).first().waitFor();
   await page.getByLabel('Nueva unidad de medida').fill('GALÓN');
   await page.getByRole('button', { name: 'Agregar unidad' }).click();
-  await page.getByText('Ya existe una unidad con ese nombre.').waitFor();
+  const duplicate = page.getByText('Ya existe una unidad con ese nombre. Elegirla en la lista al crear el producto.');
+  await duplicate.waitFor();
+  // El error se va al corregir el nombre.
+  await page.getByLabel('Nueva unidad de medida').pressSequentially('S');
+  await duplicate.waitFor({ state: 'detached' });
 
   await page.getByLabel('Nueva categoría').fill('Higiene');
   await page.getByRole('button', { name: 'Agregar categoría' }).click();
@@ -218,7 +222,21 @@ test('el administrador ve las sucursales lado a lado en Reportes y abre las aler
     ['Sucursal A', 'Sucursal B', 'Total'].every((name) => headers.includes(name)),
     headers.join(', '),
   );
-  await page.getByRole('table', { name: 'Movimientos por sucursal' }).waitFor();
+  const movements = page.getByRole('table', { name: 'Movimientos por sucursal' });
+  await movements.getByRole('row').filter({ hasText: 'Ventas del período, al precio de venta actual' }).waitFor();
+
+  // Con Hasta antes de Desde no queda la tabla del período anterior; al corregir vuelve.
+  const to = page.getByRole('textbox', { name: 'Hasta' });
+  const previousTo = await to.inputValue();
+  await to.fill('2000-01-01');
+  await to.press('Tab');
+  await page.getByText('La fecha Hasta tiene que ser igual o posterior a Desde.').waitFor();
+  await page.getByText('Corregir las fechas para ver los movimientos.').waitFor();
+  assert.equal(await movements.count(), 0);
+  await to.fill(previousTo);
+  await to.press('Tab');
+  await movements.waitFor();
+  assert.equal(await page.getByText('Corregir las fechas para ver los movimientos.').count(), 0);
 
   // Sucursal B tiene un producto activo: el enlace abre el inventario de B aunque se estaba en A.
   const products = stock.getByRole('row').filter({ hasText: 'Productos activos' });

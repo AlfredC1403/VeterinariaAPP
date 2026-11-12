@@ -6,7 +6,8 @@ CREATE TABLE units (
   active boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now()
 );
-CREATE UNIQUE INDEX units_name_key ON units (lower(name));
+-- Sin mayúsculas ni tildes: «galon» y «Galón» son la misma unidad.
+CREATE UNIQUE INDEX units_name_key ON units (translate(lower(name), 'áéíóúüÁÉÍÓÚÜ', 'aeiouuaeiouu'));
 INSERT INTO units (name)
 SELECT name FROM (
   VALUES ('unidad'), ('libra'), ('kilogramo'), ('caja'), ('frasco'), ('dosis'), ('tableta'), ('mililitro')

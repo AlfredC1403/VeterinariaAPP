@@ -34,7 +34,8 @@ export async function renderInventory(container, { query }) {
   });
   if (state.branchId !== session.branchId) Object.assign(state, { page: 1, branchId: session.branchId });
   if (query.get('estado')) {
-    Object.assign(state, { status: query.get('estado'), page: 1, q: '', categoryId: null });
+    // Sin los desactivados, para que la lista muestre los mismos productos que el número tocado en Reportes.
+    Object.assign(state, { status: query.get('estado'), page: 1, q: '', categoryId: null, includeInactive: false });
     history.replaceState(null, '', '#/inventario');
   }
   // Después de leer la dirección, que puede traer un estado escrito a mano que no existe.

@@ -33,13 +33,23 @@ export function formatCount(n) {
 
 const WITHOUT_ACCENT = { á: 'a', é: 'e', í: 'i', ó: 'o', ú: 'u' };
 
-// "1 libra", "2.5 libras", "3 unidades", "2 dosis", "4 galones", "2 cruces".
-function pluralUnit(unit, milli) {
-  if (Math.abs(milli) === QUANTITY_SCALE || /s$/.test(unit)) return unit;
-  if (/[aeiouáéíóú]$/.test(unit)) return `${unit}s`;
-  if (/z$/.test(unit)) return `${unit.slice(0, -1)}ces`;
+function pluralWord(word) {
+  // Abreviaturas como ml, kg o lb no cambian.
+  if (word.length <= 2 || !/[aeiouáéíóú]/.test(word) || /[sx]$/.test(word)) return word;
+  if (/[aeiouáéíóú]y?$/.test(word)) return `${word}s`;
+  if (/z$/.test(word)) return `${word.slice(0, -1)}ces`;
+  // Préstamos como kit o pack llevan solo s; las terminaciones del español llevan es.
+  if (!/(?:[lnrdj]|ch)$/.test(word)) return `${word}s`;
   // La tilde de la última sílaba se pierde en plural: galón, galones.
-  return `${unit.replace(/[áéíóú](?=[^aeiouáéíóú]*$)/, (vowel) => WITHOUT_ACCENT[vowel])}es`;
+  return `${word.replace(/[áéíóú](?=[^aeiouáéíóú]*$)/, (vowel) => WITHOUT_ACCENT[vowel])}es`;
+}
+
+// "1 libra", "2.5 libras", "3 unidades", "2 dosis", "4 galones", "2 frascos de 100 ml".
+// Solo cambia la primera palabra: lo que sigue describe la unidad.
+function pluralUnit(unit, milli) {
+  if (Math.abs(milli) === QUANTITY_SCALE) return unit;
+  const [first, ...rest] = unit.split(' ');
+  return [pluralWord(first), ...rest].join(' ');
 }
 
 export function formatQuantityWithUnit(milli, unit) {

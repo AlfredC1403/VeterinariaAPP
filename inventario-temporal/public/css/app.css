@@ -1019,6 +1019,11 @@ tr.row-voided td {
   table.responsive thead {
     display: none;
   }
+  /* Como bloque, la tabla toma el ancho de la tarjeta: una etiqueta larga sin espacios ya no la ensancha. */
+  table.responsive,
+  table.responsive tbody {
+    display: block;
+  }
   table.responsive tr {
     display: block;
     padding: var(--space-3);
@@ -1039,6 +1044,9 @@ tr.row-voided td {
     font-size: var(--font-size-sm);
     color: var(--color-ink-muted);
     text-align: left;
+    /* td.num no parte líneas; la etiqueta sí, para que un nombre de sucursal largo deje ver el valor. */
+    min-width: 0;
+    white-space: normal;
   }
   table.responsive td.num {
     text-align: right;
@@ -1057,11 +1065,12 @@ tr.row-voided td {
 tr.report-row-strong td {
   font-weight: var(--font-weight-bold);
 }
-/* En el celular el número es lo único que se toca para abrir esa alerta: necesita área de dedo. */
+/* En el celular el número es lo único que se toca para abrir esa alerta: necesita área de dedo.
+   El número va arriba del área, en la misma línea que su etiqueta. */
 @media (max-width: 48rem) {
   .report-link {
     display: inline-flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: flex-end;
     min-width: var(--control-height);
     min-height: var(--control-height);
@@ -1069,7 +1078,7 @@ tr.report-row-strong td {
 }
 .catalog-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--catalog-col-min)), 1fr));
   gap: var(--space-4);
   align-items: start;
 }

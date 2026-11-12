@@ -120,14 +120,25 @@ export async function listCategories(db) {
   return rows;
 }
 
+// Compara sin mayúsculas ni tildes, igual que el índice de units: «galon» y «Galón» son la misma.
+const FOLD = (expr) => `translate(lower(${expr}), 'áéíóúüÁÉÍÓÚÜ', 'aeiouuaeiouu')`;
+const DUPLICATE_CATEGORY = 'Ya existe una categoría con ese nombre. Elegirla en la lista al crear el producto.';
+const DUPLICATE_UNIT = 'Ya existe una unidad con ese nombre. Elegirla en la lista al crear el producto.';
+
+async function rejectSimilar(db, table, name, message) {
+  const { rows } = await db.query(`SELECT 1 FROM ${table} WHERE ${FOLD('name')} = ${FOLD('$1')}`, [name]);
+  if (rows.length) throw new ValidationError({ name: message });
+}
+
 export async function createCategory(db, actor, input) {
   const name = validateName(input, 'categoría');
+  await rejectSimilar(db, 'categories', name, DUPLICATE_CATEGORY);
   try {
     const { rows } = await db.query('INSERT INTO categories (name) VALUES ($1) RETURNING id, name', [name]);
     await audit(db, { userId: actor.id, action: 'category_created', entity: 'category', entityId: rows[0].id, after: rows[0] });
     return rows[0];
   } catch (error) {
-    rethrowDuplicate(error, 'Ya existe una categoría con ese nombre.');
+    rethrowDuplicate(error, DUPLICATE_CATEGORY);
   }
 }
 
@@ -140,11 +151,12 @@ export async function listUnits(db) {
 // En minúscula y en singular, como las demás: la cantidad se muestra «2 galones».
 export async function createUnit(db, actor, input) {
   const name = validateName(input, 'unidad').toLocaleLowerCase('es');
+  await rejectSimilar(db, 'units', name, DUPLICATE_UNIT);
   try {
     const { rows } = await db.query('INSERT INTO units (name) VALUES ($1) RETURNING id, name', [name]);
     await audit(db, { userId: actor.id, action: 'unit_created', entity: 'unit', entityId: rows[0].id, after: rows[0] });
     return rows[0];
   } catch (error) {
-    rethrowDuplicate(error, 'Ya existe una unidad con ese nombre.');
+    rethrowDuplicate(error, DUPLICATE_UNIT);
   }
 }

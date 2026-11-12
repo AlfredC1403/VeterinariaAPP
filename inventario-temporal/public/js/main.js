@@ -244,6 +244,12 @@ async function syncTick() {
   }
 }
 
+// Cambia la sucursal de trabajo y baja su catálogo para trabajar sin conexión.
+function switchBranch(branchId) {
+  setBranch(branchId);
+  refreshCatalog(branchId);
+}
+
 function branchControl() {
   return can('branches.all')
     ? createSelect({
@@ -251,8 +257,7 @@ function branchControl() {
         options: session.me.branches.map((b) => ({ value: b.id, label: b.name })),
         value: session.branchId,
         onChange: (value) => {
-          setBranch(value);
-          refreshCatalog(value);
+          switchBranch(value);
           // El producto abierto es de la sucursal anterior: cada sucursal tiene su propio catálogo.
           if (location.hash.startsWith('#/producto/')) location.hash = '#/inventario';
           else route();
@@ -360,8 +365,7 @@ function applyBranchFromLink(path, query) {
   query.delete('sucursal');
   history.replaceState(null, '', query.toString() ? `${path}?${query}` : path);
   if (!can('branches.all') || branchId === session.branchId || !session.me.branches.some((b) => b.id === branchId)) return;
-  setBranch(branchId);
-  refreshCatalog(branchId);
+  switchBranch(branchId);
   branchSlot?.replaceChildren(branchControl());
 }
 

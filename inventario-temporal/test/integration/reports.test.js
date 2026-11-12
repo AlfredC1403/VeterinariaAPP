@@ -108,7 +108,12 @@ describe('categorías y unidades', () => {
 
     const duplicate = await owner.post('/api/units', { name: 'GALÓN' });
     assert.equal(duplicate.status, 422);
-    assert.equal(duplicate.data.fields.name, 'Ya existe una unidad con ese nombre.');
+    assert.equal(duplicate.data.fields.name, 'Ya existe una unidad con ese nombre. Elegirla en la lista al crear el producto.');
+    // Sin tilde también es la misma unidad, y lo mismo pasa con las categorías.
+    assert.equal((await owner.post('/api/units', { name: 'galon' })).data.fields?.name, duplicate.data.fields.name);
+    const category = await owner.post('/api/categories', { name: 'HIGIÉNE' });
+    assert.equal(category.status, 422);
+    assert.equal(category.data.fields.name, 'Ya existe una categoría con ese nombre. Elegirla en la lista al crear el producto.');
     const empty = await owner.post('/api/units', { name: '   ' });
     assert.equal(empty.data.fields.name, 'Ingresar el nombre de la unidad.');
     const long = await owner.post('/api/units', { name: 'x'.repeat(61) });
@@ -191,12 +196,13 @@ describe('reporte de inventario', () => {
   test('suma por categoría en cada sucursal', async () => {
     const { data: report } = await owner.get('/api/reports/inventory');
     const medicines = report.categories.find((c) => c.name === 'Medicinas');
-    assert.deepEqual(medicines.byBranch[data.b1], { products: 2, costCents: 2583 });
-    assert.deepEqual(medicines.byBranch[data.b2], { products: 1, costCents: 0 });
-    assert.deepEqual(medicines.byBranch[b3], { products: 1, costCents: 50000 });
-    assert.deepEqual(medicines.total, { products: 4, costCents: 52583 });
+    assert.deepEqual(medicines.byBranch[data.b1], { products: 2, costCents: 2583, withoutCost: 0 });
+    // El desparasitante tiene existencia y no tiene costo: no suma, pero se cuenta para avisarlo.
+    assert.deepEqual(medicines.byBranch[data.b2], { products: 1, costCents: 0, withoutCost: 1 });
+    assert.deepEqual(medicines.byBranch[b3], { products: 1, costCents: 50000, withoutCost: 0 });
+    assert.deepEqual(medicines.total, { products: 4, costCents: 52583, withoutCost: 1 });
     const food = report.categories.find((c) => c.name === 'Alimento');
-    assert.deepEqual(food.total, { products: 0, costCents: 0 });
+    assert.deepEqual(food.total, { products: 0, costCents: 0, withoutCost: 0 });
   });
 });
 
@@ -225,6 +231,28 @@ describe('reporte de movimientos', () => {
     assert.equal(report.total.entries, 0);
     assert.equal(report.total.saleCents, 0);
     assert.equal(report.total.outputs.Venta, 0);
+  });
+
+  test('una operación de las 23:30 hora local cuenta en ese día local, aunque en UTC ya sea el siguiente', async () => {
+    const yesterday = addDays(today, -1);
+    const p = await product(b3, { name: 'Champú', cost: '20', salePrice: '35' });
+    await entry(b3, p, { quantity: '4', unitCost: '20', occurredAt: `${yesterday}T22:00:00-06:00` });
+    const sale = await superadmin.post('/api/operations/output', {
+      id: newId(),
+      branchId: b3,
+      productId: p,
+      quantity: '1',
+      reason: 'Venta',
+      occurredAt: `${yesterday}T23:30:00-06:00`,
+    });
+    assert.equal(sale.status, 201, JSON.stringify(sale.data));
+
+    const { data: previous } = await owner.get(`/api/reports/movements?from=${yesterday}&to=${yesterday}`);
+    assert.equal(previous.byBranch[b3].entries, 1);
+    assert.equal(previous.byBranch[b3].outputs.Venta, 1);
+    assert.equal(previous.byBranch[b3].saleCents, 3500);
+    const { data: current } = await owner.get(`/api/reports/movements?from=${today}&to=${today}`);
+    assert.equal(current.byBranch[b3].outputs.Venta, 0);
   });
 
   test('pide un período válido', async () => {

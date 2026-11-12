@@ -198,6 +198,25 @@ test('formatQuantityWithUnit pone en plural las unidades que agrega el administr
   assert.equal(formatQuantityWithUnit(2000, 'cruz'), '2 cruces');
   assert.equal(formatQuantityWithUnit(3000, 'bebé'), '3 bebés');
   assert.equal(formatQuantityWithUnit(2000, 'cóctel'), '2 cócteles');
+  assert.equal(formatQuantityWithUnit(2000, 'lápiz'), '2 lápices');
+  assert.equal(formatQuantityWithUnit(2000, 'blíster'), '2 blísteres');
+});
+
+test('formatQuantityWithUnit deja igual las abreviaturas y pone solo s a los préstamos', () => {
+  assert.equal(formatQuantityWithUnit(2000, 'ml'), '2 ml');
+  assert.equal(formatQuantityWithUnit(2500, 'kg'), '2.5 kg');
+  assert.equal(formatQuantityWithUnit(3000, 'lb'), '3 lb');
+  assert.equal(formatQuantityWithUnit(3000, 'g'), '3 g');
+  assert.equal(formatQuantityWithUnit(2000, 'kit'), '2 kits');
+  assert.equal(formatQuantityWithUnit(2000, 'spray'), '2 sprays');
+  assert.equal(formatQuantityWithUnit(2000, 'sándwich'), '2 sándwiches');
+  assert.equal(formatQuantityWithUnit(2000, 'tórax'), '2 tórax');
+});
+
+test('formatQuantityWithUnit pone en plural solo la primera palabra de la unidad', () => {
+  assert.equal(formatQuantityWithUnit(2000, 'frasco de 100 ml'), '2 frascos de 100 ml');
+  assert.equal(formatQuantityWithUnit(3000, 'galón de 4 litros'), '3 galones de 4 litros');
+  assert.equal(formatQuantityWithUnit(1000, 'frasco de 100 ml'), '1 frasco de 100 ml');
 });
 
 test('formatCount agrupa miles', () => {

@@ -70,7 +70,8 @@ function categoryTable(report) {
   const cell = (category, branchId) => {
     const value = branchId ? category.byBranch[branchId] : category.total;
     const products = value.products === 1 ? '1 producto' : `${formatCount(value.products)} productos`;
-    return h('div', {}, money(value.costCents), h('div', { class: 'muted small' }, products));
+    const withoutCost = value.withoutCost ? `, ${formatCount(value.withoutCost)} sin costo` : '';
+    return h('div', {}, money(value.costCents), h('div', { class: 'muted small' }, products + withoutCost));
   };
   function draw() {
     const total = report.categories.length;
@@ -116,7 +117,7 @@ function movementRows() {
       value: (m) => formatCount(m.outputs[reason] ?? 0),
     })),
     {
-      label: 'Ventas a precio de venta de hoy',
+      label: 'Ventas del período, al precio de venta actual',
       value: (m) =>
         withNote(money(m.saleCents), m.salesWithoutPrice ? plural(m.salesWithoutPrice, 'venta sin precio', 'ventas sin precio') : null),
     },
@@ -138,18 +139,28 @@ function movementsSection() {
 
   // Igual que en Movimientos: se aplican las dos fechas visibles juntas.
   function applyDates() {
-    fromField.setError(from.error());
-    toField.setError(to.error());
-    if (from.error() || to.error()) return;
-    if (!from.value) return fromField.setError('Seleccionar la fecha Desde.');
-    if (!to.value) return toField.setError('Seleccionar la fecha Hasta.');
-    if (from.value > to.value) return toField.setError('La fecha Hasta tiene que ser igual o posterior a Desde.');
+    let fromError = from.error();
+    let toError = to.error();
+    if (!fromError && !toError) {
+      if (!from.value) fromError = 'Seleccionar la fecha Desde.';
+      else if (!to.value) toError = 'Seleccionar la fecha Hasta.';
+      else if (from.value > to.value) toError = 'La fecha Hasta tiene que ser igual o posterior a Desde.';
+    }
+    fromField.setError(fromError);
+    toField.setError(toError);
+    if (fromError || toError) return hideResults();
     Object.assign(period, { from: from.value, to: to.value });
     saveListState('reports-period', period);
     load();
   }
 
   let loadToken = 0;
+  // Con una fecha mal escrita, la tabla del período anterior haría creer que es la de las fechas nuevas.
+  function hideResults() {
+    loadToken++;
+    results.replaceChildren(h('p', { class: 'muted' }, 'Corregir las fechas para ver los movimientos.'));
+  }
+
   async function load() {
     results.replaceChildren(loadingState('Cargando movimientos...'));
     const token = ++loadToken;

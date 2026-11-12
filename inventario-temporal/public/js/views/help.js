@@ -22,15 +22,17 @@ function adminSections() {
       li('Al hacer clic en un número de alerta se abre el inventario de esa sucursal con esos productos.'),
       li('Valor al costo por categoría: cuánto hay en cada categoría y cuántos productos tiene en cada sucursal.'),
       li(
-        'Movimientos del período: entradas, salidas por motivo, ventas y anulaciones entre las fechas Desde y Hasta. Al abrir la pantalla va del día 1 del mes a hoy.',
+        'Movimientos del período: entradas, salidas por motivo, ventas y anulaciones entre las fechas Desde y Hasta. La primera vez va del día 1 del mes a hoy; después conserva las últimas fechas elegidas hasta cerrar la pestaña. Las ventas se valoran con el precio de venta actual de cada producto, no con el que tenía el día de la venta.',
       ),
     ),
-    p('Un producto con existencia y sin precio de costo no suma al valor al costo; el reporte dice cuántos hay así en cada sucursal.'),
-    capture('reportes con las tres sucursales lado a lado'),
+    p(
+      'Un producto con existencia y sin precio de costo no suma al valor al costo; el reporte dice cuántos hay así en cada sucursal y en cada categoría.',
+    ),
+    capture('reportes con las sucursales lado a lado'),
 
     h('h2', {}, 'Categorías y unidades'),
     p(
-      'En Administración, Categorías y unidades, escribir el nombre y hacer clic en Agregar categoría o Agregar unidad. Sirven para todas las sucursales y aparecen al crear o editar un producto. La unidad se escribe en singular, por ejemplo galón.',
+      'En Administración, Categorías y unidades, escribir el nombre y hacer clic en Agregar categoría o Agregar unidad. Sirven para todas las sucursales y aparecen al crear o editar un producto. La unidad se escribe en singular, por ejemplo galón o frasco de 100 ml. No se puede repetir un nombre que ya existe, aunque cambien las mayúsculas o las tildes.',
     ),
     capture('administración con los formularios de categorías y unidades'),
   ];

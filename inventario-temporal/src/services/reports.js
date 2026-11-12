@@ -4,12 +4,18 @@ import { OUTPUT_REASONS, ValidationError, isIsoDate } from '../domain/validation
 import { centsFromDb } from '../../public/js/shared/money.js';
 import { quantityToDb } from '../../public/js/shared/quantity.js';
 import { listBranches } from './catalog.js';
+import { alertConditions, stockCte } from './stock-sql.js';
 
 const STOCK_FIELDS = ['products', 'withStock', 'withoutCost', 'withoutPrice', 'low', 'out', 'expired', 'red', 'yellow'];
 const MONEY_FIELDS = ['costCents', 'saleCents'];
 
 function emptyStock() {
   return Object.fromEntries([...STOCK_FIELDS, ...MONEY_FIELDS].map((key) => [key, 0]));
+}
+
+// withoutCost: productos con existencia y sin costo, que no suman al valor de la categoría.
+function emptyCategoryCell() {
+  return { products: 0, costCents: 0, withoutCost: 0 };
 }
 
 function addInto(target, source) {
@@ -20,25 +26,19 @@ function addInto(target, source) {
 // El valor de cada producto se redondea a centavos antes de sumar, igual que en una factura.
 export async function inventoryReport(db, settings, today) {
   const branches = await listBranches(db);
+  const alert = alertConditions({ lowMin: '$1', today: '$2', redDays: '$3', yellowDays: '$4' });
   const { rows } = await db.query(
-    `WITH batch_stock AS (
-       SELECT b.product_id, b.expires_on, coalesce(sum(m.quantity), 0) AS stock
-         FROM batches b LEFT JOIN movements m ON m.batch_id = b.id
-        GROUP BY b.id
-     ), product_stock AS (
-       SELECT product_id, sum(stock) AS stock, min(expires_on) FILTER (WHERE stock > 0) AS next_expiry
-         FROM batch_stock GROUP BY product_id
-     )
+    `${stockCte()}
      SELECT p.branch_id, p.category_id,
             count(*) AS products,
             count(*) FILTER (WHERE ps.stock > 0) AS with_stock,
             count(*) FILTER (WHERE ps.stock > 0 AND pp.cost_cents IS NULL) AS without_cost,
             count(*) FILTER (WHERE ps.stock > 0 AND pp.sale_price_cents IS NULL) AS without_price,
-            count(*) FILTER (WHERE coalesce(ps.stock, 0) <= $1::numeric) AS low,
-            count(*) FILTER (WHERE coalesce(ps.stock, 0) <= 0) AS out,
-            count(*) FILTER (WHERE ps.next_expiry < $2::date) AS expired,
-            count(*) FILTER (WHERE ps.next_expiry >= $2::date AND ps.next_expiry <= $2::date + $3::int) AS red,
-            count(*) FILTER (WHERE ps.next_expiry > $2::date + $3::int AND ps.next_expiry <= $2::date + $4::int) AS yellow,
+            count(*) FILTER (WHERE ${alert.low}) AS low,
+            count(*) FILTER (WHERE ${alert.out}) AS out,
+            count(*) FILTER (WHERE ${alert.expired}) AS expired,
+            count(*) FILTER (WHERE ${alert.red}) AS red,
+            count(*) FILTER (WHERE ${alert.yellow}) AS yellow,
             coalesce(sum(round(ps.stock * pp.cost_cents)) FILTER (WHERE ps.stock > 0), 0)::text AS cost_cents,
             coalesce(sum(round(ps.stock * pp.sale_price_cents)) FILTER (WHERE ps.stock > 0), 0)::text AS sale_cents
        FROM products p
@@ -57,7 +57,7 @@ export async function inventoryReport(db, settings, today) {
 
   const byBranch = Object.fromEntries(branches.map((b) => [b.id, emptyStock()]));
   const byCategory = Object.fromEntries(
-    categories.rows.map((c) => [c.id, Object.fromEntries(branches.map((b) => [b.id, { products: 0, costCents: 0 }]))]),
+    categories.rows.map((c) => [c.id, Object.fromEntries(branches.map((b) => [b.id, emptyCategoryCell()]))]),
   );
   for (const r of rows) {
     const values = {
@@ -75,7 +75,7 @@ export async function inventoryReport(db, settings, today) {
     };
     addInto(byBranch[r.branch_id], values);
     const cell = byCategory[r.category_id]?.[r.branch_id];
-    if (cell) addInto(cell, { products: values.products, costCents: values.costCents });
+    if (cell) addInto(cell, { products: values.products, costCents: values.costCents, withoutCost: values.withoutCost });
   }
   return {
     today,
@@ -85,12 +85,12 @@ export async function inventoryReport(db, settings, today) {
       id: c.id,
       name: c.name,
       byBranch: byCategory[c.id],
-      total: Object.values(byCategory[c.id]).reduce(addInto, { products: 0, costCents: 0 }),
+      total: Object.values(byCategory[c.id]).reduce(addInto, emptyCategoryCell()),
     })),
   };
 }
 
-export function validatePeriod(from, to) {
+function validatePeriod(from, to) {
   const fields = {};
   if (!isIsoDate(from)) fields.from = 'Seleccionar la fecha Desde.';
   if (!isIsoDate(to)) fields.to = 'Seleccionar la fecha Hasta.';

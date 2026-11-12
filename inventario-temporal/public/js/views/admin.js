@@ -344,6 +344,8 @@ function catalogForm({ title, label, hint, path, current, addLabel, emptyMessage
   renderList();
   const addButton = h('button', { type: 'submit', class: 'btn btn-primary' }, addLabel);
   const form = h('form', { class: 'panel stack', novalidate: true }, h('h2', {}, title), list, nameField.el, h('div', {}, addButton));
+  // El error habla del nombre anterior: al escribir otro ya no aplica.
+  name.addEventListener('input', () => nameField.setError(''));
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (!name.value.trim()) return nameField.setError(emptyMessage);
@@ -378,7 +380,7 @@ function catalogTab() {
   const units = catalogForm({
     title: 'Unidades',
     label: 'Nueva unidad de medida',
-    hint: 'En singular, por ejemplo galón. Sirve para todas las sucursales.',
+    hint: 'En singular, por ejemplo galón o frasco de 100 ml. Sirve para todas las sucursales.',
     path: '/api/units',
     current: () => session.me.units,
     addLabel: 'Agregar unidad',

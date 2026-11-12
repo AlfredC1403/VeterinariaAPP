@@ -123,6 +123,33 @@ for (const width of [1280, 390]) {
   }
 }
 
+test('a 390 px los valores de Reportes se ven dentro de la tarjeta aunque una sucursal tenga un nombre largo', async () => {
+  const { context, page } = await signIn(390, 'dueno', 'dueno12345');
+  await page.goto(`${server.baseUrl}/#/reportes`);
+  await page.getByRole('table', { name: 'Movimientos por sucursal' }).waitFor();
+  const problems = await page.evaluate(() => {
+    const found = [];
+    for (const td of document.querySelectorAll('#main table.responsive td.num')) {
+      const card = td.closest('.table-wrap').getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(td);
+      const value = range.getBoundingClientRect();
+      if (value.left < card.left || value.right > card.right) found.push(`${td.dataset.label}: fuera de la tarjeta`);
+      // El número con enlace va en la misma línea que su etiqueta, no debajo.
+      const link = td.querySelector('.report-link');
+      if (link) {
+        const text = document.createRange();
+        text.selectNodeContents(link);
+        const gap = text.getBoundingClientRect().top - td.getBoundingClientRect().top;
+        if (gap > 12) found.push(`${td.dataset.label}: el número queda ${Math.round(gap)} px abajo`);
+      }
+    }
+    return found;
+  });
+  assert.deepEqual(problems, []);
+  await context.close();
+});
+
 test('a 1280 px el menú lateral está siempre visible y no hay botón Menú', async () => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 844 } });
   const page = await context.newPage();
