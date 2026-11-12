@@ -17,7 +17,8 @@ import { parseQuantity } from '../shared/quantity.js';
 const TABS = [
   { key: 'usuarios', label: 'Usuarios', permission: 'users.manage' },
   { key: 'sucursales', label: 'Sucursales', permission: 'settings.manage' },
-  { key: 'ajustes', label: 'Alertas y categorías', permission: 'settings.manage' },
+  { key: 'ajustes', label: 'Alertas', permission: 'settings.manage' },
+  { key: 'catalogos', label: 'Categorías y unidades', permission: 'catalog.manage' },
   { key: 'auditoria', label: 'Auditoría', permission: 'audit.view' },
 ];
 
@@ -100,7 +101,7 @@ function openUserModal({ user = null, onDone }) {
     role: field({
       label: 'Rol',
       control: role,
-      hint: 'Cajero: registra y ajusta en su sucursal. Administrador: registra y ajusta en todas las sucursales. Superadmin: además administra usuarios y sucursales, y ve la auditoría.',
+      hint: 'Cajero: registra y ajusta en su sucursal. Administrador: registra y ajusta en todas las sucursales, ve los reportes y agrega categorías y unidades. Superadmin: además administra usuarios y sucursales, y ve la auditoría.',
     }),
     branchId: field({ label: 'Sucursal', control: branch }),
   };
@@ -331,39 +332,62 @@ function settingsTab() {
     }
   });
 
-  const categoryName = textInput({ maxlength: 60 });
-  const categoryField = field({ label: 'Nueva categoría', control: categoryName });
-  const categoryList = h('p', {});
-  const renderCategories = () =>
-    (categoryList.textContent = `Categorías actuales: ${session.me.categories.map((c) => c.name).join(', ')}.`);
-  renderCategories();
-  const addButton = h('button', { type: 'submit', class: 'btn' }, 'Agregar categoría');
-  const categoryForm = h(
-    'form',
-    { class: 'panel stack', novalidate: true },
-    h('h2', {}, 'Categorías'),
-    categoryList,
-    categoryField.el,
-    h('div', {}, addButton),
-  );
-  categoryForm.addEventListener('submit', async (event) => {
+  return { actions: [], el: form, load: async () => {} };
+}
+
+// Formulario de una lista corta que solo crece: muestra lo que hay y agrega uno más.
+function catalogForm({ title, label, hint, path, current, addLabel, emptyMessage, savedMessage }) {
+  const name = textInput({ maxlength: 60 });
+  const nameField = field({ label, control: name, hint });
+  const list = h('p', {});
+  const renderList = () => (list.textContent = `${title} actuales: ${current().join(', ')}.`);
+  renderList();
+  const addButton = h('button', { type: 'submit', class: 'btn btn-primary' }, addLabel);
+  const form = h('form', { class: 'panel stack', novalidate: true }, h('h2', {}, title), list, nameField.el, h('div', {}, addButton));
+  // El error habla del nombre anterior: al escribir otro ya no aplica.
+  name.addEventListener('input', () => nameField.setError(''));
+  form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    if (!categoryName.value.trim()) return categoryField.setError('Ingresar el nombre de la categoría.');
+    if (!name.value.trim()) return nameField.setError(emptyMessage);
     addButton.disabled = true;
     try {
-      await api('/api/categories', { method: 'POST', body: { name: categoryName.value } });
+      await api(path, { method: 'POST', body: { name: name.value } });
       await refreshMe();
-      categoryName.value = '';
-      categoryField.setError('');
-      renderCategories();
-      toast('Categoría agregada.');
+      name.value = '';
+      nameField.setError('');
+      renderList();
+      toast(savedMessage);
     } catch (error) {
-      categoryField.setError(error.fields?.name ?? error.message);
+      nameField.setError(error.fields?.name ?? error.message);
     } finally {
       addButton.disabled = false;
     }
   });
-  return { actions: [], el: h('div', {}, form, categoryForm), load: async () => {} };
+  return form;
+}
+
+function catalogTab() {
+  const categories = catalogForm({
+    title: 'Categorías',
+    label: 'Nueva categoría',
+    hint: 'Sirve para todas las sucursales.',
+    path: '/api/categories',
+    current: () => session.me.categories.map((c) => c.name),
+    addLabel: 'Agregar categoría',
+    emptyMessage: 'Ingresar el nombre de la categoría.',
+    savedMessage: 'Categoría agregada.',
+  });
+  const units = catalogForm({
+    title: 'Unidades',
+    label: 'Nueva unidad de medida',
+    hint: 'En singular, por ejemplo galón o frasco de 100 ml. Sirve para todas las sucursales.',
+    path: '/api/units',
+    current: () => session.me.units,
+    addLabel: 'Agregar unidad',
+    emptyMessage: 'Ingresar el nombre de la unidad.',
+    savedMessage: 'Unidad agregada.',
+  });
+  return { actions: [], el: h('div', { class: 'catalog-grid' }, categories, units), load: async () => {} };
 }
 
 // Intentos de entrar con un nombre que no existe: no hay usuario, se muestra el nombre escrito.
@@ -386,6 +410,7 @@ const ACTION_LABELS = {
   branch_created: 'Sucursal creada',
   branch_updated: 'Sucursal modificada',
   category_created: 'Categoría creada',
+  unit_created: 'Unidad de medida creada',
   settings_updated: 'Alertas modificadas',
   product_created: 'Producto creado',
   product_updated: 'Producto modificado',
@@ -429,7 +454,7 @@ function auditTab() {
 export async function renderAdmin(container, { params }) {
   const tabs = TABS.filter((t) => can(t.permission));
   const tabKey = (tabs.find((t) => t.key === params.tab) ?? tabs[0]).key;
-  const tab = { usuarios: usersTab, sucursales: branchesTab, ajustes: settingsTab, auditoria: auditTab }[tabKey]();
+  const tab = { usuarios: usersTab, sucursales: branchesTab, ajustes: settingsTab, catalogos: catalogTab, auditoria: auditTab }[tabKey]();
   append(clear(container), [
     pageHead('Administración', null, ...tab.actions),
     h(

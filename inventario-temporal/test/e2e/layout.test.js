@@ -14,9 +14,9 @@ const LONG_USER = 'MaríaFernandaRodríguezHernándezDeCastellanos Pérez';
 const LONG_PRODUCT = 'Champúdermatológicoconclorhexidinaalcuatroporcientoparaperrosygatos';
 
 const ROLES = [
-  { username: 'caja', password: 'caja12345', admin: [] },
-  { username: 'dueno', password: 'dueno12345', admin: [] },
-  { username: 'super', password: 'super12345', admin: ['usuarios', 'sucursales', 'ajustes', 'auditoria'] },
+  { username: 'caja', password: 'caja12345', admin: [], reports: false },
+  { username: 'dueno', password: 'dueno12345', admin: ['catalogos'], reports: true },
+  { username: 'super', password: 'super12345', admin: ['usuarios', 'sucursales', 'ajustes', 'catalogos', 'auditoria'], reports: true },
 ];
 
 before(async () => {
@@ -114,6 +114,7 @@ for (const width of [1280, 390]) {
         '#/movimientos',
         '#/ayuda',
         ...role.admin.map((t) => `#/admin/${t}`),
+        ...(role.reports ? ['#/reportes'] : []),
       ];
       for (const hash of screens) assert.equal(await screenFits(page, hash), true, `${hash} se desborda`);
       assert.deepEqual(errors, []);
@@ -121,6 +122,33 @@ for (const width of [1280, 390]) {
     });
   }
 }
+
+test('a 390 px los valores de Reportes se ven dentro de la tarjeta aunque una sucursal tenga un nombre largo', async () => {
+  const { context, page } = await signIn(390, 'dueno', 'dueno12345');
+  await page.goto(`${server.baseUrl}/#/reportes`);
+  await page.getByRole('table', { name: 'Movimientos por sucursal' }).waitFor();
+  const problems = await page.evaluate(() => {
+    const found = [];
+    for (const td of document.querySelectorAll('#main table.responsive td.num')) {
+      const card = td.closest('.table-wrap').getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(td);
+      const value = range.getBoundingClientRect();
+      if (value.left < card.left || value.right > card.right) found.push(`${td.dataset.label}: fuera de la tarjeta`);
+      // El número con enlace va en la misma línea que su etiqueta, no debajo.
+      const link = td.querySelector('.report-link');
+      if (link) {
+        const text = document.createRange();
+        text.selectNodeContents(link);
+        const gap = text.getBoundingClientRect().top - td.getBoundingClientRect().top;
+        if (gap > 12) found.push(`${td.dataset.label}: el número queda ${Math.round(gap)} px abajo`);
+      }
+    }
+    return found;
+  });
+  assert.deepEqual(problems, []);
+  await context.close();
+});
 
 test('a 1280 px el menú lateral está siempre visible y no hay botón Menú', async () => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 844 } });

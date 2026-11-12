@@ -46,11 +46,11 @@ Escucha en `http://localhost:3000`. Las migraciones de `migrations/` se aplican 
 
 ## Roles
 
-| Rol           | Quién lo usa                  | Qué puede hacer                                                                                                                                                            |
-| ------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Cajero        | Una persona por sucursal      | Trabaja solo en su sucursal: entradas, salidas, productos, precios, anulaciones y CSV de esa sucursal.                                                                     |
-| Administrador | El dueño                      | Ve todas las sucursales. Crea y edita productos eligiendo la sucursal, registra entradas, salidas y anulaciones, y descarga los CSV. No ve la auditoría ni lleva sucursal. |
-| Superadmin    | El programador que da soporte | Todo lo anterior en cualquier sucursal. Es el único que crea usuarios y sucursales, cambia las alertas y agrega categorías.                                                |
+| Rol           | Quién lo usa                  | Qué puede hacer                                                                                                                                                                                                                                                       |
+| ------------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cajero        | Una persona por sucursal      | Trabaja solo en su sucursal: entradas, salidas, productos, precios, anulaciones y CSV de esa sucursal.                                                                                                                                                                |
+| Administrador | El dueño                      | Ve todas las sucursales. Crea y edita productos eligiendo la sucursal, registra entradas, salidas y anulaciones, y descarga los CSV. Agrega categorías y unidades de medida y ve Reportes, que pone las sucursales lado a lado. No ve la auditoría ni lleva sucursal. |
+| Superadmin    | El programador que da soporte | Todo lo anterior en cualquier sucursal. Es el único que crea usuarios y sucursales y cambia las alertas.                                                                                                                                                              |
 
 Los permisos están en `RULES`, en `public/js/shared/permissions.js`: el servidor los comprueba en cada ruta y la interfaz los usa para ocultar botones. El superadmin se crea desde la terminal con `create-superadmin`; los demás usuarios, desde **Administración**, **Usuarios**.
 

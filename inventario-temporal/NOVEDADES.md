@@ -1,5 +1,13 @@
 # Novedades
 
+## Versión 0.6.0
+
+- Nueva sección Reportes para el administrador: muestra todas las sucursales al mismo tiempo, una al lado de la otra, con el total. Cada sucursal tiene sus propios productos, así que se comparan totales y categorías.
+- Reportes muestra cuánto vale el inventario de cada sucursal al costo y a precio de venta, cuántos productos tiene, y cuántos están vencidos, por vencer, con existencia baja o agotados. Al tocar uno de esos números se abre el inventario de esa sucursal con esos productos.
+- Reportes también muestra el valor al costo por categoría en cada sucursal, y las entradas, salidas, ventas y anulaciones entre dos fechas.
+- El administrador ahora puede agregar categorías y unidades de medida, en Administración, Categorías y unidades. Antes solo el superadmin podía agregar categorías y las unidades no se podían agregar.
+- Las cantidades con una unidad nueva se muestran bien en plural, por ejemplo 4 galones.
+
 ## Versión 0.5.0
 
 - Las pantallas y la ayuda usan todo el ancho de la pantalla.

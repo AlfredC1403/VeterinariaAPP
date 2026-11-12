@@ -4,6 +4,7 @@ import { parseQuantity, quantityFromDb, quantityToDb } from '../../public/js/sha
 import { centsFromDb, centsToPlain, parseMoney } from '../../public/js/shared/money.js';
 import { describeAuditValue } from '../../public/js/shared/audit-format.js';
 import {
+  formatCount,
   formatDate,
   formatDateTime,
   formatMoney,
@@ -188,4 +189,39 @@ test('initials toma la primera letra de las dos primeras palabras, con tildes y 
   assert.equal(initials(''), '');
   assert.equal(initials('   '), '');
   assert.equal(initials(null), '');
+});
+
+test('formatQuantityWithUnit pone en plural las unidades que agrega el administrador', () => {
+  assert.equal(formatQuantityWithUnit(4000, 'galón'), '4 galones');
+  assert.equal(formatQuantityWithUnit(1000, 'galón'), '1 galón');
+  assert.equal(formatQuantityWithUnit(2500, 'sobre'), '2.5 sobres');
+  assert.equal(formatQuantityWithUnit(2000, 'cruz'), '2 cruces');
+  assert.equal(formatQuantityWithUnit(3000, 'bebé'), '3 bebés');
+  assert.equal(formatQuantityWithUnit(2000, 'cóctel'), '2 cócteles');
+  assert.equal(formatQuantityWithUnit(2000, 'lápiz'), '2 lápices');
+  assert.equal(formatQuantityWithUnit(2000, 'blíster'), '2 blísteres');
+});
+
+test('formatQuantityWithUnit deja igual las abreviaturas y pone solo s a los préstamos', () => {
+  assert.equal(formatQuantityWithUnit(2000, 'ml'), '2 ml');
+  assert.equal(formatQuantityWithUnit(2500, 'kg'), '2.5 kg');
+  assert.equal(formatQuantityWithUnit(3000, 'lb'), '3 lb');
+  assert.equal(formatQuantityWithUnit(3000, 'g'), '3 g');
+  assert.equal(formatQuantityWithUnit(2000, 'kit'), '2 kits');
+  assert.equal(formatQuantityWithUnit(2000, 'spray'), '2 sprays');
+  assert.equal(formatQuantityWithUnit(2000, 'sándwich'), '2 sándwiches');
+  assert.equal(formatQuantityWithUnit(2000, 'tórax'), '2 tórax');
+});
+
+test('formatQuantityWithUnit pone en plural solo la primera palabra de la unidad', () => {
+  assert.equal(formatQuantityWithUnit(2000, 'frasco de 100 ml'), '2 frascos de 100 ml');
+  assert.equal(formatQuantityWithUnit(3000, 'galón de 4 litros'), '3 galones de 4 litros');
+  assert.equal(formatQuantityWithUnit(1000, 'frasco de 100 ml'), '1 frasco de 100 ml');
+});
+
+test('formatCount agrupa miles', () => {
+  assert.equal(formatCount(0), '0');
+  assert.equal(formatCount(999), '999');
+  assert.equal(formatCount(1250), '1,250');
+  assert.equal(formatCount(-1234567), '-1,234,567');
 });

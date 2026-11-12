@@ -42,7 +42,7 @@ after(async () => {
 
 const product = (branchId) => ({ branchId, name: 'Producto de consulta', categoryId: data.categoryId, unit: 'unidad', salePrice: '12' });
 
-// Rutas de productos e inventario, con un cuerpo válido para el administrador y el superadmin.
+// Rutas de productos, inventario y catálogos, con un cuerpo válido para el administrador y el superadmin.
 function inventoryRoutes() {
   return [
     [
@@ -54,6 +54,8 @@ function inventoryRoutes() {
     ['post', '/api/operations/entry', () => ({ id: newId(), branchId: data.b2, productId, quantity: '1', reason: 'Compra' })],
     ['post', '/api/operations/output', () => ({ id: newId(), branchId: data.b2, productId, quantity: '1', reason: 'Venta' })],
     ['post', () => `/api/operations/${entryId}/void`, () => ({ id: newId(), reason: 'Prueba de permisos' })],
+    ['post', '/api/categories', () => ({ name: `Categoría ${newId().slice(0, 8)}` })],
+    ['post', '/api/units', () => ({ name: `unidad ${newId().slice(0, 8)}` })],
   ].map(([method, path, body]) => ({ method, path: typeof path === 'function' ? path : () => path, body }));
 }
 
@@ -69,7 +71,6 @@ function adminRoutes() {
     ['post', () => `/api/users/${data.cashierId}/password`, () => ({ password: 'caja12345' })],
     ['post', '/api/branches', () => ({ name: `Sucursal ${newId().slice(0, 8)}` })],
     ['put', () => `/api/branches/${data.b2}`, () => ({ name: 'Sucursal B', active: true })],
-    ['post', '/api/categories', () => ({ name: `Categoría ${newId().slice(0, 8)}` })],
     ['put', '/api/settings', () => ({ expiryYellowDays: 90, expiryRedDays: 30, lowStockMin: '5' })],
   ].map(([method, path, body]) => ({ method, path: typeof path === 'function' ? path : () => path, body }));
 }

@@ -1,11 +1,42 @@
 import { h } from '../ui/dom.js';
-import { session } from '../state.js';
+import { can, session } from '../state.js';
 
 const capture = (text) => h('p', { class: 'capture-mark' }, `[Captura pendiente: ${text}]`);
 const p = (...children) => h('p', {}, ...children);
 const li = (...children) => h('li', {}, ...children);
 const kbd = (key) => h('kbd', {}, key);
 const keyRow = (keys, text) => h('tr', {}, h('td', {}, ...keys), h('td', {}, text));
+
+// Solo para quien ve todas las sucursales: el cajero no tiene estas pantallas.
+function adminSections() {
+  if (!can('reports.view')) return [];
+  return [
+    h('h2', {}, 'Reportes'),
+    p(
+      'Muestra el inventario de todas las sucursales al mismo tiempo, una sucursal por columna, con el total a la derecha. Cada sucursal tiene sus propios productos, así que se comparan totales y categorías, no producto por producto.',
+    ),
+    h(
+      'ul',
+      {},
+      li('Existencia de hoy: valor al costo, valor a precio de venta, productos activos y alertas de cada sucursal.'),
+      li('Al hacer clic en un número de alerta se abre el inventario de esa sucursal con esos productos.'),
+      li('Valor al costo por categoría: cuánto hay en cada categoría y cuántos productos tiene en cada sucursal.'),
+      li(
+        'Movimientos del período: entradas, salidas por motivo, ventas y anulaciones entre las fechas Desde y Hasta. La primera vez va del día 1 del mes a hoy; después conserva las últimas fechas elegidas hasta cerrar la pestaña. Las ventas se valoran con el precio de venta actual de cada producto, no con el que tenía el día de la venta.',
+      ),
+    ),
+    p(
+      'Un producto con existencia y sin precio de costo no suma al valor al costo; el reporte dice cuántos hay así en cada sucursal y en cada categoría.',
+    ),
+    capture('reportes con las sucursales lado a lado'),
+
+    h('h2', {}, 'Categorías y unidades'),
+    p(
+      'En Administración, Categorías y unidades, escribir el nombre y hacer clic en Agregar categoría o Agregar unidad. Sirven para todas las sucursales y aparecen al crear o editar un producto. La unidad se escribe en singular, por ejemplo galón o frasco de 100 ml. No se puede repetir un nombre que ya existe, aunque cambien las mayúsculas o las tildes.',
+    ),
+    capture('administración con los formularios de categorías y unidades'),
+  ];
+}
 
 // Excepción a RD-11: el usuario lo pidió de esta forma (guía solo del uso diario del cajero, sin roles ni mensajes de validación).
 export function renderHelp(container) {
@@ -33,6 +64,9 @@ export function renderHelp(container) {
       p(
         'El menú de la izquierda lleva a Inicio, Inventario, Movimientos y Ayuda. Arriba se ve el nombre de la sucursal. En el celular y la tableta, el menú se abre con el botón Menú, arriba a la izquierda.',
       ),
+      can('reports.view')
+        ? p('El administrador también tiene Reportes y Administración, y elige arriba la sucursal en la que trabaja.')
+        : null,
       capture('menú de la izquierda y encabezado con la sucursal'),
 
       h('h2', {}, 'Inicio'),
@@ -122,6 +156,8 @@ export function renderHelp(container) {
       p(
         'Si un movimiento se registró mal, hacer clic en Anular en su fila de Movimientos y escribir el motivo. La existencia vuelve a como estaba y el movimiento queda marcado como anulado.',
       ),
+
+      ...adminSections(),
 
       h('h2', {}, 'Sin internet'),
       p(

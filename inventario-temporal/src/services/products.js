@@ -5,10 +5,11 @@ import { centsFromDb } from '../../public/js/shared/money.js';
 import { quantityFromDb, quantityToDb } from '../../public/js/shared/quantity.js';
 import { expiryStatus } from '../../public/js/shared/expiry.js';
 import { audit } from './audit.js';
+import { listUnits } from './catalog.js';
 import { registerEntry } from './inventory.js';
 import { queryPage } from './paging.js';
+import { alertConditions, stockCte } from './stock-sql.js';
 
-// red: vence en los días del aviso rojo o menos; yellow: después del rojo y hasta los del amarillo.
 const STATUS_FILTERS = ['all', 'low', 'red', 'yellow', 'expired', 'out'];
 
 function productRow(row, settings, today) {
@@ -35,16 +36,7 @@ function productRow(row, settings, today) {
   };
 }
 
-const STOCK_CTE = `
-  WITH batch_stock AS (
-    SELECT b.id, b.product_id, b.expires_on, coalesce(sum(m.quantity), 0) AS stock
-      FROM batches b LEFT JOIN movements m ON m.batch_id = b.id
-     WHERE b.branch_id = $1
-     GROUP BY b.id
-  ), product_stock AS (
-    SELECT product_id, sum(stock) AS stock, min(expires_on) FILTER (WHERE stock > 0) AS next_expiry
-      FROM batch_stock GROUP BY product_id
-  )`;
+const STOCK_CTE = stockCte('$1');
 
 // Lista de inventario de una sucursal con filtros. `today` es la fecha local aaaa-mm-dd.
 export async function listInventory(
@@ -55,6 +47,7 @@ export async function listInventory(
   today,
 ) {
   const filter = STATUS_FILTERS.includes(status) ? status : 'all';
+  const alert = alertConditions({ lowMin: '$6', today: '$7', redDays: '$9', yellowDays: '$8' });
   return queryPage(
     db,
     `${STOCK_CTE}
@@ -70,11 +63,11 @@ export async function listInventory(
         AND ($3 = '' OR p.name ILIKE '%' || $3 || '%' OR p.code ILIKE '%' || $3 || '%')
         AND ($4::uuid IS NULL OR p.category_id = $4)
         AND CASE $5
-              WHEN 'low' THEN coalesce(ps.stock, 0) <= $6::numeric
-              WHEN 'out' THEN coalesce(ps.stock, 0) <= 0
-              WHEN 'red' THEN ps.next_expiry >= $7::date AND ps.next_expiry <= $7::date + $9::int
-              WHEN 'yellow' THEN ps.next_expiry > $7::date + $9::int AND ps.next_expiry <= $7::date + $8::int
-              WHEN 'expired' THEN ps.next_expiry < $7::date
+              WHEN 'low' THEN ${alert.low}
+              WHEN 'out' THEN ${alert.out}
+              WHEN 'red' THEN ${alert.red}
+              WHEN 'yellow' THEN ${alert.yellow}
+              WHEN 'expired' THEN ${alert.expired}
               ELSE true
             END
       ORDER BY lower(p.name)
@@ -97,14 +90,15 @@ export async function listInventory(
 
 // Conteos del panel de inicio.
 export async function inventoryAlerts(db, branchId, settings, today) {
+  const alert = alertConditions({ lowMin: '$2', today: '$3', redDays: '$4', yellowDays: '$5' });
   const { rows } = await db.query(
     `${STOCK_CTE}
      SELECT
-       count(*) FILTER (WHERE coalesce(ps.stock, 0) <= $2::numeric) AS low,
-       count(*) FILTER (WHERE coalesce(ps.stock, 0) <= 0) AS out,
-       count(*) FILTER (WHERE ps.next_expiry < $3::date) AS expired,
-       count(*) FILTER (WHERE ps.next_expiry >= $3::date AND ps.next_expiry <= $3::date + $4::int) AS red,
-       count(*) FILTER (WHERE ps.next_expiry > $3::date + $4::int AND ps.next_expiry <= $3::date + $5::int) AS yellow,
+       count(*) FILTER (WHERE ${alert.low}) AS low,
+       count(*) FILTER (WHERE ${alert.out}) AS out,
+       count(*) FILTER (WHERE ${alert.expired}) AS expired,
+       count(*) FILTER (WHERE ${alert.red}) AS red,
+       count(*) FILTER (WHERE ${alert.yellow}) AS yellow,
        count(*) AS products
        FROM products p LEFT JOIN product_stock ps ON ps.product_id = p.id
       WHERE p.branch_id = $1 AND p.active`,
@@ -233,7 +227,7 @@ export async function createProduct(db, actor, branchId, input) {
     }
     if (existing) return { id: input.id, duplicate: true };
   }
-  const data = validateProduct(input);
+  const data = validateProduct(input, await listUnits(db));
   let id;
   try {
     const { rows } = await db.query(
@@ -296,7 +290,7 @@ export async function updateProduct(db, actor, branchId, id, input) {
   await db.query('SELECT id FROM products WHERE id = $1 AND branch_id = $2 FOR UPDATE', [id, branchId]);
   const before = await snapshot(db, id, branchId);
   if (!before) throw new HttpError(404, 'El producto no existe en esta sucursal. Buscarlo en el inventario.');
-  const data = validateProduct(input);
+  const data = validateProduct(input, await listUnits(db));
   if (data.salePriceCents === null && before.sale_price_cents !== null) {
     throw new ValidationError({ salePrice: 'El precio de venta no se puede dejar vacío. Escribir el precio.' });
   }
