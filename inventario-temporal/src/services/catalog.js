@@ -125,9 +125,58 @@ const FOLD = (expr) => `translate(lower(${expr}), 'áéíóúüÁÉÍÓÚÜ', 'a
 const DUPLICATE_CATEGORY = 'Ya existe una categoría con ese nombre. Elegirla en la lista al crear el producto.';
 const DUPLICATE_UNIT = 'Ya existe una unidad con ese nombre. Elegirla en la lista al crear el producto.';
 
-async function rejectSimilar(db, table, name, message) {
-  const { rows } = await db.query(`SELECT 1 FROM ${table} WHERE ${FOLD('name')} = ${FOLD('$1')}`, [name]);
+// `exceptId` deja fuera el registro que se está renombrando.
+async function rejectSimilar(db, table, name, message, exceptId = null) {
+  const { rows } = await db.query(`SELECT 1 FROM ${table} WHERE ${FOLD('name')} = ${FOLD('$1')} AND id IS DISTINCT FROM $2`, [
+    name,
+    exceptId,
+  ]);
   if (rows.length) throw new ValidationError({ name: message });
+}
+
+// Lista para administrar: activas primero, con cuántos productos activos la usan en todas las sucursales.
+function catalogPage(db, table, productColumn, paging) {
+  return queryPage(
+    db,
+    `SELECT t.id, t.name, t.active,
+            (SELECT count(*) FROM products p WHERE p.${productColumn} = t.${productColumn === 'unit' ? 'name' : 'id'} AND p.active) AS products,
+            count(*) OVER () AS total
+       FROM ${table} t
+      ORDER BY t.active DESC, lower(t.name), t.id
+      LIMIT $1 OFFSET $2`,
+    [],
+    paging,
+    (r) => ({ id: r.id, name: r.name, active: r.active, products: Number(r.products) }),
+  );
+}
+
+export function listCategoriesPage(db, paging) {
+  return catalogPage(db, 'categories', 'category_id', paging);
+}
+
+export function listUnitsPage(db, paging) {
+  return catalogPage(db, 'units', 'unit', paging);
+}
+
+async function lockCatalogRow(db, table, id, missing) {
+  if (!isUuid(id)) throw new HttpError(404, missing);
+  const { rows } = await db.query(`SELECT id, name, active FROM ${table} WHERE id = $1 FOR UPDATE`, [id]);
+  if (!rows[0]) throw new HttpError(404, missing);
+  return rows[0];
+}
+
+// Desactivar no borra (RD-27): los productos que la usan la conservan, pero ya no se elige para otros.
+export async function updateCategory(db, actor, id, input) {
+  const before = await lockCatalogRow(db, 'categories', id, 'La categoría no existe.');
+  const name = validateName(input, 'categoría');
+  await rejectSimilar(db, 'categories', name, DUPLICATE_CATEGORY, id);
+  const { rows } = await db.query('UPDATE categories SET name = $2, active = $3 WHERE id = $1 RETURNING id, name, active', [
+    id,
+    name,
+    input.active !== false,
+  ]);
+  await audit(db, { userId: actor.id, action: 'category_updated', entity: 'category', entityId: id, before, after: rows[0] });
+  return rows[0];
 }
 
 export async function createCategory(db, actor, input) {
@@ -140,6 +189,30 @@ export async function createCategory(db, actor, input) {
   } catch (error) {
     rethrowDuplicate(error, DUPLICATE_CATEGORY);
   }
+}
+
+// Los productos guardan el nombre de la unidad, así que al renombrarla se cambia también en ellos,
+// en todas las sucursales y en la misma transacción.
+export async function updateUnit(db, actor, id, input) {
+  const before = await lockCatalogRow(db, 'units', id, 'La unidad no existe.');
+  const name = validateName(input, 'unidad').toLocaleLowerCase('es');
+  await rejectSimilar(db, 'units', name, DUPLICATE_UNIT, id);
+  const { rows } = await db.query('UPDATE units SET name = $2, active = $3 WHERE id = $1 RETURNING id, name, active', [
+    id,
+    name,
+    input.active !== false,
+  ]);
+  const renamed =
+    name === before.name ? 0 : (await db.query('UPDATE products SET unit = $2 WHERE unit = $1', [before.name, name])).rowCount;
+  await audit(db, {
+    userId: actor.id,
+    action: 'unit_updated',
+    entity: 'unit',
+    entityId: id,
+    before,
+    after: { ...rows[0], productsRenamed: renamed },
+  });
+  return rows[0];
 }
 
 // Solo los nombres: los productos guardan el nombre de la unidad.

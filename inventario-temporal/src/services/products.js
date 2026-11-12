@@ -180,6 +180,12 @@ export async function getProduct(db, id, branchId, settings, today) {
   return product;
 }
 
+async function requireActiveCategory(db, categoryId, currentId = null) {
+  if (categoryId === currentId) return;
+  const { rows } = await db.query('SELECT active FROM categories WHERE id = $1', [categoryId]);
+  if (!rows[0]?.active) throw new ValidationError({ categoryId: 'Seleccionar una categoría.' });
+}
+
 async function snapshot(db, id, branchId) {
   const { rows } = await db.query(
     `SELECT p.code, p.name, p.category_id, p.unit, p.allows_fraction, p.tracks_expiry, p.active,
@@ -228,6 +234,7 @@ export async function createProduct(db, actor, branchId, input) {
     if (existing) return { id: input.id, duplicate: true };
   }
   const data = validateProduct(input, await listUnits(db));
+  await requireActiveCategory(db, data.categoryId);
   let id;
   try {
     const { rows } = await db.query(
@@ -290,7 +297,9 @@ export async function updateProduct(db, actor, branchId, id, input) {
   await db.query('SELECT id FROM products WHERE id = $1 AND branch_id = $2 FOR UPDATE', [id, branchId]);
   const before = await snapshot(db, id, branchId);
   if (!before) throw new HttpError(404, 'El producto no existe en esta sucursal. Buscarlo en el inventario.');
-  const data = validateProduct(input, await listUnits(db));
+  // Un producto puede quedarse con la unidad o la categoría que tenía aunque se hayan desactivado.
+  const data = validateProduct(input, [...(await listUnits(db)), before.unit]);
+  await requireActiveCategory(db, data.categoryId, before.category_id);
   if (data.salePriceCents === null && before.sale_price_cents !== null) {
     throw new ValidationError({ salePrice: 'El precio de venta no se puede dejar vacío. Escribir el precio.' });
   }

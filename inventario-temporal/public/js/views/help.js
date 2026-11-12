@@ -34,7 +34,13 @@ function adminSections() {
     p(
       'En Administración, Categorías y unidades, escribir el nombre y hacer clic en Agregar categoría o Agregar unidad. Sirven para todas las sucursales y aparecen al crear o editar un producto. La unidad se escribe en singular, por ejemplo galón o frasco de 100 ml. No se puede repetir un nombre que ya existe, aunque cambien las mayúsculas o las tildes.',
     ),
-    capture('administración con los formularios de categorías y unidades'),
+    p(
+      'Debajo, cada tabla muestra las que ya existen y cuántos productos activos las usan. Cambiar nombre corrige el nombre en todos los productos que la usan, en todas las sucursales.',
+    ),
+    p(
+      'Desactivar no borra: los productos que ya la tienen la conservan, pero no se puede elegir para otros productos. Activar la vuelve a mostrar en la lista.',
+    ),
+    capture('administración con las tablas de categorías y unidades'),
   ];
 }
 

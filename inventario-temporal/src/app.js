@@ -14,6 +14,10 @@ import {
   createCategory,
   createUnit,
   getSettings,
+  listCategoriesPage,
+  listUnitsPage,
+  updateCategory,
+  updateUnit,
   listBranches,
   listBranchesPage,
   listCategories,
@@ -280,6 +284,24 @@ function buildRoutes() {
     const user = requirePermission(ctx, 'catalog.manage');
     const body = await ctx.body();
     return { status: 201, body: await tx(ctx, (db) => createCategory(db, user, body)) };
+  });
+  r.get('/api/categories', async (ctx) => {
+    requirePermission(ctx, 'catalog.manage');
+    return { body: await listCategoriesPage(ctx.pool, parsePage(ctx.query)) };
+  });
+  r.put('/api/categories/:id', async (ctx) => {
+    const user = requirePermission(ctx, 'catalog.manage');
+    const body = await ctx.body();
+    return { body: await tx(ctx, (db) => updateCategory(db, user, ctx.params.id, body)) };
+  });
+  r.get('/api/units', async (ctx) => {
+    requirePermission(ctx, 'catalog.manage');
+    return { body: await listUnitsPage(ctx.pool, parsePage(ctx.query)) };
+  });
+  r.put('/api/units/:id', async (ctx) => {
+    const user = requirePermission(ctx, 'catalog.manage');
+    const body = await ctx.body();
+    return { body: await tx(ctx, (db) => updateUnit(db, user, ctx.params.id, body)) };
   });
   r.post('/api/units', async (ctx) => {
     const user = requirePermission(ctx, 'catalog.manage');

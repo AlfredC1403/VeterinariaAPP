@@ -11,7 +11,7 @@ import { can, loadListState, saveListState, session, setMe } from '../state.js';
 import { dataTable, dateTime, pageHead } from './common.js';
 import { describeAuditValue } from '../shared/audit-format.js';
 import { DEFAULT_PAGE_SIZE, ROLE_LABELS } from '../shared/constants.js';
-import { formatQuantity } from '../shared/format.js';
+import { formatCount, formatQuantity } from '../shared/format.js';
 import { parseQuantity } from '../shared/quantity.js';
 
 const TABS = [
@@ -335,59 +335,171 @@ function settingsTab() {
   return { actions: [], el: form, load: async () => {} };
 }
 
-// Formulario de una lista corta que solo crece: muestra lo que hay y agrega uno más.
-function catalogForm({ title, label, hint, path, current, addLabel, emptyMessage, savedMessage }) {
+function openCatalogNameModal({ kind, item, onDone }) {
+  const name = textInput({ value: item.name, maxlength: 60 });
+  const fields = { name: field({ label: kind.label, control: name, hint: kind.renameHint }) };
+  openModal({
+    title: `Cambiar nombre: ${item.name}`,
+    size: 'sm',
+    submitLabel: 'Guardar nombre',
+    body: fields.name.el,
+    onSubmit: async (modal) => {
+      if (!name.value.trim()) {
+        applyFieldErrors(fields, { name: kind.emptyMessage });
+        return false;
+      }
+      try {
+        await api(`${kind.path}/${item.id}`, { method: 'PUT', body: { name: name.value, active: item.active } });
+        await refreshMe();
+      } catch (error) {
+        return showServerError(modal, fields, error);
+      }
+      toast(kind.renamedMessage);
+      onDone();
+    },
+  });
+}
+
+// Desactivar no borra: los productos que ya la usan la conservan y se puede volver a activar.
+function openCatalogActiveModal({ kind, item, onDone }) {
+  const deactivate = item.active;
+  const used =
+    item.products === 0
+      ? 'Ningún producto activo la usa.'
+      : `${item.products === 1 ? '1 producto activo la usa' : `${item.products} productos activos la usan`} y la conserva${item.products === 1 ? '' : 'n'}.`;
+  openModal({
+    title: `${deactivate ? 'Desactivar' : 'Activar'} ${kind.singular}: ${item.name}`,
+    size: 'sm',
+    danger: deactivate,
+    submitLabel: deactivate ? 'Desactivar' : 'Activar',
+    body: h(
+      'p',
+      {},
+      deactivate
+        ? `${used} No se podrá elegir al crear o editar otros productos. Se puede volver a activar.`
+        : 'Se podrá elegir otra vez al crear o editar productos.',
+    ),
+    onSubmit: async (modal) => {
+      try {
+        await api(`${kind.path}/${item.id}`, { method: 'PUT', body: { name: item.name, active: !deactivate } });
+        await refreshMe();
+      } catch (error) {
+        return showServerError(modal, {}, error);
+      }
+      toast(deactivate ? kind.deactivatedMessage : kind.activatedMessage);
+      onDone();
+    },
+  });
+}
+
+// Panel de una lista de categorías o de unidades: agregar arriba y la tabla paginada debajo.
+function catalogPanel(kind) {
+  const list = pagedList({
+    key: kind.listKey,
+    path: kind.path,
+    emptyText: kind.emptyText,
+    columns: [
+      { label: 'Nombre', className: 'cell-wrap', render: (item) => h('span', { class: 'cell-title' }, item.name) },
+      { label: 'Productos', num: true, render: (item) => formatCount(item.products) },
+      {
+        label: 'Estado',
+        render: (item) =>
+          h('span', { class: `chip ${item.active ? 'chip-green' : 'chip-neutral'}` }, item.active ? 'Activa' : 'Desactivada'),
+      },
+      {
+        label: 'Acciones',
+        render: (item) =>
+          h(
+            'div',
+            { class: 'cell-actions' },
+            h(
+              'button',
+              { type: 'button', class: 'btn btn-small', onclick: () => openCatalogNameModal({ kind, item, onDone: list.load }) },
+              'Cambiar nombre',
+            ),
+            h(
+              'button',
+              { type: 'button', class: 'btn btn-small', onclick: () => openCatalogActiveModal({ kind, item, onDone: list.load }) },
+              item.active ? 'Desactivar' : 'Activar',
+            ),
+          ),
+      },
+    ],
+  });
   const name = textInput({ maxlength: 60 });
-  const nameField = field({ label, control: name, hint });
-  const list = h('p', {});
-  const renderList = () => (list.textContent = `${title} actuales: ${current().join(', ')}.`);
-  renderList();
-  const addButton = h('button', { type: 'submit', class: 'btn btn-primary' }, addLabel);
-  const form = h('form', { class: 'panel stack', novalidate: true }, h('h2', {}, title), list, nameField.el, h('div', {}, addButton));
+  const nameField = field({ label: kind.newLabel, control: name, hint: kind.hint });
+  const addButton = h('button', { type: 'submit', class: 'btn btn-primary' }, kind.addLabel);
+  const form = h('form', { class: 'catalog-add', novalidate: true }, nameField.el, h('div', {}, addButton));
   // El error habla del nombre anterior: al escribir otro ya no aplica.
   name.addEventListener('input', () => nameField.setError(''));
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    if (!name.value.trim()) return nameField.setError(emptyMessage);
+    if (!name.value.trim()) return nameField.setError(kind.emptyMessage);
     addButton.disabled = true;
     try {
-      await api(path, { method: 'POST', body: { name: name.value } });
+      await api(kind.path, { method: 'POST', body: { name: name.value } });
       await refreshMe();
       name.value = '';
       nameField.setError('');
-      renderList();
-      toast(savedMessage);
+      toast(kind.savedMessage);
+      list.load();
     } catch (error) {
       nameField.setError(error.fields?.name ?? error.message);
     } finally {
       addButton.disabled = false;
     }
   });
-  return form;
+  return { el: h('section', { class: 'panel stack' }, h('h2', {}, kind.title), form, list.el), load: list.load };
 }
 
-function catalogTab() {
-  const categories = catalogForm({
+const CATALOG_KINDS = [
+  {
     title: 'Categorías',
-    label: 'Nueva categoría',
+    singular: 'categoría',
+    label: 'Nombre de la categoría',
+    newLabel: 'Nueva categoría',
     hint: 'Sirve para todas las sucursales.',
+    renameHint: 'El nombre cambia en todos los productos que la usan.',
     path: '/api/categories',
-    current: () => session.me.categories.map((c) => c.name),
+    listKey: 'admin-categories',
     addLabel: 'Agregar categoría',
+    emptyText: 'Todavía no hay categorías. Agregar la primera arriba.',
     emptyMessage: 'Ingresar el nombre de la categoría.',
     savedMessage: 'Categoría agregada.',
-  });
-  const units = catalogForm({
+    renamedMessage: 'Nombre de la categoría cambiado.',
+    deactivatedMessage: 'Categoría desactivada.',
+    activatedMessage: 'Categoría activada.',
+  },
+  {
     title: 'Unidades',
-    label: 'Nueva unidad de medida',
+    singular: 'unidad',
+    label: 'Nombre de la unidad',
+    newLabel: 'Nueva unidad de medida',
     hint: 'En singular, por ejemplo galón o frasco de 100 ml. Sirve para todas las sucursales.',
+    renameHint: 'En singular. El nombre cambia en todos los productos que la usan, en todas las sucursales.',
     path: '/api/units',
-    current: () => session.me.units,
+    listKey: 'admin-units',
     addLabel: 'Agregar unidad',
+    emptyText: 'Todavía no hay unidades. Agregar la primera arriba.',
     emptyMessage: 'Ingresar el nombre de la unidad.',
     savedMessage: 'Unidad agregada.',
-  });
-  return { actions: [], el: h('div', { class: 'catalog-grid' }, categories, units), load: async () => {} };
+    renamedMessage: 'Nombre de la unidad cambiado.',
+    deactivatedMessage: 'Unidad desactivada.',
+    activatedMessage: 'Unidad activada.',
+  },
+];
+
+function catalogTab() {
+  const panels = CATALOG_KINDS.map(catalogPanel);
+  return {
+    actions: [],
+    el: h(
+      'div',
+      { class: 'catalog-grid' },
+      panels.map((p) => p.el),
+    ),
+    load: () => Promise.all(panels.map((p) => p.load())),
+  };
 }
 
 // Intentos de entrar con un nombre que no existe: no hay usuario, se muestra el nombre escrito.
@@ -411,6 +523,8 @@ const ACTION_LABELS = {
   branch_updated: 'Sucursal modificada',
   category_created: 'Categoría creada',
   unit_created: 'Unidad de medida creada',
+  category_updated: 'Categoría modificada',
+  unit_updated: 'Unidad de medida modificada',
   settings_updated: 'Alertas modificadas',
   product_created: 'Producto creado',
   product_updated: 'Producto modificado',

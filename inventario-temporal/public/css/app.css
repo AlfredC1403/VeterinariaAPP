@@ -1082,6 +1082,19 @@ tr.report-row-strong td {
   gap: var(--space-4);
   align-items: start;
 }
+.catalog-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+.catalog-add .field {
+  flex: 1 1 var(--catalog-col-min);
+}
+/* El botón se alinea con el campo, no con su etiqueta. */
+.catalog-add > div:last-child {
+  padding-top: var(--catalog-add-offset);
+}
 .catalog-grid .panel + .panel {
   margin-top: 0;
 }

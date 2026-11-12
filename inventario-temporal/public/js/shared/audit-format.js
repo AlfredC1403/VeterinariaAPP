@@ -33,6 +33,7 @@ const FIELD_LABELS = {
   expiryRedDays: 'aviso rojo (días)',
   lowStockMin: 'existencia mínima',
   occurredAt: 'registrada sin conexión el',
+  productsRenamed: 'productos con la unidad renombrada',
 };
 const MONEY_FIELDS = new Set(['unitCostCents', 'salePriceCents', 'costCents', 'sale_price_cents', 'cost_cents']);
 const HIDDEN_FIELDS = new Set(['copiedFrom', 'id', 'branchId', 'category_id', 'categoryId', 'createdAt', 'voidId']);
