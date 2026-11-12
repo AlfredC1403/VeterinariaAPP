@@ -90,7 +90,8 @@ async function signIn(width, username, password) {
 async function screenFits(page, hash) {
   await page.goto(`${server.baseUrl}/${hash}`);
   await page.locator('#main h1').first().waitFor();
-  await page.locator('#main .spinner').waitFor({ state: 'detached' });
+  // Una pantalla puede cargar varias listas a la vez, como Categorías y unidades.
+  await page.waitForFunction(() => !document.querySelector('#main .spinner'));
   return page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 }
 

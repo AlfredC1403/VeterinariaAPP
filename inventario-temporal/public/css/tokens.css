@@ -142,6 +142,8 @@
   --chip-mark-size: 0.625rem;
   --alert-tile-min: 15rem;
   --catalog-col-min: 22rem;
+  /* Alto de la etiqueta de un campo más su separación: el botón junto a un campo queda a la altura del campo. */
+  --catalog-add-offset: calc(var(--font-size-sm) * var(--line-height) + var(--space-1));
   --spinner-size: 1.5rem;
   --spinner-stroke: 3px;
   --toast-max: 28rem;

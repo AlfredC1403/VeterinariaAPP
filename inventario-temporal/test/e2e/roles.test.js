@@ -260,3 +260,48 @@ test('el cajero no ve Reportes ni Administración', async () => {
   await page.getByRole('heading', { name: 'Inicio' }).waitFor();
   await context.close();
 });
+
+test('el administrador renombra y desactiva una categoría desde su tabla', async () => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await login(page, 'dueno', 'dueno12345');
+  await page.goto(`${server.baseUrl}/#/admin/catalogos`);
+  const categories = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Categorías' }) });
+  const row = categories.getByRole('row').filter({ hasText: 'Accesorios' });
+  await row.waitFor();
+
+  await row.getByRole('button', { name: 'Cambiar nombre' }).click();
+  const rename = page.getByRole('dialog', { name: 'Cambiar nombre: Accesorios' });
+  await rename.getByLabel('Nombre de la categoría').fill('Medicinas');
+  await rename.getByRole('button', { name: 'Guardar nombre' }).click();
+  await rename.getByText('Ya existe otra categoría con ese nombre. Escribir un nombre distinto.').waitFor();
+  await rename.getByLabel('Nombre de la categoría').fill('Accesorios y collares');
+  await rename.getByRole('button', { name: 'Guardar nombre' }).click();
+  await rename.waitFor({ state: 'detached' });
+  await page.getByText('Nombre de la categoría cambiado.').waitFor();
+  assert.equal(await page.locator('.toast', { hasText: 'Nombre de la categoría cambiado.' }).count(), 1);
+
+  const renamed = categories.getByRole('row').filter({ hasText: 'Accesorios y collares' });
+  await renamed.getByRole('button', { name: 'Desactivar' }).click();
+  const confirm = page.getByRole('dialog', { name: 'Desactivar categoría: Accesorios y collares' });
+  await confirm.getByText('No se podrá elegir al crear o editar otros productos.', { exact: false }).waitFor();
+  await confirm.getByRole('button', { name: 'Desactivar' }).click();
+  await confirm.waitFor({ state: 'detached' });
+  await renamed.getByText('Desactivada').waitFor();
+  await renamed.getByRole('button', { name: 'Activar' }).waitFor();
+
+  await page.goto(`${server.baseUrl}/#/inventario`);
+  // En el filtro del inventario solo aparece marcada, y solo si algún producto activo la usa.
+  await page.getByRole('combobox', { name: 'Categoría' }).click();
+  await page.getByRole('option', { name: 'Medicinas' }).waitFor();
+  assert.equal(await page.getByRole('option', { name: 'Accesorios y collares', exact: true }).count(), 0);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Nuevo producto' }).click();
+  await page.getByRole('dialog', { name: 'Nuevo producto' }).getByRole('combobox', { name: 'Categoría' }).click();
+  await page.getByRole('option', { name: 'Medicinas' }).waitFor();
+  assert.equal(await page.getByRole('option', { name: 'Accesorios y collares' }).count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

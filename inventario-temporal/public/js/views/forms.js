@@ -288,11 +288,16 @@ export function openProductModal({ product = null, onDone }) {
       : null;
   const name = textInput({ value: product?.name, maxlength: 120 });
   const code = textInput({ value: product?.code, maxlength: 40, placeholder: 'Opcional' });
-  const category = createSelect({
-    options: session.me.categories.map((c) => ({ value: c.id, label: c.name })),
-    value: product?.categoryId ?? null,
-  });
-  const unit = createSelect({ options: session.me.units.map((u) => ({ value: u, label: u })), value: product?.unit ?? 'unidad' });
+  // Una categoría o unidad desactivada se sigue mostrando en el producto que ya la tiene.
+  const categoryOptions = session.me.categories.filter((c) => c.active).map((c) => ({ value: c.id, label: c.name }));
+  if (product?.categoryId && !categoryOptions.some((o) => o.value === product.categoryId)) {
+    categoryOptions.push({ value: product.categoryId, label: `${product.categoryName} (desactivada)` });
+  }
+  const category = createSelect({ options: categoryOptions, value: product?.categoryId ?? null });
+  const unitOptions = session.me.units.map((u) => ({ value: u, label: u }));
+  if (product?.unit && !session.me.units.includes(product.unit))
+    unitOptions.push({ value: product.unit, label: `${product.unit} (desactivada)` });
+  const unit = createSelect({ options: unitOptions, value: product?.unit ?? 'unidad' });
   const cost = textInput({ value: centsToPlain(product?.costCents), inputmode: 'decimal', maxlength: 16, placeholder: 'Opcional' });
   const price = textInput({ value: centsToPlain(product?.salePriceCents), inputmode: 'decimal', maxlength: 16 });
   const quantity = editing ? null : textInput({ inputmode: 'decimal', maxlength: 16, placeholder: 'Opcional' });

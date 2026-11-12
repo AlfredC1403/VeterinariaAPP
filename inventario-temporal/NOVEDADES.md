@@ -1,5 +1,12 @@
 # Novedades
 
+## Versión 0.6.1
+
+- En Administración, Categorías y unidades, cada tabla muestra las que ya existen y cuántos productos activos usan cada una.
+- Se puede cambiar el nombre de una categoría o de una unidad. El nombre nuevo aparece en todos los productos que la usan, en todas las sucursales.
+- Se puede desactivar una categoría o una unidad. Los productos que ya la tienen la conservan, pero no se puede elegir para otros productos. Se puede volver a activar.
+- En el Inventario, el filtro de categoría muestra también las desactivadas que todavía tienen productos, con la marca (desactivada).
+
 ## Versión 0.6.0
 
 - Nueva sección Reportes para el administrador: muestra todas las sucursales al mismo tiempo, una al lado de la otra, con el total. Cada sucursal tiene sus propios productos, así que se comparan totales y categorías.

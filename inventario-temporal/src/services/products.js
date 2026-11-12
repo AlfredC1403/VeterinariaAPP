@@ -5,7 +5,7 @@ import { centsFromDb } from '../../public/js/shared/money.js';
 import { quantityFromDb, quantityToDb } from '../../public/js/shared/quantity.js';
 import { expiryStatus } from '../../public/js/shared/expiry.js';
 import { audit } from './audit.js';
-import { listUnits } from './catalog.js';
+import { listUnits, lockUnit } from './catalog.js';
 import { registerEntry } from './inventory.js';
 import { queryPage } from './paging.js';
 import { alertConditions, stockCte } from './stock-sql.js';
@@ -180,6 +180,12 @@ export async function getProduct(db, id, branchId, settings, today) {
   return product;
 }
 
+async function requireActiveCategory(db, categoryId, currentId = null) {
+  if (categoryId === currentId) return;
+  const { rows } = await db.query('SELECT active FROM categories WHERE id = $1', [categoryId]);
+  if (!rows[0]?.active) throw new ValidationError({ categoryId: 'Seleccionar una categoría.' });
+}
+
 async function snapshot(db, id, branchId) {
   const { rows } = await db.query(
     `SELECT p.code, p.name, p.category_id, p.unit, p.allows_fraction, p.tracks_expiry, p.active,
@@ -227,7 +233,9 @@ export async function createProduct(db, actor, branchId, input) {
     }
     if (existing) return { id: input.id, duplicate: true };
   }
+  await lockUnit(db, input.unit);
   const data = validateProduct(input, await listUnits(db));
+  await requireActiveCategory(db, data.categoryId);
   let id;
   try {
     const { rows } = await db.query(
@@ -286,11 +294,15 @@ async function hasFractionalStock(db, productId) {
 
 export async function updateProduct(db, actor, branchId, id, input) {
   if (!isUuid(id)) throw new HttpError(404, 'El producto no existe.');
+  // La unidad antes que el producto, en el mismo orden que al renombrarla, para que no se bloqueen entre sí.
+  await lockUnit(db, input.unit);
   // Bloquea el producto para que una salida no cambie la existencia mientras se revisa la fracción.
   await db.query('SELECT id FROM products WHERE id = $1 AND branch_id = $2 FOR UPDATE', [id, branchId]);
   const before = await snapshot(db, id, branchId);
   if (!before) throw new HttpError(404, 'El producto no existe en esta sucursal. Buscarlo en el inventario.');
-  const data = validateProduct(input, await listUnits(db));
+  // Un producto puede quedarse con la unidad o la categoría que tenía aunque se hayan desactivado.
+  const data = validateProduct(input, [...(await listUnits(db)), before.unit]);
+  await requireActiveCategory(db, data.categoryId, before.category_id);
   if (data.salePriceCents === null && before.sale_price_cents !== null) {
     throw new ValidationError({ salePrice: 'El precio de venta no se puede dejar vacío. Escribir el precio.' });
   }

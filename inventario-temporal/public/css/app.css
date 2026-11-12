@@ -1008,6 +1008,7 @@ tr.row-voided td {
 }
 .cell-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
   justify-content: flex-end;
 }
@@ -1057,6 +1058,10 @@ tr.row-voided td {
   .cell-actions {
     justify-content: flex-end;
   }
+  /* Los botones bajan de línea antes que partir la etiqueta Acciones. */
+  table.responsive td:has(> .cell-actions)::before {
+    flex-shrink: 0;
+  }
 }
 
 /* Reportes y catálogos */
@@ -1078,9 +1083,23 @@ tr.report-row-strong td {
 }
 .catalog-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--catalog-col-min)), 1fr));
+  /* Una tabla por fila: lado a lado, los botones de cada fila no caben. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
   align-items: start;
+}
+.catalog-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+.catalog-add .field {
+  flex: 1 1 var(--catalog-col-min);
+}
+/* El botón se alinea con el campo, no con su etiqueta. */
+.catalog-add > div:last-child {
+  padding-top: var(--catalog-add-offset);
 }
 .catalog-grid .panel + .panel {
   margin-top: 0;
