@@ -31,6 +31,7 @@ import {
 } from '../src/actions.js';
 import { REPORTS, groupByItem, soldLines } from '../src/screens/reports.js';
 import { alertCounts } from '../src/screens/home.js';
+import { initialTheme } from '../src/theme.js';
 
 const shared = { items, sales, creditPayments, cashWithdrawals, closings };
 const snapshot = structuredClone({ ...shared, store });
@@ -318,10 +319,37 @@ test('daySummary suma lo vendido hoy menos descuentos y devoluciones, sin anulad
   // Una de tres unidades devuelve un tercio de lo cobrado: 2350 / 3 = 783.33, redondeado a 783.
   assert.equal(daySummary().sold, start.sold + 2350 - sale.returns[0].amount);
   assert.equal(sale.returns[0].amount, 783);
-  const expected = ['c1', 'c2'].map(customerBalance).filter((b) => b > 0);
-  assert.equal(
-    start.receivable,
-    expected.reduce((a, b) => a + b, 0),
-  );
-  assert.equal(start.debtors, expected.length);
+});
+
+test('daySummary suma los saldos a crédito y cuenta cada cliente una vez; un saldo 0 o negativo no cuenta', () => {
+  openCash();
+  assert.equal(customerBalance('c3'), 0);
+  const start = daySummary();
+  const creditSale = (credit) =>
+    registerSale({
+      lines: [{ itemId: 'p8', unitKey: 'unidad', qty: 1000, price: 800, discount: 0 }],
+      totalDiscount: 0,
+      payments: [],
+      customerId: 'c3',
+      credit,
+    });
+  creditSale(50000);
+  assert.deepEqual([daySummary().receivable, daySummary().debtors], [start.receivable + 50000, start.debtors + 1]);
+  creditSale(10050);
+  assert.deepEqual([daySummary().receivable, daySummary().debtors], [start.receivable + 60050, start.debtors + 1]);
+  registerCreditPayment('c3', [{ method: 'Efectivo', amount: 60050 }]);
+  assert.deepEqual([daySummary().receivable, daySummary().debtors], [start.receivable, start.debtors]);
+  // Un abono de más deja el saldo en L -1.00: no resta de lo que deben los demás.
+  registerCreditPayment('c3', [{ method: 'Efectivo', amount: 100 }]);
+  assert.equal(customerBalance('c3'), -100);
+  assert.deepEqual([daySummary().receivable, daySummary().debtors], [start.receivable, start.debtors]);
+});
+
+test('initialTheme usa el tema elegido si es válido y, si no, el del sistema', () => {
+  assert.equal(initialTheme('dark', false), 'dark');
+  assert.equal(initialTheme('light', true), 'light');
+  assert.equal(initialTheme(null, true), 'dark');
+  assert.equal(initialTheme(null, false), 'light');
+  assert.equal(initialTheme('azul', true), 'dark');
+  assert.equal(initialTheme('', false), 'light');
 });

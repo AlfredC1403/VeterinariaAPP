@@ -2,7 +2,6 @@
    theme.css (RD-15). */
 
 body {
-  background: var(--color-paper);
   font-variant-numeric: tabular-nums;
 }
 h1,
@@ -42,7 +41,6 @@ h2 {
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-sm);
   color: var(--color-ink-muted);
-  font-weight: var(--font-weight-semibold);
 }
 .nav a:hover {
   background: var(--color-surface-sunken);
@@ -61,7 +59,7 @@ h2 {
   top: var(--space-2);
   bottom: var(--space-2);
   width: var(--nav-indicator-width);
-  border-radius: var(--nav-indicator-width);
+  border-radius: var(--nav-indicator-radius);
   background: currentColor;
 }
 .sidebar-foot {
@@ -80,8 +78,9 @@ h2 {
       transparent var(--sidebar-width)
     );
   }
-  .branch-name {
-    font-size: var(--font-size-lg);
+  /* El usuario ya sale en el encabezado; el pie del menú solo se usa en el cajón. */
+  .sidebar-foot {
+    display: none;
   }
 }
 
@@ -99,9 +98,6 @@ h2 {
 .topbar-branch {
   gap: 0;
 }
-.topbar-label {
-  font-weight: var(--font-weight-semibold);
-}
 .branch-name {
   color: var(--color-ink);
   font-size: var(--font-size-lg);
@@ -113,11 +109,6 @@ h2 {
 .topbar-tools .btn {
   min-height: var(--control-height-sm);
   padding: 0 var(--space-3);
-  border-color: var(--color-border);
-  font-weight: var(--font-weight-semibold);
-}
-.topbar-tools .btn:hover {
-  border-color: var(--color-border-strong);
 }
 .topbar-tools .btn[aria-pressed='true'] {
   background: var(--color-surface-sunken);
@@ -133,20 +124,34 @@ h2 {
   .topbar {
     padding: var(--space-2) var(--space-4);
   }
+  /* Solo el ícono; el nombre del botón queda en su aria-label. */
   .topbar-tools .btn-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+    display: none;
   }
 }
 
-/* Los avisos salen arriba, debajo del encabezado, para no tapar Guardar ni Cobrar, que van abajo. */
+/* Avisos abajo a la izquierda del contenido: las acciones principales van a la derecha y Cajero y Administrador arriba. */
 .toasts {
-  top: calc(var(--topbar-height) + var(--space-3));
-  bottom: auto;
+  align-items: flex-start;
+}
+@media (min-width: 80rem) {
+  .toasts {
+    left: calc(var(--sidebar-width) + var(--space-6));
+  }
+}
+/* El encabezado queda fijo arriba: un campo que recibe el foco se ve debajo de él, no tapado. */
+html {
+  scroll-padding-top: var(--topbar-scroll-clearance);
+}
+/* En el celular los avisos ocupan el ancho de abajo: al llevar el foco a un campo, este queda por encima de ellos, y al
+   final de la página sobra espacio para que el último botón suba por encima. */
+@media (max-width: 48rem) {
+  html {
+    scroll-padding-bottom: var(--toast-reserve);
+  }
+  main {
+    padding-bottom: var(--toast-reserve);
+  }
 }
 
 main {
@@ -184,7 +189,7 @@ main {
   color: var(--color-ink);
 }
 
-/* Tablas: encabezado discreto, cifras alineadas. */
+/* Tablas: encabezado discreto. */
 thead th {
   background: var(--color-surface-sunken);
   font-size: var(--font-size-xs);
@@ -694,7 +699,7 @@ td a {
   color: var(--color-ink);
   font-weight: var(--font-weight-semibold);
   text-decoration-color: var(--color-border-strong);
-  text-underline-offset: 0.2em;
+  text-underline-offset: var(--link-underline-offset);
 }
 td a:hover {
   color: var(--color-primary);
@@ -752,11 +757,16 @@ td a:hover {
    fila no tenga Efectivo recibido. */
 .pay-row > .btn {
   grid-column: 4;
-  margin-top: var(--catalog-add-offset);
+  margin-top: var(--pay-remove-offset);
 }
 @media (max-width: 40rem) {
   .pay-row > .btn {
     grid-column: auto;
     margin-top: 0;
   }
+}
+
+/* Las casillas de un formulario van una debajo de la otra. */
+.stack > .checkbox {
+  display: flex;
 }

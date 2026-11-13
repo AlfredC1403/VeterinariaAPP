@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build, bundle, parseModule, withoutFontFaces } from '../build.mjs';
+import { build, bundle, fontFace, parseModule, withoutFontFaces } from '../build.mjs';
 
 const files = (map) => (path) => {
   const key = Object.keys(map).find((name) => resolve(name) === path);
@@ -92,7 +92,7 @@ test('build deja un solo HTML sin referencias externas', () => {
   const html = build();
   assert.ok(!html.includes('/* ESTILOS */') && !html.includes('/* CODIGO */') && !html.includes('FAVICON'));
   assert.ok(!/\bsrc="(?!data:)/.test(html), 'una imagen o script apunta a un archivo externo');
-  assert.ok(!/url\('(\/fonts|@fontsource)\//.test(html), 'una fuente no quedó incrustada');
+  assert.ok(!/url\(['"]?(\/fonts|@fontsource)\//.test(html), 'una fuente no quedó incrustada');
   assert.ok(html.includes("font-family: 'Source Sans 3'"), 'falta la fuente del tema');
   assert.equal(html.match(/@font-face/g).length, 3, 'solo van las tres fuentes del tema');
   assert.ok(!html.includes("'/img/logo.svg'"), 'el logo no quedó incrustado');
@@ -101,4 +101,11 @@ test('build deja un solo HTML sin referencias externas', () => {
 test('withoutFontFaces quita las fuentes y deja el resto', () => {
   const css = "@font-face {\n  font-family: 'A';\n  src: url('/fonts/a.woff2');\n}\n:root {\n  --x: 1px;\n}\n";
   assert.equal(withoutFontFaces(css), ':root {\n  --x: 1px;\n}\n');
+});
+
+test('fontFace incrusta la fuente con comillas simples o dobles', () => {
+  const file = '@fontsource/source-sans-3/files/source-sans-3-latin-400-normal.woff2';
+  for (const css of [`src: url('${file}');`, `src: url("${file}");`]) {
+    assert.match(fontFace(css), /^src: url\(data:font\/woff2;base64,[A-Za-z0-9+/=]+\);$/);
+  }
 });

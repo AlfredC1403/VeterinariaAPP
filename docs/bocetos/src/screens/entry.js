@@ -52,7 +52,9 @@ function entryLine(onRemove, onChange) {
   line.title = h('h2', { class: 'entry-line-title' });
   const remove = h('button', { type: 'button', class: 'btn btn-small', onclick: () => onRemove(line) }, 'Quitar este producto');
 
+  // Los errores eran del producto anterior.
   function refreshUnit() {
+    Object.values(line.f).forEach((x) => x.setError(''));
     const item = items.find((i) => i.id === line.product.value);
     line.f.expires.el.hidden = !item?.expires;
     line.noExpiry.el.hidden = Boolean(item?.expires);
@@ -71,10 +73,9 @@ function entryLine(onRemove, onChange) {
     onChange();
   }
 
-  // Orden de los campos: producto y unidad en la primera fila; cantidad, costo, vencimiento y lote en la segunda.
   line.el = h(
     'section',
-    { class: 'panel entry-line' },
+    { class: 'panel' },
     h('div', { class: 'entry-line-head' }, line.title, remove),
     h(
       'div',
@@ -165,10 +166,7 @@ export function renderEntry(container) {
       const c = parseMoney(l.cost.value, { required: false });
       if (q.ok && c.ok && c.value) sum += Math.round((c.value * q.value) / 1000);
     }
-    total.replaceChildren(
-      h('span', { class: 'entry-total-label' }, 'Costo total de la entrada'),
-      h('strong', { class: 'num' }, money(sum)),
-    );
+    total.replaceChildren(h('span', {}, 'Costo total de la entrada'), h('strong', { class: 'num' }, money(sum)));
   }
 
   const form = h(

@@ -87,10 +87,14 @@
 
   --sidebar-width: 15rem;
   --topbar-height: 4rem;
+  /* El encabezado en el celular, con el nombre de la sucursal en dos líneas, más un respiro. */
+  --topbar-scroll-clearance: 7rem;
   --logo-width-sidebar: 8.5rem;
   --content-max: 88rem;
   --form-max: 56rem;
   --nav-indicator-width: 3px;
+  --nav-indicator-radius: var(--nav-indicator-width);
+  --link-underline-offset: 0.2em;
   --icon-tile-size-sm: 2.5rem;
 
   --shadow-card: 0 1px 2px rgb(31 27 24 / 6%);
@@ -107,11 +111,14 @@
   --total-font-size: var(--font-size-xxl);
   --cash-col-min: 20rem;
   --sketch-bar-gap: var(--space-3);
-  --entry-unit-min: 11rem;
+  /* Botón Quitar del pago, bajado a la altura de los campos de su fila. */
+  --pay-remove-offset: var(--catalog-add-offset);
+  /* Alto de dos avisos apilados en el celular (uno de una línea y otro de dos), con su margen. */
+  --toast-reserve: 9.5rem;
 }
 
 /* Oscuro: fondos casi negros con un poco de calor, para que no se vea azulado al lado del rojo. En oscuro, los botones
-   rojos llevan texto oscuro: un rojo que se lea como texto sobre el fondo (7.14:1) no deja leer texto blanco encima. */
+   rojos llevan texto oscuro: un rojo que se lea como texto sobre las superficies (7.14:1) no deja leer texto blanco encima. */
 :root[data-theme='dark'] {
   color-scheme: dark;
 

@@ -10,6 +10,7 @@ export const PAGES = {
     purpose:
       'Muestra lo vendido hoy, el efectivo que debería haber en la caja, lo que deben los clientes con crédito, y los productos vencidos, por vencer y por acabarse.',
     steps: [
+      'Leer Vendido hoy: el monto ya resta las ventas anuladas y las devoluciones del día.',
       'Tocar Vendido hoy, Efectivo en caja o Por cobrar a clientes para ir a Ventas registradas, Caja o Clientes con crédito.',
       'Tocar una alerta para ver en Inventario solo esos productos.',
       'Usar Vender o Registrar mercadería para ir directo a esas tareas.',
@@ -96,11 +97,14 @@ export const PAGES = {
     title: 'Entrada de mercadería',
     purpose: 'Registra lo que llegó a la sucursal. Cada producto entra como un lote con su costo y, si vence, su fecha.',
     steps: [
-      'Elegir el producto, la unidad y la cantidad.',
-      'Escribir el costo de cada unidad y, si vence, la fecha de vencimiento.',
-      'Agregar otro producto si llegó más de uno, y Guardar entrada.',
+      'Elegir el producto. Hasta elegirlo, Unidad dice Según el producto, y Vencimiento también; en un producto que no vence, Vencimiento dice Este producto no vence.',
+      'Elegir la unidad y escribir la cantidad.',
+      'Escribir el costo de cada unidad y, si vence, la fecha de vencimiento. El lote es opcional.',
+      'Agregar otro producto si llegó más de uno: cada uno sale con su número (Producto 1, Producto 2) y se quita con Quitar este producto.',
+      'Tocar Guardar entrada.',
+      'Si el producto no está en la lista, crearlo con Producto nuevo.',
     ],
-    fields: ['Producto', 'Cantidad', 'Costo', 'Vencimiento, en productos que vencen'],
+    fields: ['Producto', 'Unidad', 'Cantidad', 'Costo', 'Vencimiento, en productos que vencen'],
     messages: [
       'Seleccionar el producto que llegó.',
       'Este producto vence: ingresar la fecha de vencimiento del lote.',
@@ -287,11 +291,21 @@ export function renderHelpIndex(container) {
     h(
       'section',
       { class: 'panel stack' },
+      h('h2', {}, 'Avisos'),
+      h(
+        'p',
+        {},
+        'Los avisos de la app salen abajo a la izquierda. Los que confirman una acción se cierran solos; los de error se quedan hasta tocar Cerrar.',
+      ),
+    ),
+    h(
+      'section',
+      { class: 'panel stack' },
       h('h2', {}, 'Modo oscuro'),
       h(
         'p',
         {},
-        'El botón Modo oscuro, arriba a la derecha, pone la pantalla en colores oscuros, y al tocarlo otra vez vuelve a los claros. La computadora recuerda la elección. Sin elección, la app usa los colores del sistema.',
+        'El botón Modo oscuro, arriba a la derecha, pone la pantalla en colores oscuros, y al tocarlo otra vez vuelve a los claros. La computadora recuerda la elección. Sin elección, la app usa los colores del sistema. En el celular, Ayuda y Modo oscuro se ven solo con su ícono.',
       ),
     ),
   );

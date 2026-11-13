@@ -1,6 +1,6 @@
 // Inicio: lo del día (ventas, caja y lo que deben los clientes) y las alertas de la propuesta (2.5).
 import { h } from '../../../../inventario-temporal/public/js/ui/dom.js';
-import { formatQuantity } from '../../../../inventario-temporal/public/js/shared/format.js';
+import { formatCount, formatQuantity } from '../../../../inventario-temporal/public/js/shared/format.js';
 import { icon } from '../icons.js';
 import { TODAY, items, settings } from '../data.js';
 import { cashSummary, daySummary, listState, store } from '../store.js';
@@ -36,7 +36,7 @@ function alertItem(count, label, status, iconName) {
   );
 }
 
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const plural = (n, one, many) => `${formatCount(n)} ${n === 1 ? one : many}`;
 
 function statTile(href, label, value, note) {
   return h(
@@ -82,7 +82,12 @@ export function renderHome(container) {
       h(
         'ul',
         { class: 'stat-grid stat-list' },
-        statTile('#/ventas', 'Vendido hoy', money(day.sold), `${plural(day.count, 'venta', 'ventas')}, sin anuladas ni devoluciones.`),
+        statTile(
+          '#/ventas',
+          'Vendido hoy',
+          money(day.sold),
+          `${plural(day.count, 'venta', 'ventas')}. El monto ya resta anuladas y devoluciones.`,
+        ),
         cashTile(),
         statTile('#/clientes', 'Por cobrar a clientes', money(day.receivable), `${plural(day.debtors, 'cliente', 'clientes')} con saldo.`),
       ),

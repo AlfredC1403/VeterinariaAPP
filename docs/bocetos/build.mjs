@@ -69,8 +69,8 @@ export function bundle(entry, readFile = (path) => readFileSync(path, 'utf8')) {
 }
 
 // Las fuentes del tema van en base64 porque los bocetos abren sin internet.
-function fontFace(css) {
-  return css.replace(/url\('@fontsource\/([^']+)'\)/g, (_, file) => {
+export function fontFace(css) {
+  return css.replace(/url\((['"])@fontsource\/([^'"]+)\1\)/g, (_, quote, file) => {
     const data = readFileSync(join(HERE, 'node_modules/@fontsource', file)).toString('base64');
     return `url(data:font/woff2;base64,${data})`;
   });

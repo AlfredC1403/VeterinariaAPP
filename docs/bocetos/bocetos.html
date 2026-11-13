@@ -264,10 +264,14 @@
 
   --sidebar-width: 15rem;
   --topbar-height: 4rem;
+  /* El encabezado en el celular, con el nombre de la sucursal en dos líneas, más un respiro. */
+  --topbar-scroll-clearance: 7rem;
   --logo-width-sidebar: 8.5rem;
   --content-max: 88rem;
   --form-max: 56rem;
   --nav-indicator-width: 3px;
+  --nav-indicator-radius: var(--nav-indicator-width);
+  --link-underline-offset: 0.2em;
   --icon-tile-size-sm: 2.5rem;
 
   --shadow-card: 0 1px 2px rgb(31 27 24 / 6%);
@@ -284,11 +288,14 @@
   --total-font-size: var(--font-size-xxl);
   --cash-col-min: 20rem;
   --sketch-bar-gap: var(--space-3);
-  --entry-unit-min: 11rem;
+  /* Botón Quitar del pago, bajado a la altura de los campos de su fila. */
+  --pay-remove-offset: var(--catalog-add-offset);
+  /* Alto de dos avisos apilados en el celular (uno de una línea y otro de dos), con su margen. */
+  --toast-reserve: 9.5rem;
 }
 
 /* Oscuro: fondos casi negros con un poco de calor, para que no se vea azulado al lado del rojo. En oscuro, los botones
-   rojos llevan texto oscuro: un rojo que se lea como texto sobre el fondo (7.14:1) no deja leer texto blanco encima. */
+   rojos llevan texto oscuro: un rojo que se lea como texto sobre las superficies (7.14:1) no deja leer texto blanco encima. */
 :root[data-theme='dark'] {
   color-scheme: dark;
 
@@ -2163,7 +2170,6 @@ tr.row-error td {
    theme.css (RD-15). */
 
 body {
-  background: var(--color-paper);
   font-variant-numeric: tabular-nums;
 }
 h1,
@@ -2203,7 +2209,6 @@ h2 {
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-sm);
   color: var(--color-ink-muted);
-  font-weight: var(--font-weight-semibold);
 }
 .nav a:hover {
   background: var(--color-surface-sunken);
@@ -2222,7 +2227,7 @@ h2 {
   top: var(--space-2);
   bottom: var(--space-2);
   width: var(--nav-indicator-width);
-  border-radius: var(--nav-indicator-width);
+  border-radius: var(--nav-indicator-radius);
   background: currentColor;
 }
 .sidebar-foot {
@@ -2241,8 +2246,9 @@ h2 {
       transparent var(--sidebar-width)
     );
   }
-  .branch-name {
-    font-size: var(--font-size-lg);
+  /* El usuario ya sale en el encabezado; el pie del menú solo se usa en el cajón. */
+  .sidebar-foot {
+    display: none;
   }
 }
 
@@ -2260,9 +2266,6 @@ h2 {
 .topbar-branch {
   gap: 0;
 }
-.topbar-label {
-  font-weight: var(--font-weight-semibold);
-}
 .branch-name {
   color: var(--color-ink);
   font-size: var(--font-size-lg);
@@ -2274,11 +2277,6 @@ h2 {
 .topbar-tools .btn {
   min-height: var(--control-height-sm);
   padding: 0 var(--space-3);
-  border-color: var(--color-border);
-  font-weight: var(--font-weight-semibold);
-}
-.topbar-tools .btn:hover {
-  border-color: var(--color-border-strong);
 }
 .topbar-tools .btn[aria-pressed='true'] {
   background: var(--color-surface-sunken);
@@ -2294,20 +2292,34 @@ h2 {
   .topbar {
     padding: var(--space-2) var(--space-4);
   }
+  /* Solo el ícono; el nombre del botón queda en su aria-label. */
   .topbar-tools .btn-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+    display: none;
   }
 }
 
-/* Los avisos salen arriba, debajo del encabezado, para no tapar Guardar ni Cobrar, que van abajo. */
+/* Avisos abajo a la izquierda del contenido: las acciones principales van a la derecha y Cajero y Administrador arriba. */
 .toasts {
-  top: calc(var(--topbar-height) + var(--space-3));
-  bottom: auto;
+  align-items: flex-start;
+}
+@media (min-width: 80rem) {
+  .toasts {
+    left: calc(var(--sidebar-width) + var(--space-6));
+  }
+}
+/* El encabezado queda fijo arriba: un campo que recibe el foco se ve debajo de él, no tapado. */
+html {
+  scroll-padding-top: var(--topbar-scroll-clearance);
+}
+/* En el celular los avisos ocupan el ancho de abajo: al llevar el foco a un campo, este queda por encima de ellos, y al
+   final de la página sobra espacio para que el último botón suba por encima. */
+@media (max-width: 48rem) {
+  html {
+    scroll-padding-bottom: var(--toast-reserve);
+  }
+  main {
+    padding-bottom: var(--toast-reserve);
+  }
 }
 
 main {
@@ -2345,7 +2357,7 @@ main {
   color: var(--color-ink);
 }
 
-/* Tablas: encabezado discreto, cifras alineadas. */
+/* Tablas: encabezado discreto. */
 thead th {
   background: var(--color-surface-sunken);
   font-size: var(--font-size-xs);
@@ -2855,7 +2867,7 @@ td a {
   color: var(--color-ink);
   font-weight: var(--font-weight-semibold);
   text-decoration-color: var(--color-border-strong);
-  text-underline-offset: 0.2em;
+  text-underline-offset: var(--link-underline-offset);
 }
 td a:hover {
   color: var(--color-primary);
@@ -2913,13 +2925,18 @@ td a:hover {
    fila no tenga Efectivo recibido. */
 .pay-row > .btn {
   grid-column: 4;
-  margin-top: var(--catalog-add-offset);
+  margin-top: var(--pay-remove-offset);
 }
 @media (max-width: 40rem) {
   .pay-row > .btn {
     grid-column: auto;
     margin-top: 0;
   }
+}
+
+/* Las casillas de un formulario van una debajo de la otra. */
+.stack > .checkbox {
+  display: flex;
 }
 
     </style>
@@ -3255,8 +3272,20 @@ function icon(name, className = 'icon') {
 return { icon };
 })();
 
-// inventario-temporal/public/js/shared/calendar.js
+// docs/bocetos/src/theme.js
 const __m6 = (() => {
+
+// Tema que se aplica: el elegido con el botón si es válido; si no, el del sistema.
+function initialTheme(chosen, prefersDark) {
+  if (chosen === 'dark' || chosen === 'light') return chosen;
+  return prefersDark ? 'dark' : 'light';
+}
+
+return { initialTheme };
+})();
+
+// inventario-temporal/public/js/shared/calendar.js
+const __m7 = (() => {
 
 // Fechas del calendario como Date en UTC a medianoche, para que el huso horario no cambie el día.
 
@@ -3356,7 +3385,7 @@ return { MONTHS, MONTH_COLUMNS, toIso, fromIso, addDays, addMonths, addYears, mo
 })();
 
 // inventario-temporal/public/js/shared/number-text.js
-const __m7 = (() => {
+const __m8 = (() => {
 
 const GROUPED = /^\d{1,3}(,\d{3})+(\.\d*)?$/;
 
@@ -3371,8 +3400,8 @@ return { withoutThousands };
 })();
 
 // inventario-temporal/public/js/shared/quantity.js
-const __m8 = (() => {
-const { withoutThousands } = __m7;
+const __m9 = (() => {
+const { withoutThousands } = __m8;
 // Cantidades en milésimas enteras (1 libra = 1000) para no usar decimales flotantes.
 
 
@@ -3426,8 +3455,8 @@ return { QUANTITY_SCALE, parseQuantity, quantityFromDb, quantityToDb };
 })();
 
 // inventario-temporal/public/js/shared/format.js
-const __m9 = (() => {
-const { QUANTITY_SCALE } = __m8;
+const __m10 = (() => {
+const { QUANTITY_SCALE } = __m9;
 // Única fuente de formato para moneda, fechas, horas y cantidades (RD-25).
 
 
@@ -3528,9 +3557,9 @@ return { formatMoney, formatQuantity, formatCount, formatQuantityWithUnit, forma
 })();
 
 // docs/bocetos/src/data.js
-const __m10 = (() => {
-const { addDays, fromIso, toIso } = __m6;
-const { todayLocal } = __m9;
+const __m11 = (() => {
+const { addDays, fromIso, toIso } = __m7;
+const { todayLocal } = __m10;
 // Datos de ejemplo de los bocetos. Ninguno es del cliente: sirven para ver cómo se llena cada pantalla.
 // Dinero en centavos y cantidades en milésimas de la unidad base, igual que en la app (RD-26).
 
@@ -3765,8 +3794,8 @@ return { TODAY, inDays, settings, CATEGORIES, items, customers, users, branchUse
 })();
 
 // docs/bocetos/src/store.js
-const __m11 = (() => {
-const { TODAY, cashWithdrawals, creditPayments, customers, sales } = __m10;
+const __m12 = (() => {
+const { TODAY, cashWithdrawals, creditPayments, customers, sales } = __m11;
 // Estado de los bocetos mientras la página está abierta. Nada se guarda: al recargar vuelven los datos de ejemplo.
 
 
@@ -3885,7 +3914,7 @@ return { store, listState, saleTotal, lineTotal, discountShares, lineNet, refund
 })();
 
 // inventario-temporal/public/js/ui/toast.js
-const __m12 = (() => {
+const __m13 = (() => {
 const { h } = __m0;
 
 
@@ -3941,9 +3970,9 @@ return { moveToastsInto, moveToastsOut, clearToasts, dismissToast, toast };
 })();
 
 // inventario-temporal/public/js/ui/modal.js
-const __m13 = (() => {
+const __m14 = (() => {
 const { h, uid } = __m0;
-const { moveToastsInto, moveToastsOut } = __m12;
+const { moveToastsInto, moveToastsOut } = __m13;
 
 
 
@@ -4125,7 +4154,7 @@ return { isModalOpen, suspendModal, resumeModal, discardModal, openModal };
 })();
 
 // inventario-temporal/public/js/shared/popover.js
-const __m14 = (() => {
+const __m15 = (() => {
 
 // Desplazamiento horizontal (px) que alinea el desplegable con el campo sin dejarlo a menos de `gap` de un borde.
 function popoverShift({ anchorLeft, popupWidth, viewportWidth, gap }) {
@@ -4145,8 +4174,8 @@ return { popoverShift, popoverSide };
 })();
 
 // inventario-temporal/public/js/ui/popover.js
-const __m15 = (() => {
-const { popoverShift, popoverSide } = __m14;
+const __m16 = (() => {
+const { popoverShift, popoverSide } = __m15;
 
 
 // Desplegable de los controles propios (select y calendario): se abre junto a `root`,
@@ -4215,10 +4244,10 @@ return { createPopover };
 })();
 
 // inventario-temporal/public/js/ui/select.js
-const __m16 = (() => {
+const __m17 = (() => {
 const { clear, h, uid } = __m0;
 const { normalizeText } = __m3;
-const { createPopover } = __m15;
+const { createPopover } = __m16;
 
 
 
@@ -4465,7 +4494,7 @@ return { createSelect };
 })();
 
 // inventario-temporal/public/js/shared/constants.js
-const __m17 = (() => {
+const __m18 = (() => {
 
 // Textos y valores que comparten el servidor y la interfaz.
 
@@ -4487,10 +4516,10 @@ return { PAGE_SIZES, DEFAULT_PAGE_SIZE, KIND_LABELS, ROLE_LABELS, OCCURRED_AT_MA
 })();
 
 // inventario-temporal/public/js/ui/pagination.js
-const __m18 = (() => {
+const __m19 = (() => {
 const { h } = __m0;
-const { createSelect } = __m16;
-const { PAGE_SIZES } = __m17;
+const { createSelect } = __m17;
+const { PAGE_SIZES } = __m18;
 
 
 
@@ -4532,7 +4561,7 @@ return { pagination };
 })();
 
 // inventario-temporal/public/js/shared/expiry.js
-const __m19 = (() => {
+const __m20 = (() => {
 
 // Semáforo de vencimiento por lote. Las fechas son aaaa-mm-dd locales.
 
@@ -4570,13 +4599,13 @@ return { daysBetween, expiryStatus, EXPIRY_LABELS };
 })();
 
 // docs/bocetos/src/ui.js
-const __m20 = (() => {
+const __m21 = (() => {
 const { h } = __m0;
-const { pagination } = __m18;
-const { formatMoney, formatQuantityWithUnit } = __m9;
-const { EXPIRY_LABELS, expiryStatus } = __m19;
-const { DEFAULT_PAGE_SIZE } = __m17;
-const { TODAY, items, settings } = __m10;
+const { pagination } = __m19;
+const { formatMoney, formatQuantityWithUnit } = __m10;
+const { EXPIRY_LABELS, expiryStatus } = __m20;
+const { DEFAULT_PAGE_SIZE } = __m18;
+const { TODAY, items, settings } = __m11;
 // Piezas que comparten las pantallas de los bocetos, armadas con los componentes de la web temporal.
 
 
@@ -4726,10 +4755,10 @@ return { money, ZERO_PRICE, qty, pageHead, itemById, baseAllowsFraction, allowsF
 })();
 
 // docs/bocetos/src/help.js
-const __m21 = (() => {
+const __m22 = (() => {
 const { h } = __m0;
-const { openModal } = __m13;
-const { pageHead } = __m20;
+const { openModal } = __m14;
+const { pageHead } = __m21;
 // Ayuda de los bocetos: el botón de cada pantalla abre su página, y la sección Ayuda muestra el índice del manual.
 // Es la estructura que tendrá el manual de la app (propuesta 2.9); el texto completo se escribe en cada fase.
 
@@ -4742,6 +4771,7 @@ const PAGES = {
     purpose:
       'Muestra lo vendido hoy, el efectivo que debería haber en la caja, lo que deben los clientes con crédito, y los productos vencidos, por vencer y por acabarse.',
     steps: [
+      'Leer Vendido hoy: el monto ya resta las ventas anuladas y las devoluciones del día.',
       'Tocar Vendido hoy, Efectivo en caja o Por cobrar a clientes para ir a Ventas registradas, Caja o Clientes con crédito.',
       'Tocar una alerta para ver en Inventario solo esos productos.',
       'Usar Vender o Registrar mercadería para ir directo a esas tareas.',
@@ -4828,11 +4858,14 @@ const PAGES = {
     title: 'Entrada de mercadería',
     purpose: 'Registra lo que llegó a la sucursal. Cada producto entra como un lote con su costo y, si vence, su fecha.',
     steps: [
-      'Elegir el producto, la unidad y la cantidad.',
-      'Escribir el costo de cada unidad y, si vence, la fecha de vencimiento.',
-      'Agregar otro producto si llegó más de uno, y Guardar entrada.',
+      'Elegir el producto. Hasta elegirlo, Unidad dice Según el producto, y Vencimiento también; en un producto que no vence, Vencimiento dice Este producto no vence.',
+      'Elegir la unidad y escribir la cantidad.',
+      'Escribir el costo de cada unidad y, si vence, la fecha de vencimiento. El lote es opcional.',
+      'Agregar otro producto si llegó más de uno: cada uno sale con su número (Producto 1, Producto 2) y se quita con Quitar este producto.',
+      'Tocar Guardar entrada.',
+      'Si el producto no está en la lista, crearlo con Producto nuevo.',
     ],
-    fields: ['Producto', 'Cantidad', 'Costo', 'Vencimiento, en productos que vencen'],
+    fields: ['Producto', 'Unidad', 'Cantidad', 'Costo', 'Vencimiento, en productos que vencen'],
     messages: [
       'Seleccionar el producto que llegó.',
       'Este producto vence: ingresar la fecha de vencimiento del lote.',
@@ -5019,11 +5052,21 @@ function renderHelpIndex(container) {
     h(
       'section',
       { class: 'panel stack' },
+      h('h2', {}, 'Avisos'),
+      h(
+        'p',
+        {},
+        'Los avisos de la app salen abajo a la izquierda. Los que confirman una acción se cierran solos; los de error se quedan hasta tocar Cerrar.',
+      ),
+    ),
+    h(
+      'section',
+      { class: 'panel stack' },
       h('h2', {}, 'Modo oscuro'),
       h(
         'p',
         {},
-        'El botón Modo oscuro, arriba a la derecha, pone la pantalla en colores oscuros, y al tocarlo otra vez vuelve a los claros. La computadora recuerda la elección. Sin elección, la app usa los colores del sistema.',
+        'El botón Modo oscuro, arriba a la derecha, pone la pantalla en colores oscuros, y al tocarlo otra vez vuelve a los claros. La computadora recuerda la elección. Sin elección, la app usa los colores del sistema. En el celular, Ayuda y Modo oscuro se ven solo con su ícono.',
       ),
     ),
   );
@@ -5033,13 +5076,13 @@ return { PAGES, GUIDES, shortcutList, openScreenHelp, renderHelpIndex };
 })();
 
 // docs/bocetos/src/screens/home.js
-const __m22 = (() => {
+const __m23 = (() => {
 const { h } = __m0;
-const { formatQuantity } = __m9;
+const { formatCount, formatQuantity } = __m10;
 const { icon } = __m5;
-const { TODAY, items, settings } = __m10;
-const { cashSummary, daySummary, listState, store } = __m11;
-const { lotStatus, money, pageHead, stockOf } = __m20;
+const { TODAY, items, settings } = __m11;
+const { cashSummary, daySummary, listState, store } = __m12;
+const { lotStatus, money, pageHead, stockOf } = __m21;
 // Inicio: lo del día (ventas, caja y lo que deben los clientes) y las alertas de la propuesta (2.5).
 
 
@@ -5078,7 +5121,7 @@ function alertItem(count, label, status, iconName) {
   );
 }
 
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const plural = (n, one, many) => `${formatCount(n)} ${n === 1 ? one : many}`;
 
 function statTile(href, label, value, note) {
   return h(
@@ -5124,7 +5167,12 @@ function renderHome(container) {
       h(
         'ul',
         { class: 'stat-grid stat-list' },
-        statTile('#/ventas', 'Vendido hoy', money(day.sold), `${plural(day.count, 'venta', 'ventas')}, sin anuladas ni devoluciones.`),
+        statTile(
+          '#/ventas',
+          'Vendido hoy',
+          money(day.sold),
+          `${plural(day.count, 'venta', 'ventas')}. El monto ya resta anuladas y devoluciones.`,
+        ),
         cashTile(),
         statTile('#/clientes', 'Por cobrar a clientes', money(day.receivable), `${plural(day.debtors, 'cliente', 'clientes')} con saldo.`),
       ),
@@ -5158,7 +5206,7 @@ return { alertCounts, renderHome };
 })();
 
 // inventario-temporal/public/js/ui/checkbox.js
-const __m23 = (() => {
+const __m24 = (() => {
 const { h } = __m0;
 
 
@@ -5194,11 +5242,11 @@ return { createCheckbox };
 })();
 
 // inventario-temporal/public/js/ui/datepicker.js
-const __m24 = (() => {
+const __m25 = (() => {
 const { clear, h, uid } = __m0;
 const { icon } = __m4;
-const { createPopover } = __m15;
-const { MONTHS, addMonths, addYears, cleanPastedDate, dayKeyTarget, fromIso, monthKeyTarget, monthTitle, toIso } = __m6;
+const { createPopover } = __m16;
+const { MONTHS, addMonths, addYears, cleanPastedDate, dayKeyTarget, fromIso, monthKeyTarget, monthTitle, toIso } = __m7;
 
 
 
@@ -5455,7 +5503,7 @@ return { createDatePicker };
 })();
 
 // inventario-temporal/public/js/ui/field.js
-const __m25 = (() => {
+const __m26 = (() => {
 const { h, uid } = __m0;
 
 
@@ -5527,8 +5575,8 @@ return { field, textInput, textArea, applyFieldErrors, showServerError };
 })();
 
 // inventario-temporal/public/js/shared/money.js
-const __m26 = (() => {
-const { withoutThousands } = __m7;
+const __m27 = (() => {
+const { withoutThousands } = __m8;
 // Dinero en centavos enteros.
 
 
@@ -5569,9 +5617,9 @@ return { parseMoney, centsToPlain, centsFromDb };
 })();
 
 // docs/bocetos/src/actions.js
-const __m27 = (() => {
-const { TODAY, cashWithdrawals, closings, creditPayments, items, sales, settings, users } = __m10;
-const { customerBalance, refundFor, saleCredit, store } = __m11;
+const __m28 = (() => {
+const { TODAY, cashWithdrawals, closings, creditPayments, items, sales, settings, users } = __m11;
+const { customerBalance, refundFor, saleCredit, store } = __m12;
 // Lo que cambia datos en los bocetos: ventas, abonos, entradas, ajustes y caja. En la app esto vive en la capa de datos.
 
 
@@ -5691,12 +5739,12 @@ return { stamp, currentUser, CASH_CLOSED, VOID_WITH_RETURNS, consume, restock, r
 })();
 
 // docs/bocetos/src/payments.js
-const __m28 = (() => {
+const __m29 = (() => {
 const { h } = __m0;
-const { createSelect } = __m16;
-const { field, textInput } = __m25;
-const { centsToPlain, parseMoney } = __m26;
-const { money, summaryRow } = __m20;
+const { createSelect } = __m17;
+const { field, textInput } = __m26;
+const { centsToPlain, parseMoney } = __m27;
+const { money, summaryRow } = __m21;
 // Pago mixto: una fila por método, con el cambio calculado en efectivo. Lo usan el cobro y el abono.
 
 
@@ -5860,24 +5908,24 @@ return { METHODS, createPaymentsEditor };
 })();
 
 // docs/bocetos/src/screens/sell.js
-const __m29 = (() => {
+const __m30 = (() => {
 const { h, uid } = __m0;
-const { openModal } = __m13;
-const { toast } = __m12;
-const { createSelect } = __m16;
-const { createCheckbox } = __m23;
-const { createDatePicker } = __m24;
-const { field, textArea, textInput } = __m25;
-const { centsToPlain, parseMoney } = __m26;
-const { parseQuantity } = __m8;
-const { formatQuantity } = __m9;
+const { openModal } = __m14;
+const { toast } = __m13;
+const { createSelect } = __m17;
+const { createCheckbox } = __m24;
+const { createDatePicker } = __m25;
+const { field, textArea, textInput } = __m26;
+const { centsToPlain, parseMoney } = __m27;
+const { parseQuantity } = __m9;
+const { formatQuantity } = __m10;
 const { normalizeText } = __m3;
-const { TODAY, customers, items, sales, settings } = __m10;
-const { customerBalance, customerById, discountFor, lineTotal, listState, saleCredit, saleTotal, store } = __m11;
-const { CASH_CLOSED, VOID_WITH_RETURNS, openCash, previewReturn, registerReturn, registerSale, voidSale } = __m27;
-const { createPaymentsEditor } = __m28;
-const { shortcutList } = __m21;
-const { allowsFraction, emptyState, focusSubmit, itemById, lotStatus, money, pageHead, pagedTable, qty, sketchNote, stockChip, stockOf, summaryRow } = __m20;
+const { TODAY, customers, items, sales, settings } = __m11;
+const { customerBalance, customerById, discountFor, lineTotal, listState, saleCredit, saleTotal, store } = __m12;
+const { CASH_CLOSED, VOID_WITH_RETURNS, openCash, previewReturn, registerReturn, registerSale, voidSale } = __m28;
+const { createPaymentsEditor } = __m29;
+const { shortcutList } = __m22;
+const { allowsFraction, emptyState, focusSubmit, itemById, lotStatus, money, pageHead, pagedTable, qty, sketchNote, stockChip, stockOf, summaryRow } = __m21;
 // Venta, cobro con pago mixto o crédito, ticket, y ventas registradas con anulación y devolución.
 
 
@@ -6956,19 +7004,19 @@ return { openTicket, renderSell, renderSales };
 })();
 
 // docs/bocetos/src/screens/inventory.js
-const __m30 = (() => {
+const __m31 = (() => {
 const { h } = __m0;
-const { openModal } = __m13;
-const { toast } = __m12;
-const { createSelect } = __m16;
-const { field, textArea, textInput } = __m25;
-const { parseQuantity } = __m8;
-const { centsToPlain, parseMoney } = __m26;
+const { openModal } = __m14;
+const { toast } = __m13;
+const { createSelect } = __m17;
+const { field, textArea, textInput } = __m26;
+const { parseQuantity } = __m9;
+const { centsToPlain, parseMoney } = __m27;
 const { normalizeText } = __m3;
-const { CATEGORIES, TODAY, adjustments, items, settings } = __m10;
-const { currentUser, stamp } = __m27;
-const { listState } = __m11;
-const { baseAllowsFraction, dataTable, emptyState, expiryChip, itemById, itemExpiry, lotStatus, money, pageHead, pagedTable, qty, stockChip, stockOf, ZERO_PRICE } = __m20;
+const { CATEGORIES, TODAY, adjustments, items, settings } = __m11;
+const { currentUser, stamp } = __m28;
+const { listState } = __m12;
+const { baseAllowsFraction, dataTable, emptyState, expiryChip, itemById, itemExpiry, lotStatus, money, pageHead, pagedTable, qty, stockChip, stockOf, ZERO_PRICE } = __m21;
 // Inventario: lista con alertas, detalle del producto con lotes, precio de la sucursal y ajuste con motivo.
 
 
@@ -7419,19 +7467,19 @@ return { renderInventory, renderItem };
 })();
 
 // docs/bocetos/src/screens/entry.js
-const __m31 = (() => {
+const __m32 = (() => {
 const { h } = __m0;
-const { openModal } = __m13;
-const { toast } = __m12;
-const { createSelect } = __m16;
-const { createCheckbox } = __m23;
-const { createDatePicker } = __m24;
-const { field, textInput } = __m25;
-const { parseMoney } = __m26;
-const { parseQuantity } = __m8;
-const { CATEGORIES, TODAY, items } = __m10;
-const { baseCost } = __m27;
-const { ZERO_PRICE, allowsFraction, money, pageHead, qty, stockOf } = __m20;
+const { openModal } = __m14;
+const { toast } = __m13;
+const { createSelect } = __m17;
+const { createCheckbox } = __m24;
+const { createDatePicker } = __m25;
+const { field, textInput } = __m26;
+const { parseMoney } = __m27;
+const { parseQuantity } = __m9;
+const { CATEGORIES, TODAY, items } = __m11;
+const { baseCost } = __m28;
+const { ZERO_PRICE, allowsFraction, money, pageHead, qty, stockOf } = __m21;
 // Entrada de mercadería por lote, y producto nuevo desde la sucursal.
 
 
@@ -7486,7 +7534,9 @@ function entryLine(onRemove, onChange) {
   line.title = h('h2', { class: 'entry-line-title' });
   const remove = h('button', { type: 'button', class: 'btn btn-small', onclick: () => onRemove(line) }, 'Quitar este producto');
 
+  // Los errores eran del producto anterior.
   function refreshUnit() {
+    Object.values(line.f).forEach((x) => x.setError(''));
     const item = items.find((i) => i.id === line.product.value);
     line.f.expires.el.hidden = !item?.expires;
     line.noExpiry.el.hidden = Boolean(item?.expires);
@@ -7505,10 +7555,9 @@ function entryLine(onRemove, onChange) {
     onChange();
   }
 
-  // Orden de los campos: producto y unidad en la primera fila; cantidad, costo, vencimiento y lote en la segunda.
   line.el = h(
     'section',
-    { class: 'panel entry-line' },
+    { class: 'panel' },
     h('div', { class: 'entry-line-head' }, line.title, remove),
     h(
       'div',
@@ -7599,10 +7648,7 @@ function renderEntry(container) {
       const c = parseMoney(l.cost.value, { required: false });
       if (q.ok && c.ok && c.value) sum += Math.round((c.value * q.value) / 1000);
     }
-    total.replaceChildren(
-      h('span', { class: 'entry-total-label' }, 'Costo total de la entrada'),
-      h('strong', { class: 'num' }, money(sum)),
-    );
+    total.replaceChildren(h('span', {}, 'Costo total de la entrada'), h('strong', { class: 'num' }, money(sum)));
   }
 
   const form = h(
@@ -7726,18 +7772,18 @@ return { renderEntry };
 })();
 
 // docs/bocetos/src/screens/customers.js
-const __m32 = (() => {
+const __m33 = (() => {
 const { h } = __m0;
-const { openModal } = __m13;
-const { toast } = __m12;
-const { field, textInput } = __m25;
-const { centsToPlain, parseMoney } = __m26;
+const { openModal } = __m14;
+const { toast } = __m13;
+const { field, textInput } = __m26;
+const { centsToPlain, parseMoney } = __m27;
 const { normalizeText } = __m3;
-const { creditPayments, customers, sales, settings } = __m10;
-const { customerBalance, customerById, listState, saleCredit, saleTotal, store } = __m11;
-const { CASH_CLOSED, openCash, registerCreditPayment } = __m27;
-const { createPaymentsEditor } = __m28;
-const { emptyState, focusSubmit, money, pageHead, pagedTable, summaryRow } = __m20;
+const { creditPayments, customers, sales, settings } = __m11;
+const { customerBalance, customerById, listState, saleCredit, saleTotal, store } = __m12;
+const { CASH_CLOSED, openCash, registerCreditPayment } = __m28;
+const { createPaymentsEditor } = __m29;
+const { emptyState, focusSubmit, money, pageHead, pagedTable, summaryRow } = __m21;
 // Clientes con crédito: lista con saldo, ficha con compras y abonos, abono con pago mixto.
 
 
@@ -7981,16 +8027,16 @@ return { renderCustomers, renderCustomer };
 })();
 
 // docs/bocetos/src/screens/cash.js
-const __m33 = (() => {
+const __m34 = (() => {
 const { h } = __m0;
-const { openModal } = __m13;
-const { toast } = __m12;
-const { field, textArea, textInput } = __m25;
-const { parseMoney } = __m26;
-const { TODAY, cashWithdrawals, closings, settings } = __m10;
-const { cashSummary, listState, store } = __m11;
-const { closeCash, openCash, registerWithdrawal } = __m27;
-const { emptyState, money, pageHead, pagedTable, summaryRow } = __m20;
+const { openModal } = __m14;
+const { toast } = __m13;
+const { field, textArea, textInput } = __m26;
+const { parseMoney } = __m27;
+const { TODAY, cashWithdrawals, closings, settings } = __m11;
+const { cashSummary, listState, store } = __m12;
+const { closeCash, openCash, registerWithdrawal } = __m28;
+const { emptyState, money, pageHead, pagedTable, summaryRow } = __m21;
 // Caja: apertura con fondo fijo, salidas para gastos, cierre con efectivo contado, y reapertura del administrador.
 
 
@@ -8255,16 +8301,16 @@ return { renderCash };
 })();
 
 // docs/bocetos/src/screens/reports.js
-const __m34 = (() => {
+const __m35 = (() => {
 const { h } = __m0;
-const { toast } = __m12;
-const { createSelect } = __m16;
-const { createDatePicker } = __m24;
-const { field } = __m25;
-const { formatQuantity } = __m9;
-const { TODAY, adjustments, cashWithdrawals, closings, creditPayments, customers, items, sales, settings } = __m10;
-const { customerBalance, lineNet, listState, saleCredit } = __m11;
-const { emptyState, itemById, lotStatus, money, pageHead, pagedTable, qty, stockOf, summaryRow } = __m20;
+const { toast } = __m13;
+const { createSelect } = __m17;
+const { createDatePicker } = __m25;
+const { field } = __m26;
+const { formatQuantity } = __m10;
+const { TODAY, adjustments, cashWithdrawals, closings, creditPayments, customers, items, sales, settings } = __m11;
+const { customerBalance, lineNet, listState, saleCredit } = __m12;
+const { emptyState, itemById, lotStatus, money, pageHead, pagedTable, qty, stockOf, summaryRow } = __m21;
 // Los 11 reportes de la propuesta (2.8) con sus columnas, para aprobarlas. Período, tabla paginada y descarga.
 
 
@@ -8635,16 +8681,16 @@ return { soldLines, groupByItem, REPORTS, renderReports };
 })();
 
 // docs/bocetos/src/screens/services.js
-const __m35 = (() => {
+const __m36 = (() => {
 const { h } = __m0;
-const { openModal } = __m13;
-const { toast } = __m12;
-const { createCheckbox } = __m23;
-const { field, textInput } = __m25;
-const { centsToPlain, parseMoney } = __m26;
-const { items } = __m10;
-const { listState } = __m11;
-const { ZERO_PRICE, emptyState, money, pageHead, pagedTable } = __m20;
+const { openModal } = __m14;
+const { toast } = __m13;
+const { createCheckbox } = __m24;
+const { field, textInput } = __m26;
+const { centsToPlain, parseMoney } = __m27;
+const { items } = __m11;
+const { listState } = __m12;
+const { ZERO_PRICE, emptyState, money, pageHead, pagedTable } = __m21;
 // Servicios: precio sugerido en esta sucursal y si se ofrece aquí. El precio se puede cambiar al cobrar.
 
 
@@ -8748,18 +8794,18 @@ return { renderServices };
 })();
 
 // docs/bocetos/src/screens/admin.js
-const __m36 = (() => {
+const __m37 = (() => {
 const { h } = __m0;
-const { openModal } = __m13;
-const { toast } = __m12;
-const { createSelect } = __m16;
-const { field, textInput } = __m25;
-const { centsToPlain, parseMoney } = __m26;
-const { formatQuantity } = __m9;
-const { parseQuantity } = __m8;
-const { branchUsers, settings, users } = __m10;
-const { listState, store } = __m11;
-const { emptyState, pageHead, pagedTable } = __m20;
+const { openModal } = __m14;
+const { toast } = __m13;
+const { createSelect } = __m17;
+const { field, textInput } = __m26;
+const { centsToPlain, parseMoney } = __m27;
+const { formatQuantity } = __m10;
+const { parseQuantity } = __m9;
+const { branchUsers, settings, users } = __m11;
+const { listState, store } = __m12;
+const { emptyState, pageHead, pagedTable } = __m21;
 // Pantallas del administrador: usuarios de la sucursal y configuración (días de alerta, mínimo, fondo fijo, ticket).
 
 
@@ -8987,25 +9033,27 @@ return { renderUsers, renderSettings };
 })();
 
 // docs/bocetos/src/main.js
-const __m37 = (() => {
+const __m38 = (() => {
 const { h } = __m0;
 const { brandMark } = __m1;
 const { createDrawer } = __m2;
 const { initials } = __m3;
 const { icon } = __m5;
-const { settings, users } = __m10;
-const { store } = __m11;
-const { openScreenHelp, renderHelpIndex } = __m21;
-const { renderHome } = __m22;
-const { renderSell, renderSales } = __m29;
-const { renderInventory, renderItem } = __m30;
-const { renderEntry } = __m31;
-const { renderCustomer, renderCustomers } = __m32;
-const { renderCash } = __m33;
-const { renderReports } = __m34;
-const { renderServices } = __m35;
-const { renderSettings, renderUsers } = __m36;
+const { initialTheme } = __m6;
+const { settings, users } = __m11;
+const { store } = __m12;
+const { openScreenHelp, renderHelpIndex } = __m22;
+const { renderHome } = __m23;
+const { renderSell, renderSales } = __m30;
+const { renderInventory, renderItem } = __m31;
+const { renderEntry } = __m32;
+const { renderCustomer, renderCustomers } = __m33;
+const { renderCash } = __m34;
+const { renderReports } = __m35;
+const { renderServices } = __m36;
+const { renderSettings, renderUsers } = __m37;
 // Bocetos navegables de la Fase 0: marco de la app, rutas y cambio de puesto para verlos como cajero o administrador.
+
 
 
 
@@ -9067,8 +9115,8 @@ let drawer;
 let currentRoute;
 let cleanup = null;
 
-// El tema elegido se recuerda en este navegador; sin elección, sigue el del sistema. Si el navegador no deja guardar, el
-// botón cambia el tema igual y solo se pierde al cerrar la página.
+// El tema elegido se recuerda en este navegador; sin elección, sigue el del sistema. Si el navegador no deja guardar, la
+// elección dura hasta cerrar la página.
 function savedTheme() {
   try {
     return localStorage.getItem(THEME_KEY);
@@ -9076,6 +9124,7 @@ function savedTheme() {
     return null;
   }
 }
+let chosenTheme = savedTheme();
 
 function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
@@ -9083,13 +9132,13 @@ function applyTheme(theme) {
 }
 
 function toggleTheme() {
-  const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  chosenTheme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
   try {
-    localStorage.setItem(THEME_KEY, theme);
+    localStorage.setItem(THEME_KEY, chosenTheme);
   } catch {
-    // Sin almacenamiento el tema dura hasta cerrar la página.
+    // La elección queda en chosenTheme.
   }
-  applyTheme(theme);
+  applyTheme(chosenTheme);
 }
 
 function themeToggle() {
@@ -9098,6 +9147,7 @@ function themeToggle() {
     {
       type: 'button',
       class: 'btn theme-toggle',
+      'aria-label': 'Modo oscuro',
       'aria-pressed': String(document.documentElement.dataset.theme === 'dark'),
       onclick: toggleTheme,
     },
@@ -9185,7 +9235,12 @@ function renderShell() {
         { class: 'topbar-tools' },
         h(
           'button',
-          { type: 'button', class: 'btn help-button', onclick: () => openScreenHelp(currentRoute?.help ?? 'indice') },
+          {
+            type: 'button',
+            class: 'btn help-button',
+            'aria-label': 'Ayuda',
+            onclick: () => openScreenHelp(currentRoute?.help ?? 'indice'),
+          },
           icon('help'),
           h('span', { class: 'btn-label' }, 'Ayuda'),
         ),
@@ -9238,10 +9293,8 @@ function route() {
   window.scrollTo(0, 0);
 }
 
-applyTheme(savedTheme() ?? (darkQuery.matches ? 'dark' : 'light'));
-darkQuery.addEventListener('change', (event) => {
-  if (!savedTheme()) applyTheme(event.matches ? 'dark' : 'light');
-});
+applyTheme(initialTheme(chosenTheme, darkQuery.matches));
+darkQuery.addEventListener('change', (event) => applyTheme(initialTheme(chosenTheme, event.matches)));
 renderShell();
 window.addEventListener('hashchange', route);
 route();
