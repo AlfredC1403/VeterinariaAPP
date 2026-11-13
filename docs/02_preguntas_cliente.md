@@ -1,5 +1,7 @@
 # Preguntas iniciales para el cliente (lista larga, de consulta)
 
+> **Documento histórico**, anterior a la propuesta final. Describe un servidor central con sincronización que ya no forma parte del sistema. El alcance vigente está en [`03_propuesta.md`](03_propuesta.md) y en [`06_plan_fases.md`](06_plan_fases.md).
+
 > **Para enviar al cliente usa `04_resumen_y_preguntas_cliente.md`**, que ya incorpora lo que hablaste por llamada: es una veterinaria, dan servicios, no imprimen, y cada sucursal debe trabajar sin internet.
 > Esta lista es la primera versión, con el **porqué** de cada pregunta, y la dejo como respaldo. Algunas preguntas ya no aplican (por ejemplo, si imprimen factura o si el servidor es opcional).
 

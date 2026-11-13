@@ -29,7 +29,7 @@ Ver [`inventario-temporal/README.md`](inventario-temporal/README.md), la guía d
 | [`06_plan_fases.md`](docs/06_plan_fases.md) | Plan de desarrollo: decisiones técnicas, modelo de datos, respaldo, las 15 fases con sus pruebas y ayudas, y riesgos. |
 | [`03_propuesta.md`](docs/03_propuesta.md) | Alcance por módulo, reglas de negocio, permisos, reportes y aceptación, según la propuesta final. |
 | [`propuesta/Propuesta_Sistema_Ventas_Inventario_final.pdf`](docs/propuesta/Propuesta_Sistema_Ventas_Inventario_final.pdf) | Propuesta final enviada al cliente. |
-| [`01_resumen_requerimientos.md`](docs/01_resumen_requerimientos.md) | Requisitos numerados (R-01 a R-32) con su fuente y si siguen, cambiaron o se quitaron. |
+| [`01_resumen_requerimientos.md`](docs/01_resumen_requerimientos.md) | Requisitos numerados (R-01 a R-33) con su fuente y si siguen, cambiaron o se quitaron. |
 | [`respuestas_cuestionario.md`](docs/respuestas_cuestionario.md) | Las 35 respuestas del cliente al cuestionario. |
 | [`05_reglas_desarrollo.md`](docs/05_reglas_desarrollo.md) | Reglas de desarrollo que siguen todos los cambios (código, pantallas, pruebas, guías). |
 | [`excepciones.md`](docs/excepciones.md) | Excepciones a las reglas de desarrollo pedidas por Moises. |

@@ -40,4 +40,4 @@ Respuestas de Miguel Castro (Veterinaria Castro) a las 35 preguntas del cuestion
 | 34 | El cajero sugiere, el jefe aprueba y decide. |
 | 35 | Prueba con una sucursal, pero mejor las tres a la vez. |
 
-La propuesta final ajustó algunas respuestas: el cajero también hace de encargado (23, 29, 32), por eso puede dar descuentos y anular; y la carga inicial sale de la web temporal de inventario y no de un Excel (15).
+La propuesta final ajustó algunas respuestas: el cajero también hace de encargado (23, 29, 32), por eso puede dar descuentos y anular; y no hay vista de oficina (31): cada sucursal se consulta solo desde su computadora (propuesta, sección 3). La propuesta (2.4) dice que los productos se cargan del Excel que entregue el cliente; Moises lo cambió y la carga inicial sale de la web temporal de inventario (15; `06_plan_fases.md`, decisión 8).

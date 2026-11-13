@@ -26,9 +26,9 @@ Módulos que promete la propuesta:
 
 Además, por decisión de Moises (no aparece en las pantallas ni en el manual):
 
-- **Respaldo silencioso en la nube**, cifrado (sección 4). El cliente sabe que existe y acordó que restaurar desde ese respaldo tiene un costo aparte.
+- **Respaldo silencioso en la nube**, cifrado (sección 5). El cliente sabe que existe y acordó que restaurar desde ese respaldo tiene un costo aparte.
 - **Superadministrador oculto** en cada computadora, igual al superadmin de la web temporal. Solo consulta los datos del negocio y maneja las herramientas técnicas; no puede crear, cambiar ni anular nada de lo que hace el cajero (Fase 2).
-- **Modo pruebas** durante la etapa de prueba: lo que se registra se conserva, y al pasar al uso normal Moises decide con Miguel qué se lleva (sección 6).
+- **Modo pruebas** durante la etapa de prueba: lo que se registra se conserva, y al pasar al uso normal Moises decide con Miguel qué se lleva (sección 7).
 - **Actualizaciones solo con el instalador**: no hay actualización automática (Fase 12).
 
 ### Lo que cambió respecto a los documentos anteriores
@@ -100,7 +100,7 @@ Lo que la prueba deja como reglas de diseño:
 
 - Índice para cada consulta frecuente: ventas por fecha, líneas por venta y por producto, movimientos por producto y por lote, número de venta único, pagos por venta. La existencia se calcula con un índice que cubre `(item_id, qty)`, sin tabla de saldos aparte (RD-28 sigue intacta).
 - Las tablas no se purgan nunca (RD-27). Con lo medido no hace falta.
-- La copia comprimida de 365 MB es demasiado para subirla entera cada día. Por eso el respaldo en la nube sube solo los cambios (sección 4).
+- La copia comprimida de 365 MB es demasiado para subirla entera cada día. Por eso el respaldo en la nube sube solo los cambios (sección 5).
 
 ## 3. Modelo de datos (nombres en inglés, RD-43)
 
@@ -134,13 +134,13 @@ Todas las fases siguen el mismo ciclo, que sale de las reglas.
 4. **Cada fase cierra con su prueba integral**: una o varias pruebas de punta a punta que recorren los flujos completos de la fase sobre la app instalada en Windows, encadenados con lo de fases anteriores. Por ejemplo, la prueba integral de la Fase 7 hace entrada de mercadería, ventas con pago mixto, una devolución, un abono, una salida para gastos y el cierre, y comprueba que el efectivo esperado cuadra al centavo.
 5. **Cada fase escribe sus páginas de ayuda, solo texto** (RD-11, RD-12): para qué sirve la pantalla, pasos, campos obligatorios y mensajes de validación, con la marca `[Captura pendiente: ...]` donde irá cada captura (RD-13). Las capturas se agregan en la Fase 14.
 6. **Cada fase agrega sus novedades** al archivo de cambios de la app, en lenguaje del cliente (RD-42).
-7. **Al cerrar la fase**, un PR corto de cierre que deja la prueba integral en el CI, revisa que la ayuda de cada pantalla nueva existe y actualiza este plan si algo cambió.
+7. **Al cerrar la fase**, un PR corto de cierre que deja la prueba integral en el CI, revisa que la ayuda de cada pantalla nueva existe, actualiza este plan si algo cambió y pone al día la línea **Estado** del `README.md`.
 
 **Criterio de salida común a todas las fases:** pruebas en verde (incluida la integral), cobertura de lógica de negocio de al menos 80 % (RD-10), ayudas escritas con sus marcas de captura, novedades al día, ningún `TODO` sin tarea (RD-07) y todos los PR fusionados.
 
 ## 5. Respaldo silencioso en la nube
 
-Moises ya lo acordó con el cliente: los datos de cada sucursal quedan respaldados y cifrados en Google Drive o en OneDrive, administrados por Moises. Si algún día necesitan restaurar, ese servicio se cobra aparte. Por eso nada en la app ni en el manual muestra o menciona el respaldo.
+Moises ya lo acordó con el cliente: los datos de cada sucursal quedan respaldados y cifrados en Google Drive o en OneDrive, administrados por Moises. Si algún día necesitan restaurar, ese servicio se cobra aparte. Por eso nada en la app ni en el manual muestra o menciona el respaldo. Este acuerdo no está en la propuesta escrita, que dice lo contrario en su sección 3 ("No incluye copias de seguridad fuera de la computadora"); la decisión 1 (sección 9) lo cambia.
 
 ### Qué se sube
 
@@ -222,7 +222,7 @@ Las estimaciones son gruesas, para una persona con agentes, y suman unas 23 sema
 Incluye:
 - Bocetos navegables de las pantallas de venta, cobro, inventario, entrada de mercadería, crédito, cierre de caja y un reporte. Se parte del estilo de la web temporal (RD-14).
 - Ronda de ajustes con el cliente y aprobación por escrito. Lo que pidan después de aprobar va como solicitud aparte.
-- Actualizar `docs/01`, `docs/03` y `README.md` a la propuesta final. Registrar las excepciones a RD-31 y RD-33 y el cambio a RD-34.
+- Actualizar `docs/01`, `docs/03` y `README.md` a la propuesta final. Registrar las excepciones a RD-10, RD-23, RD-31 y RD-33 y el cambio a RD-34.
 - Copiar este plan al repo como `docs/06_plan_fases.md`.
 
 Pruebas: no hay código. Se revisa que los bocetos cubren cada punto "Incluye" de la propuesta, con una tabla de trazabilidad punto por punto.
@@ -245,6 +245,7 @@ Incluye:
 - Copia diaria local completa, comprobada y con reemplazo seguro (RD-34).
 - Marco del manual: botón de ayuda arriba en cada pantalla que abre la página de esa pantalla, índice, búsqueda, todo dentro de la app.
 - Un instalador mínimo para poder correr las pruebas en Windows. El instalador final es la Fase 12.
+- Comentarios `Excepción a RD-31` y `Excepción a RD-23` junto al código afectado (RD-03), y la ruta real en la columna Archivo de `docs/excepciones.md`.
 
 Pruebas integrales: abrir, cerrar y volver a abrir con los datos intactos; forzar un error y ver que la app sigue; correr la copia diaria, corromper la copia nueva a propósito y comprobar que la anterior no se perdió; recorrer las pantallas con toda la red bloqueada y comprobar que no hubo ni un intento de conexión y que fuentes e imágenes se ven.
 
@@ -264,6 +265,7 @@ Incluye:
 - Administración de usuarios: crear, cambiar, desactivar, restablecer clave.
 - Auditoría que no se puede editar ni borrar (RD-33): inicio y cierre de sesión, intentos fallidos, cambios de usuarios. Pantalla de consulta para el administrador, con paginación y filtros.
 - Configuración de la sucursal: días de alerta, cantidad mínima, fondo fijo, ancho del ticket.
+- Comentario `Excepción a RD-33` junto al código del superadmin que no audita (RD-03), y la ruta real en la columna Archivo de `docs/excepciones.md`.
 
 Pruebas integrales: el cajero no puede abrir usuarios ni configuración ni por pantalla ni llamando directo a la capa de datos; el administrador no ve al superadmin en ninguna lista ni filtro; una sesión del superadmin no deja filas en la auditoría; el superadmin no puede crear, cambiar ni anular ningún dato del negocio, ni por pantalla ni llamando directo a la capa de datos; el usuario Soporte técnico no puede iniciar sesión; bloqueo y desbloqueo; la sesión se cierra por inactividad sin perder lo guardado; un intento de editar la auditoría desde SQL falla.
 
@@ -382,7 +384,7 @@ Ayudas: una página por reporte, más "Descargar en PDF o Excel".
 
 **Objetivo:** lo descrito en la sección 5.
 
-Incluye: copia base mensual, paquetes de cambios, cifrado, cola local, subida reanudable y gradual, limpieza segura, pantalla de estado solo para el superadmin, script de revisión para Moises y procedimiento interno de restauración.
+Incluye: copia base mensual, paquetes de cambios, cifrado, cola local, subida reanudable y gradual, limpieza segura, pantalla de estado solo para el superadmin, script de revisión para Moises y procedimiento interno de restauración. Comentario `Excepción a RD-10` junto a la prueba de punta a punta del respaldo (RD-03), y la ruta real en la columna Archivo de `docs/excepciones.md`.
 
 Pruebas integrales:
 - Restaurar desde la nube (copia base más paquetes) da una base idéntica: mismas filas y mismos totales.
@@ -504,7 +506,7 @@ El modo pruebas no se ve en pantallas ni en el manual; solo lo ve el superadmin.
 |---|---|---|
 | 1 | Respaldo en la nube | Acordado con el cliente. Cifrado, administrado por Moises, invisible en la app y en el manual. Restaurar se cobra aparte. Errores solo en el log. |
 | 2 | Tecnología | Electron. Base de datos: SQLite en WAL, confirmada con la prueba de la sección 2. |
-| 3 | Reglas | Se registran las excepciones a RD-31 y RD-33 y el cambio a RD-34. |
+| 3 | Reglas | Se registran las excepciones a RD-31 y RD-33 y el cambio a RD-34. También quedan registradas las de RD-10 (sección 5) y RD-23 (Fase 1), que salen de este mismo plan. |
 | 4 | Usuarios | Tres por sucursal: cajero, administrador y superadmin oculto, sin auditoría ni logs. El superadmin solo consulta y maneja herramientas técnicas; no puede tocar los datos del negocio. Los arreglos de Moises se hacen directo en la base a nombre de Soporte técnico. |
 | 5 | Actualizaciones | Sin actualización automática. Moises entrega el instalador y el cliente lo ejecuta; actualiza sin tocar datos. Fase propia (12). |
 | 6 | Ticket | Configurable de 58 a 80 mm, 80 mm por defecto. |
