@@ -1,13 +1,14 @@
 # VeterinariaAPP
 
-Sistema de ventas, inventario y reportes para una veterinaria con 3 sucursales.
+Sistema de ventas e inventario para una veterinaria con 3 sucursales.
 
-- Vende **productos y servicios**, con método de pago y cierre de caja por sucursal.
-- Inventario por lote con **alertas en rojo** por vencimiento próximo y por stock bajo.
-- Cada sucursal **trabaja sin internet** y sincroniza con un **servidor central** donde la oficina ve todo.
-- **No imprime ni emite factura fiscal**: es de uso interno, para control y reportes.
+- Aplicación de escritorio para Windows, instalada en la computadora de cada sucursal, con sus datos en SQLite. Funciona sin internet y no comparte datos entre sucursales.
+- Ventas de productos y servicios, al contado o a crédito, con pago mixto, descuentos, anulaciones y devoluciones.
+- Inventario por lote con vencimiento, alertas de lo por vencer y lo por acabarse, y cierre de caja diario.
+- Ticket opcional en impresora térmica, 11 reportes con descarga en PDF y Excel, y manual de ayuda dentro de la app.
+- Uso interno: no emite factura fiscal.
 
-**Estado:** el sistema completo está en diseño. Ya funciona la web temporal de inventario (`inventario-temporal/`).
+**Estado:** Fase 0 del plan (bocetos y documentos). La aplicación de escritorio irá en `app-escritorio/` desde la Fase 1. Ya funciona la web temporal de inventario (`inventario-temporal/`).
 
 ## Inventario temporal (`inventario-temporal/`)
 
@@ -25,12 +26,20 @@ Ver [`inventario-temporal/README.md`](inventario-temporal/README.md), la guía d
 
 | Archivo | Para qué |
 |---|---|
-| [`04_resumen_y_preguntas_cliente.md`](docs/04_resumen_y_preguntas_cliente.md) | **Lo que se le envía al cliente:** resumen, cómo funcionaría, cómo se paga el servidor y 28 preguntas. |
-| [`01_resumen_requerimientos.md`](docs/01_resumen_requerimientos.md) | Requisitos numerados (R-01 a R-20) con su fuente: audios, llamada o indicación de Moises. |
-| [`03_propuesta.md`](docs/03_propuesta.md) | Referencia técnica: alcance, reglas de negocio, modelo de datos, arquitectura con sincronización, fases, riesgos y criterios de aceptación. |
-| [`02_preguntas_cliente.md`](docs/02_preguntas_cliente.md) | Lista larga de preguntas con el porqué de cada una (respaldo del 04). |
+| [`06_plan_fases.md`](docs/06_plan_fases.md) | Plan de desarrollo: decisiones técnicas, modelo de datos, respaldo, las 15 fases con sus pruebas y ayudas, y riesgos. |
+| [`03_propuesta.md`](docs/03_propuesta.md) | Alcance por módulo, reglas de negocio, permisos, reportes y aceptación, según la propuesta final. |
+| [`propuesta/Propuesta_Sistema_Ventas_Inventario_final.pdf`](docs/propuesta/Propuesta_Sistema_Ventas_Inventario_final.pdf) | Propuesta final enviada al cliente. |
+| [`01_resumen_requerimientos.md`](docs/01_resumen_requerimientos.md) | Requisitos numerados (R-01 a R-32) con su fuente y si siguen, cambiaron o se quitaron. |
+| [`respuestas_cuestionario.md`](docs/respuestas_cuestionario.md) | Las 35 respuestas del cliente al cuestionario. |
 | [`05_reglas_desarrollo.md`](docs/05_reglas_desarrollo.md) | Reglas de desarrollo que siguen todos los cambios (código, pantallas, pruebas, guías). |
-| [`00_transcripciones.md`](docs/00_transcripciones.md) | Transcripción automática de los 6 audios del cliente (WA0012 a WA0017). |
-| [`despliegue-inventario-temporal.md`](docs/despliegue-inventario-temporal.md) | Instalación de la web temporal de inventario en un VPS con Ubuntu: dominio, base de datos, HTTPS y respaldo diario. |
 | [`excepciones.md`](docs/excepciones.md) | Excepciones a las reglas de desarrollo pedidas por Moises. |
+| [`despliegue-inventario-temporal.md`](docs/despliegue-inventario-temporal.md) | Instalación de la web temporal de inventario en un VPS con Ubuntu: dominio, base de datos, HTTPS y respaldo diario. |
 | [`marca/README.md`](docs/marca/README.md) | Logo, icono y cómo se generan sus archivos. |
+
+Documentos históricos, anteriores a la propuesta final. Describen un servidor central con sincronización que ya no forma parte del sistema:
+
+| Archivo | Para qué |
+|---|---|
+| [`04_resumen_y_preguntas_cliente.md`](docs/04_resumen_y_preguntas_cliente.md) | Primer resumen y 28 preguntas que se enviaron al cliente. |
+| [`02_preguntas_cliente.md`](docs/02_preguntas_cliente.md) | Lista larga de preguntas con el porqué de cada una. |
+| [`00_transcripciones.md`](docs/00_transcripciones.md) | Transcripción automática de los 6 audios del cliente (WA0012 a WA0017). |

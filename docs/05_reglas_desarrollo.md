@@ -155,9 +155,10 @@ El resultado de cada revisión se resume en la descripción del pull request.
 
 La auditoría no se puede editar ni borrar desde el sistema.
 
-**RD-34. Copia diaria de la base de datos.** El cliente no quiere un servicio de respaldos ni OneDrive, así que el sistema hace lo siguiente:
+**RD-34. Copias de la base de datos.** El sistema hace lo siguiente:
 
-- Aplicación final: una vez al día crea una copia de la base de datos local en una carpeta aparte del mismo equipo (no en USB). Se guarda una sola copia; cada copia nueva reemplaza la anterior para no llenar el disco. La copia nueva se escribe completa y se comprueba antes de reemplazar la anterior, para que un fallo a mitad de la copia no deje el equipo sin ninguna. También se crea una copia antes de cada actualización del sistema.
+- Aplicación final, copia local: una vez al día crea una copia de la base de datos local en una carpeta aparte del mismo equipo (no en USB). Se guarda una sola copia; cada copia nueva reemplaza la anterior para no llenar el disco. La copia nueva se escribe completa y se comprueba antes de reemplazar la anterior, para que un fallo a mitad de la copia no deje el equipo sin ninguna. También se crea una copia antes de cada actualización del sistema.
+- Aplicación final, respaldo en la nube: acordado con el cliente. Sube los datos cifrados a Google Drive u OneDrive, en una cuenta que administra Moises, sin que la app ni el manual lo muestren. Los fallos van solo al log interno. El diseño está en `06_plan_fases.md`, sección 5.
 - Web temporal de inventario: respaldo automático diario y prueba de que el respaldo se puede restaurar.
 
 **RD-35. Sin pantallas en blanco.** Un error inesperado muestra un mensaje y permite seguir trabajando. El error se guarda en un log local con fecha, usuario y pantalla.
