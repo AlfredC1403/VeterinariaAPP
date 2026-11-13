@@ -68,11 +68,17 @@ export function bundle(entry, readFile = (path) => readFileSync(path, 'utf8')) {
   return `(() => {\n'use strict';\n${chunks.join('\n\n')}\n})();`;
 }
 
+// Las fuentes del tema van en base64 porque los bocetos abren sin internet.
 function fontFace(css) {
-  return css.replace(/url\('\/fonts\/([^']+)'\)/g, (_, file) => {
-    const data = readFileSync(join(PUBLIC, 'fonts', file)).toString('base64');
+  return css.replace(/url\('@fontsource\/([^']+)'\)/g, (_, file) => {
+    const data = readFileSync(join(HERE, 'node_modules/@fontsource', file)).toString('base64');
     return `url(data:font/woff2;base64,${data})`;
   });
+}
+
+// El tema cambia la tipografía, así que las fuentes de tokens.css no se incluyen.
+export function withoutFontFaces(css) {
+  return css.replace(/@font-face\s*\{[^}]*\}\s*/g, '');
 }
 
 function svgDataUri(path) {
@@ -83,7 +89,8 @@ export function build() {
   const logo = svgDataUri(join(PUBLIC, 'img/logo.svg'));
   const js = bundle(join(HERE, 'src/main.js')).replaceAll("'/img/logo.svg'", `'${logo}'`);
   const css = [
-    fontFace(readFileSync(join(PUBLIC, 'css/tokens.css'), 'utf8')),
+    withoutFontFaces(readFileSync(join(PUBLIC, 'css/tokens.css'), 'utf8')),
+    fontFace(readFileSync(join(HERE, 'src/theme.css'), 'utf8')),
     readFileSync(join(PUBLIC, 'css/app.css'), 'utf8'),
     readFileSync(join(HERE, 'src/bocetos.css'), 'utf8'),
   ].join('\n');

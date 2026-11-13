@@ -30,7 +30,7 @@ Los textos son impersonales, sin tú ni usted (RD-22): "Tocar Cobrar", "Ingresar
 | Página | Pantalla | Fase que la escribe |
 |---|---|---|
 | Iniciar sesión | Inicio de sesión y cambio de contraseña | 2 |
-| Inicio | Alertas y estado de la caja | 4 |
+| Inicio | Resumen del día, caja y alertas | 4 |
 | Vender | Venta nueva, cobro y ticket | 5 y 8 |
 | Ventas registradas | Búsqueda, detalle, reimpresión, devolución y anulación | 5 |
 | Inventario | Lista de productos con existencias y alertas | 4 |
@@ -44,7 +44,7 @@ Los textos son impersonales, sin tú ni usted (RD-22): "Tocar Cobrar", "Ingresar
 | Usuarios | Solo administrador | 2 |
 | Configuración | Solo administrador | 2 y 4 |
 
-Cada fase escribe o actualiza la página de las pantallas que toca, en el mismo PR (RD-11). La página de Iniciar sesión no está en los bocetos: los bocetos entran directo con el puesto elegido en la barra amarilla.
+Cada fase escribe o actualiza la página de las pantallas que toca, en el mismo PR (RD-11). La página de Iniciar sesión no está en los bocetos: los bocetos entran directo con el puesto elegido en la barra gris de arriba.
 
 ## Guías de las tareas diarias
 

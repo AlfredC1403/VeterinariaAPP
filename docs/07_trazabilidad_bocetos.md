@@ -7,7 +7,7 @@ En la columna Estado:
 - **Boceto**: se ve y se puede probar en los bocetos.
 - **Fuera del boceto**: no es una pantalla (instalación, almacenamiento, funcionamiento sin internet). La columna Dónde dice en qué fase se construye y se prueba.
 
-Los bocetos se abren con doble clic, sin servidor ni internet. La barra amarilla de arriba cambia entre cajero y administrador.
+Los bocetos se abren con doble clic, sin servidor ni internet. La barra gris de arriba cambia entre cajero y administrador, y el botón Modo oscuro cambia los colores.
 
 ## Sucursales
 

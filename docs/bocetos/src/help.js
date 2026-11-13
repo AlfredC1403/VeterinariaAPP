@@ -8,14 +8,15 @@ export const PAGES = {
   inicio: {
     title: 'Inicio',
     purpose:
-      'Muestra lo que requiere atención en la sucursal: productos vencidos, por vencer y por acabarse, y el estado de la caja de hoy.',
+      'Muestra lo vendido hoy, el efectivo que debería haber en la caja, lo que deben los clientes con crédito, y los productos vencidos, por vencer y por acabarse.',
     steps: [
+      'Tocar Vendido hoy, Efectivo en caja o Por cobrar a clientes para ir a Ventas registradas, Caja o Clientes con crédito.',
       'Tocar una alerta para ver en Inventario solo esos productos.',
       'Usar Vender o Registrar mercadería para ir directo a esas tareas.',
     ],
     fields: [],
     messages: [],
-    capture: 'Inicio con alertas de vencimiento y caja abierta',
+    capture: 'Inicio con el resumen del día, la caja abierta y alertas de vencimiento',
   },
   vender: {
     title: 'Vender',
@@ -283,5 +284,15 @@ export function renderHelpIndex(container) {
       ),
     ),
     h('section', { class: 'panel stack' }, h('h2', {}, 'Atajos de teclado de la venta'), shortcutList({ class: 'shortcuts' })),
+    h(
+      'section',
+      { class: 'panel stack' },
+      h('h2', {}, 'Modo oscuro'),
+      h(
+        'p',
+        {},
+        'El botón Modo oscuro, arriba a la derecha, pone la pantalla en colores oscuros, y al tocarlo otra vez vuelve a los claros. La computadora recuerda la elección. Sin elección, la app usa los colores del sistema.',
+      ),
+    ),
   );
 }

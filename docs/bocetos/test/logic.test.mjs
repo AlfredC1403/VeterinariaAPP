@@ -6,6 +6,7 @@ import { TODAY, cashWithdrawals, closings, creditPayments, inDays, items, sales,
 import {
   cashSummary,
   customerBalance,
+  daySummary,
   discountFor,
   discountShares,
   lineNet,
@@ -302,4 +303,25 @@ test('alertCounts no cuenta un producto desactivado', () => {
   const before = alertCounts().low;
   item('p7').active = false; // collar sin existencia
   assert.equal(alertCounts().low, before - 1);
+});
+
+test('daySummary suma lo vendido hoy menos descuentos y devoluciones, sin anuladas, y lo que deben los clientes', () => {
+  const start = daySummary();
+  openCash();
+  // 3 jeringas de L 8.00 con L 0.50 de descuento al total: L 23.50.
+  const sale = cashSale([{ itemId: 'p8', unitKey: 'unidad', qty: 3000, price: 800, discount: 0 }], 50);
+  const voided = cashSale([{ itemId: 's1', qty: 1000, price: 50000, discount: 0 }]);
+  voidSale(voided, 'Prueba');
+  assert.equal(daySummary().count, start.count + 1);
+  assert.equal(daySummary().sold, start.sold + 2350);
+  registerReturn(sale, [{ line: sale.lines[0], qty: 1000 }], 'Prueba');
+  // Una de tres unidades devuelve un tercio de lo cobrado: 2350 / 3 = 783.33, redondeado a 783.
+  assert.equal(daySummary().sold, start.sold + 2350 - sale.returns[0].amount);
+  assert.equal(sale.returns[0].amount, 783);
+  const expected = ['c1', 'c2'].map(customerBalance).filter((b) => b > 0);
+  assert.equal(
+    start.receivable,
+    expected.reduce((a, b) => a + b, 0),
+  );
+  assert.equal(start.debtors, expected.length);
 });

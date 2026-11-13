@@ -83,6 +83,14 @@ export function todaySales() {
   return sales.filter((s) => s.at.startsWith(TODAY));
 }
 
+// Resumen de Inicio: lo vendido hoy, ya sin devoluciones, y lo que los clientes deben en total.
+export function daySummary() {
+  const active = todaySales().filter((s) => s.status === 'activa');
+  const sold = active.reduce((sum, s) => sum + saleTotal(s) - returnedAmount(s), 0);
+  const balances = customers.map((c) => customerBalance(c.id)).filter((b) => b > 0);
+  return { count: active.length, sold, receivable: balances.reduce((sum, b) => sum + b, 0), debtors: balances.length };
+}
+
 // Resumen del cierre del día: lo que entra y sale de la gaveta.
 export function cashSummary() {
   const byMethod = { Efectivo: 0, Transferencia: 0, Tarjeta: 0 };

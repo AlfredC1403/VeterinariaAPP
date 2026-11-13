@@ -211,9 +211,9 @@ export function renderSettings(container, { refresh }) {
     pageHead('Configuración', 'Se aplica solo a esta sucursal. Cada cambio queda en la auditoría.'),
     h(
       'section',
-      { class: 'panel stack' },
+      { class: 'panel stack form-narrow' },
       h('h2', {}, 'Alertas'),
-      h('div', { class: 'form-grid' }, f.yellow.el, f.red.el, f.min.el),
+      h('div', { class: 'form-grid form-grid-3' }, f.yellow.el, f.red.el, f.min.el),
       h('h2', {}, 'Caja y ticket'),
       h('div', { class: 'form-grid' }, f.fund.el, f.width.el),
       h('div', { class: 'actions-row actions-end' }, save),

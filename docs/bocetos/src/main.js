@@ -51,11 +51,53 @@ const ROUTES = [
   { pattern: /^#\/ayuda$/, nav: 'ayuda', help: 'indice', render: renderHelpIndex },
 ];
 
+const THEME_KEY = 'bocetos-tema';
+const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+
 const app = document.getElementById('app');
 let main;
 let drawer;
 let currentRoute;
 let cleanup = null;
+
+// El tema elegido se recuerda en este navegador; sin elección, sigue el del sistema. Si el navegador no deja guardar, el
+// botón cambia el tema igual y solo se pierde al cerrar la página.
+function savedTheme() {
+  try {
+    return localStorage.getItem(THEME_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  app.querySelector('.theme-toggle')?.setAttribute('aria-pressed', String(theme === 'dark'));
+}
+
+function toggleTheme() {
+  const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  try {
+    localStorage.setItem(THEME_KEY, theme);
+  } catch {
+    // Sin almacenamiento el tema dura hasta cerrar la página.
+  }
+  applyTheme(theme);
+}
+
+function themeToggle() {
+  return h(
+    'button',
+    {
+      type: 'button',
+      class: 'btn theme-toggle',
+      'aria-pressed': String(document.documentElement.dataset.theme === 'dark'),
+      onclick: toggleTheme,
+    },
+    icon('moon'),
+    h('span', { class: 'btn-label' }, 'Modo oscuro'),
+  );
+}
 
 function roleSwitch() {
   return h(
@@ -138,8 +180,9 @@ function renderShell() {
           'button',
           { type: 'button', class: 'btn help-button', onclick: () => openScreenHelp(currentRoute?.help ?? 'indice') },
           icon('help'),
-          'Ayuda',
+          h('span', { class: 'btn-label' }, 'Ayuda'),
         ),
+        themeToggle(),
         h(
           'div',
           { class: 'user-card' },
@@ -188,6 +231,10 @@ function route() {
   window.scrollTo(0, 0);
 }
 
+applyTheme(savedTheme() ?? (darkQuery.matches ? 'dark' : 'light'));
+darkQuery.addEventListener('change', (event) => {
+  if (!savedTheme()) applyTheme(event.matches ? 'dark' : 'light');
+});
 renderShell();
 window.addEventListener('hashchange', route);
 route();

@@ -10,7 +10,7 @@ import { parseMoney } from '../../../../inventario-temporal/public/js/shared/mon
 import { parseQuantity } from '../../../../inventario-temporal/public/js/shared/quantity.js';
 import { CATEGORIES, TODAY, items } from '../data.js';
 import { baseCost } from '../actions.js';
-import { ZERO_PRICE, allowsFraction, money, pageHead, qty, stockOf, summaryRow } from '../ui.js';
+import { ZERO_PRICE, allowsFraction, money, pageHead, qty, stockOf } from '../ui.js';
 
 const BASE_UNITS = ['unidad', 'libra', 'pastilla', 'frasco', 'dosis'];
 
@@ -18,6 +18,12 @@ function productOptions() {
   return items
     .filter((i) => i.kind === 'product' && i.active !== false)
     .map((i) => ({ value: i.id, label: i.name, detail: `${i.code} · hay ${qty(stockOf(i), i.baseUnit)}` }));
+}
+
+// Campo que todavía no se puede llenar, con el texto de por qué. Ocupa su lugar para que la línea no cambie de forma.
+function staticField(label, text) {
+  const value = h('p', { class: 'field-static' }, text);
+  return { el: h('div', { class: 'field' }, h('span', { class: 'field-label' }, label), value), value };
 }
 
 function entryLine(onRemove, onChange) {
@@ -30,26 +36,29 @@ function entryLine(onRemove, onChange) {
     options: line.options,
     onChange: () => refreshUnit(),
   });
-  line.unitHolder = h('div', {});
   line.qty = textInput({ inputmode: 'decimal' });
   line.cost = textInput({ inputmode: 'decimal' });
   line.lot = textInput({ maxlength: 30, placeholder: 'Como viene en la caja' });
   line.expires = createDatePicker({ today: TODAY, label: 'Vencimiento' });
   line.f = {
-    product: field({ label: 'Producto', control: line.product, span2: true }),
+    product: field({ label: 'Producto', control: line.product, className: 'entry-product' }),
     qty: field({ label: 'Cantidad', control: line.qty }),
     cost: field({ label: 'Costo de cada una', control: line.cost, hint: 'En lempiras, por la unidad elegida.' }),
-    lot: field({ label: 'Lote (opcional)', control: line.lot }),
+    lot: field({ label: 'Lote (opcional)', control: line.lot, className: 'entry-lot' }),
     expires: field({ label: 'Vencimiento', control: line.expires }),
   };
-  line.unitField = h('div', { class: 'field' });
+  line.unitSlot = h('div', { class: 'entry-slot' }, staticField('Unidad', 'Según el producto').el);
+  line.noExpiry = staticField('Vencimiento', 'Según el producto');
+  line.title = h('h2', { class: 'entry-line-title' });
   const remove = h('button', { type: 'button', class: 'btn btn-small', onclick: () => onRemove(line) }, 'Quitar este producto');
 
   function refreshUnit() {
     const item = items.find((i) => i.id === line.product.value);
     line.f.expires.el.hidden = !item?.expires;
+    line.noExpiry.el.hidden = Boolean(item?.expires);
+    line.noExpiry.value.textContent = item ? 'Este producto no vence' : 'Según el producto';
     if (!item) {
-      line.unitField.replaceChildren();
+      line.unitSlot.replaceChildren(staticField('Unidad', 'Según el producto').el);
       line.unit = null;
       return;
     }
@@ -58,15 +67,25 @@ function entryLine(onRemove, onChange) {
       options: item.saleUnits.map((u) => ({ value: u.key, label: u.label })),
       value: item.saleUnits[0].key,
     });
-    line.unitField.replaceChildren(field({ label: 'Unidad', control: line.unit }).el);
+    line.unitSlot.replaceChildren(field({ label: 'Unidad', control: line.unit }).el);
     onChange();
   }
 
+  // Orden de los campos: producto y unidad en la primera fila; cantidad, costo, vencimiento y lote en la segunda.
   line.el = h(
-    'fieldset',
+    'section',
     { class: 'panel entry-line' },
-    h('div', { class: 'form-grid' }, line.f.product.el, line.unitField, line.f.qty.el, line.f.cost.el, line.f.lot.el, line.f.expires.el),
-    h('div', { class: 'actions-row' }, remove),
+    h('div', { class: 'entry-line-head' }, line.title, remove),
+    h(
+      'div',
+      { class: 'entry-grid' },
+      line.f.product.el,
+      line.unitSlot,
+      line.f.qty.el,
+      line.f.cost.el,
+      h('div', { class: 'entry-slot' }, line.f.expires.el, line.noExpiry.el),
+      line.f.lot.el,
+    ),
   );
   line.f.expires.el.hidden = true;
   line.removeButton = remove;
@@ -114,7 +133,7 @@ function validateLine(line) {
 export function renderEntry(container) {
   const lines = [];
   const list = h('div', { class: 'stack' });
-  const total = h('div', { 'aria-live': 'polite' });
+  const total = h('p', { class: 'entry-total', 'aria-live': 'polite' });
   const saveButton = h('button', { type: 'submit', class: 'btn btn-primary' }, 'Guardar entrada');
 
   function addLine() {
@@ -129,7 +148,10 @@ export function renderEntry(container) {
   }
   function paint() {
     list.replaceChildren(...lines.map((l) => l.el));
-    lines.forEach((l) => (l.removeButton.hidden = lines.length === 1));
+    lines.forEach((l, i) => {
+      l.removeButton.hidden = lines.length === 1;
+      l.title.textContent = `Producto ${i + 1}`;
+    });
     updateTotal();
   }
   function addOption(item) {
@@ -143,15 +165,22 @@ export function renderEntry(container) {
       const c = parseMoney(l.cost.value, { required: false });
       if (q.ok && c.ok && c.value) sum += Math.round((c.value * q.value) / 1000);
     }
-    total.replaceChildren(summaryRow('Costo total de la entrada', money(sum), { strong: true }));
+    total.replaceChildren(
+      h('span', { class: 'entry-total-label' }, 'Costo total de la entrada'),
+      h('strong', { class: 'num' }, money(sum)),
+    );
   }
 
   const form = h(
     'form',
     { class: 'stack', novalidate: true },
     list,
-    h('div', { class: 'actions-row' }, h('button', { type: 'button', class: 'btn', onclick: addLine }, 'Agregar otro producto')),
-    h('section', { class: 'panel stack' }, total, h('div', { class: 'actions-row actions-end' }, saveButton)),
+    h(
+      'div',
+      { class: 'panel entry-foot' },
+      h('button', { type: 'button', class: 'btn', onclick: addLine }, 'Agregar otro producto'),
+      h('div', { class: 'entry-foot-end' }, total, saveButton),
+    ),
   );
   form.addEventListener('input', updateTotal);
   form.addEventListener('submit', (event) => {
