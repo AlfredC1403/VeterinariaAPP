@@ -1,300 +1,108 @@
-# Propuesta: sistema de ventas, inventario y reportes para 3 tiendas
+# Propuesta: alcance y reglas de negocio
 
-> Estado: **borrador técnico para ti**. Se basa en los 6 audios del cliente y en lo que Moises habló con él por llamada (`01_resumen_requerimientos.md`). Lo marcado como *propuesta* son valores o soluciones que sugiero para el diseño (por ejemplo, los días de las alertas).
-> **Actualizado tras la llamada:** es una **veterinaria**; además de productos venden **servicios**; no imprimen nada; y cada sucursal **debe poder trabajar sin internet y sincronizar después**. Eso último convierte el modo sin internet en requisito del MVP y cambia la arquitectura (§6).
-> Para enviar al cliente usa `04_resumen_y_preguntas_cliente.md`; este documento es la referencia técnica.
-> Las cifras de costo y tiempo son **estimaciones gruesas**; se ajustan cuando el cliente responda.
+Referencia técnica de lo que se vendió al cliente. La fuente es la propuesta final ([`propuesta/Propuesta_Sistema_Ventas_Inventario_final.pdf`](propuesta/Propuesta_Sistema_Ventas_Inventario_final.pdf)), con los cambios que decidió Moises en el plan ([`06_plan_fases.md`](06_plan_fases.md), sección 9). La arquitectura, el modelo de datos, las fases, el respaldo y los riesgos están en el plan; aquí no se repiten.
 
-## 1. Resumen ejecutivo
+Lo que no aparece en la propuesta final no forma parte del sistema. Un cambio pedido después de aprobar los bocetos se anota como solicitud aparte, con su precio y su tiempo (propuesta, sección 6).
 
-El cliente es una **veterinaria con 3 sucursales** que hoy lleva todo a mano en un libro. Quiere un sistema **sencillo y agradable** donde cada sucursal:
+## 1. Resumen
 
-1. registre sus ventas de **productos y servicios** (con método de pago),
-2. tenga su propio inventario, que se actualiza solo con cada venta o entrada de mercadería,
-3. reciba **alertas de productos por vencer** (rojo) y de stock bajo,
-4. haga su **cierre de caja** diario, y
-5. **siga trabajando aunque se caiga el internet**,
+Aplicación de escritorio para Windows, instalada en la única computadora de cada sucursal (Principal, Culuco y El Carbón). Reemplaza el libro de ventas. Cada sucursal guarda sus datos en su computadora, funciona sin internet y no comparte nada con las otras: no hay servidor central, vista de oficina ni reportes que junten sucursales.
 
-y donde la **oficina principal** pueda ver ventas, cierres e inventario de las tres sucursales, con reportes diarios y mensuales.
+Fuera de alcance: factura fiscal y SAR, contabilidad, planilla, tienda en línea, conexión con bancos o datáfonos, historial clínico de mascotas, aplicación para celular y acceso desde el navegador.
 
-**Mi recomendación:** arquitectura **híbrida**: cada sucursal trabaja sobre una base de datos **local** y se **sincroniza** con una base de datos **central** en línea cuando hay internet. Como cada sucursal es dueña de sus propios datos, la sincronización es mucho más sencilla de lo normal (§6.2). El servidor en línea tiene un costo mensual bajo, que el cliente puede pagar por transferencia a ti, que lo administras. Si el cliente no quiere pagarlo, el plan B es mucho más limitado (§6.3).
+## 2. Alcance por módulo
 
-**Fuera de alcance:** facturación fiscal (SAR/CAI), contabilidad, nómina. El cliente confirmó por llamada que **no emite factura fiscal y no imprime nada**; el sistema es solo de control interno y reportes.
+| Módulo | Incluye | No incluye |
+|---|---|---|
+| Sucursales (3) | Instalación en la computadora con Windows de cada sucursal. Cada sucursal guarda en su computadora productos, precios, inventario, ventas, clientes con crédito, cierres y reportes. Vender, registrar mercadería y cerrar caja sin internet. | Compartir información entre sucursales. Consultar el sistema desde otra computadora, ni siquiera dentro de la red del local. Computadoras ni otro equipo. Aplicación para celular o tableta, o acceso desde el navegador. Pasar al sistema las ventas o el historial del libro: se empieza con el inventario contado al arrancar. Copias de seguridad fuera de la computadora: la propuesta escrita las excluye, pero la decisión 1 del plan agrega el respaldo en la nube, acordado por Moises con el cliente fuera de la propuesta (plan, sección 5). |
+| Ventas (2.1) | Buscar producto o servicio por nombre o código. Productos y servicios en la misma venta. Cambiar la cantidad o quitar una línea antes de cobrar. Cantidades enteras o por fracción. Precio de la sucursal; en servicios, precio sugerido que se cambia al cobrar. Efectivo, transferencia y tarjeta, combinables, con cálculo del cambio. Descuento por porcentaje o monto, a una línea o al total, con quién lo dio. Venta sin existencia registrada, con registro de quién la hizo. Anulación con motivo. Devolución de uno o varios productos de una venta, con motivo, que resta de la caja del día. Consultar las ventas del día y buscar una venta por número o fecha. | Lector de código de barras, cliente o mascota en ventas de contado, cotizaciones, apartados, pedidos, promociones automáticas, cambio de producto como una sola operación. |
+| Ticket (2.2) | Impresora térmica opcional, de 58 a 80 mm (80 mm por defecto). Sucursal, fecha y hora, número de venta, quién atendió, líneas, subtotal, descuentos, total, pago por método y cambio. En crédito: cliente, pagado y a crédito. Reimpresión. Un solo formato, del ancho de la impresora. | Impuestos (decisión 7 del plan: el precio ya es el total). Imprimir devoluciones, abonos, cierres o reportes. La impresora y el papel. Hoja carta. Envío por WhatsApp o correo. Logotipos o formatos de ticket distintos por sucursal. |
+| Crédito (2.3) | Cliente por nombre o número de identidad. Venta total o parcial a crédito. Límite que avisa y deja decidir. Abonos con pago mixto, que suman al cierre del día. Saldo, compras y abonos. Editar datos y límite. | Intereses, mora, recordatorios, vencimiento de los créditos, plazos, cuotas, estados de cuenta impresos. Crédito a empresas o a proveedores. |
+| Productos e inventario (2.4) | Nombre, código, categoría (medicinas, vacunas, alimento o accesorios), costo, precio, unidad y si vence. Crear productos desde la sucursal. Unidades de venta con su factor (saco = 100 lb, caja = 30 pastillas). Precio y unidad de venta por sucursal. Entrada de mercadería por lote con vencimiento y costo. Primero vence, primero sale. Ajustes con motivo. Consultar las existencias al momento. Desactivar sin perder historial. La carga inicial sale de la web temporal de inventario (decisión 8 del plan). | Pedidos a proveedores, órdenes de compra, cuentas por pagar, traslados entre sucursales, control de recetas o registros sanitarios, fotos, conteos dentro del sistema, etiquetas. |
+| Alertas (2.5) | Amarillo a 90 días, rojo a 30, vencido (se vende con aviso), por acabarse con un mínimo general. Días y mínimo configurables. Se ven en inicio y en la lista de productos. | Avisos por mensaje o correo, mínimo por producto. |
+| Servicios (2.6) | Precio sugerido, cambio al cobrar sin mínimo y registrado, sucursales donde se ofrece. Vacunación y desparasitación se cobran como producto. | Costo del servicio, veterinario que lo dio, agenda, descuento automático de productos, comisiones. |
+| Caja (2.7) | Apertura con fondo fijo. Salidas para gastos con monto y motivo. Resumen por método, abonos, gastos y efectivo esperado. Efectivo contado y diferencia. Un cierre por día; solo el administrador lo reabre. No se vende ni se recibe un abono sin caja abierta (decisión 9 y Fase 7 del plan). | Turnos, contabilidad, depósitos, conciliación bancaria, entradas de efectivo distintas de ventas y abonos. |
+| Reportes (2.8) | Los 11 de la sección 6 de este documento, por día, mes o rango, en pantalla y en PDF o Excel. | Estados financieros, contabilidad, planilla, declaraciones de impuestos, reportes entre sucursales, gráficas, reportes fuera de la lista, cambios de columnas después de aprobados, envío automático. |
+| Manual (2.9) | Botón de ayuda en cada pantalla, una página por pantalla con capturas, guías y recorridos guiados de las 7 tareas diarias, índice, sin internet. | Videos, manual impreso, ayuda de funciones agregadas después. |
 
-## 2. Alcance
+## 3. Un día normal
 
-### Incluido en el MVP (primera entrega)
+1. El cajero inicia sesión. Al intentar la primera venta o el primer abono, la app pide abrir caja con el fondo fijo ya escrito.
+2. Llega mercadería: el cajero registra la entrada con lote, vencimiento y costo.
+3. Durante el día vende productos y servicios, al contado o a crédito, y recibe abonos. El inventario baja solo. Inicio muestra lo por vencer y lo por acabarse.
+4. Si saca efectivo para un gasto, lo registra como salida con su motivo.
+5. Al cerrar, la app muestra lo vendido por método, los abonos, las salidas y el efectivo esperado. El cajero escribe el efectivo contado y la app calcula la diferencia.
+6. El administrador consulta los reportes de su sucursal.
 
-| Módulo | Qué hace |
-|---|---|
-| **Acceso y sucursales** | Inicio de sesión, 3 sucursales, usuarios por persona, roles (§9). |
-| **Productos** | Alta/edición de productos: código, nombre, precio de costo, precio de venta, stock mínimo, activo/inactivo. Si se venden por peso (alimento a granel), cantidades decimales. |
-| **Servicios** | Código, nombre, precio de venta y **costo opcional**. Sin inventario ni vencimiento. Se agregan a la venta como un producto más; una misma venta puede mezclar productos y servicios. |
-| **Sincronización y modo sin internet** | Cada sucursal guarda todo en una base local y envía/recibe cambios del servidor cuando hay conexión. Muestra "última sincronización" por sucursal (§6.2). |
-| **Entradas de mercadería** | Registrar lo que llega: producto, cantidad, **lote, fecha de vencimiento y costo**. Suma al inventario. |
-| **Inventario por sucursal** | Existencias por producto y por lote. Cada tienda solo ve y mueve lo suyo. |
-| **Alertas** | Vencimiento (amarillo/rojo/vencido) y stock bajo, en un panel de inicio y marcadas en las listas. |
-| **Punto de venta** | Buscar o escanear producto o servicio, armar la venta, método de pago (efectivo, transferencia, tarjeta). Rebaja el inventario sola. **No imprime**; el comprobante interno queda como opcional. |
-| **Anulaciones y ajustes** | Anular una venta (revierte inventario) y ajustar inventario por daño, pérdida o vencimiento, siempre con motivo y usuario. |
-| **Caja y cierre del día** | Apertura con fondo, cierre con totales por método de pago, efectivo esperado vs contado, diferencia. |
-| **Reportes** | Ventas del día y del mes (separando productos y servicios), utilidad bruta, inventario valorizado, por vencer, stock bajo, comparativo entre sucursales (§10). Exportar a PDF/Excel. |
-
-### Después del MVP (mejoras, según respuestas)
-
-Traslados entre sucursales (rompen la regla de "cada sucursal escribe solo lo suyo", ver §6.2) · compras y proveedores · gastos operativos y utilidad neta · ventas a crédito · **ficha de cliente y mascota** · servicios que descuentan producto automáticamente (por ejemplo, vacuna) · comisiones o reporte por veterinario (si lo piden, el campo "quién prestó el servicio" conviene incluirlo desde el MVP) · notificaciones por correo/WhatsApp · vista para celular del dueño.
-
-### No incluido
-
-Factura fiscal SAR/CAI y correlativos · contabilidad · planilla/nómina · tienda en línea · integración con bancos o datáfonos (la tarjeta se registra, no se cobra desde el sistema) · historial clínico de las mascotas.
-
-## 3. Cómo se usaría en un día normal
-
-```
-Apertura        El encargado abre caja e indica el fondo inicial.
-Mañana          Llega mercadería → el encargado registra la entrada con lote y vencimiento.
-Todo el día     El cajero vende productos y servicios: busca → elige método de pago → cobra.
-                El inventario baja solo. El panel avisa si algo está por vencer o se acaba.
-                Si se cae el internet, todo sigue igual; al volver, la sucursal envía sola lo pendiente.
-Cierre          Sistema muestra: ventas por método, efectivo esperado.
-                El encargado cuenta el efectivo, el sistema calcula la diferencia y cierra.
-Oficina         Ve el cierre y las ventas de las 3 tiendas, y el reporte del mes.
-```
-
-## 4. Reglas de negocio propuestas
+## 4. Reglas de negocio
 
 | Regla | Detalle |
 |---|---|
-| **Inventario por lote** | Cada entrada crea un lote con su vencimiento y su costo. El stock de un producto es la suma de sus lotes. |
-| **FEFO al vender** | Al vender, el sistema descuenta **primero del lote que vence antes** (First Expired, First Out), sin que el cajero elija. Si una venta toma de dos lotes, se parte automáticamente. |
-| **Utilidad exacta** | La ganancia de cada venta se calcula con el **costo del lote del que salió**, no con un costo promedio. Así el costo es correcto aunque el proveedor cambie el precio. |
-| **Semáforo de vencimiento** | *Propuesta (configurable):* verde > 90 días · amarillo 31–90 · rojo ≤ 30 · vencido. El cliente decide los días y si el vencido se bloquea para venta. |
-| **Stock bajo** | Alerta cuando el stock total de la sucursal ≤ stock mínimo del producto. |
-| **Anular, no borrar** | Las ventas y movimientos no se borran: se anulan con motivo, usuario y fecha. Anular una venta devuelve las unidades al lote original. |
-| **Ajustes con motivo** | Toda baja o corrección de inventario pide motivo (daño, vencimiento, robo, conteo) y deja rastro. |
-| **Cierre inmutable** | Un cierre hecho no se edita. Solo el administrador puede reabrirlo, y queda registrado. |
-| **Autonomía por sucursal** | Todo registro lleva su sucursal. Un usuario de tienda no puede ver ni tocar datos de otra. |
-| **Servicios** | No tienen lote, vencimiento ni stock. El costo es opcional: si está vacío, el reporte de ganancia muestra el servicio como **"sin costo registrado"** en lugar de contarlo como 100 % de ganancia, para no inflar la utilidad. |
-| **Precio al vender** | El precio sale del catálogo. Si el cliente confirma que algunos servicios varían (p. ej. consulta), se permite cambiar el precio al cobrar con permiso del encargado, y queda registrado. |
+| Inventario por lote | Cada entrada crea un lote con su vencimiento y su costo. La existencia es la suma de los movimientos (RD-28). |
+| Primero vence, primero sale | Al vender, la app descuenta primero el lote que vence antes, sin que el cajero elija. Si una línea toma de dos lotes, se reparte sola. |
+| Ganancia exacta | La ganancia de cada línea usa el costo del lote del que salió. |
+| Precio y costo del momento | La línea de venta guarda precio, costo y descuento del momento. Un cambio de precio no altera reportes pasados. |
+| Fracciones | Cantidades en milésimas de la unidad base y dinero en centavos, siempre enteros (RD-26). |
+| Venta sin existencia | Si el producto está en el estante pero la app no muestra existencia, la venta suma esa cantidad y la rebaja, con un movimiento propio y el usuario que lo hizo. |
+| Vencido | Se vende con un aviso que hay que confirmar. |
+| Anular y devolver | Nada se borra (RD-27). La anulación pide motivo, devuelve los productos a su lote y, si era a crédito, quita el monto del saldo. La devolución puede ser de uno o varios productos de la venta, pide motivo y resta de la caja del día. |
+| Crédito | El saldo se calcula con ventas a crédito y abonos; no se edita. Pasar el límite muestra un aviso y quien vende decide. |
+| Caja | Un cierre por día, con la fecha local (RD-36). Un cierre hecho no se cambia; solo el administrador lo reabre y queda en la auditoría. |
+| Servicios | Sin lote, vencimiento, existencia ni costo. En el reporte de ganancia van aparte. |
+| Impuestos | No hay. El precio registrado ya es el total. |
 
-## 5. Flujo de datos (modelo)
+## 5. Puestos y permisos
 
-Entidades principales (nombres tentativos):
+| Acción | Cajero | Administrador |
+|---|:---:|:---:|
+| Vender al contado y a crédito, recibir abonos, imprimir ticket | Sí | Sí |
+| Dar descuentos, anular ventas, registrar devoluciones | Sí | Sí |
+| Crear productos, cambiar precios | Sí | Sí |
+| Registrar mercadería, hacer ajustes de inventario | Sí | Sí |
+| Abrir y cerrar caja, registrar salidas para gastos | Sí | Sí |
+| Ver alertas, inventario, costo y ganancia | Sí | Sí |
+| Usuarios, configuración de alertas y de la sucursal (días de alerta, cantidad mínima, fondo fijo, ancho del ticket) | No | Sí |
+| Reabrir un cierre | No | Sí |
+| Todos los reportes | Pendiente de confirmar con Moises | Sí |
 
-| Entidad | Campos clave | Nota |
+El cajero ve el resumen de su cierre en la pantalla de caja. Pendiente de confirmar con Moises: qué reportes ve el cajero. La propuesta (sección 4) da todos los reportes al administrador y deja al cajero ver el costo y la ganancia de los productos, como pidió el cliente (C-33), pero no dice si eso incluye el reporte de ganancia u otros. Los bocetos muestran los reportes solo al administrador, y eso queda por confirmar al aprobarlos.
+
+La propuesta no incluye otros puestos, permisos a la medida de cada persona ni entrar con huella, tarjeta o reconocimiento de rostro (propuesta, sección 4).
+
+Además, sin aparecer en las pantallas del cajero y del administrador ni en el manual (plan, Fase 2):
+
+- Un **superadmin** oculto por sucursal, que solo consulta los datos del negocio y maneja herramientas técnicas (respaldo, modo pruebas, migración inicial, paso a uso normal y, al instalar, nombre de la sucursal; plan, Fase 12). La capa de datos le rechaza cualquier cambio a datos del negocio. No deja auditoría (excepción a RD-33 en [`excepciones.md`](excepciones.md)).
+- Un usuario **Soporte técnico** (`soporte`) que no puede iniciar sesión. Es el autor de los arreglos que Moises haga directo en la base y de los movimientos de la migración inicial y del paso a uso normal.
+
+La auditoría registra con usuario y hora cada venta, abono, descuento, cambio de precio, anulación, devolución, ajuste y cierre (RD-33).
+
+## 6. Reportes
+
+| # | Reporte | Qué muestra |
 |---|---|---|
-| Sucursal | id, nombre, activa | 3 filas al inicio. |
-| Usuario | id, nombre, usuario, clave (hash), rol, sucursal (nula = todas) | Un usuario por persona. |
-| Artículo (producto o servicio) | id, **tipo** (producto/servicio), código, nombre, categoría, precio_venta, costo_referencia (opcional en servicios), stock_mínimo, controla_inventario, activo | Una sola tabla para productos y servicios; los servicios llevan `controla_inventario = no`. El catálogo puede ser compartido por las tres sucursales (pregunta 9 del cliente). |
-| Lote | id, producto, **sucursal**, código_lote, fecha_vencimiento, cantidad_inicial, cantidad_actual, costo_unitario | Aquí vive el inventario. |
-| MovimientoInventario | id, lote, tipo (entrada, venta, anulación, ajuste, traslado), cantidad, usuario, fecha, motivo, referencia | Historial completo (kardex). |
-| Venta | id, sucursal, usuario, fecha, total, estado (activa/anulada), cierre | Una por transacción. |
-| VentaDetalle | venta, artículo, lote (vacío en servicios), cantidad (decimal), precio_unitario, costo_unitario (puede ser vacío en servicios), prestado_por (opcional) | Guarda precio y costo **del momento**, para que reportes viejos no cambien. |
-| Pago | venta, método, monto, referencia | Permite pago mixto. |
-| CierreCaja | id, sucursal, fecha, fondo_inicial, esperado por método, contado, diferencia, usuario, estado | Uno por sucursal y día (o turno). |
-| Auditoría | usuario, acción, entidad, fecha, antes/después | Para anulaciones, ajustes y cambios de precio. |
+| 1 | Cierre de caja | Lo vendido por método de pago, los abonos, las salidas de efectivo, el efectivo esperado, el contado y la diferencia. |
+| 2 | Ventas | Ventas del día, del mes o de un rango, separando productos y servicios. |
+| 3 | Ganancia | Lo vendido menos lo que costó, por producto y por período. Los servicios van aparte. |
+| 4 | Cuentas por cobrar | Saldo de cada cliente con crédito, sus compras a crédito y sus abonos. |
+| 5 | Inventario | Existencias de cada producto y su valor en mercadería. |
+| 6 | Por vencer y vencidos | Qué vence pronto y cuánto dinero representa. |
+| 7 | Por acabarse | Qué productos hay que pedir. |
+| 8 | Más vendidos | Lo que más se vende y lo que no se mueve. |
+| 9 | Descuentos y devoluciones | Descuentos dados, quién los dio, devoluciones y precios de servicios cambiados al cobrar. |
+| 10 | Salidas de caja | Efectivo que salió para gastos, con monto y motivo. |
+| 11 | Pérdidas y ajustes | Lo que se rebajó del inventario y por qué motivo. |
 
-**Importante:** el precio y el costo se **copian** al detalle de la venta. Si mañana cambia el precio de un producto, los reportes de ayer no se alteran.
+## 7. Puesta en marcha y aceptación
 
-**Para la sincronización:** todas las tablas usan identificadores únicos (UUID) generados en la sucursal, no autonuméricos, y llevan `sucursal_origen`, fecha de creación y estado de sincronización. Cada sucursal numera sus ventas con su propio prefijo (p. ej. `S1-000123`).
+La instalación es en las 3 sucursales a la vez, en modo pruebas, junto al libro (propuesta, sección 5; plan, sección 7). El sistema se considera entregado cuando pasa al uso normal en las 3 sucursales, con o sin impresora térmica (propuesta, sección 8). La propuesta (5.1) solo pide usar el sistema junto al libro hasta que los cierres de caja cuadren.
 
-## 6. Arquitectura: la decisión del servidor
+No incluye (propuesta, 5.3 y 9): hacer el conteo físico del inventario, que lo hace el personal de cada sucursal, ni capacitar al personal que entre después del arranque.
 
-Esta es la pregunta clave. Hay tres caminos:
+Lista interna de comprobación. No sale de la propuesta ni es condición de entrega; sirve para comprobar el sistema antes del paso al uso normal. En cada sucursal, durante varios días seguidos:
 
-### 6.1 Opciones
-
-| | **A. Cada tienda sola** (sin servidor) | **B. Servidor en línea** | **C. Híbrida** (local + en línea) — **recomendada** |
-|---|---|---|---|
-| Cómo funciona | Programa instalado en la PC de cada tienda con su propia base de datos. | Un sistema web con una base de datos central. Las tiendas entran por navegador. | Cada tienda trabaja local (aunque no haya internet) y sincroniza con un servidor cuando hay conexión. |
-| ¿La oficina ve las 3 tiendas? | **No.** Solo si cada tienda exporta un archivo y alguien lo junta. | **Sí**, en tiempo real. | **Sí**, con algo de retraso. |
-| ¿Necesita internet? | No. | **Sí, siempre**, para vender. | Solo para sincronizar. |
-| Costo mensual (aprox.) | Ninguno. | US$10–40 | US$10–40 |
-| Costo de desarrollo | Bajo. | Medio. | **Alto** (sincronizar sin perder ni duplicar datos es difícil). |
-| Respaldo de datos | Manual, en cada PC. Si la PC se daña, se pierde. | Automático en el servidor. | Automático en el servidor y copia local. |
-| Riesgo principal | Datos aislados; reporte consolidado manual. | Si cae el internet, no se vende. | Complejidad y errores de sincronización. |
-
-```
- OPCIÓN B
- Tienda 1 ─┐
- Tienda 2 ─┼── Internet ──►  Servidor en línea  ◄── Oficina principal
- Tienda 3 ─┘                (sistema + base de datos
-                             + copias automáticas)
-```
-
-### 6.2 Recomendación: híbrida (opción C), con "cada sucursal escribe solo lo suyo"
-
-Tras la llamada con el cliente, el requisito es **centralizado y, a la vez, que cada sucursal trabaje sin internet y sincronice después**. Eso es la opción C, y ya no es "Fase 2": es parte del MVP. En el cuadro de §6.1 la califiqué de costo alto porque sincronizar bases de datos suele ser difícil. Aquí el propio negocio lo simplifica: **cada sucursal tiene su propio inventario, sus propias ventas y su propio cierre**, así que casi nadie escribe los mismos datos que otro.
-
-**Quién escribe qué, y hacia dónde viaja:**
-
-| Dato | Lo escribe | Sincronización | ¿Conflictos? |
-|---|---|---|---|
-| Ventas, pagos, entradas, ajustes, lotes y cierres de la sucursal X | **Solo la sucursal X** | Sucursal → servidor. Solo se **añaden** registros; una anulación es un registro nuevo, no una edición. | **Ninguno posible**: nadie más escribe esos datos. |
-| Catálogo (productos, servicios, precios), usuarios, parámetros de alerta | **Solo la oficina** (administrador) | Servidor → sucursales. La sucursal solo lee. | Solo si dos administradores editan lo mismo a la vez: gana el último cambio. |
-
-**Consecuencias de diseño:**
-
-- Identificadores únicos (UUID) creados en cada sucursal, no autonuméricos (ver §5).
-- En el MVP, las **correcciones** (reabrir un cierre, ajustar inventario) se hacen **en la sucursal** con un usuario administrador, no desde la oficina; así se respeta la regla de que cada sucursal escribe lo suyo.
-- Los **traslados entre sucursales** tocan dos inventarios y rompen la regla. Van después del MVP, modelados como dos registros separados: "envío" (lo escribe la que manda) y "recepción" (lo escribe la que recibe).
-- La oficina ve el stock **tal como estaba en la última sincronización** de cada sucursal. Hay que mostrar esa hora junto a cada una.
-
-**Lo que sí queda delicado** (para hablarlo con el cliente y para tu diseño):
-
-1. **Cuántas computadoras venden en cada sucursal.** Con una sola, la base local vive en esa PC y es simple. Con dos o más que comparten inventario sin internet, hace falta que una PC haga de servidor local en la red de la tienda. Es la pregunta 1 del cliente.
-2. **Lo no sincronizado vive solo en la PC de la sucursal.** Si se daña antes de enviar, se pierde. Mitigación: sincronizar cada pocos minutos cuando haya internet, copia local diaria y un aviso de "hay N ventas sin enviar desde hace más de X horas".
-3. **Reloj de la PC.** Ventas, cierres y vencimientos usan la fecha del equipo; si está mal, salen mal. Compararla con el servidor al sincronizar y avisar si hay diferencia.
-4. **Actualizar el sistema.** Si hay una base local en cada PC, cada actualización con cambios de datos hay que aplicarla en todas, y el servidor debe aceptar versiones viejas por un tiempo. Conviene que la app se actualice sola.
-
-**Cómo construir la parte local** (tu decisión; yo me inclinaría por la primera):
-
-| Opción | A favor | En contra |
-|---|---|---|
-| **App de escritorio** con base local (por ejemplo SQLite) y proceso de sincronización | La más robusta sin internet; los datos no dependen del navegador. | Se instala y actualiza en cada PC; solo en el sistema operativo para el que la hagas. |
-| **Web instalable (PWA)** con almacenamiento del navegador | No hay que instalar; la misma interfaz sirve a sucursales y oficina. | El navegador puede borrar los datos locales (limpiar caché, poco espacio). Con ventas aún sin enviar, es el punto más frágil. |
-| **Escritorio con interfaz web** (por ejemplo Electron o Tauri) | Una sola interfaz para sucursal y oficina, con base local real. | Más piezas que mantener. |
-
-La **oficina** no necesita trabajar sin internet: puede ser una página web que lee la base central.
-
-**Sobre "el servidor es solo la base de datos".** Se puede, pero si cada computadora se conecta directo a la base central por internet, hay que abrir la base a internet y dejar sus credenciales en cada PC: es el punto más débil de seguridad. Recomiendo una **API pequeña** delante de la base, en el **mismo servidor**, de modo que el costo mensual no cambia. Cada sucursal tendría su propio acceso y solo podría enviar datos de su sucursal; eso además hace cumplir la regla de "cada sucursal escribe lo suyo" en el servidor y no solo en la app.
-
-### 6.3 Si el cliente no quiere pagar servidor
-
-Sin servidor central **no hay sincronización**: el modo sin internet pierde sentido porque cada sucursal ya sería local y nada llegaría a la oficina. Quedan dos caminos, ambos con límites claros:
-
-| Camino | Cómo | Límites |
-|---|---|---|
-| **Opción A pura** | Cada tienda con su sistema y su base de datos. Cada mes o cada día exportan un archivo (Excel) y la oficina los junta. | No hay vista consolidada en tiempo real. Los reportes entre tiendas son manuales. |
-| **Una PC como servidor** (la "alternativa" del audio A16) | Una computadora de la oficina o de la sucursal 1 se queda encendida como servidor, con un acceso remoto gratuito (por ejemplo un túnel o VPN privada). | Si se apaga, hay corte de luz o se daña, **ninguna tienda puede trabajar**. Requiere que alguien la mantenga, haga copias de seguridad y la proteja. Es más frágil que pagar US$10–40 al mes. |
-
-Mi consejo es explicarle al cliente que la mensualidad es **más barata que el riesgo de perder los datos de un día de ventas**.
-
-### 6.4 Costos recurrentes de la opción híbrida (aproximados, verificar precios vigentes)
-
-El cliente puede pagarte por **transferencia** y tú contratar y administrar el servidor, sin que ellos necesiten tarjeta de crédito. Si la cuenta del proveedor queda a tu nombre, **ponlo por escrito**: qué incluye la mensualidad, qué pasa si dejas de dar el servicio, y que ellos pueden pedir una copia de sus datos.
-
-| Concepto | Orden de magnitud |
-|---|---|
-| Servidor pequeño (VPS) con la base central y la API de sincronización | US$5–20 al mes |
-| Base de datos administrada con respaldo (solo si no va en el mismo servidor) | US$0–25 al mes |
-| Dominio propio | US$10–20 al año |
-| Copias de seguridad externas | US$0–5 al mes |
-| **Total** | **≈ US$10–40 al mes** |
-
-Para 3 tiendas y un uso modesto, el extremo bajo debería bastar. No incluye tu tarifa de soporte.
-
-## 7. Stack técnico sugerido (a confirmar según lo que domines)
-
-| Capa | Sugerencia | Por qué |
-|---|---|---|
-| Sucursales | **App con base de datos local** (ver §6.2 para las tres variantes) | Debe vender sin internet. |
-| Oficina | Página web que lee la base central | No necesita funcionar sin internet; se abre desde cualquier navegador. |
-| Servidor | **API de sincronización + base de datos central** en el mismo servidor | Autentica a cada sucursal y evita exponer la base a internet. |
-| Lenguaje | ASP.NET Core 8 (C#) *o* Node.js con TypeScript | Si ya trabajas en .NET, ASP.NET Core te evita aprender otra pila. |
-| Base de datos | Local: **SQLite**. Central: **PostgreSQL** | Gratis, baratas de hospedar. SQL Server solo si ya cuentas con licencia; local y central deben poder intercambiar los mismos datos. |
-| Interfaz | Con una librería de componentes (para "que se mire bien" sin diseñar desde cero) | Prioridad: pocas pantallas, botones grandes, rojo/amarillo/verde claro. |
-| Reportes | Pantalla + exportación a PDF y Excel | Es lo que se pide con más frecuencia. |
-| Respaldo | Servidor: copia automática diaria, retención de 30 días. Sucursal: copia local diaria. | El dato más valioso del cliente son sus ventas e inventario, y lo no sincronizado solo existe en la PC. |
-| Impresión | **No hay.** Comprobante interno opcional más adelante. | El cliente no imprime nada. |
-
-## 8. Pantallas principales (para validar con el cliente antes de programar)
-
-1. **Inicio / panel de alertas:** ventas de hoy, por vencer (rojo/amarillo), stock bajo.
-2. **Vender:** buscador grande para productos y servicios, lista de la venta, total, botones de efectivo/transferencia/tarjeta. Un indicador fijo de **conexión y de ventas pendientes de enviar**.
-3. **Inventario:** tabla con filtros y colores por vencimiento.
-4. **Entrada de mercadería:** formulario corto (producto, cantidad, lote, vencimiento, costo).
-5. **Cierre de caja:** resumen del día, cuadro de efectivo contado y diferencia.
-6. **Reportes:** elegir reporte, rango de fechas, sucursal, exportar.
-7. **Administración:** productos y servicios, usuarios, sucursales, parámetros de alertas.
-
-Recomiendo hacer **bocetos de las pantallas 2, 3 y 5** y mostrárselos antes de escribir código; es lo que más reduce retrabajo.
-
-## 9. Roles y permisos (propuesta)
-
-| Acción | Cajero | Encargado de tienda | Administrador / oficina |
-|---|:---:|:---:|:---:|
-| Vender | ✔ | ✔ | ✔ |
-| Ver alertas e inventario de su tienda | ✔ | ✔ | ✔ |
-| Registrar entradas de mercadería | ✘ | ✔ | ✔ |
-| Anular una venta (con motivo) | ✘ | ✔ | ✔ |
-| Ajustar inventario (con motivo) | ✘ | ✔ | ✔ |
-| Ver costos y utilidad | ✘ | a definir | ✔ |
-| Cerrar caja | ✘ | ✔ | ✔ |
-| Reabrir un cierre | ✘ | ✘ | ✔ |
-| Crear/editar productos y precios | ✘ | a definir | ✔ |
-| Ver otras sucursales y el consolidado | ✘ | ✘ | ✔ |
-| Gestionar usuarios | ✘ | ✘ | ✔ |
-
-## 10. Reportes propuestos
-
-| # | Reporte | Para qué |
-|---|---|---|
-| 1 | **Cierre de caja** (por sucursal y día) | Cuadre: ventas por método, esperado vs contado, diferencia, anulaciones. |
-| 2 | **Ventas del día / mes / rango** | Total vendido, número de ventas, ticket promedio, por método de pago, **separando productos y servicios**. *(R-19.)* |
-| 3 | **Utilidad** | Ventas − costo de lo vendido, y margen %, por sucursal, artículo y período. Los servicios sin costo salen como "sin costo registrado". |
-| 4 | **Inventario actual** | Existencias por producto/lote y su valor a costo y a precio de venta. |
-| 5 | **Por vencer y vencidos** | Qué lotes vencen pronto y cuánto dinero hay en riesgo. |
-| 6 | **Stock bajo / por reponer** | Qué pedir. |
-| 7 | **Más vendidos y sin movimiento** | Qué rota y qué se queda parado. |
-| 8 | **Mermas y ajustes** | Cuánto se pierde y por qué motivo. |
-| 9 | **Comparativo entre sucursales** | Para la oficina. |
-| 10 | **Kardex por producto** | Todos los movimientos de un producto. |
-
-Si el cliente quiere "valor neto" restando gastos, hace falta además un módulo de **gastos** (después del MVP).
-
-## 11. Plan por fases y estimación
-
-> Estimación gruesa (±40 %), para **una persona a tiempo completo**. A medio tiempo, duplica el calendario. Se afina cuando haya respuestas.
-
-| Fase | Contenido | Duración aprox. |
-|---|---|---|
-| **0. Descubrimiento y diseño** | Respuestas del cliente, bocetos de pantallas, modelo de datos, decisión del servidor. | 1–1.5 semanas |
-| **1. MVP local de una sucursal** | Acceso, productos **y servicios**, entradas con lote/vencimiento, inventario, alertas, punto de venta, caja y cierre, reporte diario. Todo sobre la base **local**, ya pensada para sincronizar (UUID, solo-añadir). | 4.5–5.5 semanas |
-| **2. Servidor central y sincronización** | API y base central, envío/recepción de cambios, "última sincronización", 3 sucursales, vista de oficina, pruebas de desconexión y reconexión, copias de seguridad. | 4–6 semanas |
-| **3. Reportes y consolidado** | Reportes mensuales, utilidad, comparativo entre sucursales, exportar PDF/Excel. | 1.5–2 semanas |
-| **4. Piloto y arranque** | Una sucursal de prueba, carga del inventario inicial, ajustes, capacitación, luego las otras dos. | 2–3 semanas |
-| **Total** | | **≈ 13–17 semanas** |
-| **5. Mejoras opcionales** | Traslados, proveedores/compras, gastos, ficha de cliente y mascota, notificaciones, vista de celular. | Según lo que se elija |
-
-Antes del requisito de trabajar sin internet estimé 9–12 semanas; la sincronización es lo que lo sube.
-
-**Qué hace crecer esta estimación:** varias computadoras vendiendo a la vez en una misma sucursal sin internet, ventas a crédito, productos que se venden por fracción y por caja a la vez, requisitos de registro de medicamentos veterinarios, y una carga de inventario inicial que venga desordenada.
-
-## 12. Riesgos y cómo se mitigan
-
-| Riesgo | Efecto | Mitigación |
-|---|---|---|
-| Internet inestable en una tienda | Se puede vender (modo sin internet), pero la oficina ve datos viejos de esa sucursal. | Mostrar "última sincronización" por sucursal y avisar si pasan horas sin enviar. |
-| Sincronización con errores (duplicados, ventas que no llegan) | Reportes de oficina que no coinciden con lo vendido. | Registros solo-añadir con UUID, envío repetible sin duplicar, pruebas de desconexión y reconexión, y una pantalla que compare lo local con lo del servidor. |
-| PC de la sucursal se daña con ventas sin enviar | Se pierden esas ventas. | Sincronizar cada pocos minutos, copia local diaria, y aviso de pendientes. |
-| Reloj de la PC mal puesto | Cierres y alertas de vencimiento errados. | Compararlo con el servidor al sincronizar y avisar. |
-| Dos o más PCs vendiendo en la misma sucursal sin internet | Inventario local distinto en cada una. | Preguntarlo al cliente (pregunta 1); si ocurre, una PC hace de servidor local de la sucursal. |
-| El personal sigue usando el libro | Inventario y cierre no cuadran. | Capacitación, piloto en una tienda, y no apagar el libro hasta que el cierre cuadre varios días. |
-| Carga inicial de inventario incompleta | Alertas y reportes dan datos falsos. | Plantilla de Excel, validación al importar, conteo físico antes del arranque. |
-| Alguien trata el sistema como si fuera un documento fiscal | Problema para el cliente. | El sistema no imprime ni numera documentos fiscales. Si algún día se agrega un comprobante, rotularlo "interno, no válido como factura". |
-| Medicamentos veterinarios con requisitos de registro o control | Incumplimiento. | Preguntar al cliente (pregunta 11); no asumir. |
-| Servicios sin costo distorsionan la utilidad | Ganancia inflada. | Mostrar "sin costo registrado" y no mezclarlos con el margen de productos. |
-| Pérdida de datos | Pérdida de ventas del día. | Copias automáticas diarias y una prueba de restauración antes del arranque. |
-| Alcance que crece ("ya que estamos…") | Retraso y sobrecosto. | Este documento fija el MVP; todo lo demás va después del MVP con su propia cotización. |
-| Cliente no define quién decide | Cambios constantes. | Nombrar un contacto único que apruebe bocetos y entregas. |
-
-## 13. Criterios de aceptación del MVP
-
-El cliente acepta el MVP cuando, en la tienda piloto, durante **al menos 5 días seguidos**:
-
-1. Todas las ventas se registraron en el sistema y el **cierre de caja cuadró** (efectivo esperado = contado, o la diferencia quedó explicada).
-2. Un lote con vencimiento cercano **aparece en rojo** y el sistema vendió primero el lote que vence antes.
-3. Una venta anulada **devolvió** las unidades al inventario.
-4. El total vendido del día y del mes coincide con el libro manual de esos mismos días.
-5. Un usuario de otra sucursal **no puede ver** esta tienda; el administrador sí.
-6. Se restauró una copia de seguridad en una prueba.
-7. Se **cortó el internet de la sucursal por una hora**, se vendió con normalidad, y al volver la conexión las ventas **aparecieron una sola vez** en la oficina y el cierre coincidió.
-8. Una venta con un **servicio y un producto** descontó solo el producto, y los reportes mostraron cada uno por separado.
-
-## 14. Siguientes pasos
-
-1. Enviar al cliente `04_resumen_y_preguntas_cliente.md` y pedirle las respuestas marcadas con ★ primero.
-2. Con las respuestas (sobre todo cuántas PCs por sucursal y cómo es el internet), confirmar el diseño híbrido y cerrar el alcance del MVP.
-3. Hacer bocetos de las pantallas de vender, inventario y cierre, y validarlos.
-4. Cotizar con la estimación de §11 y tu tarifa.
-5. Empezar la Fase 1 en este repositorio.
+1. Todas las ventas se registraron en la app y el cierre cuadró con el libro, o la diferencia quedó explicada.
+2. Un lote cercano a vencer aparece en amarillo o rojo y la app vendió primero el lote que vence antes.
+3. Una venta anulada devolvió los productos al inventario y, si era a crédito, bajó el saldo del cliente.
+4. Una venta con un servicio y un producto rebajó solo el producto, y los reportes mostraron cada uno por separado.
+5. Un abono se restó del saldo del cliente y se sumó al cierre del día.
+6. Los totales del día y del mes de los reportes coinciden con el libro.

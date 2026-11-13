@@ -1,5 +1,7 @@
 # Sistema de ventas e inventario para sus sucursales: resumen y preguntas
 
+> **Documento histórico**, anterior a la propuesta final. Describe un servidor central con sincronización que ya no forma parte del sistema. El alcance vigente está en [`03_propuesta.md`](03_propuesta.md) y en [`06_plan_fases.md`](06_plan_fases.md).
+
 Este documento junta lo que entendimos de lo que necesitan, cómo se les puede resolver y lo que necesitamos que nos confirmen para empezar. Si algo de lo que dice aquí no es así, corríjanlo.
 
 ---

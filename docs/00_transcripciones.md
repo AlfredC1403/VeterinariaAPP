@@ -1,5 +1,7 @@
 # Transcripciones de los audios
 
+> **Documento histórico**, anterior a la propuesta final. Algunos pedidos de los audios, como ver todas las sucursales desde la oficina, ya no forman parte del sistema (ver la columna Estado de [`01_resumen_requerimientos.md`](01_resumen_requerimientos.md)). El alcance vigente está en [`03_propuesta.md`](03_propuesta.md) y en [`06_plan_fases.md`](06_plan_fases.md).
+
 Son **transcripciones automáticas** (modelo Whisper, ejecutado localmente), no escritas por una persona. Solo se arregló la puntuación y se unieron los trozos; el contenido no se alteró. Los pasajes dudosos están marcados con **[¿?]** y listados al final.
 
 - Audios: `AUD-20261104-WA0012` a `WA0017` (WhatsApp, 4 min 27 s en total).
