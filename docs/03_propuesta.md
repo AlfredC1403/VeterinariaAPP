@@ -63,9 +63,9 @@ Fuera de alcance: factura fiscal y SAR, contabilidad, planilla, tienda en línea
 | Ver alertas, inventario, costo y ganancia | Sí | Sí |
 | Usuarios, configuración de alertas y de la sucursal (días de alerta, cantidad mínima, fondo fijo, ancho del ticket) | No | Sí |
 | Reabrir un cierre | No | Sí |
-| Todos los reportes | Pendiente de confirmar con Moises | Sí |
+| Los 11 reportes de su sucursal, incluidos costo, ganancia y movimientos | Sí | Sí |
 
-El cajero ve el resumen de su cierre en la pantalla de caja. Pendiente de confirmar con Moises: qué reportes ve el cajero. La propuesta (sección 4) da todos los reportes al administrador y deja al cajero ver el costo y la ganancia de los productos, como pidió el cliente (C-33), pero no dice si eso incluye el reporte de ganancia u otros. Los bocetos muestran los reportes solo al administrador, y eso queda por confirmar al aprobarlos.
+El cajero ve los reportes de su sucursal, que son los únicos que hay en esa computadora (decisión 12 del plan). La propuesta (sección 4) ya le deja ver el costo y la ganancia de los productos (C-33).
 
 La propuesta no incluye otros puestos, permisos a la medida de cada persona ni entrar con huella, tarjeta o reconocimiento de rostro (propuesta, sección 4).
 

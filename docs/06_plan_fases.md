@@ -374,7 +374,7 @@ Ayudas: "Ticket de venta", "Reimprimir un ticket", "Configurar la impresora".
 
 **Objetivo:** los 11 reportes de la propuesta, que cuadran con las ventas.
 
-Incluye: cierre de caja, ventas (productos y servicios separados), ganancia (servicios aparte, sin costo), cuentas por cobrar, inventario con su valor, por vencer y vencidos, por acabarse, más vendidos y sin movimiento, descuentos y devoluciones (con precios de servicio cambiados), salidas de caja, pérdidas y ajustes. Por día, mes o rango, en tablas con paginación, con descarga en PDF y Excel. Las anulaciones se ven en los reportes (RD-27).
+Los ven el cajero y el administrador (decisión 12). Incluye: cierre de caja, ventas (productos y servicios separados), ganancia (servicios aparte, sin costo), cuentas por cobrar, inventario con su valor, por vencer y vencidos, por acabarse, más vendidos y sin movimiento, descuentos y devoluciones (con precios de servicio cambiados), salidas de caja, pérdidas y ajustes. Por día, mes o rango, en tablas con paginación, con descarga en PDF y Excel. Las anulaciones se ven en los reportes (RD-27).
 
 Pruebas integrales: con un conjunto fijo de datos de prueba, cada reporte da exactamente los totales calculados a mano; el total de ventas del reporte coincide con el de los cierres de los mismos días; el PDF y el Excel tienen las mismas cifras que la pantalla; la ganancia usa el costo del lote del que salió cada unidad.
 
@@ -507,7 +507,7 @@ El modo pruebas no se ve en pantallas ni en el manual; solo lo ve el superadmin.
 | 1 | Respaldo en la nube | Acordado con el cliente. Cifrado, administrado por Moises, invisible en la app y en el manual. Restaurar se cobra aparte. Errores solo en el log. |
 | 2 | Tecnología | Electron. Base de datos: SQLite en WAL, confirmada con la prueba de la sección 2. |
 | 3 | Reglas | Se registran las excepciones a RD-31 y RD-33 y el cambio a RD-34. También quedan registradas las de RD-10 (sección 5) y RD-23 (Fase 1), que salen de este mismo plan. |
-| 4 | Usuarios | Tres por sucursal: cajero, administrador y superadmin oculto, sin auditoría ni logs. El superadmin solo consulta y maneja herramientas técnicas; no puede tocar los datos del negocio. Los arreglos de Moises se hacen directo en la base a nombre de Soporte técnico. |
+| 4 | Usuarios | Tres por sucursal: cajero, administrador y superadmin oculto, sin auditoría. Sus errores sí van a `error_log` (RD-35). El superadmin solo consulta y maneja herramientas técnicas; no puede tocar los datos del negocio. Los arreglos de Moises se hacen directo en la base a nombre de Soporte técnico. |
 | 5 | Actualizaciones | Sin actualización automática. Moises entrega el instalador y el cliente lo ejecuta; actualiza sin tocar datos. Fase propia (12). |
 | 6 | Ticket | Configurable de 58 a 80 mm, 80 mm por defecto. |
 | 7 | Impuestos | No se ponen ni se calculan. El precio que se registra ya es el total. Ni el cuestionario de 35 preguntas ni las respuestas de Miguel hablan del ISV. La propuesta final (2.2) sí menciona una opción de impuestos apagada; se quita por decisión de Moises. |
@@ -515,6 +515,7 @@ El modo pruebas no se ve en pantallas ni en el manual; solo lo ve el superadmin.
 | 9 | Vender sin caja | No se puede. La primera venta del día pide abrir caja con el fondo fijo ya escrito. |
 | 10 | Etapa de prueba | Modo pruebas que conserva todo; al pasar al uso normal se decide con Miguel, probablemente conservar solo el inventario (sección 7). |
 | 11 | Firma del instalador | Sin certificado por ahora. Se acepta el aviso de Windows SmartScreen ("Más información" y "Ejecutar de todas formas"); la guía técnica de instalación lo explica paso a paso. |
+| 12 | Reportes del cajero | El cajero ve los 11 reportes de su sucursal, con costo, ganancia y movimientos, igual que el administrador. Lo que solo hace el administrador: usuarios, configuración y reabrir cierres. (2026-11-12) |
 
 ### Abiertas
 
