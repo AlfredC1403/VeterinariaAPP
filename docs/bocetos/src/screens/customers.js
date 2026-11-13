@@ -6,10 +6,10 @@ import { field, textInput } from '../../../../inventario-temporal/public/js/ui/f
 import { centsToPlain, parseMoney } from '../../../../inventario-temporal/public/js/shared/money.js';
 import { normalizeText } from '../../../../inventario-temporal/public/js/shared/text.js';
 import { creditPayments, customers, sales, settings } from '../data.js';
-import { customerBalance, customerById, listState, saleTotal, store } from '../store.js';
-import { openCash, registerCreditPayment } from '../actions.js';
+import { customerBalance, customerById, listState, saleCredit, saleTotal, store } from '../store.js';
+import { CASH_CLOSED, openCash, registerCreditPayment } from '../actions.js';
 import { createPaymentsEditor } from '../payments.js';
-import { emptyState, money, pageHead, pagedTable, summaryRow } from '../ui.js';
+import { emptyState, focusSubmit, money, pageHead, pagedTable, summaryRow } from '../ui.js';
 
 function customerModal(customer, onDone) {
   const name = textInput({ value: customer?.name ?? '', maxlength: 80 });
@@ -94,7 +94,7 @@ export function renderCustomers(container, { refresh }) {
   container.replaceChildren(
     pageHead(
       'Clientes con crédito',
-      'Saldo de cada cliente: ventas a crédito menos abonos.',
+      'Saldo de cada cliente: ventas a crédito menos abonos y devoluciones.',
       h('button', { type: 'button', class: 'btn btn-primary', onclick: () => customerModal(null, refresh) }, 'Cliente nuevo'),
     ),
     h(
@@ -121,7 +121,7 @@ function paymentModal(customer, refresh) {
         if (!list) return false;
         const amount = list.reduce((sum, p) => sum + p.amount, 0);
         if (amount === 0) {
-          modal.setFormError('Ingresar el monto del abono.');
+          payments.setAmountError('Ingresar el monto del abono.');
           return false;
         }
         if (amount > balance) {
@@ -134,9 +134,9 @@ function paymentModal(customer, refresh) {
       },
     }) && payments.focus();
   if (store.cash.closed) {
-    toast('La caja de hoy ya se cerró. Solo el administrador la puede reabrir.', { type: 'error' });
+    toast(CASH_CLOSED, { type: 'error' });
   } else if (!store.cash.open) {
-    openModal({
+    const modal = openModal({
       title: 'Abrir caja',
       size: 'sm',
       body: h(
@@ -152,6 +152,7 @@ function paymentModal(customer, refresh) {
         setTimeout(go);
       },
     });
+    focusSubmit(modal);
   } else go();
 }
 
@@ -170,7 +171,7 @@ export function renderCustomer(container, { params, refresh }) {
   }
   const balance = customerBalance(customer.id);
   const creditSales = sales.filter((s) => s.customerId === customer.id).sort((a, b) => b.at.localeCompare(a.at));
-  const abonos = creditPayments.filter((p) => p.customerId === customer.id).sort((a, b) => b.at.localeCompare(a.at));
+  const customerPayments = creditPayments.filter((p) => p.customerId === customer.id).sort((a, b) => b.at.localeCompare(a.at));
   container.replaceChildren(
     h('p', {}, h('a', { href: '#/clientes' }, 'Volver a clientes')),
     pageHead(
@@ -211,7 +212,8 @@ export function renderCustomer(container, { params, refresh }) {
           {
             label: 'A crédito',
             num: true,
-            render: (s) => (s.status === 'anulada' ? h('span', { class: 'chip chip-expired' }, 'Anulada') : money(s.credit)),
+            // Lo que queda a crédito después de las devoluciones, que es lo que suma al saldo.
+            render: (s) => (s.status === 'anulada' ? h('span', { class: 'chip chip-expired' }, 'Anulada') : money(saleCredit(s))),
           },
         ],
       }),
@@ -223,7 +225,7 @@ export function renderCustomer(container, { params, refresh }) {
       pagedTable({
         state: listState(`cliente-${customer.id}-abonos`),
         caption: 'Abonos',
-        rows: abonos,
+        rows: customerPayments,
         empty: emptyState('Sin abonos todavía.'),
         columns: [
           { label: 'Fecha', render: (p) => p.at },

@@ -1,5 +1,6 @@
 // Inicio: alertas de la propuesta (2.5) y estado de la caja del día.
 import { h } from '../../../../inventario-temporal/public/js/ui/dom.js';
+import { formatQuantity } from '../../../../inventario-temporal/public/js/shared/format.js';
 import { icon } from '../icons.js';
 import { TODAY, items, settings } from '../data.js';
 import { listState, store } from '../store.js';
@@ -8,7 +9,8 @@ import { lotStatus, money, pageHead, stockOf, summaryRow } from '../ui.js';
 // Cuenta productos por estado; un producto con lotes en dos estados cuenta en los dos.
 export function alertCounts() {
   const counts = { expired: 0, red: 0, yellow: 0, low: 0 };
-  for (const item of items.filter((i) => i.kind === 'product')) {
+  // Un producto desactivado no sale en la lista de Inventario que abre cada alerta, así que tampoco cuenta aquí.
+  for (const item of items.filter((i) => i.kind === 'product' && i.active !== false)) {
     const states = new Set(item.lots.filter((l) => l.qty > 0 && l.expiresOn).map(lotStatus));
     for (const s of ['expired', 'red', 'yellow']) if (states.has(s)) counts[s] += 1;
     if (stockOf(item) <= settings.minQty) counts.low += 1;
@@ -73,7 +75,7 @@ export function renderHome(container) {
         alertItem(c.expired, 'con lotes vencidos', 'expired', 'expired'),
         alertItem(c.red, `vencen en ${settings.redDays} días o menos`, 'red', 'expiring'),
         alertItem(c.yellow, `vencen en ${settings.redDays + 1} a ${settings.yellowDays} días`, 'yellow', 'expiring'),
-        alertItem(c.low, `por acabarse, ${settings.minQty / 1000} o menos`, 'low', 'low'),
+        alertItem(c.low, `por acabarse, ${formatQuantity(settings.minQty)} o menos`, 'low', 'low'),
       ),
     ),
     cashPanel,

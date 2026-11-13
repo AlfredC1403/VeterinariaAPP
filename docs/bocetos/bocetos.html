@@ -2385,6 +2385,11 @@ kbd {
   }
 }
 
+/* Un nombre largo sin espacios no debe ensanchar la tabla ni sacar de la vista las columnas de precio y acciones. */
+td .cell-title {
+  overflow-wrap: anywhere;
+}
+
     </style>
   </head>
   <body>
@@ -2436,6 +2441,7 @@ return { h, append, clear, uid };
 // inventario-temporal/public/js/ui/brand.js
 const __m1 = (() => {
 const { h } = __m0;
+
 
 // Logo oficial del cliente. El nombre ya está dibujado en él, así que no va texto aparte. Origen en docs/marca.
 function brandMark() {
@@ -2656,6 +2662,7 @@ const __m5 = (() => {
 const { icon: baseIcon } = __m4;
 // Iconos que la web temporal no tiene. Trazos de Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.
 
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const EXTRA = {
   sell: [
@@ -2834,6 +2841,7 @@ const __m8 = (() => {
 const { withoutThousands } = __m7;
 // Cantidades en milésimas enteras (1 libra = 1000) para no usar decimales flotantes.
 
+
 const QUANTITY_SCALE = 1000;
 const QUANTITY_PATTERN = /^(\d{1,11})(?:\.(\d{1,3}))?$/;
 
@@ -2887,6 +2895,7 @@ return { QUANTITY_SCALE, parseQuantity, quantityFromDb, quantityToDb };
 const __m9 = (() => {
 const { QUANTITY_SCALE } = __m8;
 // Única fuente de formato para moneda, fechas, horas y cantidades (RD-25).
+
 
 const DEFAULT_TIME_ZONE = 'America/Tegucigalpa';
 
@@ -2990,6 +2999,7 @@ const { addDays, fromIso, toIso } = __m6;
 const { todayLocal } = __m9;
 // Datos de ejemplo de los bocetos. Ninguno es del cliente: sirven para ver cómo se llena cada pantalla.
 // Dinero en centavos y cantidades en milésimas de la unidad base, igual que en la app (RD-26).
+
 
 
 const TODAY = todayLocal();
@@ -3213,7 +3223,7 @@ const cashWithdrawals = [{ at: at(-1, '09:05'), amount: 15000, reason: 'Agua pur
 const adjustments = [{ at: at(-2, '17:30'), itemId: 'p9', reason: 'Dañado', qty: 1000, cost: 9000, user: users.cajero }];
 
 const closings = [
-  { date: inDays(-2), expected: 290000, counted: 290000, user: users.cajero, reopened: false },
+  { date: inDays(-2), expected: 270000, counted: 270000, user: users.cajero, reopened: false },
   { date: inDays(-1), expected: 145000, counted: 140000, user: users.cajero, reopened: false },
 ];
 
@@ -3225,12 +3235,12 @@ const __m11 = (() => {
 const { TODAY, cashWithdrawals, creditPayments, customers, sales } = __m10;
 // Estado de los bocetos mientras la página está abierta. Nada se guarda: al recargar vuelven los datos de ejemplo.
 
+
 const store = {
   role: 'cajero',
   // La caja del día empieza cerrada para mostrar que la primera venta pide abrirla.
   cash: { open: false, openedAt: null, fund: 0, closed: false, counted: null },
   cart: [],
-  returnsToday: 0,
   nextSale: 124,
   // Página, tamaño y filtros de cada lista, para conservarlos al volver de un detalle (RD-19).
   lists: {},
@@ -3250,8 +3260,52 @@ function lineTotal(line) {
   return Math.round((line.price * line.qty) / 1000) - line.discount;
 }
 
+// Parte de cada línea en el descuento al total, proporcional a su total. El residuo del redondeo va a las líneas de
+// mayor fracción, para que las partes sumen exacto el descuento y una devolución completa devuelva lo cobrado.
+function discountShares(sale) {
+  const totals = sale.lines.map(lineTotal);
+  const base = totals.reduce((a, b) => a + b, 0);
+  const discount = sale.totalDiscount ?? 0;
+  if (!discount || !base) return totals.map(() => 0);
+  const shares = totals.map((t) => Math.floor((discount * t) / base));
+  let left = discount - shares.reduce((a, b) => a + b, 0);
+  const order = totals.map((t, i) => [(discount * t) % base, i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+  for (const [, i] of order) {
+    if (left === 0) break;
+    shares[i] += 1;
+    left -= 1;
+  }
+  return shares;
+}
+
+// Lo que el cliente pagó por cada línea: su total menos su parte del descuento al total.
+function lineNet(sale, index) {
+  return lineTotal(sale.lines[index]) - discountShares(sale)[index];
+}
+
+// Monto a devolver por `qty` más de la línea. Se calcula como diferencia de acumulados para que varias devoluciones
+// parciales sumen lo mismo que una sola.
+function refundFor(sale, index, qty) {
+  const line = sale.lines[index];
+  const net = lineNet(sale, index);
+  const done = line.returned ?? 0;
+  return Math.round((net * (done + qty)) / line.qty) - Math.round((net * done) / line.qty);
+}
+
+const returnedAmount = (sale) => (sale.returns ?? []).reduce((sum, r) => sum + r.amount, 0);
+
+// Lo que queda debiendo de la venta: el crédito menos lo que las devoluciones ya le rebajaron.
+function saleCredit(sale) {
+  return sale.credit - (sale.returns ?? []).reduce((sum, r) => sum + (r.toCredit ?? 0), 0);
+}
+
+// Un descuento por porcentaje guarda la tasa en centésimas de punto, para recalcularlo si cambia la cantidad o el precio.
+function discountFor(base, rate, fixed) {
+  return rate === null || rate === undefined ? Math.min(fixed, base) : Math.round((base * rate) / 10000);
+}
+
 function customerBalance(customerId) {
-  const bought = sales.filter((s) => s.customerId === customerId && s.status === 'activa').reduce((sum, s) => sum + s.credit, 0);
+  const bought = sales.filter((s) => s.customerId === customerId && s.status === 'activa').reduce((sum, s) => sum + saleCredit(s), 0);
   const paid = creditPayments.filter((p) => p.customerId === customerId).reduce((sum, p) => sum + p.amount, 0);
   return bought - paid;
 }
@@ -3274,18 +3328,24 @@ function cashSummary() {
   for (const cp of creditPayments.filter((x) => x.at.startsWith(TODAY))) {
     for (const p of cp.payments) credit[p.method] += p.amount;
   }
-  const returns = store.returnsToday;
+  // Una venta con devoluciones no se puede anular, así que basta con las devoluciones de hoy en ventas activas.
+  const returns = sales
+    .filter((s) => s.status === 'activa')
+    .flatMap((s) => s.returns ?? [])
+    .filter((r) => r.at.startsWith(TODAY))
+    .reduce((sum, r) => sum + r.cash, 0);
   const withdrawals = cashWithdrawals.filter((w) => w.at.startsWith(TODAY)).reduce((sum, w) => sum + w.amount, 0);
   const expected = store.cash.fund + byMethod.Efectivo + credit.Efectivo - returns - withdrawals;
   return { byMethod, credit, returns, withdrawals, expected };
 }
 
-return { store, listState, saleTotal, lineTotal, customerBalance, customerById, todaySales, cashSummary };
+return { store, listState, saleTotal, lineTotal, discountShares, lineNet, refundFor, returnedAmount, saleCredit, discountFor, customerBalance, customerById, todaySales, cashSummary };
 })();
 
 // inventario-temporal/public/js/ui/toast.js
 const __m12 = (() => {
 const { h } = __m0;
+
 
 let region;
 
@@ -3342,6 +3402,7 @@ return { moveToastsInto, moveToastsOut, clearToasts, dismissToast, toast };
 const __m13 = (() => {
 const { h, uid } = __m0;
 const { moveToastsInto, moveToastsOut } = __m12;
+
 
 
 let current = null;
@@ -3545,6 +3606,7 @@ return { popoverShift, popoverSide };
 const __m15 = (() => {
 const { popoverShift, popoverSide } = __m14;
 
+
 // Desplegable de los controles propios (select y calendario): se abre junto a `root`,
 // no se sale de la pantalla y se cierra al hacer clic afuera.
 function createPopover({ root, popup, onOutside }) {
@@ -3615,6 +3677,7 @@ const __m16 = (() => {
 const { clear, h, uid } = __m0;
 const { normalizeText } = __m3;
 const { createPopover } = __m15;
+
 
 
 
@@ -3889,6 +3952,7 @@ const { PAGE_SIZES } = __m17;
 
 
 
+
 // Paginación con tamaños 10, 25 y 50 (RD-19).
 function pagination({ total, page, pageSize, pages, onChange }) {
   const size = createSelect({
@@ -3978,7 +4042,9 @@ const { TODAY, items, settings } = __m10;
 
 
 
+
 const money = (cents) => formatMoney(cents);
+const ZERO_PRICE = 'El precio tiene que ser mayor que 0.';
 const qty = (milli, unit) => formatQuantityWithUnit(milli, unit);
 
 function pageHead(title, subtitle, ...buttons) {
@@ -3995,11 +4061,13 @@ function itemById(id) {
   return items.find((i) => i.id === id);
 }
 
-// Se vende por fracción la unidad base de un producto marcado así: libras de un saco, pastillas de una caja.
+// Un producto marcado así se maneja por fracción de su unidad base: libras de un saco, pastillas de una caja.
+const baseAllowsFraction = (item) => item.kind !== 'service' && (item.fraction ?? ['libra', 'pastilla'].includes(item.baseUnit));
+
+// Se vende por fracción solo la unidad base; una caja o un saco van enteros.
 function allowsFraction(item, unitKey) {
-  if (item.kind === 'service') return false;
-  const unit = item.saleUnits.find((u) => u.key === unitKey);
-  return unit?.factor === 1000 && (item.fraction ?? ['libra', 'pastilla'].includes(item.baseUnit));
+  const unit = item.kind === 'service' ? null : item.saleUnits.find((u) => u.key === unitKey);
+  return unit?.factor === 1000 && baseAllowsFraction(item);
 }
 
 function stockOf(item) {
@@ -4095,6 +4163,9 @@ function pagedTable({ state, rows, empty, ...table }) {
   return holder;
 }
 
+// Un aviso sin campos enfocaría Cancelar: se enfoca la acción para seguir solo con Enter (RD-24).
+const focusSubmit = (modal) => modal?.root.querySelector('button[type="submit"]')?.focus();
+
 function emptyState(text, action) {
   return h('div', { class: 'state' }, h('p', {}, text), action ?? null);
 }
@@ -4109,7 +4180,7 @@ function sketchNote(text) {
   return h('p', { class: 'sketch-note' }, text);
 }
 
-return { money, qty, pageHead, itemById, allowsFraction, stockOf, lotStatus, itemExpiry, expiryChip, stockChip, dataTable, pagedTable, emptyState, summaryRow, sketchNote };
+return { money, ZERO_PRICE, qty, pageHead, itemById, baseAllowsFraction, allowsFraction, stockOf, lotStatus, itemExpiry, expiryChip, stockChip, dataTable, pagedTable, focusSubmit, emptyState, summaryRow, sketchNote };
 })();
 
 // docs/bocetos/src/help.js
@@ -4119,6 +4190,7 @@ const { openModal } = __m13;
 const { pageHead } = __m20;
 // Ayuda de los bocetos: el botón de cada pantalla abre su página, y la sección Ayuda muestra el índice del manual.
 // Es la estructura que tendrá el manual de la app (propuesta 2.9); el texto completo se escribe en cada fase.
+
 
 
 
@@ -4150,7 +4222,11 @@ const PAGES = {
       'Faltan L 0.00 para completar el total.',
       'El efectivo recibido no alcanza: faltan L 0.00.',
       'Seleccionar el cliente que lleva la venta a crédito.',
-      'Con esta venta el saldo queda arriba del límite. Se puede continuar si quien vende lo decide.',
+      'Con esta venta el saldo queda en L 0.00, arriba del límite de L 0.00. Se puede continuar si quien vende lo decide.',
+      'El descuento tiene que ser mayor que 0.',
+      'El porcentaje tiene que ser un número mayor que 0 y hasta 100, con hasta 2 decimales.',
+      'El precio tiene que ser mayor que 0.',
+      'La caja de hoy ya se cerró. Solo el administrador la puede reabrir.',
     ],
     shortcuts: true,
     capture: 'Pantalla de venta con dos productos y un servicio agregados',
@@ -4162,9 +4238,16 @@ const PAGES = {
       'Escribir el número o elegir la fecha.',
       'Tocar la venta para abrir su detalle.',
       'Elegir Reimprimir ticket, Registrar devolución o Anular venta.',
+      'La devolución devuelve lo cobrado por esos productos, con su parte del descuento. En una venta a crédito rebaja primero lo que el cliente debe de esa venta, y solo el resto sale de la caja.',
+      'Una venta que ya tiene una devolución no se puede anular. Con la caja de hoy cerrada no se puede devolver ni anular.',
     ],
     fields: ['Motivo, al anular o devolver'],
-    messages: ['Ingresar el motivo de la anulación.', 'Marcar al menos un producto para devolver.'],
+    messages: [
+      'Ingresar el motivo de la anulación.',
+      'Marcar al menos un producto para devolver.',
+      'Esta venta ya tiene una devolución y no se puede anular. Para deshacer el resto, registrar la devolución de lo que queda.',
+      'La caja de hoy ya se cerró. Solo el administrador la puede reabrir.',
+    ],
     capture: 'Detalle de una venta con los botones de reimprimir, devolver y anular',
   },
   inventario: {
@@ -4192,6 +4275,7 @@ const PAGES = {
     messages: [
       'Ya hay un producto o servicio con ese código.',
       'Ya hay una unidad con ese nombre.',
+      'El precio tiene que ser mayor que 0.',
       'Seleccionar el lote del que sale.',
       'Seleccionar el motivo del ajuste.',
     ],
@@ -4209,6 +4293,7 @@ const PAGES = {
     messages: [
       'Seleccionar el producto que llegó.',
       'Este producto vence: ingresar la fecha de vencimiento del lote.',
+      'Esa fecha ya pasó. Revisar el vencimiento en el empaque del lote.',
       'Ingresar el costo.',
     ],
     capture: 'Entrada de mercadería con dos productos',
@@ -4226,7 +4311,7 @@ const PAGES = {
     purpose: 'Muestra el saldo, las compras a crédito y los abonos de un cliente, y recibe abonos.',
     steps: ['Tocar Recibir abono.', 'Escribir el monto por cada método de pago y confirmar. El abono suma a la caja del día.'],
     fields: ['Monto del abono'],
-    messages: ['El abono tiene que ser igual o menor que el saldo.'],
+    messages: ['Ingresar el monto del abono.', 'El abono pasa el saldo por L 0.00. El abono tiene que ser de L 0.00 o menos.'],
     capture: 'Ficha de un cliente con compras y abonos',
   },
   caja: {
@@ -4250,7 +4335,7 @@ const PAGES = {
       'Quitar la marca Se ofrece en esta sucursal para que no aparezca al vender.',
     ],
     fields: ['Código', 'Nombre', 'Precio sugerido'],
-    messages: ['Ingresar el nombre.', 'Ya hay un producto o servicio con ese código.'],
+    messages: ['Ingresar el nombre.', 'Ya hay un producto o servicio con ese código.', 'El precio tiene que ser mayor que 0.'],
     capture: 'Lista de servicios con su precio sugerido',
   },
   usuarios: {
@@ -4277,7 +4362,11 @@ const PAGES = {
   reportes: {
     title: 'Reportes',
     purpose: 'Los 11 reportes de la sucursal en tablas, por día, mes o rango, con descarga en PDF o Excel.',
-    steps: ['Elegir el reporte y el período.', 'Revisar la tabla y descargarla si hace falta.'],
+    steps: [
+      'Elegir el reporte y el período.',
+      'Revisar la tabla y descargarla si hace falta.',
+      'Ventas y Ganancia muestran lo cobrado: ya restan los descuentos y lo devuelto. Descuentos y devoluciones dice quién dio cada descuento y quién registró cada devolución.',
+    ],
     fields: [],
     messages: ['La fecha final tiene que ser igual o posterior a la inicial.'],
     capture: 'Reporte de ventas del mes',
@@ -4302,6 +4391,14 @@ const SHORTCUTS = [
   ['Alt+4', 'En el cobro: venta a crédito'],
   ['Enter', 'En el cobro: confirmar'],
 ];
+
+function shortcutList(attrs = {}) {
+  return h(
+    'dl',
+    attrs,
+    SHORTCUTS.map(([key, label]) => [h('dt', {}, h('kbd', {}, key)), h('dd', {}, label)]),
+  );
+}
 
 function pageContent(page) {
   return h(
@@ -4335,16 +4432,7 @@ function pageContent(page) {
           ),
         ]
       : null,
-    page.shortcuts
-      ? [
-          h('h3', {}, 'Atajos de teclado'),
-          h(
-            'dl',
-            { class: 'shortcuts' },
-            SHORTCUTS.map(([k, l]) => [h('dt', {}, h('kbd', {}, k)), h('dd', {}, l)]),
-          ),
-        ]
-      : null,
+    page.shortcuts ? [h('h3', {}, 'Atajos de teclado'), shortcutList({ class: 'shortcuts' })] : null,
   );
 }
 
@@ -4384,25 +4472,17 @@ function renderHelpIndex(container) {
         GUIDES.map((g) => h('li', {}, g)),
       ),
     ),
-    h(
-      'section',
-      { class: 'panel stack' },
-      h('h2', {}, 'Atajos de teclado de la venta'),
-      h(
-        'dl',
-        { class: 'shortcuts' },
-        SHORTCUTS.map(([k, l]) => [h('dt', {}, h('kbd', {}, k)), h('dd', {}, l)]),
-      ),
-    ),
+    h('section', { class: 'panel stack' }, h('h2', {}, 'Atajos de teclado de la venta'), shortcutList({ class: 'shortcuts' })),
   );
 }
 
-return { PAGES, GUIDES, SHORTCUTS, openScreenHelp, renderHelpIndex };
+return { PAGES, GUIDES, shortcutList, openScreenHelp, renderHelpIndex };
 })();
 
 // docs/bocetos/src/screens/home.js
 const __m22 = (() => {
 const { h } = __m0;
+const { formatQuantity } = __m9;
 const { icon } = __m5;
 const { TODAY, items, settings } = __m10;
 const { listState, store } = __m11;
@@ -4413,10 +4493,13 @@ const { lotStatus, money, pageHead, stockOf, summaryRow } = __m20;
 
 
 
+
+
 // Cuenta productos por estado; un producto con lotes en dos estados cuenta en los dos.
 function alertCounts() {
   const counts = { expired: 0, red: 0, yellow: 0, low: 0 };
-  for (const item of items.filter((i) => i.kind === 'product')) {
+  // Un producto desactivado no sale en la lista de Inventario que abre cada alerta, así que tampoco cuenta aquí.
+  for (const item of items.filter((i) => i.kind === 'product' && i.active !== false)) {
     const states = new Set(item.lots.filter((l) => l.qty > 0 && l.expiresOn).map(lotStatus));
     for (const s of ['expired', 'red', 'yellow']) if (states.has(s)) counts[s] += 1;
     if (stockOf(item) <= settings.minQty) counts.low += 1;
@@ -4481,7 +4564,7 @@ function renderHome(container) {
         alertItem(c.expired, 'con lotes vencidos', 'expired', 'expired'),
         alertItem(c.red, `vencen en ${settings.redDays} días o menos`, 'red', 'expiring'),
         alertItem(c.yellow, `vencen en ${settings.redDays + 1} a ${settings.yellowDays} días`, 'yellow', 'expiring'),
-        alertItem(c.low, `por acabarse, ${settings.minQty / 1000} o menos`, 'low', 'low'),
+        alertItem(c.low, `por acabarse, ${formatQuantity(settings.minQty)} o menos`, 'low', 'low'),
       ),
     ),
     cashPanel,
@@ -4494,6 +4577,7 @@ return { alertCounts, renderHome };
 // inventario-temporal/public/js/ui/checkbox.js
 const __m23 = (() => {
 const { h } = __m0;
+
 
 function createCheckbox({ label, checked = false, onChange } = {}) {
   let value = checked;
@@ -4532,6 +4616,7 @@ const { clear, h, uid } = __m0;
 const { icon } = __m4;
 const { createPopover } = __m15;
 const { MONTHS, addMonths, addYears, cleanPastedDate, dayKeyTarget, fromIso, monthKeyTarget, monthTitle, toIso } = __m6;
+
 
 
 
@@ -4790,6 +4875,7 @@ return { createDatePicker };
 const __m25 = (() => {
 const { h, uid } = __m0;
 
+
 // Etiqueta + control + mensaje de error junto al campo (RD-22).
 // `control` es un elemento o un componente con `.el`; su `trigger` o `input` recibe el foco y aria-invalid.
 function field({ label, control, hint, span2 = false, className = '' }) {
@@ -4862,6 +4948,7 @@ const __m26 = (() => {
 const { withoutThousands } = __m7;
 // Dinero en centavos enteros.
 
+
 const MONEY_PATTERN = /^(\d{1,12})(?:\.(\d{1,2}))?$/;
 
 function parseMoney(input, { required = true } = {}) {
@@ -4900,9 +4987,10 @@ return { parseMoney, centsToPlain, centsFromDb };
 
 // docs/bocetos/src/actions.js
 const __m27 = (() => {
-const { TODAY, cashWithdrawals, creditPayments, items, sales, settings, users } = __m10;
-const { store } = __m11;
+const { TODAY, cashWithdrawals, closings, creditPayments, items, sales, settings, users } = __m10;
+const { customerBalance, refundFor, saleCredit, store } = __m11;
 // Lo que cambia datos en los bocetos: ventas, abonos, entradas, ajustes y caja. En la app esto vive en la capa de datos.
+
 
 
 function nowTime() {
@@ -4913,7 +5001,12 @@ function nowTime() {
 const stamp = () => `${TODAY} ${nowTime()}`;
 const currentUser = () => users[store.role];
 
-// Primero vence, primero sale. Lo que falta se registra como venta sin existencia: suma y rebaja en el mismo lote.
+const CASH_CLOSED = 'La caja de hoy ya se cerró. Solo el administrador la puede reabrir.';
+const VOID_WITH_RETURNS =
+  'Esta venta ya tiene una devolución y no se puede anular. Para deshacer el resto, registrar la devolución de lo que queda.';
+
+// Primero vence, primero sale. Lo que falta vuelve en withoutStock: en la app queda como venta sin existencia, y aquí
+// solo sirve para el aviso de la pantalla.
 function consume(item, baseQty) {
   const lots = item.lots.filter((l) => l.qty > 0).sort((a, b) => (a.expiresOn ?? '9999').localeCompare(b.expiresOn ?? '9999'));
   let left = baseQty;
@@ -4926,6 +5019,8 @@ function consume(item, baseQty) {
   return { withoutStock: left };
 }
 
+// Aproximación de los bocetos: devuelve al primer lote con existencia. En la app cada línea guarda el lote del que salió
+// y vuelve a ese lote (propuesta, devoluciones).
 function restock(item, baseQty) {
   const target = item.lots.find((l) => l.qty > 0) ?? item.lots[0];
   target.qty += baseQty;
@@ -4945,7 +5040,10 @@ function registerSale({ lines, totalDiscount, payments, customerId, credit, chan
   return sale;
 }
 
+// Las validaciones de la pantalla se repiten aquí, como en la capa de datos de la app (RD-32).
 function voidSale(sale, reason) {
+  if (store.cash.closed) throw new Error(CASH_CLOSED);
+  if (sale.returns?.length) throw new Error(VOID_WITH_RETURNS);
   for (const line of sale.lines) {
     const item = items.find((i) => i.id === line.itemId);
     if (item.kind === 'service') continue;
@@ -4955,15 +5053,28 @@ function voidSale(sale, reason) {
   Object.assign(sale, { status: 'anulada', voidReason: reason, voidedBy: currentUser(), voidedAt: stamp() });
 }
 
-function registerReturn(sale, returned, amount, reason) {
+// Devuelve primero contra lo que el cliente debe de esa venta; solo el resto sale en efectivo de la caja de hoy.
+function previewReturn(sale, returned) {
+  const amount = returned.reduce((sum, { line, qty }) => sum + refundFor(sale, sale.lines.indexOf(line), qty), 0);
+  const owed = sale.customerId ? Math.min(saleCredit(sale), Math.max(customerBalance(sale.customerId), 0)) : 0;
+  const toCredit = Math.min(amount, owed);
+  return { amount, toCredit, cash: amount - toCredit };
+}
+
+function registerReturn(sale, returned, reason) {
+  if (store.cash.closed) throw new Error(CASH_CLOSED);
+  for (const { line, qty } of returned) {
+    if (qty <= 0 || qty > line.qty - (line.returned ?? 0)) throw new Error('La cantidad a devolver pasa lo vendido.');
+  }
+  const entry = { at: stamp(), ...previewReturn(sale, returned), reason, user: currentUser() };
   for (const { line, qty } of returned) {
     const item = items.find((i) => i.id === line.itemId);
     const unit = item.saleUnits.find((u) => u.key === line.unitKey);
     restock(item, Math.round((qty * unit.factor) / 1000));
     line.returned = (line.returned ?? 0) + qty;
   }
-  sale.returns = [...(sale.returns ?? []), { at: stamp(), amount, reason, user: currentUser() }];
-  store.returnsToday += amount;
+  sale.returns = [...(sale.returns ?? []), entry];
+  return entry;
 }
 
 function registerCreditPayment(customerId, payments) {
@@ -4980,7 +5091,20 @@ function openCash() {
   Object.assign(store.cash, { open: true, openedAt: stamp(), fund: settings.cashFund });
 }
 
-return { stamp, currentUser, consume, restock, registerSale, voidSale, registerReturn, registerCreditPayment, registerWithdrawal, openCash };
+// Un cierre por día: si el de hoy se reabrió, el nuevo cierre reemplaza esa fila en vez de sumar otra.
+function closeCash(expected, counted) {
+  const closing = { date: TODAY, expected, counted, user: currentUser(), reopened: false };
+  const reopened = closings.find((c) => c.date === TODAY);
+  if (reopened) Object.assign(reopened, closing);
+  else closings.push(closing);
+  Object.assign(store.cash, { open: false, closed: true });
+  return reopened ?? closing;
+}
+
+// Costo por unidad base a partir del costo de la unidad en que llegó: un saco de 100 lb a L 950.00 deja la libra a L 9.50.
+const baseCost = (cost, factor) => Math.round((cost * 1000) / factor);
+
+return { stamp, currentUser, CASH_CLOSED, VOID_WITH_RETURNS, consume, restock, registerSale, voidSale, previewReturn, registerReturn, registerCreditPayment, registerWithdrawal, openCash, closeCash, baseCost };
 })();
 
 // docs/bocetos/src/payments.js
@@ -4991,6 +5115,7 @@ const { field, textInput } = __m25;
 const { centsToPlain, parseMoney } = __m26;
 const { money, summaryRow } = __m20;
 // Pago mixto: una fila por método, con el cambio calculado en efectivo. Lo usan el cobro y el abono.
+
 
 
 
@@ -5129,6 +5254,11 @@ function createPaymentsEditor({ initialAmount, onChange }) {
     change,
     sum,
     focus: () => rows[0]?.amount.focus(),
+    // Error junto al monto de la primera fila, para lo que collect no puede saber, como un abono en 0.
+    setAmountError(message) {
+      rows[0]?.amountField.setError(message);
+      rows[0]?.amount.focus();
+    },
     // Deja una sola fila de efectivo con el monto dado, o vacía. El cobro lo usa al cambiar entre contado y crédito.
     reset(amount) {
       rows.splice(0, rows.length);
@@ -5160,12 +5290,13 @@ const { parseQuantity } = __m8;
 const { formatQuantity } = __m9;
 const { normalizeText } = __m3;
 const { TODAY, customers, items, sales, settings } = __m10;
-const { customerBalance, customerById, lineTotal, listState, saleTotal, store } = __m11;
-const { openCash, registerReturn, registerSale, voidSale } = __m27;
+const { customerBalance, customerById, discountFor, lineTotal, listState, saleCredit, saleTotal, store } = __m11;
+const { CASH_CLOSED, VOID_WITH_RETURNS, openCash, previewReturn, registerReturn, registerSale, voidSale } = __m27;
 const { createPaymentsEditor } = __m28;
-const { SHORTCUTS } = __m21;
-const { allowsFraction, emptyState, itemById, lotStatus, money, pageHead, pagedTable, qty, sketchNote, stockChip, stockOf, summaryRow } = __m20;
+const { shortcutList } = __m21;
+const { allowsFraction, emptyState, focusSubmit, itemById, lotStatus, money, pageHead, pagedTable, qty, sketchNote, stockChip, stockOf, summaryRow } = __m20;
 // Venta, cobro con pago mixto o crédito, ticket, y ventas registradas con anulación y devolución.
+
 
 
 
@@ -5302,7 +5433,7 @@ function confirmAdd(item, add) {
   if (item.kind === 'service') return add();
   const stock = stockOf(item);
   if (stock <= 0) {
-    openModal({
+    const modal = openModal({
       title: 'Sin existencia registrada',
       size: 'sm',
       body: h(
@@ -5315,11 +5446,12 @@ function confirmAdd(item, add) {
         add();
       },
     });
+    focusSubmit(modal);
     return;
   }
   const first = item.lots.filter((l) => l.qty > 0 && l.expiresOn).sort((a, b) => a.expiresOn.localeCompare(b.expiresOn))[0];
   if (first && lotStatus(first) === 'expired') {
-    openModal({
+    const modal = openModal({
       title: 'Lote vencido',
       size: 'sm',
       body: h(
@@ -5332,19 +5464,20 @@ function confirmAdd(item, add) {
         add();
       },
     });
+    focusSubmit(modal);
     return;
   }
   add();
 }
 
-function openCashModal(onOpened) {
-  openModal({
+function openCashModal(onOpened, purpose = 'vender') {
+  const modal = openModal({
     title: 'Abrir caja',
     size: 'sm',
     body: h(
       'div',
       { class: 'stack' },
-      h('p', {}, 'La caja de hoy está cerrada. Para vender hay que abrirla con el fondo fijo de la sucursal.'),
+      h('p', {}, `La caja de hoy está cerrada. Para ${purpose} hay que abrirla con el fondo fijo de la sucursal.`),
       summaryRow('Fondo fijo', money(settings.cashFund), { strong: true }),
     ),
     submitLabel: 'Abrir caja',
@@ -5354,6 +5487,7 @@ function openCashModal(onOpened) {
       setTimeout(onOpened);
     },
   });
+  focusSubmit(modal);
 }
 
 function discountModal({ title, base, onApply }) {
@@ -5373,21 +5507,32 @@ function discountModal({ title, base, onApply }) {
     body: h('div', { class: 'stack' }, field({ label: 'Tipo', control: kind }).el, valueField.el),
     submitLabel: 'Aplicar descuento',
     onSubmit: () => {
+      const percent = kind.value === 'percent';
       const parsed = parseMoney(value.value);
-      if (!parsed.ok) {
-        valueField.setError(parsed.error);
+      if (!value.value.trim()) {
+        valueField.setError('Ingresar el descuento.');
         return false;
       }
-      const cents = kind.value === 'percent' ? Math.round((base * parsed.value) / 10000) : parsed.value;
-      if (kind.value === 'percent' && parsed.value > 10000) {
+      if (!parsed.ok) {
+        valueField.setError(
+          percent ? 'El porcentaje tiene que ser un número mayor que 0 y hasta 100, con hasta 2 decimales.' : parsed.error,
+        );
+        return false;
+      }
+      if (parsed.value === 0) {
+        valueField.setError('El descuento tiene que ser mayor que 0.');
+        return false;
+      }
+      if (percent && parsed.value > 10000) {
         valueField.setError('El porcentaje tiene que ser 100 o menos.');
         return false;
       }
-      if (cents > base) {
+      if (!percent && parsed.value > base) {
         valueField.setError(`El descuento no puede pasar de ${money(base)}.`);
         return false;
       }
-      onApply(cents);
+      const rate = percent ? parsed.value : null;
+      onApply(discountFor(base, rate, parsed.value), rate);
       toast('Descuento aplicado');
     },
   });
@@ -5443,7 +5588,9 @@ function ticket(sale) {
 function openTicket(sale, { reprint = false } = {}) {
   openModal({
     title: reprint ? `Reimprimir ticket ${sale.number}` : `Venta ${sale.number} guardada`,
-    size: 'md',
+    size: 'sm',
+    // El cobro que abrió el ticket ya no existe: sin esto el foco queda en la página y F2 sería el único camino.
+    onClose: () => setTimeout(() => document.activeElement === document.body && document.querySelector('.search input')?.focus()),
     body: h(
       'div',
       { class: 'stack' },
@@ -5486,7 +5633,10 @@ function openCheckout({ cart, totalDiscount, onDone }) {
     ariaLabel: 'Cliente con crédito',
     placeholder: 'Seleccionar el cliente',
     options: customers.map((c) => ({ value: c.id, label: c.name, detail: c.identity || 'Sin número de identidad' })),
-    onChange: () => updateCredit(),
+    onChange: () => {
+      customerField.setError('');
+      updateCredit();
+    },
   });
   const customerField = field({ label: 'Cliente', control: customer });
   const creditInfo = h('div', { class: 'stack', 'aria-live': 'polite' });
@@ -5511,6 +5661,7 @@ function openCheckout({ cart, totalDiscount, onDone }) {
       else if (paid > total) status.append(h('p', {}, `Los pagos pasan el total por ${money(paid - total)}. Revisar los montos.`));
       return;
     }
+    if (paid > total) status.append(h('p', {}, `Los pagos pasan el total por ${money(paid - total)}. Revisar los montos.`));
     const c = customer.value ? customerById(customer.value) : null;
     const credit = Math.max(0, total - paid);
     if (!c) return;
@@ -5642,7 +5793,7 @@ function renderSell(container) {
         return;
       }
       line.qty = parsed.value;
-      line.discount = Math.min(line.discount, Math.round((line.price * line.qty) / 1000));
+      line.discount = discountFor(Math.round((line.price * line.qty) / 1000), line.discountRate, line.discount);
       paint();
       qtyInputs[index]?.focus();
     });
@@ -5656,6 +5807,7 @@ function renderSell(container) {
           line.unitKey = key;
           line.price = unitOf(item, key).price;
           line.discount = 0;
+          line.discountRate = null;
           paint();
         },
       });
@@ -5675,13 +5827,13 @@ function renderSell(container) {
       const priceError = h('p', { class: 'field-error', 'aria-live': 'polite' });
       priceInput.addEventListener('change', () => {
         const parsed = parseMoney(priceInput.value);
-        if (!parsed.ok) {
-          priceError.textContent = parsed.error;
+        if (!parsed.ok || parsed.value === 0) {
+          priceError.textContent = parsed.ok ? 'El precio tiene que ser mayor que 0.' : parsed.error;
           priceInput.setAttribute('aria-invalid', 'true');
           return;
         }
         line.price = parsed.value;
-        line.discount = Math.min(line.discount, line.price);
+        line.discount = discountFor(Math.round((line.price * line.qty) / 1000), line.discountRate, line.discount);
         paint();
       });
       priceCell = h(
@@ -5732,8 +5884,9 @@ function renderSell(container) {
                 discountModal({
                   title: `Descuento a ${item.name}`,
                   base: Math.round((line.price * line.qty) / 1000),
-                  onApply: (cents) => {
+                  onApply: (cents, rate) => {
                     line.discount = cents;
+                    line.discountRate = rate;
                     paint();
                   },
                 }),
@@ -5764,6 +5917,7 @@ function renderSell(container) {
     qtyInputs.length = 0;
     if (!cart.length) {
       store.totalDiscount = 0;
+      store.totalDiscountRate = null;
       linesHolder.replaceChildren(emptyState('La venta está vacía. Buscar un producto o servicio por nombre o código para agregarlo.'));
     } else {
       linesHolder.replaceChildren(
@@ -5791,7 +5945,7 @@ function renderSell(container) {
       );
     }
     const subtotal = cart.reduce((sum, l) => sum + lineTotal(l), 0);
-    store.totalDiscount = Math.min(store.totalDiscount, subtotal);
+    store.totalDiscount = discountFor(subtotal, store.totalDiscountRate, store.totalDiscount);
     const total = subtotal - store.totalDiscount;
     const lineDiscounts = cart.reduce((sum, l) => sum + l.discount, 0);
     totals.replaceChildren(
@@ -5821,8 +5975,9 @@ function renderSell(container) {
               discountModal({
                 title: 'Descuento al total',
                 base: subtotal,
-                onApply: (cents) => {
+                onApply: (cents, rate) => {
                   store.totalDiscount = cents;
+                  store.totalDiscountRate = rate;
                   paint();
                 },
               }),
@@ -5849,8 +6004,14 @@ function renderSell(container) {
 
   function checkout() {
     if (!cart.length) return;
+    // Una cantidad o un precio con error todavía no se aplicó a la línea: se cobra solo después de corregirlo.
+    const invalid = linesHolder.querySelector('[aria-invalid="true"]');
+    if (invalid) {
+      invalid.focus();
+      return;
+    }
     if (store.cash.closed) {
-      toast('La caja de hoy ya se cerró. Solo el administrador la puede reabrir.', { type: 'error' });
+      toast(CASH_CLOSED, { type: 'error' });
       return;
     }
     const go = () =>
@@ -5860,6 +6021,7 @@ function renderSell(container) {
         onDone: () => {
           cart.length = 0;
           store.totalDiscount = 0;
+          store.totalDiscountRate = null;
           paint();
         },
       });
@@ -5894,16 +6056,7 @@ function renderSell(container) {
         'aside',
         { class: 'sale-side' },
         h('section', { class: 'panel', 'aria-label': 'Total de la venta' }, totals),
-        h(
-          'section',
-          { class: 'panel shortcuts' },
-          h('h2', {}, 'Atajos de teclado'),
-          h(
-            'dl',
-            {},
-            SHORTCUTS.map(([key, label]) => [h('dt', {}, h('kbd', {}, key)), h('dd', {}, label)]),
-          ),
-        ),
+        h('section', { class: 'panel shortcuts' }, h('h2', {}, 'Atajos de teclado'), shortcutList()),
       ),
     ),
   );
@@ -5912,6 +6065,12 @@ function renderSell(container) {
   document.addEventListener('keydown', onKeys);
   return () => document.removeEventListener('keydown', onKeys);
 }
+
+// Devolver o anular mueve la caja de hoy: con la caja cerrada se bloquea igual que Cobrar.
+const whenCashOpen = (fn) => () => {
+  if (store.cash.closed) toast(CASH_CLOSED, { type: 'error' });
+  else fn();
+};
 
 function saleDetail(sale, refresh) {
   const customer = sale.customerId ? customerById(sale.customerId) : null;
@@ -5932,9 +6091,17 @@ function saleDetail(sale, refresh) {
         h('div', {}, h('dt', {}, 'Fecha y hora'), h('dd', {}, sale.at)),
         h('div', {}, h('dt', {}, 'Atendió'), h('dd', {}, sale.user)),
         h('div', {}, h('dt', {}, 'Total'), h('dd', {}, money(saleTotal(sale)))),
-        customer ? h('div', {}, h('dt', {}, 'A crédito'), h('dd', {}, `${money(sale.credit)}, ${customer.name}`)) : null,
+        customer ? h('div', {}, h('dt', {}, 'A crédito'), h('dd', {}, `${money(saleCredit(sale))}, ${customer.name}`)) : null,
       ),
       sale.status === 'anulada' ? h('p', { class: 'form-notice' }, `Anulada. Motivo: ${sale.voidReason}.`) : null,
+      (sale.returns ?? []).map((r) =>
+        h(
+          'p',
+          { class: 'muted small' },
+          `Devolución ${r.at}: ${money(r.amount)}${r.toCredit ? `, ${money(r.toCredit)} rebajados del crédito` : ''}. Motivo: ${r.reason}.`,
+        ),
+      ),
+      sale.status === 'activa' && sale.returns?.length ? h('p', { class: 'form-notice' }, VOID_WITH_RETURNS) : null,
       h(
         'div',
         { class: 'table-wrap' },
@@ -5991,9 +6158,27 @@ function saleDetail(sale, refresh) {
             { class: 'actions-row' },
             h('button', { type: 'button', class: 'btn', onclick: next(() => openTicket(sale, { reprint: true })) }, 'Reimprimir ticket'),
             returnable
-              ? h('button', { type: 'button', class: 'btn', onclick: next(() => returnModal(sale, refresh)) }, 'Registrar devolución')
+              ? h(
+                  'button',
+                  {
+                    type: 'button',
+                    class: 'btn',
+                    onclick: whenCashOpen(
+                      next(() =>
+                        store.cash.open ? returnModal(sale, refresh) : openCashModal(() => returnModal(sale, refresh), 'devolver'),
+                      ),
+                    ),
+                  },
+                  'Registrar devolución',
+                )
               : null,
-            h('button', { type: 'button', class: 'btn btn-danger', onclick: next(() => voidModal(sale, refresh)) }, 'Anular venta'),
+            sale.returns?.length
+              ? null
+              : h(
+                  'button',
+                  { type: 'button', class: 'btn btn-danger', onclick: whenCashOpen(next(() => voidModal(sale, refresh))) },
+                  'Anular venta',
+                ),
           )
         : null,
     ),
@@ -6035,10 +6220,11 @@ function returnModal(sale, refresh) {
     .filter((l) => itemById(l.itemId).kind === 'product' && (l.returned ?? 0) < l.qty)
     .map((line) => {
       const max = line.qty - (line.returned ?? 0);
+      const allowFraction = allowsFraction(itemById(line.itemId), line.unitKey);
       const check = createCheckbox({ label: lineLabel(line) });
       const input = textInput({ value: formatQuantity(max), inputmode: 'decimal' });
       const f = field({ label: `Cantidad a devolver, hasta ${formatQuantity(max)}`, control: input });
-      return { line, max, check, input, f };
+      return { line, max, allowFraction, check, input, f };
     });
   const reason = textArea({ maxlength: 200 });
   const reasonField = field({ label: 'Motivo', control: reason });
@@ -6046,14 +6232,19 @@ function returnModal(sale, refresh) {
   const listError = h('p', { class: 'field-error', 'aria-live': 'polite' });
 
   function compute() {
-    let amount = 0;
-    for (const r of rows) {
-      if (!r.check.checked) continue;
-      const p = parseQuantity(r.input.value);
-      if (p.ok && p.value <= r.max) amount += Math.round((lineTotal(r.line) * p.value) / r.line.qty);
-    }
-    amountLine.replaceChildren(summaryRow('Monto devuelto, sale de la caja de hoy', money(amount), { strong: true }));
-    return amount;
+    const valid = rows
+      .filter((r) => r.check.checked)
+      .map((r) => ({ line: r.line, p: parseQuantity(r.input.value, { allowFraction: r.allowFraction }), max: r.max }))
+      .filter(({ p, max }) => p.ok && p.value <= max)
+      .map(({ line, p }) => ({ line, qty: p.value }));
+    const { amount, toCredit, cash } = previewReturn(sale, valid);
+    amountLine.replaceChildren(
+      ...[
+        summaryRow('Monto devuelto', money(amount), { strong: true }),
+        sale.customerId ? summaryRow('Se rebaja del crédito', money(toCredit)) : null,
+        summaryRow('Sale de la caja de hoy', money(cash)),
+      ].filter(Boolean),
+    );
   }
 
   const modal = openModal({
@@ -6062,7 +6253,13 @@ function returnModal(sale, refresh) {
     body: h(
       'div',
       { class: 'stack' },
-      h('p', {}, 'Marcar los productos que se devuelven. Vuelven al inventario y el monto se resta de la caja del día.'),
+      h(
+        'p',
+        {},
+        sale.customerId
+          ? 'Marcar los productos que se devuelven. Vuelven al inventario. El monto se rebaja primero de lo que el cliente debe de esta venta, y solo el resto sale de la caja del día.'
+          : 'Marcar los productos que se devuelven. Vuelven al inventario y el monto, con su parte del descuento, sale de la caja del día.',
+      ),
       rows.map((r) => h('div', { class: 'return-row' }, r.check.el, r.f.el)),
       listError,
       reasonField.el,
@@ -6076,7 +6273,7 @@ function returnModal(sale, refresh) {
       for (const r of rows) {
         r.f.setError('');
         if (!r.check.checked) continue;
-        const p = parseQuantity(r.input.value);
+        const p = parseQuantity(r.input.value, { allowFraction: r.allowFraction });
         if (!p.ok) {
           r.f.setError(p.error);
           ok = false;
@@ -6094,7 +6291,7 @@ function returnModal(sale, refresh) {
         ok = false;
       } else reasonField.setError('');
       if (!ok) return false;
-      registerReturn(sale, returned, compute(), reason.value.trim());
+      registerReturn(sale, returned, reason.value.trim());
       toast('Devolución registrada');
       setTimeout(refresh);
     },
@@ -6188,8 +6385,9 @@ const { normalizeText } = __m3;
 const { CATEGORIES, TODAY, adjustments, items, settings } = __m10;
 const { currentUser, stamp } = __m27;
 const { listState } = __m11;
-const { allowsFraction, dataTable, emptyState, expiryChip, itemById, itemExpiry, lotStatus, money, pageHead, pagedTable, qty, stockChip, stockOf } = __m20;
+const { baseAllowsFraction, dataTable, emptyState, expiryChip, itemById, itemExpiry, lotStatus, money, pageHead, pagedTable, qty, stockChip, stockOf, ZERO_PRICE } = __m20;
 // Inventario: lista con alertas, detalle del producto con lotes, precio de la sucursal y ajuste con motivo.
+
 
 
 
@@ -6366,7 +6564,7 @@ function adjustModal(item, refresh) {
         f.lot.setError('Seleccionar el lote del que sale.');
         ok = false;
       }
-      const p = parseQuantity(amount.value, { allowFraction: allowsFraction(item, item.saleUnits[item.saleUnits.length - 1].key) });
+      const p = parseQuantity(amount.value, { allowFraction: baseAllowsFraction(item) });
       if (!p.ok) {
         f.amount.setError(p.error);
         ok = false;
@@ -6478,8 +6676,8 @@ function pricesModal(item, refresh) {
       let ok = true;
       const prices = rows.map((r) => {
         const p = parseMoney(r.input.value);
-        r.field.setError(p.ok ? '' : p.error);
-        if (!p.ok) ok = false;
+        r.field.setError(p.ok ? (p.value === 0 ? ZERO_PRICE : '') : p.error);
+        if (!p.ok || p.value === 0) ok = false;
         return p.value;
       });
       Object.values(nf).forEach((x) => x.setError(''));
@@ -6495,6 +6693,7 @@ function pricesModal(item, refresh) {
         }
         if (!factor.ok) (nf.factor.setError(factor.error), (ok = false));
         if (!price.ok) (nf.price.setError(price.error), (ok = false));
+        else if (price.value === 0) (nf.price.setError(ZERO_PRICE), (ok = false));
         if (ok) extra = { key: `u${item.saleUnits.length + 1}`, label: newLabel.value.trim(), factor: factor.value, price: price.value };
       }
       if (!ok) return false;
@@ -6638,8 +6837,11 @@ const { field, textInput } = __m25;
 const { parseMoney } = __m26;
 const { parseQuantity } = __m8;
 const { CATEGORIES, TODAY, items } = __m10;
-const { allowsFraction, money, pageHead, qty, stockOf, summaryRow } = __m20;
+const { baseCost } = __m27;
+const { ZERO_PRICE, allowsFraction, money, pageHead, qty, stockOf, summaryRow } = __m20;
 // Entrada de mercadería por lote, y producto nuevo desde la sucursal.
+
+
 
 
 
@@ -6661,10 +6863,12 @@ function productOptions() {
 
 function entryLine(onRemove, onChange) {
   const line = {};
+  // El select guarda esta misma lista: un producto nuevo se agrega aquí sin rehacer la línea ni perder lo escrito.
+  line.options = productOptions();
   line.product = createSelect({
     ariaLabel: 'Producto',
     placeholder: 'Seleccionar el producto',
-    options: productOptions(),
+    options: line.options,
     onChange: () => refreshUnit(),
   });
   line.unitHolder = h('div', {});
@@ -6739,6 +6943,9 @@ function validateLine(line) {
     } else if (!expiresOn) {
       line.f.expires.setError('Este producto vence: ingresar la fecha de vencimiento del lote.');
       ok = false;
+    } else if (expiresOn < TODAY) {
+      line.f.expires.setError('Esa fecha ya pasó. Revisar el vencimiento en el empaque del lote.');
+      ok = false;
     }
   }
   if (!ok) return null;
@@ -6766,10 +6973,14 @@ function renderEntry(container) {
     lines.forEach((l) => (l.removeButton.hidden = lines.length === 1));
     updateTotal();
   }
+  function addOption(item) {
+    for (const l of lines) l.options.push(productOptions().find((o) => o.value === item.id));
+  }
   function updateTotal() {
     let sum = 0;
     for (const l of lines) {
-      const q = parseQuantity(l.qty.value);
+      const item = items.find((i) => i.id === l.product.value);
+      const q = parseQuantity(l.qty.value, { allowFraction: item && l.unit ? allowsFraction(item, l.unit.value) : true });
       const c = parseMoney(l.cost.value, { required: false });
       if (q.ok && c.ok && c.value) sum += Math.round((c.value * q.value) / 1000);
     }
@@ -6789,14 +7000,14 @@ function renderEntry(container) {
     if (saveButton.disabled) return;
     const valid = lines.map(validateLine);
     if (valid.some((v) => !v)) {
-      toast('Revisar los campos marcados.', { type: 'error' });
+      toast('Revisar los campos marcados.', { type: 'error', key: 'entrada' });
       form.querySelector('[aria-invalid="true"]')?.focus();
       return;
     }
     saveButton.disabled = true;
     for (const v of valid) {
       const baseQty = Math.round((v.qty * v.unit.factor) / 1000);
-      v.item.lots.push({ code: v.code, expiresOn: v.expiresOn, qty: baseQty, cost: Math.round((v.cost * 1000) / v.unit.factor) });
+      v.item.lots.push({ code: v.code, expiresOn: v.expiresOn, qty: baseQty, cost: baseCost(v.cost, v.unit.factor) });
     }
     toast(valid.length === 1 ? 'Entrada registrada' : `Entrada registrada: ${valid.length} productos`);
     renderEntry(container);
@@ -6806,7 +7017,7 @@ function renderEntry(container) {
     pageHead(
       'Entrada de mercadería',
       `Lo que llegó hoy, ${TODAY}. Suma al inventario con su lote y su costo.`,
-      h('button', { type: 'button', class: 'btn', onclick: () => newProductModal(() => renderEntry(container)) }, 'Producto nuevo'),
+      h('button', { type: 'button', class: 'btn', onclick: () => newProductModal(addOption) }, 'Producto nuevo'),
     ),
     form,
   );
@@ -6858,7 +7069,7 @@ function newProductModal(onDone) {
       Object.values(f).forEach((x) => x.setError(''));
       if (!code.value.trim()) (f.code.setError('Ingresar el código.'), (ok = false));
       else if (items.some((i) => i.code.toLowerCase() === code.value.trim().toLowerCase())) {
-        f.code.setError('Ya hay un producto con ese código.');
+        f.code.setError('Ya hay un producto o servicio con ese código.');
         ok = false;
       }
       if (!name.value.trim()) (f.name.setError('Ingresar el nombre.'), (ok = false));
@@ -6868,8 +7079,9 @@ function newProductModal(onDone) {
       if (!c.ok) (f.cost.setError(c.error), (ok = false));
       const p = parseMoney(price.value);
       if (!p.ok) (f.price.setError(p.error), (ok = false));
+      else if (p.value === 0) (f.price.setError(ZERO_PRICE), (ok = false));
       if (!ok) return false;
-      items.push({
+      const item = {
         id: `n${items.length + 1}`,
         kind: 'product',
         code: code.value.trim(),
@@ -6880,9 +7092,10 @@ function newProductModal(onDone) {
         fraction: fraction.checked,
         saleUnits: [{ key: unit.value, label: unit.value[0].toUpperCase() + unit.value.slice(1), factor: 1000, price: p.value }],
         lots: [{ code: '', expiresOn: null, qty: 0, cost: c.value }],
-      });
+      };
+      items.push(item);
       toast('Producto creado. Ya se puede registrar su entrada.');
-      setTimeout(onDone);
+      onDone(item);
     },
   });
 }
@@ -6899,11 +7112,12 @@ const { field, textInput } = __m25;
 const { centsToPlain, parseMoney } = __m26;
 const { normalizeText } = __m3;
 const { creditPayments, customers, sales, settings } = __m10;
-const { customerBalance, customerById, listState, saleTotal, store } = __m11;
-const { openCash, registerCreditPayment } = __m27;
+const { customerBalance, customerById, listState, saleCredit, saleTotal, store } = __m11;
+const { CASH_CLOSED, openCash, registerCreditPayment } = __m27;
 const { createPaymentsEditor } = __m28;
-const { emptyState, money, pageHead, pagedTable, summaryRow } = __m20;
+const { emptyState, focusSubmit, money, pageHead, pagedTable, summaryRow } = __m20;
 // Clientes con crédito: lista con saldo, ficha con compras y abonos, abono con pago mixto.
+
 
 
 
@@ -6998,7 +7212,7 @@ function renderCustomers(container, { refresh }) {
   container.replaceChildren(
     pageHead(
       'Clientes con crédito',
-      'Saldo de cada cliente: ventas a crédito menos abonos.',
+      'Saldo de cada cliente: ventas a crédito menos abonos y devoluciones.',
       h('button', { type: 'button', class: 'btn btn-primary', onclick: () => customerModal(null, refresh) }, 'Cliente nuevo'),
     ),
     h(
@@ -7025,7 +7239,7 @@ function paymentModal(customer, refresh) {
         if (!list) return false;
         const amount = list.reduce((sum, p) => sum + p.amount, 0);
         if (amount === 0) {
-          modal.setFormError('Ingresar el monto del abono.');
+          payments.setAmountError('Ingresar el monto del abono.');
           return false;
         }
         if (amount > balance) {
@@ -7038,9 +7252,9 @@ function paymentModal(customer, refresh) {
       },
     }) && payments.focus();
   if (store.cash.closed) {
-    toast('La caja de hoy ya se cerró. Solo el administrador la puede reabrir.', { type: 'error' });
+    toast(CASH_CLOSED, { type: 'error' });
   } else if (!store.cash.open) {
-    openModal({
+    const modal = openModal({
       title: 'Abrir caja',
       size: 'sm',
       body: h(
@@ -7056,6 +7270,7 @@ function paymentModal(customer, refresh) {
         setTimeout(go);
       },
     });
+    focusSubmit(modal);
   } else go();
 }
 
@@ -7074,7 +7289,7 @@ function renderCustomer(container, { params, refresh }) {
   }
   const balance = customerBalance(customer.id);
   const creditSales = sales.filter((s) => s.customerId === customer.id).sort((a, b) => b.at.localeCompare(a.at));
-  const abonos = creditPayments.filter((p) => p.customerId === customer.id).sort((a, b) => b.at.localeCompare(a.at));
+  const customerPayments = creditPayments.filter((p) => p.customerId === customer.id).sort((a, b) => b.at.localeCompare(a.at));
   container.replaceChildren(
     h('p', {}, h('a', { href: '#/clientes' }, 'Volver a clientes')),
     pageHead(
@@ -7115,7 +7330,8 @@ function renderCustomer(container, { params, refresh }) {
           {
             label: 'A crédito',
             num: true,
-            render: (s) => (s.status === 'anulada' ? h('span', { class: 'chip chip-expired' }, 'Anulada') : money(s.credit)),
+            // Lo que queda a crédito después de las devoluciones, que es lo que suma al saldo.
+            render: (s) => (s.status === 'anulada' ? h('span', { class: 'chip chip-expired' }, 'Anulada') : money(saleCredit(s))),
           },
         ],
       }),
@@ -7127,7 +7343,7 @@ function renderCustomer(container, { params, refresh }) {
       pagedTable({
         state: listState(`cliente-${customer.id}-abonos`),
         caption: 'Abonos',
-        rows: abonos,
+        rows: customerPayments,
         empty: emptyState('Sin abonos todavía.'),
         columns: [
           { label: 'Fecha', render: (p) => p.at },
@@ -7151,9 +7367,10 @@ const { field, textArea, textInput } = __m25;
 const { parseMoney } = __m26;
 const { TODAY, cashWithdrawals, closings, settings } = __m10;
 const { cashSummary, listState, store } = __m11;
-const { currentUser, openCash, registerWithdrawal } = __m27;
+const { closeCash, openCash, registerWithdrawal } = __m27;
 const { emptyState, money, pageHead, pagedTable, summaryRow } = __m20;
 // Caja: apertura con fondo fijo, salidas para gastos, cierre con efectivo contado, y reapertura del administrador.
+
 
 
 
@@ -7346,8 +7563,7 @@ function renderCash(container, { refresh }) {
       ),
       submitLabel: 'Cerrar caja',
       onSubmit: () => {
-        closings.push({ date: TODAY, expected: s.expected, counted: c.value, user: currentUser(), reopened: false });
-        Object.assign(store.cash, { open: false, closed: true });
+        closeCash(s.expected, c.value);
         toast('Caja cerrada');
         setTimeout(refresh);
       },
@@ -7425,9 +7641,10 @@ const { createDatePicker } = __m24;
 const { field } = __m25;
 const { formatQuantity } = __m9;
 const { TODAY, adjustments, cashWithdrawals, closings, creditPayments, customers, items, sales, settings } = __m10;
-const { customerBalance, lineTotal, listState } = __m11;
+const { customerBalance, lineNet, listState, saleCredit } = __m11;
 const { emptyState, itemById, lotStatus, money, pageHead, pagedTable, qty, stockOf, summaryRow } = __m20;
 // Los 11 reportes de la propuesta (2.8) con sus columnas, para aprobarlas. Período, tabla paginada y descarga.
+
 
 
 
@@ -7440,10 +7657,20 @@ const { emptyState, itemById, lotStatus, money, pageHead, pagedTable, qty, stock
 const inPeriod = (at, p) => at.slice(0, 10) >= p.from && at.slice(0, 10) <= p.to;
 const activeSales = (p) => sales.filter((s) => s.status === 'activa' && inPeriod(s.at, p));
 
+// Lo vendido de cada línea ya sin su parte del descuento al total y sin lo devuelto, para que la suma coincida con lo
+// cobrado. Lo devuelto se resta en el período de la venta, no en el de la devolución.
 function soldLines(p) {
-  return activeSales(p).flatMap((s) => s.lines.map((l) => ({ ...l, sale: s, item: itemById(l.itemId) })));
+  return activeSales(p).flatMap((s) =>
+    s.lines.map((l, i) => {
+      const net = lineNet(s, i);
+      const returned = l.returned ?? 0;
+      return { ...l, qty: l.qty - returned, net: net - Math.round((net * returned) / l.qty), sale: s, item: itemById(l.itemId) };
+    }),
+  );
 }
 
+// Aproximación de los bocetos: costo del lote más antiguo. En la app la ganancia usa el costo del lote del que salió
+// cada unidad (plan, Fase 9).
 function lineCost(l) {
   if (l.item.kind === 'service') return null;
   const unit = l.item.saleUnits.find((u) => u.key === l.unitKey);
@@ -7456,7 +7683,7 @@ function groupByItem(lines) {
     const row = map.get(l.itemId) ?? { item: l.item, qty: 0, total: 0, cost: 0 };
     const unit = l.item.saleUnits?.find((u) => u.key === l.unitKey);
     row.qty += unit ? Math.round((l.qty * unit.factor) / 1000) : l.qty;
-    row.total += lineTotal(l);
+    row.total += l.net;
     row.cost += lineCost(l) ?? 0;
     map.set(l.itemId, row);
   }
@@ -7529,7 +7756,7 @@ const REPORTS = [
       {
         label: 'Compras a crédito',
         num: true,
-        render: (c) => money(sales.filter((s) => s.customerId === c.id && s.status === 'activa').reduce((x, s) => x + s.credit, 0)),
+        render: (c) => money(sales.filter((s) => s.customerId === c.id && s.status === 'activa').reduce((x, s) => x + saleCredit(s), 0)),
       },
       {
         label: 'Abonos',
@@ -7598,25 +7825,41 @@ const REPORTS = [
     name: 'Descuentos y devoluciones',
     columns: [
       { label: 'Venta', render: (r) => r.sale.number },
-      { label: 'Fecha', render: (r) => r.sale.at },
+      { label: 'Fecha', render: (r) => r.at },
       { label: 'Qué', render: (r) => r.what },
-      { label: 'Quién', render: (r) => r.sale.user },
-      { label: 'Monto', num: true, render: (r) => r.amount },
+      { label: 'Quién', render: (r) => r.user },
+      { label: 'Monto', num: true, render: (r) => money(r.amount) },
     ],
     rows: (p) =>
-      activeSales(p).flatMap((sale) => [
-        ...sale.lines
-          .filter((l) => l.discount)
-          .map((l) => ({ sale, what: `Descuento a ${itemById(l.itemId).name}`, amount: money(l.discount) })),
-        ...sale.lines
-          .filter((l) => l.suggested && l.suggested !== l.price)
-          .map((l) => ({
-            sale,
-            what: `Precio de ${itemById(l.itemId).name} cambiado, sugerido ${money(l.suggested)}`,
-            amount: money(l.price),
+      activeSales(p).flatMap((sale) => {
+        const base = { sale, at: sale.at, user: sale.user };
+        return [
+          ...sale.lines
+            .filter((l) => l.discount)
+            .map((l) => ({ ...base, kind: 'descuento', what: `Descuento a ${itemById(l.itemId).name}`, amount: l.discount })),
+          ...(sale.totalDiscount ? [{ ...base, kind: 'descuento', what: 'Descuento al total', amount: sale.totalDiscount }] : []),
+          ...sale.lines
+            .filter((l) => l.suggested && l.suggested !== l.price)
+            .map((l) => ({
+              ...base,
+              kind: 'precio',
+              what: `Precio de ${itemById(l.itemId).name} cambiado, sugerido ${money(l.suggested)}`,
+              amount: l.price,
+            })),
+          ...(sale.returns ?? []).map((r) => ({
+            ...base,
+            at: r.at,
+            user: r.user,
+            kind: 'devolucion',
+            what: `Devolución: ${r.reason}`,
+            amount: r.amount,
           })),
-        ...(sale.returns ?? []).map((r) => ({ sale, what: `Devolución: ${r.reason}`, amount: money(r.amount) })),
-      ]),
+        ];
+      }),
+    totals: (rows) => {
+      const sum = (kind) => rows.filter((r) => r.kind === kind).reduce((s, r) => s + r.amount, 0);
+      return [summaryRow('Total en descuentos', money(sum('descuento'))), summaryRow('Total devuelto', money(sum('devolucion')))];
+    },
   },
   {
     key: 'salidas',
@@ -7694,7 +7937,7 @@ function renderReports(container) {
     state.to = to.value;
     fromField.setError(from.error());
     toField.setError(to.error());
-    if (dated && state.period === 'rango' && from.value && to.value && from.value > to.value) {
+    if (dated && state.period === 'rango' && !from.error() && !to.error() && from.value && to.value && from.value > to.value) {
       toField.setError('La fecha final tiene que ser igual o posterior a la inicial.');
       body.replaceChildren();
       return;
@@ -7742,7 +7985,8 @@ function renderReports(container) {
           ),
         ),
       ),
-      def.totals && rows.length ? h('div', { class: 'report-totals' }, def.totals(rows, p)) : null,
+      // replaceChildren escribe null como texto: el bloque de totales entra solo si existe.
+      ...(def.totals && rows.length ? [h('div', { class: 'report-totals' }, def.totals(rows, p))] : []),
       pagedTable({
         state,
         caption: def.name,
@@ -7765,7 +8009,7 @@ function renderReports(container) {
   paint();
 }
 
-return { REPORTS, renderReports };
+return { soldLines, groupByItem, REPORTS, renderReports };
 })();
 
 // docs/bocetos/src/screens/services.js
@@ -7778,8 +8022,9 @@ const { field, textInput } = __m25;
 const { centsToPlain, parseMoney } = __m26;
 const { items } = __m10;
 const { listState } = __m11;
-const { emptyState, money, pageHead, pagedTable } = __m20;
+const { ZERO_PRICE, emptyState, money, pageHead, pagedTable } = __m20;
 // Servicios: precio sugerido en esta sucursal y si se ofrece aquí. El precio se puede cambiar al cobrar.
+
 
 
 
@@ -7816,6 +8061,7 @@ function serviceModal(service, refresh) {
       if (!name.value.trim()) (f.name.setError('Ingresar el nombre.'), (ok = false));
       const p = parseMoney(price.value);
       if (!p.ok) (f.price.setError(p.error), (ok = false));
+      else if (p.value === 0) (f.price.setError(ZERO_PRICE), (ok = false));
       if (!ok) return false;
       const data = { code: newCode, name: name.value.trim(), price: p.value, offered: offered.checked };
       if (service) Object.assign(service, data);
@@ -7893,6 +8139,7 @@ const { branchUsers, settings, users } = __m10;
 const { listState, store } = __m11;
 const { emptyState, pageHead, pagedTable } = __m20;
 // Pantallas del administrador: usuarios de la sucursal y configuración (días de alerta, mínimo, fondo fijo, ticket).
+
 
 
 
@@ -8137,6 +8384,7 @@ const { renderReports } = __m34;
 const { renderServices } = __m35;
 const { renderSettings, renderUsers } = __m36;
 // Bocetos navegables de la Fase 0: marco de la app, rutas y cambio de puesto para verlos como cajero o administrador.
+
 
 
 

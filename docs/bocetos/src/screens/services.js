@@ -7,7 +7,7 @@ import { field, textInput } from '../../../../inventario-temporal/public/js/ui/f
 import { centsToPlain, parseMoney } from '../../../../inventario-temporal/public/js/shared/money.js';
 import { items } from '../data.js';
 import { listState } from '../store.js';
-import { emptyState, money, pageHead, pagedTable } from '../ui.js';
+import { ZERO_PRICE, emptyState, money, pageHead, pagedTable } from '../ui.js';
 
 function serviceModal(service, refresh) {
   const code = textInput({ value: service?.code ?? '', maxlength: 20 });
@@ -36,6 +36,7 @@ function serviceModal(service, refresh) {
       if (!name.value.trim()) (f.name.setError('Ingresar el nombre.'), (ok = false));
       const p = parseMoney(price.value);
       if (!p.ok) (f.price.setError(p.error), (ok = false));
+      else if (p.value === 0) (f.price.setError(ZERO_PRICE), (ok = false));
       if (!ok) return false;
       const data = { code: newCode, name: name.value.trim(), price: p.value, offered: offered.checked };
       if (service) Object.assign(service, data);

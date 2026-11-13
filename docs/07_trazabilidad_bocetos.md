@@ -30,8 +30,8 @@ Los bocetos se abren con doble clic, sin servidor ni internet. La barra amarilla
 | Efectivo, transferencia y tarjeta, combinables, con cálculo del cambio | Cobrar (F8): Agregar otro método, Efectivo recibido y Cambio; atajos Alt+1, Alt+2 y Alt+3 | Boceto |
 | Descuento por porcentaje o monto, a una línea o al total, con quién lo dio | Vender: Descuento en cada línea y Descuento al total, con Porcentaje o Monto. Quién lo dio se ve en el reporte Descuentos y devoluciones | Boceto |
 | Venta sin existencia registrada, con quién la hizo | Vender: al agregar un producto sin existencia aparece el aviso Sin existencia registrada | Boceto |
-| Anulación con motivo | Vender, Ventas registradas, detalle de la venta, Anular venta | Boceto |
-| Devolución de uno o varios productos, con motivo, que resta de la caja del día | Detalle de la venta, Registrar devolución; el monto aparece como Devoluciones en Caja | Boceto |
+| Anulación con motivo | Vender, Ventas registradas, detalle de la venta, Anular venta. Una venta con devolución ya no se anula, y con la caja de hoy cerrada no se anula | Boceto |
+| Devolución de uno o varios productos, con motivo, que resta de la caja del día | Detalle de la venta, Registrar devolución. Devuelve lo cobrado con su parte del descuento al total; en una venta a crédito rebaja primero el saldo del cliente. Lo que sale en efectivo aparece como Devoluciones en Caja. Con la caja de hoy cerrada no se puede devolver | Boceto |
 | Consultar las ventas del día y buscar una venta por número o fecha | Vender, pestaña Ventas registradas | Boceto |
 
 ## Ticket (2.2)
@@ -96,14 +96,14 @@ Los bocetos se abren con doble clic, sin servidor ni internet. La barra amarilla
 | Salidas para gastos con monto y motivo | Caja, Salida para gastos | Boceto |
 | Resumen por método, abonos, gastos y efectivo esperado | Caja, Resumen del día | Boceto |
 | Efectivo contado y diferencia | Caja, Cierre: la diferencia se calcula al escribir | Boceto |
-| Un cierre por día; solo el administrador lo reabre | Caja, Cierres anteriores, Reabrir (solo como administrador) | Boceto |
+| Un cierre por día; solo el administrador lo reabre | Caja, Cierres anteriores, Reabrir (solo como administrador). Al cerrar otra vez, el cierre nuevo reemplaza al reabierto | Boceto |
 | No se vende ni se recibe un abono sin caja abierta | Cobrar y Recibir abono piden abrir la caja | Boceto |
 
 ## Reportes (2.8)
 
 | Punto de la propuesta | Dónde se ve | Estado |
 |---|---|---|
-| Los 11 reportes | Reportes, selector Reporte | Boceto |
+| Los 11 reportes | Reportes, selector Reporte. Ventas y Ganancia restan descuentos y devoluciones. La ganancia usa por ahora el costo del lote más antiguo; el costo del lote del que salió cada unidad es de la Fase 9 | Boceto |
 | Por día, mes o rango | Reportes, selector Período | Boceto |
 | En pantalla y en PDF o Excel | Reportes, tabla y botones Descargar PDF y Descargar Excel. La descarga real es de la Fase 9 | Boceto |
 

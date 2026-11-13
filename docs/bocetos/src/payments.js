@@ -138,6 +138,11 @@ export function createPaymentsEditor({ initialAmount, onChange }) {
     change,
     sum,
     focus: () => rows[0]?.amount.focus(),
+    // Error junto al monto de la primera fila, para lo que collect no puede saber, como un abono en 0.
+    setAmountError(message) {
+      rows[0]?.amountField.setError(message);
+      rows[0]?.amount.focus();
+    },
     // Deja una sola fila de efectivo con el monto dado, o vacía. El cobro lo usa al cambiar entre contado y crédito.
     reset(amount) {
       rows.splice(0, rows.length);

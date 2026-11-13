@@ -11,13 +11,14 @@ import { parseQuantity } from '../../../../inventario-temporal/public/js/shared/
 import { formatQuantity } from '../../../../inventario-temporal/public/js/shared/format.js';
 import { normalizeText } from '../../../../inventario-temporal/public/js/shared/text.js';
 import { TODAY, customers, items, sales, settings } from '../data.js';
-import { customerBalance, customerById, lineTotal, listState, saleTotal, store } from '../store.js';
-import { openCash, registerReturn, registerSale, voidSale } from '../actions.js';
+import { customerBalance, customerById, discountFor, lineTotal, listState, saleCredit, saleTotal, store } from '../store.js';
+import { CASH_CLOSED, VOID_WITH_RETURNS, openCash, previewReturn, registerReturn, registerSale, voidSale } from '../actions.js';
 import { createPaymentsEditor } from '../payments.js';
-import { SHORTCUTS } from '../help.js';
+import { shortcutList } from '../help.js';
 import {
   allowsFraction,
   emptyState,
+  focusSubmit,
   itemById,
   lotStatus,
   money,
@@ -149,7 +150,7 @@ function confirmAdd(item, add) {
   if (item.kind === 'service') return add();
   const stock = stockOf(item);
   if (stock <= 0) {
-    openModal({
+    const modal = openModal({
       title: 'Sin existencia registrada',
       size: 'sm',
       body: h(
@@ -162,11 +163,12 @@ function confirmAdd(item, add) {
         add();
       },
     });
+    focusSubmit(modal);
     return;
   }
   const first = item.lots.filter((l) => l.qty > 0 && l.expiresOn).sort((a, b) => a.expiresOn.localeCompare(b.expiresOn))[0];
   if (first && lotStatus(first) === 'expired') {
-    openModal({
+    const modal = openModal({
       title: 'Lote vencido',
       size: 'sm',
       body: h(
@@ -179,19 +181,20 @@ function confirmAdd(item, add) {
         add();
       },
     });
+    focusSubmit(modal);
     return;
   }
   add();
 }
 
-function openCashModal(onOpened) {
-  openModal({
+function openCashModal(onOpened, purpose = 'vender') {
+  const modal = openModal({
     title: 'Abrir caja',
     size: 'sm',
     body: h(
       'div',
       { class: 'stack' },
-      h('p', {}, 'La caja de hoy está cerrada. Para vender hay que abrirla con el fondo fijo de la sucursal.'),
+      h('p', {}, `La caja de hoy está cerrada. Para ${purpose} hay que abrirla con el fondo fijo de la sucursal.`),
       summaryRow('Fondo fijo', money(settings.cashFund), { strong: true }),
     ),
     submitLabel: 'Abrir caja',
@@ -201,6 +204,7 @@ function openCashModal(onOpened) {
       setTimeout(onOpened);
     },
   });
+  focusSubmit(modal);
 }
 
 function discountModal({ title, base, onApply }) {
@@ -220,21 +224,32 @@ function discountModal({ title, base, onApply }) {
     body: h('div', { class: 'stack' }, field({ label: 'Tipo', control: kind }).el, valueField.el),
     submitLabel: 'Aplicar descuento',
     onSubmit: () => {
+      const percent = kind.value === 'percent';
       const parsed = parseMoney(value.value);
-      if (!parsed.ok) {
-        valueField.setError(parsed.error);
+      if (!value.value.trim()) {
+        valueField.setError('Ingresar el descuento.');
         return false;
       }
-      const cents = kind.value === 'percent' ? Math.round((base * parsed.value) / 10000) : parsed.value;
-      if (kind.value === 'percent' && parsed.value > 10000) {
+      if (!parsed.ok) {
+        valueField.setError(
+          percent ? 'El porcentaje tiene que ser un número mayor que 0 y hasta 100, con hasta 2 decimales.' : parsed.error,
+        );
+        return false;
+      }
+      if (parsed.value === 0) {
+        valueField.setError('El descuento tiene que ser mayor que 0.');
+        return false;
+      }
+      if (percent && parsed.value > 10000) {
         valueField.setError('El porcentaje tiene que ser 100 o menos.');
         return false;
       }
-      if (cents > base) {
+      if (!percent && parsed.value > base) {
         valueField.setError(`El descuento no puede pasar de ${money(base)}.`);
         return false;
       }
-      onApply(cents);
+      const rate = percent ? parsed.value : null;
+      onApply(discountFor(base, rate, parsed.value), rate);
       toast('Descuento aplicado');
     },
   });
@@ -290,7 +305,9 @@ function ticket(sale) {
 export function openTicket(sale, { reprint = false } = {}) {
   openModal({
     title: reprint ? `Reimprimir ticket ${sale.number}` : `Venta ${sale.number} guardada`,
-    size: 'md',
+    size: 'sm',
+    // El cobro que abrió el ticket ya no existe: sin esto el foco queda en la página y F2 sería el único camino.
+    onClose: () => setTimeout(() => document.activeElement === document.body && document.querySelector('.search input')?.focus()),
     body: h(
       'div',
       { class: 'stack' },
@@ -333,7 +350,10 @@ function openCheckout({ cart, totalDiscount, onDone }) {
     ariaLabel: 'Cliente con crédito',
     placeholder: 'Seleccionar el cliente',
     options: customers.map((c) => ({ value: c.id, label: c.name, detail: c.identity || 'Sin número de identidad' })),
-    onChange: () => updateCredit(),
+    onChange: () => {
+      customerField.setError('');
+      updateCredit();
+    },
   });
   const customerField = field({ label: 'Cliente', control: customer });
   const creditInfo = h('div', { class: 'stack', 'aria-live': 'polite' });
@@ -358,6 +378,7 @@ function openCheckout({ cart, totalDiscount, onDone }) {
       else if (paid > total) status.append(h('p', {}, `Los pagos pasan el total por ${money(paid - total)}. Revisar los montos.`));
       return;
     }
+    if (paid > total) status.append(h('p', {}, `Los pagos pasan el total por ${money(paid - total)}. Revisar los montos.`));
     const c = customer.value ? customerById(customer.value) : null;
     const credit = Math.max(0, total - paid);
     if (!c) return;
@@ -489,7 +510,7 @@ export function renderSell(container) {
         return;
       }
       line.qty = parsed.value;
-      line.discount = Math.min(line.discount, Math.round((line.price * line.qty) / 1000));
+      line.discount = discountFor(Math.round((line.price * line.qty) / 1000), line.discountRate, line.discount);
       paint();
       qtyInputs[index]?.focus();
     });
@@ -503,6 +524,7 @@ export function renderSell(container) {
           line.unitKey = key;
           line.price = unitOf(item, key).price;
           line.discount = 0;
+          line.discountRate = null;
           paint();
         },
       });
@@ -522,13 +544,13 @@ export function renderSell(container) {
       const priceError = h('p', { class: 'field-error', 'aria-live': 'polite' });
       priceInput.addEventListener('change', () => {
         const parsed = parseMoney(priceInput.value);
-        if (!parsed.ok) {
-          priceError.textContent = parsed.error;
+        if (!parsed.ok || parsed.value === 0) {
+          priceError.textContent = parsed.ok ? 'El precio tiene que ser mayor que 0.' : parsed.error;
           priceInput.setAttribute('aria-invalid', 'true');
           return;
         }
         line.price = parsed.value;
-        line.discount = Math.min(line.discount, line.price);
+        line.discount = discountFor(Math.round((line.price * line.qty) / 1000), line.discountRate, line.discount);
         paint();
       });
       priceCell = h(
@@ -579,8 +601,9 @@ export function renderSell(container) {
                 discountModal({
                   title: `Descuento a ${item.name}`,
                   base: Math.round((line.price * line.qty) / 1000),
-                  onApply: (cents) => {
+                  onApply: (cents, rate) => {
                     line.discount = cents;
+                    line.discountRate = rate;
                     paint();
                   },
                 }),
@@ -611,6 +634,7 @@ export function renderSell(container) {
     qtyInputs.length = 0;
     if (!cart.length) {
       store.totalDiscount = 0;
+      store.totalDiscountRate = null;
       linesHolder.replaceChildren(emptyState('La venta está vacía. Buscar un producto o servicio por nombre o código para agregarlo.'));
     } else {
       linesHolder.replaceChildren(
@@ -638,7 +662,7 @@ export function renderSell(container) {
       );
     }
     const subtotal = cart.reduce((sum, l) => sum + lineTotal(l), 0);
-    store.totalDiscount = Math.min(store.totalDiscount, subtotal);
+    store.totalDiscount = discountFor(subtotal, store.totalDiscountRate, store.totalDiscount);
     const total = subtotal - store.totalDiscount;
     const lineDiscounts = cart.reduce((sum, l) => sum + l.discount, 0);
     totals.replaceChildren(
@@ -668,8 +692,9 @@ export function renderSell(container) {
               discountModal({
                 title: 'Descuento al total',
                 base: subtotal,
-                onApply: (cents) => {
+                onApply: (cents, rate) => {
                   store.totalDiscount = cents;
+                  store.totalDiscountRate = rate;
                   paint();
                 },
               }),
@@ -696,8 +721,14 @@ export function renderSell(container) {
 
   function checkout() {
     if (!cart.length) return;
+    // Una cantidad o un precio con error todavía no se aplicó a la línea: se cobra solo después de corregirlo.
+    const invalid = linesHolder.querySelector('[aria-invalid="true"]');
+    if (invalid) {
+      invalid.focus();
+      return;
+    }
     if (store.cash.closed) {
-      toast('La caja de hoy ya se cerró. Solo el administrador la puede reabrir.', { type: 'error' });
+      toast(CASH_CLOSED, { type: 'error' });
       return;
     }
     const go = () =>
@@ -707,6 +738,7 @@ export function renderSell(container) {
         onDone: () => {
           cart.length = 0;
           store.totalDiscount = 0;
+          store.totalDiscountRate = null;
           paint();
         },
       });
@@ -741,16 +773,7 @@ export function renderSell(container) {
         'aside',
         { class: 'sale-side' },
         h('section', { class: 'panel', 'aria-label': 'Total de la venta' }, totals),
-        h(
-          'section',
-          { class: 'panel shortcuts' },
-          h('h2', {}, 'Atajos de teclado'),
-          h(
-            'dl',
-            {},
-            SHORTCUTS.map(([key, label]) => [h('dt', {}, h('kbd', {}, key)), h('dd', {}, label)]),
-          ),
-        ),
+        h('section', { class: 'panel shortcuts' }, h('h2', {}, 'Atajos de teclado'), shortcutList()),
       ),
     ),
   );
@@ -759,6 +782,12 @@ export function renderSell(container) {
   document.addEventListener('keydown', onKeys);
   return () => document.removeEventListener('keydown', onKeys);
 }
+
+// Devolver o anular mueve la caja de hoy: con la caja cerrada se bloquea igual que Cobrar.
+const whenCashOpen = (fn) => () => {
+  if (store.cash.closed) toast(CASH_CLOSED, { type: 'error' });
+  else fn();
+};
 
 function saleDetail(sale, refresh) {
   const customer = sale.customerId ? customerById(sale.customerId) : null;
@@ -779,9 +808,17 @@ function saleDetail(sale, refresh) {
         h('div', {}, h('dt', {}, 'Fecha y hora'), h('dd', {}, sale.at)),
         h('div', {}, h('dt', {}, 'Atendió'), h('dd', {}, sale.user)),
         h('div', {}, h('dt', {}, 'Total'), h('dd', {}, money(saleTotal(sale)))),
-        customer ? h('div', {}, h('dt', {}, 'A crédito'), h('dd', {}, `${money(sale.credit)}, ${customer.name}`)) : null,
+        customer ? h('div', {}, h('dt', {}, 'A crédito'), h('dd', {}, `${money(saleCredit(sale))}, ${customer.name}`)) : null,
       ),
       sale.status === 'anulada' ? h('p', { class: 'form-notice' }, `Anulada. Motivo: ${sale.voidReason}.`) : null,
+      (sale.returns ?? []).map((r) =>
+        h(
+          'p',
+          { class: 'muted small' },
+          `Devolución ${r.at}: ${money(r.amount)}${r.toCredit ? `, ${money(r.toCredit)} rebajados del crédito` : ''}. Motivo: ${r.reason}.`,
+        ),
+      ),
+      sale.status === 'activa' && sale.returns?.length ? h('p', { class: 'form-notice' }, VOID_WITH_RETURNS) : null,
       h(
         'div',
         { class: 'table-wrap' },
@@ -838,9 +875,27 @@ function saleDetail(sale, refresh) {
             { class: 'actions-row' },
             h('button', { type: 'button', class: 'btn', onclick: next(() => openTicket(sale, { reprint: true })) }, 'Reimprimir ticket'),
             returnable
-              ? h('button', { type: 'button', class: 'btn', onclick: next(() => returnModal(sale, refresh)) }, 'Registrar devolución')
+              ? h(
+                  'button',
+                  {
+                    type: 'button',
+                    class: 'btn',
+                    onclick: whenCashOpen(
+                      next(() =>
+                        store.cash.open ? returnModal(sale, refresh) : openCashModal(() => returnModal(sale, refresh), 'devolver'),
+                      ),
+                    ),
+                  },
+                  'Registrar devolución',
+                )
               : null,
-            h('button', { type: 'button', class: 'btn btn-danger', onclick: next(() => voidModal(sale, refresh)) }, 'Anular venta'),
+            sale.returns?.length
+              ? null
+              : h(
+                  'button',
+                  { type: 'button', class: 'btn btn-danger', onclick: whenCashOpen(next(() => voidModal(sale, refresh))) },
+                  'Anular venta',
+                ),
           )
         : null,
     ),
@@ -882,10 +937,11 @@ function returnModal(sale, refresh) {
     .filter((l) => itemById(l.itemId).kind === 'product' && (l.returned ?? 0) < l.qty)
     .map((line) => {
       const max = line.qty - (line.returned ?? 0);
+      const allowFraction = allowsFraction(itemById(line.itemId), line.unitKey);
       const check = createCheckbox({ label: lineLabel(line) });
       const input = textInput({ value: formatQuantity(max), inputmode: 'decimal' });
       const f = field({ label: `Cantidad a devolver, hasta ${formatQuantity(max)}`, control: input });
-      return { line, max, check, input, f };
+      return { line, max, allowFraction, check, input, f };
     });
   const reason = textArea({ maxlength: 200 });
   const reasonField = field({ label: 'Motivo', control: reason });
@@ -893,14 +949,19 @@ function returnModal(sale, refresh) {
   const listError = h('p', { class: 'field-error', 'aria-live': 'polite' });
 
   function compute() {
-    let amount = 0;
-    for (const r of rows) {
-      if (!r.check.checked) continue;
-      const p = parseQuantity(r.input.value);
-      if (p.ok && p.value <= r.max) amount += Math.round((lineTotal(r.line) * p.value) / r.line.qty);
-    }
-    amountLine.replaceChildren(summaryRow('Monto devuelto, sale de la caja de hoy', money(amount), { strong: true }));
-    return amount;
+    const valid = rows
+      .filter((r) => r.check.checked)
+      .map((r) => ({ line: r.line, p: parseQuantity(r.input.value, { allowFraction: r.allowFraction }), max: r.max }))
+      .filter(({ p, max }) => p.ok && p.value <= max)
+      .map(({ line, p }) => ({ line, qty: p.value }));
+    const { amount, toCredit, cash } = previewReturn(sale, valid);
+    amountLine.replaceChildren(
+      ...[
+        summaryRow('Monto devuelto', money(amount), { strong: true }),
+        sale.customerId ? summaryRow('Se rebaja del crédito', money(toCredit)) : null,
+        summaryRow('Sale de la caja de hoy', money(cash)),
+      ].filter(Boolean),
+    );
   }
 
   const modal = openModal({
@@ -909,7 +970,13 @@ function returnModal(sale, refresh) {
     body: h(
       'div',
       { class: 'stack' },
-      h('p', {}, 'Marcar los productos que se devuelven. Vuelven al inventario y el monto se resta de la caja del día.'),
+      h(
+        'p',
+        {},
+        sale.customerId
+          ? 'Marcar los productos que se devuelven. Vuelven al inventario. El monto se rebaja primero de lo que el cliente debe de esta venta, y solo el resto sale de la caja del día.'
+          : 'Marcar los productos que se devuelven. Vuelven al inventario y el monto, con su parte del descuento, sale de la caja del día.',
+      ),
       rows.map((r) => h('div', { class: 'return-row' }, r.check.el, r.f.el)),
       listError,
       reasonField.el,
@@ -923,7 +990,7 @@ function returnModal(sale, refresh) {
       for (const r of rows) {
         r.f.setError('');
         if (!r.check.checked) continue;
-        const p = parseQuantity(r.input.value);
+        const p = parseQuantity(r.input.value, { allowFraction: r.allowFraction });
         if (!p.ok) {
           r.f.setError(p.error);
           ok = false;
@@ -941,7 +1008,7 @@ function returnModal(sale, refresh) {
         ok = false;
       } else reasonField.setError('');
       if (!ok) return false;
-      registerReturn(sale, returned, compute(), reason.value.trim());
+      registerReturn(sale, returned, reason.value.trim());
       toast('Devolución registrada');
       setTimeout(refresh);
     },

@@ -6,29 +6,39 @@ import { createDatePicker } from '../../../../inventario-temporal/public/js/ui/d
 import { field } from '../../../../inventario-temporal/public/js/ui/field.js';
 import { formatQuantity } from '../../../../inventario-temporal/public/js/shared/format.js';
 import { TODAY, adjustments, cashWithdrawals, closings, creditPayments, customers, items, sales, settings } from '../data.js';
-import { customerBalance, lineTotal, listState } from '../store.js';
+import { customerBalance, lineNet, listState, saleCredit } from '../store.js';
 import { emptyState, itemById, lotStatus, money, pageHead, pagedTable, qty, stockOf, summaryRow } from '../ui.js';
 
 const inPeriod = (at, p) => at.slice(0, 10) >= p.from && at.slice(0, 10) <= p.to;
 const activeSales = (p) => sales.filter((s) => s.status === 'activa' && inPeriod(s.at, p));
 
-function soldLines(p) {
-  return activeSales(p).flatMap((s) => s.lines.map((l) => ({ ...l, sale: s, item: itemById(l.itemId) })));
+// Lo vendido de cada línea ya sin su parte del descuento al total y sin lo devuelto, para que la suma coincida con lo
+// cobrado. Lo devuelto se resta en el período de la venta, no en el de la devolución.
+export function soldLines(p) {
+  return activeSales(p).flatMap((s) =>
+    s.lines.map((l, i) => {
+      const net = lineNet(s, i);
+      const returned = l.returned ?? 0;
+      return { ...l, qty: l.qty - returned, net: net - Math.round((net * returned) / l.qty), sale: s, item: itemById(l.itemId) };
+    }),
+  );
 }
 
+// Aproximación de los bocetos: costo del lote más antiguo. En la app la ganancia usa el costo del lote del que salió
+// cada unidad (plan, Fase 9).
 function lineCost(l) {
   if (l.item.kind === 'service') return null;
   const unit = l.item.saleUnits.find((u) => u.key === l.unitKey);
   return Math.round((l.item.lots[0].cost * l.qty * unit.factor) / 1_000_000);
 }
 
-function groupByItem(lines) {
+export function groupByItem(lines) {
   const map = new Map();
   for (const l of lines) {
     const row = map.get(l.itemId) ?? { item: l.item, qty: 0, total: 0, cost: 0 };
     const unit = l.item.saleUnits?.find((u) => u.key === l.unitKey);
     row.qty += unit ? Math.round((l.qty * unit.factor) / 1000) : l.qty;
-    row.total += lineTotal(l);
+    row.total += l.net;
     row.cost += lineCost(l) ?? 0;
     map.set(l.itemId, row);
   }
@@ -101,7 +111,7 @@ export const REPORTS = [
       {
         label: 'Compras a crédito',
         num: true,
-        render: (c) => money(sales.filter((s) => s.customerId === c.id && s.status === 'activa').reduce((x, s) => x + s.credit, 0)),
+        render: (c) => money(sales.filter((s) => s.customerId === c.id && s.status === 'activa').reduce((x, s) => x + saleCredit(s), 0)),
       },
       {
         label: 'Abonos',
@@ -170,25 +180,41 @@ export const REPORTS = [
     name: 'Descuentos y devoluciones',
     columns: [
       { label: 'Venta', render: (r) => r.sale.number },
-      { label: 'Fecha', render: (r) => r.sale.at },
+      { label: 'Fecha', render: (r) => r.at },
       { label: 'Qué', render: (r) => r.what },
-      { label: 'Quién', render: (r) => r.sale.user },
-      { label: 'Monto', num: true, render: (r) => r.amount },
+      { label: 'Quién', render: (r) => r.user },
+      { label: 'Monto', num: true, render: (r) => money(r.amount) },
     ],
     rows: (p) =>
-      activeSales(p).flatMap((sale) => [
-        ...sale.lines
-          .filter((l) => l.discount)
-          .map((l) => ({ sale, what: `Descuento a ${itemById(l.itemId).name}`, amount: money(l.discount) })),
-        ...sale.lines
-          .filter((l) => l.suggested && l.suggested !== l.price)
-          .map((l) => ({
-            sale,
-            what: `Precio de ${itemById(l.itemId).name} cambiado, sugerido ${money(l.suggested)}`,
-            amount: money(l.price),
+      activeSales(p).flatMap((sale) => {
+        const base = { sale, at: sale.at, user: sale.user };
+        return [
+          ...sale.lines
+            .filter((l) => l.discount)
+            .map((l) => ({ ...base, kind: 'descuento', what: `Descuento a ${itemById(l.itemId).name}`, amount: l.discount })),
+          ...(sale.totalDiscount ? [{ ...base, kind: 'descuento', what: 'Descuento al total', amount: sale.totalDiscount }] : []),
+          ...sale.lines
+            .filter((l) => l.suggested && l.suggested !== l.price)
+            .map((l) => ({
+              ...base,
+              kind: 'precio',
+              what: `Precio de ${itemById(l.itemId).name} cambiado, sugerido ${money(l.suggested)}`,
+              amount: l.price,
+            })),
+          ...(sale.returns ?? []).map((r) => ({
+            ...base,
+            at: r.at,
+            user: r.user,
+            kind: 'devolucion',
+            what: `Devolución: ${r.reason}`,
+            amount: r.amount,
           })),
-        ...(sale.returns ?? []).map((r) => ({ sale, what: `Devolución: ${r.reason}`, amount: money(r.amount) })),
-      ]),
+        ];
+      }),
+    totals: (rows) => {
+      const sum = (kind) => rows.filter((r) => r.kind === kind).reduce((s, r) => s + r.amount, 0);
+      return [summaryRow('Total en descuentos', money(sum('descuento'))), summaryRow('Total devuelto', money(sum('devolucion')))];
+    },
   },
   {
     key: 'salidas',
@@ -266,7 +292,7 @@ export function renderReports(container) {
     state.to = to.value;
     fromField.setError(from.error());
     toField.setError(to.error());
-    if (dated && state.period === 'rango' && from.value && to.value && from.value > to.value) {
+    if (dated && state.period === 'rango' && !from.error() && !to.error() && from.value && to.value && from.value > to.value) {
       toField.setError('La fecha final tiene que ser igual o posterior a la inicial.');
       body.replaceChildren();
       return;
@@ -314,7 +340,8 @@ export function renderReports(container) {
           ),
         ),
       ),
-      def.totals && rows.length ? h('div', { class: 'report-totals' }, def.totals(rows, p)) : null,
+      // replaceChildren escribe null como texto: el bloque de totales entra solo si existe.
+      ...(def.totals && rows.length ? [h('div', { class: 'report-totals' }, def.totals(rows, p))] : []),
       pagedTable({
         state,
         caption: def.name,

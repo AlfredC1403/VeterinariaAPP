@@ -348,3 +348,8 @@ kbd {
     flex-shrink: 0;
   }
 }
+
+/* Un nombre largo sin espacios no debe ensanchar la tabla ni sacar de la vista las columnas de precio y acciones. */
+td .cell-title {
+  overflow-wrap: anywhere;
+}

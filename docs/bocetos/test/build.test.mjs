@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { build, bundle, parseModule } from '../build.mjs';
 
 const files = (map) => (path) => {
@@ -30,6 +31,24 @@ test('parseModule rechaza export default, export { } y import sin llaves', () =>
   assert.throws(() => parseModule('const a = 1;\nexport { a };\n'), /exports con nombre/);
   assert.throws(() => parseModule("export * from './x.js';\n"), /exports con nombre/);
   assert.throws(() => parseModule("import x from './x.js';\n"), /import \{/);
+});
+
+test('parseModule acepta comillas dobles y un comentario al final, y falla con cualquier otro import', () => {
+  const info = parseModule('import { a } from "./x.js"; // nota\nimport {\n  b,\n  c as d,\n} from \'./y.js\';\n');
+  assert.deepEqual(
+    info.imports.map((i) => i.from),
+    ['./x.js', './y.js'],
+  );
+  assert.throws(() => parseModule("import { a } from './x.js'; const b = 1;\n"), /import \{/);
+  assert.throws(() => parseModule("import './estilos.css';\n"), /import \{/);
+  assert.throws(() => parseModule("  import * as x from './x.js';\n"), /import \{/);
+});
+
+test('el código de los bocetos empaquetado es JavaScript válido', () => {
+  const main = join(dirname(fileURLToPath(import.meta.url)), '../src/main.js');
+  const code = bundle(main);
+  assert.ok(!/^\s*(import|export)\b/m.test(code), 'quedó un import o export dentro del paquete');
+  assert.doesNotThrow(() => new Function(code));
 });
 
 test('bundle ordena las dependencias y respeta los alias', () => {

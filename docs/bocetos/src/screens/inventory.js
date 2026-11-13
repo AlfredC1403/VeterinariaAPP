@@ -11,7 +11,7 @@ import { CATEGORIES, TODAY, adjustments, items, settings } from '../data.js';
 import { currentUser, stamp } from '../actions.js';
 import { listState } from '../store.js';
 import {
-  allowsFraction,
+  baseAllowsFraction,
   dataTable,
   emptyState,
   expiryChip,
@@ -24,6 +24,7 @@ import {
   qty,
   stockChip,
   stockOf,
+  ZERO_PRICE,
 } from '../ui.js';
 
 // Las etiquetas salen de la configuración de la sucursal, que el administrador puede cambiar.
@@ -190,7 +191,7 @@ function adjustModal(item, refresh) {
         f.lot.setError('Seleccionar el lote del que sale.');
         ok = false;
       }
-      const p = parseQuantity(amount.value, { allowFraction: allowsFraction(item, item.saleUnits[item.saleUnits.length - 1].key) });
+      const p = parseQuantity(amount.value, { allowFraction: baseAllowsFraction(item) });
       if (!p.ok) {
         f.amount.setError(p.error);
         ok = false;
@@ -302,8 +303,8 @@ function pricesModal(item, refresh) {
       let ok = true;
       const prices = rows.map((r) => {
         const p = parseMoney(r.input.value);
-        r.field.setError(p.ok ? '' : p.error);
-        if (!p.ok) ok = false;
+        r.field.setError(p.ok ? (p.value === 0 ? ZERO_PRICE : '') : p.error);
+        if (!p.ok || p.value === 0) ok = false;
         return p.value;
       });
       Object.values(nf).forEach((x) => x.setError(''));
@@ -319,6 +320,7 @@ function pricesModal(item, refresh) {
         }
         if (!factor.ok) (nf.factor.setError(factor.error), (ok = false));
         if (!price.ok) (nf.price.setError(price.error), (ok = false));
+        else if (price.value === 0) (nf.price.setError(ZERO_PRICE), (ok = false));
         if (ok) extra = { key: `u${item.saleUnits.length + 1}`, label: newLabel.value.trim(), factor: factor.value, price: price.value };
       }
       if (!ok) return false;

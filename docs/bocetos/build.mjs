@@ -8,7 +8,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../..');
 const PUBLIC = join(ROOT, 'inventario-temporal/public');
 
-const IMPORT_PATTERN = /^import\s*\{([^}]*)\}\s*from\s*'([^']+)';\s*$/gm;
+const IMPORT_PATTERN = /^import\s*\{([^}]*)\}\s*from\s*(['"])([^'"]+)\2;[ \t]*(?:\/\/[^\n]*)?$/gm;
 const EXPORT_PATTERN = /^export\s+(?:async\s+)?(?:function\*?|const|let|class)\s+([A-Za-z_$][\w$]*)/gm;
 
 export function parseModule(source) {
@@ -21,11 +21,13 @@ export function parseModule(source) {
         const [imported, local] = part.split(/\s+as\s+/);
         return { imported, local: local ?? imported };
       }),
-    from: m[2],
+    from: m[3],
   }));
   const exports = [...source.matchAll(EXPORT_PATTERN)].map((m) => m[1]);
   if (/^export\s+(default|\{|\*)/m.test(source)) throw new Error('Solo se admiten exports con nombre en la declaración.');
-  if (/^import\s+(?!\{)/m.test(source)) throw new Error('Solo se admite import { ... } from.');
+  // Un import que el patrón no reconoce quedaría dentro de la función del módulo y la página no cargaría: mejor fallar aquí.
+  const leftover = source.replace(IMPORT_PATTERN, '').match(/^\s*import\b.*$/m);
+  if (leftover) throw new Error(`Solo se admite import { ... } from '...'; en una línea propia: ${leftover[0].trim()}`);
   return { imports, exports };
 }
 

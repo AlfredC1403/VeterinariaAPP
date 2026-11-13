@@ -6,7 +6,7 @@ import { field, textArea, textInput } from '../../../../inventario-temporal/publ
 import { parseMoney } from '../../../../inventario-temporal/public/js/shared/money.js';
 import { TODAY, cashWithdrawals, closings, settings } from '../data.js';
 import { cashSummary, listState, store } from '../store.js';
-import { currentUser, openCash, registerWithdrawal } from '../actions.js';
+import { closeCash, openCash, registerWithdrawal } from '../actions.js';
 import { emptyState, money, pageHead, pagedTable, summaryRow } from '../ui.js';
 
 function withdrawalModal(refresh) {
@@ -192,8 +192,7 @@ export function renderCash(container, { refresh }) {
       ),
       submitLabel: 'Cerrar caja',
       onSubmit: () => {
-        closings.push({ date: TODAY, expected: s.expected, counted: c.value, user: currentUser(), reopened: false });
-        Object.assign(store.cash, { open: false, closed: true });
+        closeCash(s.expected, c.value);
         toast('Caja cerrada');
         setTimeout(refresh);
       },

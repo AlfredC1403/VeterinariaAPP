@@ -7,6 +7,7 @@ import { DEFAULT_PAGE_SIZE } from '../../../inventario-temporal/public/js/shared
 import { TODAY, items, settings } from './data.js';
 
 export const money = (cents) => formatMoney(cents);
+export const ZERO_PRICE = 'El precio tiene que ser mayor que 0.';
 export const qty = (milli, unit) => formatQuantityWithUnit(milli, unit);
 
 export function pageHead(title, subtitle, ...buttons) {
@@ -23,11 +24,13 @@ export function itemById(id) {
   return items.find((i) => i.id === id);
 }
 
-// Se vende por fracción la unidad base de un producto marcado así: libras de un saco, pastillas de una caja.
+// Un producto marcado así se maneja por fracción de su unidad base: libras de un saco, pastillas de una caja.
+export const baseAllowsFraction = (item) => item.kind !== 'service' && (item.fraction ?? ['libra', 'pastilla'].includes(item.baseUnit));
+
+// Se vende por fracción solo la unidad base; una caja o un saco van enteros.
 export function allowsFraction(item, unitKey) {
-  if (item.kind === 'service') return false;
-  const unit = item.saleUnits.find((u) => u.key === unitKey);
-  return unit?.factor === 1000 && (item.fraction ?? ['libra', 'pastilla'].includes(item.baseUnit));
+  const unit = item.kind === 'service' ? null : item.saleUnits.find((u) => u.key === unitKey);
+  return unit?.factor === 1000 && baseAllowsFraction(item);
 }
 
 export function stockOf(item) {
@@ -122,6 +125,9 @@ export function pagedTable({ state, rows, empty, ...table }) {
   render();
   return holder;
 }
+
+// Un aviso sin campos enfocaría Cancelar: se enfoca la acción para seguir solo con Enter (RD-24).
+export const focusSubmit = (modal) => modal?.root.querySelector('button[type="submit"]')?.focus();
 
 export function emptyState(text, action) {
   return h('div', { class: 'state' }, h('p', {}, text), action ?? null);

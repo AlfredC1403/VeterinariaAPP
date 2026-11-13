@@ -224,6 +224,6 @@ export const cashWithdrawals = [{ at: at(-1, '09:05'), amount: 15000, reason: 'A
 export const adjustments = [{ at: at(-2, '17:30'), itemId: 'p9', reason: 'Dañado', qty: 1000, cost: 9000, user: users.cajero }];
 
 export const closings = [
-  { date: inDays(-2), expected: 290000, counted: 290000, user: users.cajero, reopened: false },
+  { date: inDays(-2), expected: 270000, counted: 270000, user: users.cajero, reopened: false },
   { date: inDays(-1), expected: 145000, counted: 140000, user: users.cajero, reopened: false },
 ];

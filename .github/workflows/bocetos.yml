@@ -2,10 +2,10 @@ name: Bocetos
 
 on:
   pull_request:
-    paths: ['docs/bocetos/**', '.github/workflows/bocetos.yml']
+    paths: ['docs/bocetos/**', 'inventario-temporal/public/**', '.github/workflows/bocetos.yml']
   push:
     branches: [main]
-    paths: ['docs/bocetos/**', '.github/workflows/bocetos.yml']
+    paths: ['docs/bocetos/**', 'inventario-temporal/public/**', '.github/workflows/bocetos.yml']
 
 permissions:
   contents: read

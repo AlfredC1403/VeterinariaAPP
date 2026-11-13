@@ -9,7 +9,8 @@ import { field, textInput } from '../../../../inventario-temporal/public/js/ui/f
 import { parseMoney } from '../../../../inventario-temporal/public/js/shared/money.js';
 import { parseQuantity } from '../../../../inventario-temporal/public/js/shared/quantity.js';
 import { CATEGORIES, TODAY, items } from '../data.js';
-import { allowsFraction, money, pageHead, qty, stockOf, summaryRow } from '../ui.js';
+import { baseCost } from '../actions.js';
+import { ZERO_PRICE, allowsFraction, money, pageHead, qty, stockOf, summaryRow } from '../ui.js';
 
 const BASE_UNITS = ['unidad', 'libra', 'pastilla', 'frasco', 'dosis'];
 
@@ -21,10 +22,12 @@ function productOptions() {
 
 function entryLine(onRemove, onChange) {
   const line = {};
+  // El select guarda esta misma lista: un producto nuevo se agrega aquí sin rehacer la línea ni perder lo escrito.
+  line.options = productOptions();
   line.product = createSelect({
     ariaLabel: 'Producto',
     placeholder: 'Seleccionar el producto',
-    options: productOptions(),
+    options: line.options,
     onChange: () => refreshUnit(),
   });
   line.unitHolder = h('div', {});
@@ -99,6 +102,9 @@ function validateLine(line) {
     } else if (!expiresOn) {
       line.f.expires.setError('Este producto vence: ingresar la fecha de vencimiento del lote.');
       ok = false;
+    } else if (expiresOn < TODAY) {
+      line.f.expires.setError('Esa fecha ya pasó. Revisar el vencimiento en el empaque del lote.');
+      ok = false;
     }
   }
   if (!ok) return null;
@@ -126,10 +132,14 @@ export function renderEntry(container) {
     lines.forEach((l) => (l.removeButton.hidden = lines.length === 1));
     updateTotal();
   }
+  function addOption(item) {
+    for (const l of lines) l.options.push(productOptions().find((o) => o.value === item.id));
+  }
   function updateTotal() {
     let sum = 0;
     for (const l of lines) {
-      const q = parseQuantity(l.qty.value);
+      const item = items.find((i) => i.id === l.product.value);
+      const q = parseQuantity(l.qty.value, { allowFraction: item && l.unit ? allowsFraction(item, l.unit.value) : true });
       const c = parseMoney(l.cost.value, { required: false });
       if (q.ok && c.ok && c.value) sum += Math.round((c.value * q.value) / 1000);
     }
@@ -149,14 +159,14 @@ export function renderEntry(container) {
     if (saveButton.disabled) return;
     const valid = lines.map(validateLine);
     if (valid.some((v) => !v)) {
-      toast('Revisar los campos marcados.', { type: 'error' });
+      toast('Revisar los campos marcados.', { type: 'error', key: 'entrada' });
       form.querySelector('[aria-invalid="true"]')?.focus();
       return;
     }
     saveButton.disabled = true;
     for (const v of valid) {
       const baseQty = Math.round((v.qty * v.unit.factor) / 1000);
-      v.item.lots.push({ code: v.code, expiresOn: v.expiresOn, qty: baseQty, cost: Math.round((v.cost * 1000) / v.unit.factor) });
+      v.item.lots.push({ code: v.code, expiresOn: v.expiresOn, qty: baseQty, cost: baseCost(v.cost, v.unit.factor) });
     }
     toast(valid.length === 1 ? 'Entrada registrada' : `Entrada registrada: ${valid.length} productos`);
     renderEntry(container);
@@ -166,7 +176,7 @@ export function renderEntry(container) {
     pageHead(
       'Entrada de mercadería',
       `Lo que llegó hoy, ${TODAY}. Suma al inventario con su lote y su costo.`,
-      h('button', { type: 'button', class: 'btn', onclick: () => newProductModal(() => renderEntry(container)) }, 'Producto nuevo'),
+      h('button', { type: 'button', class: 'btn', onclick: () => newProductModal(addOption) }, 'Producto nuevo'),
     ),
     form,
   );
@@ -218,7 +228,7 @@ function newProductModal(onDone) {
       Object.values(f).forEach((x) => x.setError(''));
       if (!code.value.trim()) (f.code.setError('Ingresar el código.'), (ok = false));
       else if (items.some((i) => i.code.toLowerCase() === code.value.trim().toLowerCase())) {
-        f.code.setError('Ya hay un producto con ese código.');
+        f.code.setError('Ya hay un producto o servicio con ese código.');
         ok = false;
       }
       if (!name.value.trim()) (f.name.setError('Ingresar el nombre.'), (ok = false));
@@ -228,8 +238,9 @@ function newProductModal(onDone) {
       if (!c.ok) (f.cost.setError(c.error), (ok = false));
       const p = parseMoney(price.value);
       if (!p.ok) (f.price.setError(p.error), (ok = false));
+      else if (p.value === 0) (f.price.setError(ZERO_PRICE), (ok = false));
       if (!ok) return false;
-      items.push({
+      const item = {
         id: `n${items.length + 1}`,
         kind: 'product',
         code: code.value.trim(),
@@ -240,9 +251,10 @@ function newProductModal(onDone) {
         fraction: fraction.checked,
         saleUnits: [{ key: unit.value, label: unit.value[0].toUpperCase() + unit.value.slice(1), factor: 1000, price: p.value }],
         lots: [{ code: '', expiresOn: null, qty: 0, cost: c.value }],
-      });
+      };
+      items.push(item);
       toast('Producto creado. Ya se puede registrar su entrada.');
-      setTimeout(onDone);
+      onDone(item);
     },
   });
 }

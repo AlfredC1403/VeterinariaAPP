@@ -32,7 +32,11 @@ export const PAGES = {
       'Faltan L 0.00 para completar el total.',
       'El efectivo recibido no alcanza: faltan L 0.00.',
       'Seleccionar el cliente que lleva la venta a crédito.',
-      'Con esta venta el saldo queda arriba del límite. Se puede continuar si quien vende lo decide.',
+      'Con esta venta el saldo queda en L 0.00, arriba del límite de L 0.00. Se puede continuar si quien vende lo decide.',
+      'El descuento tiene que ser mayor que 0.',
+      'El porcentaje tiene que ser un número mayor que 0 y hasta 100, con hasta 2 decimales.',
+      'El precio tiene que ser mayor que 0.',
+      'La caja de hoy ya se cerró. Solo el administrador la puede reabrir.',
     ],
     shortcuts: true,
     capture: 'Pantalla de venta con dos productos y un servicio agregados',
@@ -44,9 +48,16 @@ export const PAGES = {
       'Escribir el número o elegir la fecha.',
       'Tocar la venta para abrir su detalle.',
       'Elegir Reimprimir ticket, Registrar devolución o Anular venta.',
+      'La devolución devuelve lo cobrado por esos productos, con su parte del descuento. En una venta a crédito rebaja primero lo que el cliente debe de esa venta, y solo el resto sale de la caja.',
+      'Una venta que ya tiene una devolución no se puede anular. Con la caja de hoy cerrada no se puede devolver ni anular.',
     ],
     fields: ['Motivo, al anular o devolver'],
-    messages: ['Ingresar el motivo de la anulación.', 'Marcar al menos un producto para devolver.'],
+    messages: [
+      'Ingresar el motivo de la anulación.',
+      'Marcar al menos un producto para devolver.',
+      'Esta venta ya tiene una devolución y no se puede anular. Para deshacer el resto, registrar la devolución de lo que queda.',
+      'La caja de hoy ya se cerró. Solo el administrador la puede reabrir.',
+    ],
     capture: 'Detalle de una venta con los botones de reimprimir, devolver y anular',
   },
   inventario: {
@@ -74,6 +85,7 @@ export const PAGES = {
     messages: [
       'Ya hay un producto o servicio con ese código.',
       'Ya hay una unidad con ese nombre.',
+      'El precio tiene que ser mayor que 0.',
       'Seleccionar el lote del que sale.',
       'Seleccionar el motivo del ajuste.',
     ],
@@ -91,6 +103,7 @@ export const PAGES = {
     messages: [
       'Seleccionar el producto que llegó.',
       'Este producto vence: ingresar la fecha de vencimiento del lote.',
+      'Esa fecha ya pasó. Revisar el vencimiento en el empaque del lote.',
       'Ingresar el costo.',
     ],
     capture: 'Entrada de mercadería con dos productos',
@@ -108,7 +121,7 @@ export const PAGES = {
     purpose: 'Muestra el saldo, las compras a crédito y los abonos de un cliente, y recibe abonos.',
     steps: ['Tocar Recibir abono.', 'Escribir el monto por cada método de pago y confirmar. El abono suma a la caja del día.'],
     fields: ['Monto del abono'],
-    messages: ['El abono tiene que ser igual o menor que el saldo.'],
+    messages: ['Ingresar el monto del abono.', 'El abono pasa el saldo por L 0.00. El abono tiene que ser de L 0.00 o menos.'],
     capture: 'Ficha de un cliente con compras y abonos',
   },
   caja: {
@@ -132,7 +145,7 @@ export const PAGES = {
       'Quitar la marca Se ofrece en esta sucursal para que no aparezca al vender.',
     ],
     fields: ['Código', 'Nombre', 'Precio sugerido'],
-    messages: ['Ingresar el nombre.', 'Ya hay un producto o servicio con ese código.'],
+    messages: ['Ingresar el nombre.', 'Ya hay un producto o servicio con ese código.', 'El precio tiene que ser mayor que 0.'],
     capture: 'Lista de servicios con su precio sugerido',
   },
   usuarios: {
@@ -159,7 +172,11 @@ export const PAGES = {
   reportes: {
     title: 'Reportes',
     purpose: 'Los 11 reportes de la sucursal en tablas, por día, mes o rango, con descarga en PDF o Excel.',
-    steps: ['Elegir el reporte y el período.', 'Revisar la tabla y descargarla si hace falta.'],
+    steps: [
+      'Elegir el reporte y el período.',
+      'Revisar la tabla y descargarla si hace falta.',
+      'Ventas y Ganancia muestran lo cobrado: ya restan los descuentos y lo devuelto. Descuentos y devoluciones dice quién dio cada descuento y quién registró cada devolución.',
+    ],
     fields: [],
     messages: ['La fecha final tiene que ser igual o posterior a la inicial.'],
     capture: 'Reporte de ventas del mes',
@@ -176,7 +193,7 @@ export const GUIDES = [
   'Cerrar la caja',
 ];
 
-export const SHORTCUTS = [
+const SHORTCUTS = [
   ['F2', 'Buscar producto o servicio'],
   ['F4', 'Cambiar la cantidad de la última línea'],
   ['F8', 'Cobrar'],
@@ -184,6 +201,14 @@ export const SHORTCUTS = [
   ['Alt+4', 'En el cobro: venta a crédito'],
   ['Enter', 'En el cobro: confirmar'],
 ];
+
+export function shortcutList(attrs = {}) {
+  return h(
+    'dl',
+    attrs,
+    SHORTCUTS.map(([key, label]) => [h('dt', {}, h('kbd', {}, key)), h('dd', {}, label)]),
+  );
+}
 
 function pageContent(page) {
   return h(
@@ -217,16 +242,7 @@ function pageContent(page) {
           ),
         ]
       : null,
-    page.shortcuts
-      ? [
-          h('h3', {}, 'Atajos de teclado'),
-          h(
-            'dl',
-            { class: 'shortcuts' },
-            SHORTCUTS.map(([k, l]) => [h('dt', {}, h('kbd', {}, k)), h('dd', {}, l)]),
-          ),
-        ]
-      : null,
+    page.shortcuts ? [h('h3', {}, 'Atajos de teclado'), shortcutList({ class: 'shortcuts' })] : null,
   );
 }
 
@@ -266,15 +282,6 @@ export function renderHelpIndex(container) {
         GUIDES.map((g) => h('li', {}, g)),
       ),
     ),
-    h(
-      'section',
-      { class: 'panel stack' },
-      h('h2', {}, 'Atajos de teclado de la venta'),
-      h(
-        'dl',
-        { class: 'shortcuts' },
-        SHORTCUTS.map(([k, l]) => [h('dt', {}, h('kbd', {}, k)), h('dd', {}, l)]),
-      ),
-    ),
+    h('section', { class: 'panel stack' }, h('h2', {}, 'Atajos de teclado de la venta'), shortcutList({ class: 'shortcuts' })),
   );
 }
