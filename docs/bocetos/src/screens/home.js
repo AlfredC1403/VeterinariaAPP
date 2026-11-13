@@ -1,10 +1,10 @@
-// Inicio: alertas de la propuesta (2.5) y estado de la caja del día.
+// Inicio: lo del día (ventas, caja y lo que deben los clientes) y las alertas de la propuesta (2.5).
 import { h } from '../../../../inventario-temporal/public/js/ui/dom.js';
-import { formatQuantity } from '../../../../inventario-temporal/public/js/shared/format.js';
+import { formatCount, formatQuantity } from '../../../../inventario-temporal/public/js/shared/format.js';
 import { icon } from '../icons.js';
 import { TODAY, items, settings } from '../data.js';
-import { listState, store } from '../store.js';
-import { lotStatus, money, pageHead, stockOf, summaryRow } from '../ui.js';
+import { cashSummary, daySummary, listState, store } from '../store.js';
+import { lotStatus, money, pageHead, stockOf } from '../ui.js';
 
 // Cuenta productos por estado; un producto con lotes en dos estados cuenta en los dos.
 export function alertCounts() {
@@ -36,19 +36,38 @@ function alertItem(count, label, status, iconName) {
   );
 }
 
+const plural = (n, one, many) => `${formatCount(n)} ${n === 1 ? one : many}`;
+
+function statTile(href, label, value, note) {
+  return h(
+    'li',
+    {},
+    h(
+      'a',
+      { class: 'stat-tile stat-link', href },
+      h('span', { class: 'stat-label' }, label),
+      h('span', { class: 'stat-value' }, value),
+      h('span', { class: 'stat-note small muted' }, note),
+    ),
+  );
+}
+
+function cashTile() {
+  const cash = store.cash;
+  if (cash.closed) return statTile('#/caja', 'Efectivo en caja', 'Cerrada', 'La caja de hoy ya se cerró.');
+  if (!cash.open) {
+    return statTile('#/caja', 'Efectivo en caja', 'Sin abrir', [
+      'Se abre con la primera venta o abono, con un fondo de ',
+      h('span', { class: 'nowrap' }, money(settings.cashFund)),
+      '.',
+    ]);
+  }
+  return statTile('#/caja', 'Efectivo en caja', money(cashSummary().expected), `Abierta desde ${cash.openedAt.slice(11)}.`);
+}
+
 export function renderHome(container) {
   const c = alertCounts();
-  const cash = store.cash;
-  const cashPanel = h(
-    'section',
-    { class: 'panel stack', 'aria-labelledby': 'cash-title' },
-    h('div', { class: 'panel-head' }, h('h2', { id: 'cash-title' }, 'Caja de hoy'), h('a', { href: '#/caja' }, 'Ir a caja')),
-    cash.closed
-      ? h('p', {}, 'La caja de hoy ya se cerró.')
-      : cash.open
-        ? summaryRow(`Abierta desde ${cash.openedAt.slice(11)} con fondo`, money(cash.fund))
-        : h('p', {}, `Cerrada. Se abre con la primera venta o el primer abono del día, con el fondo fijo de ${money(settings.cashFund)}.`),
-  );
+  const day = daySummary();
   container.replaceChildren(
     pageHead(
       'Inicio',
@@ -58,11 +77,28 @@ export function renderHome(container) {
     ),
     h(
       'section',
-      { class: 'panel', 'aria-labelledby': 'alerts-title' },
+      { class: 'home-section', 'aria-labelledby': 'today-title' },
+      h('h2', { id: 'today-title', class: 'section-title' }, 'Hoy en la sucursal'),
+      h(
+        'ul',
+        { class: 'stat-grid stat-list' },
+        statTile(
+          '#/ventas',
+          'Vendido hoy',
+          money(day.sold),
+          `${plural(day.count, 'venta', 'ventas')}. El monto ya resta anuladas y devoluciones.`,
+        ),
+        cashTile(),
+        statTile('#/clientes', 'Por cobrar a clientes', money(day.receivable), `${plural(day.debtors, 'cliente', 'clientes')} con saldo.`),
+      ),
+    ),
+    h(
+      'section',
+      { class: 'home-section', 'aria-labelledby': 'alerts-title' },
       h(
         'div',
-        { class: 'panel-head' },
-        h('h2', { id: 'alerts-title' }, 'Requiere atención'),
+        { class: 'section-head' },
+        h('h2', { id: 'alerts-title', class: 'section-title' }, 'Requiere atención'),
         h(
           'a',
           { href: '#/inventario', onclick: () => Object.assign(listState('inventario'), { status: 'all', page: 1 }) },
@@ -78,6 +114,5 @@ export function renderHome(container) {
         alertItem(c.low, `por acabarse, ${formatQuantity(settings.minQty)} o menos`, 'low', 'low'),
       ),
     ),
-    cashPanel,
   );
 }

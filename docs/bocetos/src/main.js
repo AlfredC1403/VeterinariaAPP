@@ -4,6 +4,7 @@ import { brandMark } from '../../../inventario-temporal/public/js/ui/brand.js';
 import { createDrawer } from '../../../inventario-temporal/public/js/ui/drawer.js';
 import { initials } from '../../../inventario-temporal/public/js/shared/text.js';
 import { icon } from './icons.js';
+import { initialTheme } from './theme.js';
 import { settings, users } from './data.js';
 import { store } from './store.js';
 import { openScreenHelp, renderHelpIndex } from './help.js';
@@ -51,11 +52,55 @@ const ROUTES = [
   { pattern: /^#\/ayuda$/, nav: 'ayuda', help: 'indice', render: renderHelpIndex },
 ];
 
+const THEME_KEY = 'bocetos-tema';
+const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+
 const app = document.getElementById('app');
 let main;
 let drawer;
 let currentRoute;
 let cleanup = null;
+
+// El tema elegido se recuerda en este navegador; sin elección, sigue el del sistema. Si el navegador no deja guardar, la
+// elección dura hasta cerrar la página.
+function savedTheme() {
+  try {
+    return localStorage.getItem(THEME_KEY);
+  } catch {
+    return null;
+  }
+}
+let chosenTheme = savedTheme();
+
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  app.querySelector('.theme-toggle')?.setAttribute('aria-pressed', String(theme === 'dark'));
+}
+
+function toggleTheme() {
+  chosenTheme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  try {
+    localStorage.setItem(THEME_KEY, chosenTheme);
+  } catch {
+    // La elección queda en chosenTheme.
+  }
+  applyTheme(chosenTheme);
+}
+
+function themeToggle() {
+  return h(
+    'button',
+    {
+      type: 'button',
+      class: 'btn theme-toggle',
+      'aria-label': 'Modo oscuro',
+      'aria-pressed': String(document.documentElement.dataset.theme === 'dark'),
+      onclick: toggleTheme,
+    },
+    icon('moon'),
+    h('span', { class: 'btn-label' }, 'Modo oscuro'),
+  );
+}
 
 function roleSwitch() {
   return h(
@@ -136,10 +181,16 @@ function renderShell() {
         { class: 'topbar-tools' },
         h(
           'button',
-          { type: 'button', class: 'btn help-button', onclick: () => openScreenHelp(currentRoute?.help ?? 'indice') },
+          {
+            type: 'button',
+            class: 'btn help-button',
+            'aria-label': 'Ayuda',
+            onclick: () => openScreenHelp(currentRoute?.help ?? 'indice'),
+          },
           icon('help'),
-          'Ayuda',
+          h('span', { class: 'btn-label' }, 'Ayuda'),
         ),
+        themeToggle(),
         h(
           'div',
           { class: 'user-card' },
@@ -188,6 +239,8 @@ function route() {
   window.scrollTo(0, 0);
 }
 
+applyTheme(initialTheme(chosenTheme, darkQuery.matches));
+darkQuery.addEventListener('change', (event) => applyTheme(initialTheme(chosenTheme, event.matches)));
 renderShell();
 window.addEventListener('hashchange', route);
 route();

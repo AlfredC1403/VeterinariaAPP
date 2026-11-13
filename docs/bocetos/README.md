@@ -2,16 +2,17 @@
 
 Bocetos navegables de la aplicación final para que el cliente apruebe las pantallas antes de programarlas (Fase 0 del plan). Todo queda en un solo archivo, `bocetos.html`, que se abre con doble clic y funciona sin internet. Los datos son de ejemplo y lo que se registra se pierde al cerrar la página.
 
-La barra amarilla de arriba cambia entre cajero y administrador.
+La barra gris de arriba cambia entre cajero y administrador. El botón Modo oscuro cambia entre los colores claros y los oscuros.
 
 ## Stack
 
-| Capa           | Tecnología                                                                                                | Versión        |
-| -------------- | --------------------------------------------------------------------------------------------------------- | -------------- |
-| Pantallas      | JavaScript sin framework, con los componentes y estilos de la web temporal (`inventario-temporal/public`) |                |
-| Empaquetado    | `build.mjs`, que junta módulos, CSS, fuentes y logo en un solo HTML                                       | Node.js 22     |
-| Pruebas        | `node:test`                                                                                               | Node.js 22     |
-| Lint y formato | ESLint y Prettier                                                                                         | 9.39.1 y 3.6.2 |
+| Capa           | Tecnología                                                                                                  | Versión        |
+| -------------- | ----------------------------------------------------------------------------------------------------------- | -------------- |
+| Pantallas      | JavaScript sin framework, con los componentes y estilos de la web temporal (`inventario-temporal/public`)   |                |
+| Tema           | `src/theme.css`: colores claros y oscuros, medidas y tipografía Source Sans 3 (`@fontsource/source-sans-3`) | 5.3.1          |
+| Empaquetado    | `build.mjs`, que junta módulos, CSS, fuentes y logo en un solo HTML                                         | Node.js 22     |
+| Pruebas        | `node:test`                                                                                                 | Node.js 22     |
+| Lint y formato | ESLint y Prettier                                                                                           | 9.39.1 y 3.6.2 |
 
 ## Requisitos
 
@@ -44,7 +45,7 @@ npm run build
 docs/bocetos/
 ├── bocetos.html   archivo generado que se entrega al cliente
 ├── build.mjs      empaquetador
-├── src/           pantallas, datos de ejemplo, ayuda y estilos propios
+├── src/           pantallas, datos de ejemplo, ayuda, tema y estilos propios
 └── test/          pruebas
 ```
 

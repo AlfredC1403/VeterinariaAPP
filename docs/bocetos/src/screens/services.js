@@ -67,7 +67,7 @@ export function renderServices(container, { refresh }) {
           h('button', { type: 'button', class: 'btn', onclick: () => serviceModal(null, refresh) }, 'Crear un servicio'),
         ),
         columns: [
-          { label: 'Código', render: (s) => s.code },
+          { label: 'Código', render: (s) => h('span', { class: 'nowrap' }, s.code) },
           { label: 'Servicio', render: (s) => h('span', { class: 'cell-title' }, s.name) },
           { label: 'Precio sugerido', num: true, render: (s) => money(s.price) },
           {

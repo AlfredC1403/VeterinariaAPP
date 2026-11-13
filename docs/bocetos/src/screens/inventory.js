@@ -105,11 +105,21 @@ export function renderInventory(container) {
         ),
         onRowClick: (item) => (location.hash = `#/producto/${item.id}`),
         columns: [
-          { label: 'Código', render: (i) => i.code },
+          { label: 'Código', render: (i) => h('span', { class: 'nowrap' }, i.code) },
           { label: 'Producto', render: (i) => h('a', { href: `#/producto/${i.id}`, class: 'cell-title' }, i.name) },
           { label: 'Categoría', render: (i) => i.category },
           { label: 'Existencia', num: true, render: (i) => qty(stockOf(i), i.baseUnit) },
-          { label: 'Precio', num: true, render: (i) => i.saleUnits.map((u) => `${money(u.price)} ${u.label.toLowerCase()}`).join(' · ') },
+          {
+            label: 'Precio',
+            num: true,
+            // Cada precio en un solo renglón; si no caben juntos, bajan de línea entre uno y otro.
+            render: (i) =>
+              h(
+                'span',
+                { class: 'price-list' },
+                i.saleUnits.map((u, n) => [n ? ' · ' : '', h('span', { class: 'nowrap' }, `${money(u.price)} ${u.label.toLowerCase()}`)]),
+              ),
+          },
           {
             label: 'Alertas',
             render: (i) => {
@@ -296,7 +306,7 @@ function pricesModal(item, refresh) {
         rows.map((r) => r.field.el),
       ),
       h('h3', {}, 'Agregar una unidad de venta (opcional)'),
-      h('div', { class: 'form-grid' }, nf.label.el, nf.factor.el, nf.price.el),
+      h('div', { class: 'form-grid form-grid-3' }, nf.label.el, nf.factor.el, nf.price.el),
     ),
     submitLabel: 'Guardar precios',
     onSubmit: () => {

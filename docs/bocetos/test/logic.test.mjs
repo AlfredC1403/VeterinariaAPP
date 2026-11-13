@@ -6,6 +6,7 @@ import { TODAY, cashWithdrawals, closings, creditPayments, inDays, items, sales,
 import {
   cashSummary,
   customerBalance,
+  daySummary,
   discountFor,
   discountShares,
   lineNet,
@@ -30,6 +31,7 @@ import {
 } from '../src/actions.js';
 import { REPORTS, groupByItem, soldLines } from '../src/screens/reports.js';
 import { alertCounts } from '../src/screens/home.js';
+import { initialTheme } from '../src/theme.js';
 
 const shared = { items, sales, creditPayments, cashWithdrawals, closings };
 const snapshot = structuredClone({ ...shared, store });
@@ -302,4 +304,52 @@ test('alertCounts no cuenta un producto desactivado', () => {
   const before = alertCounts().low;
   item('p7').active = false; // collar sin existencia
   assert.equal(alertCounts().low, before - 1);
+});
+
+test('daySummary suma lo vendido hoy menos descuentos y devoluciones, sin anuladas, y lo que deben los clientes', () => {
+  const start = daySummary();
+  openCash();
+  // 3 jeringas de L 8.00 con L 0.50 de descuento al total: L 23.50.
+  const sale = cashSale([{ itemId: 'p8', unitKey: 'unidad', qty: 3000, price: 800, discount: 0 }], 50);
+  const voided = cashSale([{ itemId: 's1', qty: 1000, price: 50000, discount: 0 }]);
+  voidSale(voided, 'Prueba');
+  assert.equal(daySummary().count, start.count + 1);
+  assert.equal(daySummary().sold, start.sold + 2350);
+  registerReturn(sale, [{ line: sale.lines[0], qty: 1000 }], 'Prueba');
+  // Una de tres unidades devuelve un tercio de lo cobrado: 2350 / 3 = 783.33, redondeado a 783.
+  assert.equal(daySummary().sold, start.sold + 2350 - sale.returns[0].amount);
+  assert.equal(sale.returns[0].amount, 783);
+});
+
+test('daySummary suma los saldos a crédito y cuenta cada cliente una vez; un saldo 0 o negativo no cuenta', () => {
+  openCash();
+  assert.equal(customerBalance('c3'), 0);
+  const start = daySummary();
+  const creditSale = (credit) =>
+    registerSale({
+      lines: [{ itemId: 'p8', unitKey: 'unidad', qty: 1000, price: 800, discount: 0 }],
+      totalDiscount: 0,
+      payments: [],
+      customerId: 'c3',
+      credit,
+    });
+  creditSale(50000);
+  assert.deepEqual([daySummary().receivable, daySummary().debtors], [start.receivable + 50000, start.debtors + 1]);
+  creditSale(10050);
+  assert.deepEqual([daySummary().receivable, daySummary().debtors], [start.receivable + 60050, start.debtors + 1]);
+  registerCreditPayment('c3', [{ method: 'Efectivo', amount: 60050 }]);
+  assert.deepEqual([daySummary().receivable, daySummary().debtors], [start.receivable, start.debtors]);
+  // Un abono de más deja el saldo en L -1.00: no resta de lo que deben los demás.
+  registerCreditPayment('c3', [{ method: 'Efectivo', amount: 100 }]);
+  assert.equal(customerBalance('c3'), -100);
+  assert.deepEqual([daySummary().receivable, daySummary().debtors], [start.receivable, start.debtors]);
+});
+
+test('initialTheme usa el tema elegido si es válido y, si no, el del sistema', () => {
+  assert.equal(initialTheme('dark', false), 'dark');
+  assert.equal(initialTheme('light', true), 'light');
+  assert.equal(initialTheme(null, true), 'dark');
+  assert.equal(initialTheme(null, false), 'light');
+  assert.equal(initialTheme('azul', true), 'dark');
+  assert.equal(initialTheme('', false), 'light');
 });

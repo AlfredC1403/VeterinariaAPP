@@ -1,28 +1,236 @@
-/* Estilos de las pantallas nuevas de los bocetos. Usan los tokens de la web temporal (RD-15);
-   las medidas que la web temporal no tiene van en este :root y pasan a tokens.css en la Fase 1. */
-:root {
-  --sale-side-width: 21rem;
-  --sale-qty-width: 7rem;
-  --sale-price-width: 7rem;
-  --search-list-max-height: 22rem;
-  --ticket-width: 19rem;
-  --ticket-font-size: var(--font-size-sm);
-  --total-font-size: var(--font-size-xxl);
-  --cash-col-min: 20rem;
-  --sketch-bar-gap: var(--space-3);
+/* Estilos de los bocetos encima de app.css de la web temporal. Colores y medidas salen de los tokens de tokens.css y
+   theme.css (RD-15). */
+
+body {
+  font-variant-numeric: tabular-nums;
+}
+h1,
+h2 {
+  letter-spacing: var(--letter-spacing-tight);
 }
 
-/* Barra del boceto: dice que los datos son de ejemplo y deja cambiar de puesto. */
+/* Marco: menú claro con el logo pequeño; el rojo queda para lo seleccionado. */
+.sidebar {
+  background: var(--color-surface);
+  color: var(--color-ink);
+  border-right: var(--border-width) solid var(--color-border);
+  scrollbar-color: var(--color-scrollbar) var(--color-surface);
+}
+.sidebar :focus-visible {
+  outline-color: var(--color-focus);
+}
+.sidebar-brand {
+  align-items: flex-start;
+  padding: var(--space-5) var(--space-4) var(--space-4);
+  border-bottom: none;
+}
+.sidebar-brand .brand {
+  width: var(--logo-width-sidebar);
+  padding: var(--space-2);
+  background: var(--color-logo-tile);
+  border-radius: var(--radius-md);
+}
+.nav {
+  gap: var(--gap-hairline);
+  padding: var(--space-2) var(--space-3) var(--space-4);
+}
+.nav a {
+  position: relative;
+  gap: var(--space-3);
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink-muted);
+}
+.nav a:hover {
+  background: var(--color-surface-sunken);
+  color: var(--color-ink);
+}
+/* La pantalla actual: fondo rojo suave, texto rojo y una raya a la izquierda que no depende del color. */
+.nav a[aria-current='page'] {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  box-shadow: none;
+}
+.nav a[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: var(--space-2);
+  bottom: var(--space-2);
+  width: var(--nav-indicator-width);
+  border-radius: var(--nav-indicator-radius);
+  background: currentColor;
+}
+.sidebar-foot {
+  border-top: var(--border-width) solid var(--color-border);
+}
+.sidebar-user {
+  color: var(--color-ink-muted);
+}
+@media (min-width: 80rem) {
+  /* El menú y su borde siguen hasta abajo aunque la página sea más alta que la pantalla. */
+  .shell {
+    background: linear-gradient(
+      to right,
+      var(--color-surface) calc(var(--sidebar-width) - var(--border-width)),
+      var(--color-border) calc(var(--sidebar-width) - var(--border-width)) var(--sidebar-width),
+      transparent var(--sidebar-width)
+    );
+  }
+  /* El usuario ya sale en el encabezado; el pie del menú solo se usa en el cajón. */
+  .sidebar-foot {
+    display: none;
+  }
+}
+
+.topbar {
+  min-height: var(--topbar-height);
+  padding: var(--space-2) var(--space-6);
+  box-shadow: none;
+}
+.menu-button {
+  color: var(--color-ink);
+}
+.menu-button:hover {
+  background: var(--color-surface-sunken);
+}
+.topbar-branch {
+  gap: 0;
+}
+.branch-name {
+  color: var(--color-ink);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+}
+.topbar-tools {
+  gap: var(--space-3);
+}
+.topbar-tools .btn {
+  min-height: var(--control-height-sm);
+  padding: 0 var(--space-3);
+}
+.topbar-tools .btn[aria-pressed='true'] {
+  background: var(--color-surface-sunken);
+  border-color: var(--color-border-strong);
+  color: var(--color-ink);
+}
+.avatar {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-size: var(--font-size-sm);
+}
+@media (max-width: 48rem) {
+  .topbar {
+    padding: var(--space-2) var(--space-4);
+  }
+  /* Solo el ícono; el nombre del botón queda en su aria-label. */
+  .topbar-tools .btn-label {
+    display: none;
+  }
+}
+
+/* Avisos abajo a la izquierda del contenido: las acciones principales van a la derecha y Cajero y Administrador arriba. */
+.toasts {
+  align-items: flex-start;
+}
+@media (min-width: 80rem) {
+  .toasts {
+    left: calc(var(--sidebar-width) + var(--space-6));
+  }
+}
+/* El encabezado queda fijo arriba: un campo que recibe el foco se ve debajo de él, no tapado. */
+html {
+  scroll-padding-top: var(--topbar-scroll-clearance);
+}
+/* En el celular los avisos ocupan el ancho de abajo: al llevar el foco a un campo, este queda por encima de ellos, y al
+   final de la página sobra espacio para que el último botón suba por encima. */
+@media (max-width: 48rem) {
+  html {
+    scroll-padding-bottom: var(--toast-reserve);
+  }
+  main {
+    padding-bottom: var(--toast-reserve);
+  }
+}
+
+main {
+  max-width: var(--content-max);
+  margin-inline: auto;
+}
+
+.page-head {
+  align-items: flex-end;
+  margin-bottom: var(--space-5);
+}
+.page-head h1 {
+  color: var(--color-ink);
+  font-size: var(--font-size-display);
+}
+.page-head p {
+  margin-top: var(--space-1);
+  color: var(--color-ink-muted);
+}
+
+.panel {
+  box-shadow: var(--shadow-card);
+}
+.panel-head h2,
+.modal-head h2,
+.help h2,
+.help-page h3,
+.chart-title {
+  color: var(--color-ink);
+}
+.panel-head h2 {
+  font-size: var(--font-size-lg);
+}
+.summary dd {
+  color: var(--color-ink);
+}
+
+/* Tablas: encabezado discreto. */
+thead th {
+  background: var(--color-surface-sunken);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  border-bottom-color: var(--color-border);
+}
+th,
+td {
+  padding: var(--space-3) var(--space-4);
+}
+.table-wrap {
+  box-shadow: none;
+}
+
+.btn {
+  font-weight: var(--font-weight-semibold);
+}
+.btn-primary {
+  box-shadow: var(--shadow-card);
+}
+
+/* Formularios: no se estiran más de lo que se lee cómodo. */
+.form-narrow {
+  max-width: var(--form-max);
+}
+
+/* Barra del boceto: dice que los datos son de ejemplo y deja cambiar de puesto. Discreta, porque no es parte de la app. */
 .sketch-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--sketch-bar-gap);
-  padding: var(--space-2) var(--space-6);
-  background: var(--color-warning-soft);
-  color: var(--color-ink);
+  gap: var(--space-1) var(--sketch-bar-gap);
+  padding: var(--space-1) var(--space-6);
+  background: var(--color-surface-sunken);
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-sm);
   border-bottom: var(--border-width) solid var(--color-border);
+}
+.sketch-bar strong {
+  color: var(--color-ink);
 }
 .sketch-roles {
   display: flex;
@@ -219,7 +427,7 @@ kbd {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
   gap: var(--space-3);
-  align-items: end;
+  align-items: start;
 }
 @media (max-width: 40rem) {
   .pay-row {
@@ -243,7 +451,8 @@ kbd {
   width: min(100%, var(--ticket-width));
   margin: 0 auto;
   padding: var(--space-4);
-  background: var(--color-surface);
+  background: var(--color-ticket-paper);
+  color: var(--color-ticket-ink);
   border: var(--border-width) dashed var(--color-border-strong);
   font-size: var(--ticket-font-size);
   line-height: var(--line-height-tight);
@@ -268,12 +477,82 @@ kbd {
 }
 
 /* Entrada de mercadería */
-.entry-line {
-  border: var(--border-width) solid var(--color-border);
-  margin: 0;
+.entry-line-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--control-height-sm);
+  margin-bottom: var(--space-3);
 }
-.entry-line .actions-row {
-  margin-top: var(--space-3);
+.entry-line-title {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink-muted);
+}
+/* Cuatro columnas: producto ancho y unidad; luego cantidad, costo, vencimiento y lote. Ninguna celda queda vacía. */
+.entry-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+.entry-grid .entry-product {
+  grid-column: span 3;
+}
+.entry-slot {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+@media (max-width: 64rem) {
+  .entry-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .entry-grid .entry-product,
+  .entry-grid .entry-lot {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 40rem) {
+  .entry-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Lugar de un campo que todavía no se puede llenar: se ve como un campo apagado y dice por qué. */
+.field-static {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-height);
+  padding: 0 var(--space-3);
+  border: var(--border-width) dashed var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken);
+  color: var(--color-ink-muted);
+}
+.entry-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+  padding: var(--space-4) var(--space-5);
+}
+.entry-foot-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+  margin-left: auto;
+}
+.entry-total {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  color: var(--color-ink-muted);
+}
+.entry-total strong {
+  color: var(--color-ink);
+  font-size: var(--font-size-xl);
 }
 
 /* Caja */
@@ -352,4 +631,142 @@ kbd {
 /* Un nombre largo sin espacios no debe ensanchar la tabla ni sacar de la vista las columnas de precio y acciones. */
 td .cell-title {
   overflow-wrap: anywhere;
+}
+
+/* Inicio */
+.home-section + .home-section {
+  margin-top: var(--space-6);
+}
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-3);
+}
+.section-title {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink-muted);
+}
+.home-section > .section-title {
+  margin-bottom: var(--space-3);
+}
+.stat-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.stat-link {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  height: 100%;
+  padding: var(--space-4) var(--space-5);
+  color: var(--color-ink);
+  text-decoration: none;
+}
+.stat-link:hover {
+  border-color: var(--color-border-strong);
+}
+.stat-link .stat-value {
+  margin-top: 0;
+  font-size: var(--font-size-display);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: var(--letter-spacing-tight);
+}
+.alert-item a {
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+.alert-icon {
+  width: var(--icon-tile-size-sm);
+  height: var(--icon-tile-size-sm);
+  border-radius: var(--radius-sm);
+}
+.alert-icon .icon {
+  width: var(--icon-size);
+  height: var(--icon-size);
+}
+.alert-count {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+}
+
+/* Enlaces dentro de una tabla: en el color del texto, con el subrayado como señal de que se abren. */
+td a {
+  color: var(--color-ink);
+  font-weight: var(--font-weight-semibold);
+  text-decoration-color: var(--color-border-strong);
+  text-underline-offset: var(--link-underline-offset);
+}
+td a:hover {
+  color: var(--color-primary);
+  text-decoration-color: currentColor;
+}
+
+/* Totales de un reporte: una tarjeta por cifra, la etiqueta arriba y el monto grande. */
+.report-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--stat-tile-min)), 1fr));
+  gap: var(--space-3);
+  max-width: none;
+}
+.report-totals > * + * {
+  margin-top: 0;
+}
+.report-totals .sum-row {
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-sm);
+}
+.report-totals .sum-row .num {
+  color: var(--color-ink);
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+  text-align: left;
+}
+.report-totals .sum-strong .num {
+  color: var(--color-primary);
+}
+
+/* En el celular, la etiqueta de cada dato de una tabla no se parte letra por letra cuando el valor es largo. */
+@media (max-width: 48rem) {
+  table.responsive td::before {
+    flex-shrink: 0;
+  }
+  table.responsive td.num:has(> .price-list) {
+    white-space: normal;
+  }
+}
+
+/* Tres campos cortos en una fila, para que ninguno quede solo. */
+@media (min-width: 40rem) {
+  .form-grid-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+/* Los campos de pago van alineados arriba; Quitar va siempre en la última columna, a la altura de los campos, aunque la
+   fila no tenga Efectivo recibido. */
+.pay-row > .btn {
+  grid-column: 4;
+  margin-top: var(--pay-remove-offset);
+}
+@media (max-width: 40rem) {
+  .pay-row > .btn {
+    grid-column: auto;
+    margin-top: 0;
+  }
+}
+
+/* Las casillas de un formulario van una debajo de la otra. */
+.stack > .checkbox {
+  display: flex;
 }

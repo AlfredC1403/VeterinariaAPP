@@ -1,0 +1,160 @@
+/* Tema de los bocetos, claro y oscuro (RD-15). Va después de tokens.css de la web temporal y cambia sus valores;
+   las medidas que la web temporal no tiene también van aquí. Contraste medido con la fórmula WCAG 2.x. */
+
+/* Source Sans 3 (SIL OFL 1.1, paquete @fontsource/source-sans-3). Va dentro del archivo porque los bocetos abren sin internet. */
+@font-face {
+  font-family: 'Source Sans 3';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('@fontsource/source-sans-3/files/source-sans-3-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Source Sans 3';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('@fontsource/source-sans-3/files/source-sans-3-latin-600-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Source Sans 3';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('@fontsource/source-sans-3/files/source-sans-3-latin-700-normal.woff2') format('woff2');
+}
+
+:root {
+  color-scheme: light;
+
+  /* El rojo de la marca queda para la acción principal, el total y lo seleccionado. */
+  --color-brand: #8b2821;
+  --color-brand-light: #a3332a;
+  --color-brand-soft: #f6e9e7;
+  --color-on-brand: #ffffff;
+  --color-primary: var(--color-brand);
+  --color-primary-hover: var(--color-brand-light);
+  --color-primary-soft: var(--color-brand-soft);
+  --color-on-primary: #ffffff;
+
+  /* Texto 15.44:1 y secundario 6.17:1 sobre el fondo; en las superficies, 17.10:1 y 6.83:1. */
+  --color-ink: #1f1b18;
+  --color-ink-muted: #625953;
+  --color-paper: #f5f3f0;
+  --color-surface: #ffffff;
+  --color-surface-sunken: #efebe6;
+  --color-row-hover: #f8f6f3;
+  --color-border: #e4ded7;
+  /* Borde de los campos: 3.86:1 sobre blanco y 3.25:1 sobre el hundido. */
+  --color-border-strong: #8a8079;
+  --color-focus: #1f1b18;
+  --color-logo-tile: transparent;
+  /* El ticket se ve como el papel de la impresora en los dos temas: 17.10:1. */
+  --color-ticket-paper: #ffffff;
+  --color-ticket-ink: #1f1b18;
+
+  --color-danger: #b42318;
+  --color-danger-hover: #912018;
+  --color-danger-soft: #fdecea;
+  --color-warning: #8a4b00;
+  --color-warning-soft: #fdf1dc;
+  --color-success: #23613f;
+  --color-success-soft: #e3f1e7;
+  --color-neutral-soft: #efebe6;
+
+  --color-overlay: rgb(31 27 24 / 45%);
+  --color-scrollbar: #c9c0b8;
+  --color-scrollbar-track: var(--color-paper);
+  --pattern-paw: none;
+
+  --font-family: 'Source Sans 3', 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif;
+  --font-size-xs: 0.8125rem;
+  --font-size-sm: 0.875rem;
+  --font-size-md: 1rem;
+  --font-size-lg: 1.125rem;
+  --font-size-xl: 1.5rem;
+  --font-size-xxl: 2rem;
+  --font-size-display: 1.75rem;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --font-weight-black: 700;
+  --letter-spacing-tight: -0.01em;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --control-height: 2.625rem;
+  --control-height-sm: 2.125rem;
+
+  --sidebar-width: 15rem;
+  --topbar-height: 4rem;
+  /* El encabezado en el celular, con el nombre de la sucursal en dos líneas, más un respiro. */
+  --topbar-scroll-clearance: 7rem;
+  --logo-width-sidebar: 8.5rem;
+  --content-max: 88rem;
+  --form-max: 56rem;
+  --nav-indicator-width: 3px;
+  --nav-indicator-radius: var(--nav-indicator-width);
+  --link-underline-offset: 0.2em;
+  --icon-tile-size-sm: 2.5rem;
+
+  --shadow-card: 0 1px 2px rgb(31 27 24 / 6%);
+  --shadow-raised: 0 12px 32px rgb(31 27 24 / 16%);
+  --shadow-sidebar: 4px 0 24px rgb(31 27 24 / 18%);
+
+  /* Medidas de las pantallas nuevas de los bocetos. */
+  --sale-side-width: 21rem;
+  --sale-qty-width: 7rem;
+  --sale-price-width: 7rem;
+  --search-list-max-height: 22rem;
+  --ticket-width: 19rem;
+  --ticket-font-size: var(--font-size-sm);
+  --total-font-size: var(--font-size-xxl);
+  --cash-col-min: 20rem;
+  --sketch-bar-gap: var(--space-3);
+  /* Botón Quitar del pago, bajado a la altura de los campos de su fila. */
+  --pay-remove-offset: var(--catalog-add-offset);
+  /* Alto de dos avisos apilados en el celular (uno de una línea y otro de dos), con su margen. */
+  --toast-reserve: 9.5rem;
+}
+
+/* Oscuro: fondos casi negros con un poco de calor, para que no se vea azulado al lado del rojo. En oscuro, los botones
+   rojos llevan texto oscuro: un rojo que se lea como texto sobre las superficies (7.14:1) no deja leer texto blanco encima. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --color-brand: #f0897c;
+  --color-brand-light: #f4a196;
+  --color-brand-soft: #3a1f1b;
+  --color-on-brand: #1a0c0a;
+  --color-on-primary: #1a0c0a;
+
+  /* Texto 14.13:1 y secundario 7.00:1 sobre las superficies. */
+  --color-ink: #ece6e0;
+  --color-ink-muted: #ada299;
+  --color-paper: #141210;
+  --color-surface: #1c1917;
+  --color-surface-sunken: #25211e;
+  --color-row-hover: #231f1c;
+  --color-border: #332d29;
+  /* 3.58:1 sobre las superficies. */
+  --color-border-strong: #7a6f67;
+  --color-focus: #ece6e0;
+  /* El logo es negro y rojo oscuro: en oscuro va sobre una placa clara. */
+  --color-logo-tile: #f5f3f0;
+
+  --color-danger: #ff8f80;
+  --color-danger-hover: #ffaa9e;
+  --color-danger-soft: #3d1c18;
+  --color-warning: #f0b45a;
+  --color-warning-soft: #36280f;
+  --color-success: #7fcf98;
+  --color-success-soft: #15301f;
+  --color-neutral-soft: #2b2522;
+
+  --color-overlay: rgb(0 0 0 / 60%);
+  --color-scrollbar: #4a423c;
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 35%);
+  --shadow-raised: 0 12px 32px rgb(0 0 0 / 55%);
+  --shadow-sidebar: 4px 0 24px rgb(0 0 0 / 55%);
+}
