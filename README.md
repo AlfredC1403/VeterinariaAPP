@@ -27,6 +27,9 @@ Ver [`inventario-temporal/README.md`](inventario-temporal/README.md), la guía d
 | Archivo | Para qué |
 |---|---|
 | [`06_plan_fases.md`](docs/06_plan_fases.md) | Plan de desarrollo: decisiones técnicas, modelo de datos, respaldo, las 15 fases con sus pruebas y ayudas, y riesgos. |
+| [`bocetos/bocetos.html`](docs/bocetos/bocetos.html) | Bocetos navegables de la aplicación para que el cliente apruebe las pantallas. Se abre con doble clic. Cómo generarlo en [`bocetos/README.md`](docs/bocetos/README.md). |
+| [`07_trazabilidad_bocetos.md`](docs/07_trazabilidad_bocetos.md) | Cada punto "Incluye" de la propuesta y dónde se ve en los bocetos. |
+| [`08_estructura_manual.md`](docs/08_estructura_manual.md) | Partes del manual: una página por pantalla, una guía por tarea diaria y el índice. |
 | [`03_propuesta.md`](docs/03_propuesta.md) | Alcance por módulo, reglas de negocio, permisos, reportes y aceptación, según la propuesta final. |
 | [`propuesta/Propuesta_Sistema_Ventas_Inventario_final.pdf`](docs/propuesta/Propuesta_Sistema_Ventas_Inventario_final.pdf) | Propuesta final enviada al cliente. |
 | [`01_resumen_requerimientos.md`](docs/01_resumen_requerimientos.md) | Requisitos numerados (R-01 a R-33) con su fuente y si siguen, cambiaron o se quitaron. |
