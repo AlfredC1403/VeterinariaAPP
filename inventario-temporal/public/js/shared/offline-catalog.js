@@ -1,6 +1,7 @@
 // Búsqueda y filtros sobre el catálogo guardado en el navegador. Como el buscador de las
 // listas desplegables, ignora mayúsculas y tildes (el servidor solo ignora mayúsculas).
 import { normalizeText } from './text.js';
+import { INVENTORY_SORTS, normalizeSort } from './inventory-sort.js';
 
 const STATUS_TESTS = {
   all: () => true,
@@ -32,4 +33,30 @@ export function pageOf(items, { page, pageSize }) {
     pageSize,
     pages,
   };
+}
+
+// El catálogo guardado no trae precios: ordenar por precio o costo sin conexión deja el orden por nombre.
+const OFFLINE_VALUES = {
+  category: (p, categoryName) => normalizeText(categoryName(p.categoryId)),
+  stock: (p) => p.stock,
+  expiry: (p) => p.nextExpiry ?? null,
+};
+
+export function sortCatalog(items, { sort, dir } = {}, categoryName = () => '') {
+  const order = normalizeSort(sort, dir);
+  const value = OFFLINE_VALUES[order.sort];
+  const byName = (a, b) => normalizeText(a.name).localeCompare(normalizeText(b.name));
+  const sign = order.dir === 'desc' ? -1 : 1;
+  const nullsLast = INVENTORY_SORTS[order.sort].nullsLast;
+  return [...items].sort((a, b) => {
+    if (!value) return sign * byName(a, b) || 0;
+    const va = value(a, categoryName);
+    const vb = value(b, categoryName);
+    if (nullsLast && (va === null) !== (vb === null)) return va === null ? 1 : -1;
+    if (va !== vb && va !== null) {
+      const cmp = typeof va === 'string' ? va.localeCompare(vb) : va - vb;
+      if (cmp) return sign * cmp;
+    }
+    return byName(a, b);
+  });
 }

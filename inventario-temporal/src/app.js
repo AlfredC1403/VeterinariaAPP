@@ -156,6 +156,8 @@ function buildRoutes() {
       categoryId: ctx.query.get('categoryId'),
       status: ctx.query.get('status') ?? 'all',
       includeInactive: ctx.query.get('includeInactive') === 'true' && can(user, 'products.edit'),
+      sort: ctx.query.get('sort'),
+      dir: ctx.query.get('dir'),
     };
     return { body: await listInventory(ctx.pool, filters, parsePage(ctx.query), settings, today(ctx)) };
   });

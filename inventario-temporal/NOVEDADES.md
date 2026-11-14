@@ -1,5 +1,9 @@
 # Novedades
 
+## Versión 0.8.3
+
+- El inventario se puede ordenar por producto, categoría, existencia, vencimiento, precio o costo. Se hace clic en el nombre de la columna, o se elige en Ordenar por. El orden se conserva al volver del detalle de un producto.
+
 ## Versión 0.8.2
 
 - En el detalle del producto, la sección Lotes terminados muestra los lotes que ya se acabaron, con la cantidad que entró y la fecha en que se terminaron.

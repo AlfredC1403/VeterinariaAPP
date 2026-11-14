@@ -991,6 +991,29 @@ thead th {
   white-space: nowrap;
   border-bottom-color: var(--color-border-strong);
 }
+/* Encabezado que ordena: se ve como el texto del encabezado y muestra el sentido con una flecha. */
+.th-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--control-height-sm);
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.th-sort:hover {
+  color: var(--color-ink);
+}
+th.num .th-sort {
+  flex-direction: row-reverse;
+}
+.th-sort-icon {
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
+}
 tbody tr:last-child td {
   border-bottom: none;
 }

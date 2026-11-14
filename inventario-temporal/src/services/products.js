@@ -4,6 +4,7 @@ import { ValidationError, isUuid, likePattern, validateProduct } from '../domain
 import { centsFromDb } from '../../public/js/shared/money.js';
 import { quantityFromDb, quantityToDb } from '../../public/js/shared/quantity.js';
 import { expiryStatus } from '../../public/js/shared/expiry.js';
+import { INVENTORY_SORTS, normalizeSort } from '../../public/js/shared/inventory-sort.js';
 import { audit } from './audit.js';
 import { listUnits, lockUnit } from './catalog.js';
 import { registerEntry } from './inventory.js';
@@ -38,10 +39,26 @@ function productRow(row, settings, today) {
 
 const STOCK_CTE = stockCte('$1');
 
+// Columnas fijas por clave: el orden pedido nunca llega como texto al SQL.
+const SORT_SQL = {
+  name: 'lower(p.name)',
+  category: 'lower(c.name)',
+  stock: 'coalesce(ps.stock, 0)',
+  expiry: 'ps.next_expiry',
+  price: 'pp.sale_price_cents',
+  cost: 'pp.cost_cents',
+};
+
+function orderBy(sort, dir) {
+  const order = normalizeSort(sort, dir);
+  const nulls = INVENTORY_SORTS[order.sort].nullsLast ? ' NULLS LAST' : '';
+  return `${SORT_SQL[order.sort]} ${order.dir.toUpperCase()}${nulls}, lower(p.name), p.id`;
+}
+
 // Lista de inventario de una sucursal con filtros. `today` es la fecha local aaaa-mm-dd.
 export async function listInventory(
   db,
-  { branchId, q = '', categoryId = null, status = 'all', includeInactive = false },
+  { branchId, q = '', categoryId = null, status = 'all', includeInactive = false, sort = 'name', dir = 'asc' },
   paging,
   settings,
   today,
@@ -70,7 +87,7 @@ export async function listInventory(
               WHEN 'expired' THEN ${alert.expired}
               ELSE true
             END
-      ORDER BY lower(p.name)
+      ORDER BY ${orderBy(sort, dir)}
       LIMIT $10 OFFSET $11`,
     [
       branchId,
