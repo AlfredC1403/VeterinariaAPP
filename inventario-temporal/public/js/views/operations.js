@@ -25,7 +25,15 @@ function statusText(op) {
 }
 
 // Lista paginada de operaciones. Con `productId` se usa dentro del detalle del producto.
-export function operationsList({ listKey, productId = null, filtersEl = null, getFilters = () => ({}), emptyAction = null, onChanged }) {
+export function operationsList({
+  listKey,
+  productId = null,
+  filtersEl = null,
+  getFilters = () => ({}),
+  emptyAction = null,
+  onLoaded,
+  onChanged,
+}) {
   const state = loadListState(listKey, { page: 1, pageSize: DEFAULT_PAGE_SIZE, branchId: null, productId: null });
   if (state.branchId !== session.branchId || state.productId !== productId)
     Object.assign(state, { page: 1, branchId: session.branchId, productId });
@@ -53,6 +61,7 @@ export function operationsList({ listKey, productId = null, filtersEl = null, ge
       return;
     }
     if (token !== loadToken) return;
+    onLoaded?.();
     if (data.total === 0) {
       results.replaceChildren(
         emptyState(
@@ -126,21 +135,26 @@ export function operationsList({ listKey, productId = null, filtersEl = null, ge
   return { el: h('div', {}, filtersEl, results), load, resetPage: () => update({ page: 1 }) };
 }
 
-// Sin conexión o con un error, el filtro de usuario queda solo con Todos; el resto de la pantalla sigue.
+// Sin conexión o con un error devuelve null y el filtro de usuario queda solo con Todos; el resto de la pantalla sigue.
 async function branchUsers() {
   try {
     return (await api('/api/operations/users', { query: { branchId: session.branchId } })).items;
   } catch {
-    return [];
+    return null;
   }
 }
 
+const userOptions = (users) => [{ value: null, label: 'Todos' }, ...(users ?? []).map((u) => ({ value: u.id, label: u.fullName }))];
+
 export async function renderOperations(container) {
   const filters = loadListState('operations-filters', { kind: null, from: '', to: '', q: '', reason: null, userId: null, branchId: null });
+  // Solo el usuario depende de la sucursal; búsqueda, tipo, motivo y fechas sirven en cualquiera.
   if (filters.branchId !== session.branchId) Object.assign(filters, { userId: null, branchId: session.branchId });
   const save = () => saveListState('operations-filters', filters);
+  let users = await branchUsers();
+  // Un usuario que no está en el selector no puede quedar filtrando la lista sin verse.
+  if (!users?.some((u) => u.id === filters.userId)) filters.userId = null;
   save();
-  const users = await branchUsers();
   const kind = createSelect({ options: KIND_OPTIONS, value: filters.kind, onChange: (v) => apply({ kind: v }) });
   const reasons = [...new Set([...session.me.entryReasons, ...session.me.outputReasons])];
   const reason = createSelect({
@@ -148,11 +162,18 @@ export async function renderOperations(container) {
     value: filters.reason,
     onChange: (v) => apply({ reason: v }),
   });
-  const user = createSelect({
-    options: [{ value: null, label: 'Todos' }, ...users.map((u) => ({ value: u.id, label: u.fullName }))],
-    value: filters.userId,
-    onChange: (v) => apply({ userId: v }),
-  });
+  const user = createSelect({ options: userOptions(users), value: filters.userId, onChange: (v) => apply({ userId: v }) });
+  // Si la lista de usuarios no cargó, se vuelve a pedir cuando una carga de movimientos funciona.
+  let usersRequest = null;
+  function reloadUsers() {
+    if (users || usersRequest) return;
+    usersRequest = branchUsers().then((found) => {
+      usersRequest = null;
+      if (!found) return;
+      users = found;
+      user.setOptions(userOptions(found));
+    });
+  }
   const search = textInput({ value: filters.q, maxlength: 100, placeholder: 'Producto, código o lote' });
   search.setAttribute('type', 'search');
   let timer;
@@ -192,8 +213,16 @@ export async function renderOperations(container) {
     fromField.setError('');
     toField.setError('');
     apply({ kind: null, from: '', to: '', q: '', reason: null, userId: null });
+    // El botón desaparece con el estado vacío; el foco pasa a Buscar para no quedar en la página.
+    search.focus();
   }
-  const hasFilters = () => Object.values(current()).some(Boolean);
+
+  // Lo escrito en Buscar todavía no aplicado también entra en la descarga.
+  function downloadOperations() {
+    clearTimeout(timer);
+    if (search.value !== filters.q) apply({ q: search.value });
+    downloadCsv('/api/export/operations.csv', `movimientos-${today()}.csv`, current());
+  }
 
   const current = () => ({
     kind: filters.kind,
@@ -203,19 +232,20 @@ export async function renderOperations(container) {
     reason: filters.reason,
     userId: filters.userId,
   });
+  const hasFilters = () => Object.values(current()).some(Boolean);
   const list = operationsList({
     listKey: 'operations',
     getFilters: current,
+    onLoaded: reloadUsers,
     emptyAction: () => (hasFilters() ? h('button', { type: 'button', class: 'btn', onclick: resetFilters }, 'Quitar filtros') : null),
     filtersEl: h(
       'div',
-      { class: 'toolbar' },
+      { class: 'toolbar toolbar-grid' },
       field({ label: 'Buscar', control: search, className: 'field-search' }).el,
       field({ label: 'Tipo', control: kind }).el,
       field({ label: 'Motivo', control: reason }).el,
-      field({ label: 'Usuario', control: user }).el,
-      fromField.el,
-      toField.el,
+      field({ label: 'Usuario', control: user, className: 'field-row' }).el,
+      h('div', { class: 'toolbar-pair' }, fromField.el, toField.el),
     ),
   });
 
@@ -223,11 +253,7 @@ export async function renderOperations(container) {
     pageHead(
       'Movimientos',
       'Entradas, salidas y anulaciones de esta sucursal. La descarga de movimientos usa los filtros de abajo.',
-      h(
-        'button',
-        { type: 'button', class: 'btn', onclick: () => downloadCsv('/api/export/operations.csv', `movimientos-${today()}.csv`, current()) },
-        'Descargar movimientos (CSV)',
-      ),
+      h('button', { type: 'button', class: 'btn', onclick: downloadOperations }, 'Descargar movimientos (CSV)'),
       h(
         'button',
         { type: 'button', class: 'btn', onclick: () => downloadCsv('/api/export/inventory.csv', `inventario-${today()}.csv`) },

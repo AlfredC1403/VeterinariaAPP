@@ -355,11 +355,22 @@ export async function updateBatch(db, actor, branchId, batchId, input) {
 }
 
 const KINDS = ['entry', 'output', 'void'];
+const OPERATION_REASONS = [...new Set([...ENTRY_REASONS, ...OUTPUT_REASONS])];
 
 // Filtros de la lista de movimientos y de su CSV. Ocupan los marcadores $1 a $9.
 // `from` y `to` son fechas locales; se comparan contra la fecha local en que ocurrió la operación.
 // `q` busca en el nombre o código del producto y en el lote de cualquiera de sus movimientos.
-export function operationFilters({ branchId, productId = null, kind = null, from = null, to = null, timeZone, q = '', reason = null, userId = null }) {
+export function operationFilters({
+  branchId,
+  productId = null,
+  kind = null,
+  from = null,
+  to = null,
+  timeZone,
+  q = '',
+  reason = null,
+  userId = null,
+}) {
   const where = `o.branch_id = $1
         AND ($2::uuid IS NULL OR o.product_id = $2)
         AND ($3::text IS NULL OR o.kind = $3)
@@ -377,14 +388,12 @@ export function operationFilters({ branchId, productId = null, kind = null, from
     isIsoDate(from) ? from : null,
     isIsoDate(to) ? to : null,
     timeZone,
-    likePattern(cleanText(q, 200).trim().slice(0, 100)),
+    likePattern(cleanText(q, 100)),
     OPERATION_REASONS.includes(reason) ? reason : null,
     isUuid(userId) ? userId : null,
   ];
   return { where, params };
 }
-
-export const OPERATION_REASONS = [...new Set([...ENTRY_REASONS, ...OUTPUT_REASONS])];
 
 export async function listOperations(db, filters, paging) {
   const { where, params } = operationFilters(filters);

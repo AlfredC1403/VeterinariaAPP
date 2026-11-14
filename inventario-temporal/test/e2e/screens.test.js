@@ -237,7 +237,8 @@ test('un CSV que el servidor no logra preparar no culpa a la conexión, y al ven
   await page.unroute('**/api/export/**');
   await page.route('**/api/export/**', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }));
   await page.getByRole('button', { name: /Descargar movimientos/ }).click();
-  await page.getByLabel('Usuario').waitFor();
+  // Movimientos también tiene un filtro Usuario; Contraseña solo está en la pantalla de entrada.
+  await page.getByLabel('Contraseña').waitFor();
   assert.equal(await page.locator('.toast').count(), 0);
   assert.deepEqual(errors, []);
   await context.close();

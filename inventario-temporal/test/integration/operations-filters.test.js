@@ -123,6 +123,18 @@ describe('filtros de movimientos', () => {
     );
   });
 
+  test('el cajero que pide otra sucursal recibe solo movimientos de la suya, en la lista y en el CSV', async () => {
+    const res = await cashier.get(`/api/operations?branchId=${data.b2}&pageSize=50&q=vac`);
+    assert.equal(res.status, 200);
+    assert.deepEqual(names(res.data), ['Vacuna 100% rabia:Compra', 'Vacuna 100% rabia:Venta']);
+    const csv = await cashier.get(`/api/export/operations.csv?branchId=${data.b2}&q=vac&reason=Compra`);
+    assert.equal(csv.status, 200);
+    const lines = csv.data.trim().split('\n');
+    assert.equal(lines.length, 2);
+    assert.match(lines[1], /Vacuna 100% rabia/);
+    assert.doesNotMatch(csv.data, /otra sucursal/);
+  });
+
   test('el CSV de movimientos usa los mismos filtros', async () => {
     const all = await superadmin.get(`/api/export/operations.csv?branchId=${data.b1}`);
     assert.equal(all.status, 200);

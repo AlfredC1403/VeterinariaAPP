@@ -17,7 +17,7 @@ export function createSelect({
   ariaLabel,
 } = {}) {
   let current = options.find((o) => o.value === value) ?? null;
-  const items = options;
+  let items = options;
   let visible = [];
   let activeIndex = -1;
   let open = false;
@@ -229,6 +229,13 @@ export function createSelect({
     setValue(newValue, option) {
       current = option ?? items.find((o) => o.value === newValue) ?? null;
       renderValue();
+    },
+    // El valor elegido se conserva si sigue en las opciones nuevas.
+    setOptions(newOptions) {
+      items = newOptions;
+      current = items.find((o) => o.value === current?.value) ?? null;
+      renderValue();
+      if (open) applyFilter();
     },
     setInvalid(invalid) {
       if (invalid) trigger.setAttribute('aria-invalid', 'true');

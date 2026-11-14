@@ -2,7 +2,7 @@
 
 ## Versión 0.8.5
 
-- En Movimientos se puede buscar por producto, código o lote, y filtrar por motivo y por usuario. La descarga de movimientos baja solo lo que coincide con los filtros.
+- En Movimientos se puede buscar por producto, código o lote, y filtrar por motivo y por usuario. La descarga de movimientos baja solo lo que coincide con los filtros. En el teléfono los filtros van de a dos por fila, para que la lista se vea sin bajar.
 
 ## Versión 0.8.4
 

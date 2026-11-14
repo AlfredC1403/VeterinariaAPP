@@ -231,11 +231,11 @@ export function renderHelp(container) {
         {},
         li('Buscar encuentra los movimientos de un producto por su nombre, su código o el número de lote.'),
         li(
-          'Tipo, Motivo y Usuario dejan solo las entradas, salidas o anulaciones, un motivo (por ejemplo Merma o daño) o lo que registró una persona. Usuario lista a quienes registraron algo en la sucursal.',
+          'Tipo, Motivo y Usuario dejan solo las entradas, salidas o anulaciones, un motivo (por ejemplo Merma o daño) o lo que registró una persona. Usuario lista a quienes registraron algo en la sucursal. Motivo no sirve para las anulaciones, porque su motivo se escribe a mano: para verlas se usa Tipo.',
         ),
         li('Desde y Hasta limitan las fechas. Si ningún movimiento coincide, Quitar filtros vuelve a mostrar todos.'),
         li(
-          'Descargar movimientos (CSV) baja en un archivo que abre Excel los movimientos que coinciden con los filtros. Sin filtros baja todo el historial de la sucursal.',
+          'Descargar movimientos (CSV) baja en un archivo que abre Excel los movimientos que coinciden con los filtros, también lo recién escrito en Buscar. Sin filtros baja todo el historial de la sucursal. El archivo trae una línea por lote: una salida que tomó de dos lotes trae las dos, aunque se busque uno solo.',
         ),
         li('Descargar inventario (CSV) baja la existencia de la sucursal.'),
       ),
