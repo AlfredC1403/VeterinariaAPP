@@ -74,12 +74,12 @@ export async function withCurrentProductId(db, actor, input) {
 
 async function insertOperation(
   db,
-  { id, branchId, productId, kind, reason, note = null, voidsOperationId = null, userId, occurredAt = null },
+  { id, branchId, productId, kind, reason, note = null, voidsOperationId = null, correctsOperationId = null, userId, occurredAt = null },
 ) {
   await db.query(
-    `INSERT INTO operations (id, branch_id, product_id, kind, reason, note, voids_operation_id, user_id, occurred_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, coalesce($9::timestamptz, now()))`,
-    [id, branchId, productId, kind, reason, note, voidsOperationId, userId, occurredAt],
+    `INSERT INTO operations (id, branch_id, product_id, kind, reason, note, voids_operation_id, corrects_operation_id, user_id, occurred_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, coalesce($10::timestamptz, now()))`,
+    [id, branchId, productId, kind, reason, note, voidsOperationId, correctsOperationId, userId, occurredAt],
   );
 }
 
@@ -264,15 +264,8 @@ export async function registerOutput(db, actor, branchId, input, today, timeZone
   return { id: input.id, duplicate: false, usedExpired };
 }
 
-export async function voidOperation(db, actor, operationId, input) {
-  if (!isUuid(operationId)) throw new HttpError(404, 'La operación no existe.');
-  requireOperationId(input.id);
-  const dup = await existingOperation(db, input.id, actor, 'void', operationId);
-  if (dup) return dup;
-  const reason = cleanText(input.reason, 1000);
-  if (!reason) throw new ValidationError({ reason: 'Ingresar el motivo de la anulación.' });
-  if (reason.length > 300) throw new ValidationError({ reason: 'El motivo admite hasta 300 caracteres.' });
-  // FOR UPDATE: dos anulaciones simultáneas de la misma operación esperan una a la otra.
+// FOR UPDATE: dos anulaciones o correcciones simultáneas de la misma operación esperan una a la otra.
+async function lockOpenOperation(db, actor, operationId) {
   const { rows } = await db.query(
     `SELECT o.*, p.name AS product_name, p.unit FROM operations o JOIN products p ON p.id = o.product_id WHERE o.id = $1 FOR UPDATE OF o`,
     [operationId],
@@ -285,16 +278,50 @@ export async function voidOperation(db, actor, operationId, input) {
   if (original.kind === 'void') throw new HttpError(400, 'Una anulación no se puede anular.');
   const already = await db.query('SELECT 1 FROM operations WHERE voids_operation_id = $1', [operationId]);
   if (already.rows.length) throw new HttpError(409, 'Esta operación ya estaba anulada.', { code: 'already_voided' });
+  return original;
+}
 
-  // Mismo orden de bloqueo que entradas y salidas (producto, luego lotes) para no trabarse con ellas.
-  await db.query('SELECT id FROM products WHERE id = $1 FOR UPDATE', [original.product_id]);
-  await lockBatches(db, original.product_id, original.branch_id);
-  const movements = await db.query(
-    `SELECT m.batch_id, m.quantity::text AS quantity,
+function operationMovements(db, operationId) {
+  return db.query(
+    `SELECT m.batch_id, m.quantity::text AS quantity, m.unit_cost_cents,
             (SELECT coalesce(sum(x.quantity), 0) FROM movements x WHERE x.batch_id = m.batch_id)::text AS batch_stock
        FROM movements m WHERE m.operation_id = $1`,
     [operationId],
   );
+}
+
+async function insertVoid(db, actor, original, voidId, reason, movements) {
+  await insertOperation(db, {
+    id: voidId,
+    branchId: original.branch_id,
+    productId: original.product_id,
+    kind: 'void',
+    reason,
+    voidsOperationId: original.id,
+    userId: actor.id,
+  });
+  for (const m of movements) {
+    await db.query('INSERT INTO movements (operation_id, batch_id, quantity) VALUES ($1, $2, $3)', [
+      voidId,
+      m.batch_id,
+      quantityToDb(-quantityFromDb(m.quantity)),
+    ]);
+  }
+}
+
+export async function voidOperation(db, actor, operationId, input) {
+  if (!isUuid(operationId)) throw new HttpError(404, 'La operación no existe.');
+  requireOperationId(input.id);
+  const dup = await existingOperation(db, input.id, actor, 'void', operationId);
+  if (dup) return dup;
+  const reason = cleanText(input.reason, 1000);
+  if (!reason) throw new ValidationError({ reason: 'Ingresar el motivo de la anulación.' });
+  if (reason.length > 300) throw new ValidationError({ reason: 'El motivo admite hasta 300 caracteres.' });
+  const original = await lockOpenOperation(db, actor, operationId);
+  // Mismo orden de bloqueo que entradas y salidas (producto, luego lotes) para no trabarse con ellas.
+  await db.query('SELECT id FROM products WHERE id = $1 FOR UPDATE', [original.product_id]);
+  await lockBatches(db, original.product_id, original.branch_id);
+  const movements = await operationMovements(db, operationId);
   for (const m of movements.rows) {
     const qty = quantityFromDb(m.quantity);
     if (qty > 0 && quantityFromDb(m.batch_stock) < qty) {
@@ -307,22 +334,7 @@ export async function voidOperation(db, actor, operationId, input) {
       );
     }
   }
-  await insertOperation(db, {
-    id: input.id,
-    branchId: original.branch_id,
-    productId: original.product_id,
-    kind: 'void',
-    reason,
-    voidsOperationId: operationId,
-    userId: actor.id,
-  });
-  for (const m of movements.rows) {
-    await db.query('INSERT INTO movements (operation_id, batch_id, quantity) VALUES ($1, $2, $3)', [
-      input.id,
-      m.batch_id,
-      quantityToDb(-quantityFromDb(m.quantity)),
-    ]);
-  }
+  await insertVoid(db, actor, original, input.id, reason, movements.rows);
   await audit(db, {
     userId: actor.id,
     branchId: original.branch_id,
@@ -388,6 +400,118 @@ export async function updateBatch(db, actor, branchId, batchId, input) {
   return { ok: true, changed: true };
 }
 
+// Corregir anula la operación original y registra la corregida en la misma transacción, con la misma
+// fecha y, en una entrada, en el mismo lote. Así la existencia sigue siendo la suma de los movimientos.
+export async function correctOperation(db, actor, operationId, input, today) {
+  if (!isUuid(operationId)) throw new HttpError(404, 'La operación no existe.');
+  requireOperationId(input.id);
+  if (!isUuid(input.voidId) || input.voidId.toLowerCase() === input.id.toLowerCase()) requireOperationId(null);
+  await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [input.id]);
+  const retried = await correctionRetry(db, actor, operationId, input.id);
+  if (retried) return retried;
+
+  const original = await lockOpenOperation(db, actor, operationId);
+  if (!can(actor, original.kind === 'entry' ? 'inventory.entry' : 'inventory.output')) {
+    throw new HttpError(403, 'Este usuario no tiene permiso para corregir esta operación.');
+  }
+  const product = await lockProduct(db, original.product_id, original.branch_id);
+  await lockBatches(db, product.id, original.branch_id);
+  const movements = (await operationMovements(db, operationId)).rows;
+  const before = {
+    quantity: movements.reduce((sum, m) => sum + quantityFromDb(m.quantity), 0),
+    unitCostCents: centsFromDb(movements[0]?.unit_cost_cents),
+    reason: original.reason,
+    note: original.note ?? '',
+  };
+  const isEntry = original.kind === 'entry';
+
+  const fields = {};
+  const qty = parseQuantity(input.quantity, { allowFraction: product.allows_fraction });
+  if (!qty.ok) fields.quantity = qty.error;
+  const cost = isEntry ? parseMoney(input.unitCost, { required: false }) : { ok: true, value: null };
+  if (!cost.ok) fields.unitCost = cost.error;
+  if (!(isEntry ? ENTRY_REASONS : OUTPUT_REASONS).includes(input.reason)) {
+    fields.reason = `Seleccionar el motivo de la ${isEntry ? 'entrada' : 'salida'}.`;
+  }
+  const note = validateNote(input.note, fields);
+  const correctionReason = cleanText(input.correctionReason, 1000);
+  if (!correctionReason) fields.correctionReason = 'Escribir por qué se corrige.';
+  else if (correctionReason.length > 300) fields.correctionReason = 'El motivo admite hasta 300 caracteres.';
+  if (Object.keys(fields).length) throw new ValidationError(fields);
+
+  const newQuantity = isEntry ? qty.value : -qty.value;
+  const after = { quantity: newQuantity, unitCostCents: cost.value, reason: input.reason, note };
+  if (Object.keys(after).every((key) => after[key] === before[key])) {
+    throw new ValidationError({}, 'No hay cambios para guardar. Cambiar la cantidad, el costo, el motivo o la nota.');
+  }
+  if (isEntry) {
+    // Lo que ya salió del lote se queda: la cantidad corregida tiene que cubrirlo.
+    const used = before.quantity - quantityFromDb(movements[0].batch_stock);
+    if (qty.value < used) {
+      throw new ValidationError({
+        quantity: `Ya salieron ${formatQuantityWithUnit(used, product.unit)} de este lote. La cantidad corregida tiene que ser de al menos esa cantidad.`,
+      });
+    }
+  }
+
+  await insertVoid(db, actor, original, input.voidId, `Corrección: ${correctionReason}`, movements);
+  let allocations;
+  if (isEntry) {
+    allocations = [{ batchId: movements[0].batch_id, quantity: qty.value }];
+  } else {
+    const result = allocateOutput(await lockedBatchStock(db, product.id, original.branch_id), qty.value);
+    if (!result.ok) {
+      throw new ValidationError({
+        quantity: `No hay suficiente existencia. Disponible contando esta salida: ${formatQuantityWithUnit(result.available, product.unit)}.`,
+      });
+    }
+    allocations = result.allocations.map((a) => ({ ...a, quantity: -a.quantity }));
+  }
+  await insertOperation(db, {
+    id: input.id,
+    branchId: original.branch_id,
+    productId: product.id,
+    kind: original.kind,
+    reason: input.reason,
+    note: note || null,
+    correctsOperationId: operationId,
+    userId: actor.id,
+    occurredAt: original.occurred_at.toISOString(),
+  });
+  for (const a of allocations) {
+    await db.query('INSERT INTO movements (operation_id, batch_id, quantity, unit_cost_cents) VALUES ($1, $2, $3, $4)', [
+      input.id,
+      a.batchId,
+      quantityToDb(a.quantity),
+      isEntry ? cost.value : null,
+    ]);
+  }
+  await audit(db, {
+    userId: actor.id,
+    branchId: original.branch_id,
+    action: 'operation_corrected',
+    entity: 'operation',
+    entityId: operationId,
+    before: { kind: original.kind, product: product.name, ...auditValues(before) },
+    after: { correctionId: input.id, ...auditValues(after), correctionReason },
+  });
+  const usedExpired = !isEntry && allocations.some((a) => a.expiresOn && a.expiresOn < today);
+  return { id: input.id, duplicate: false, voidId: input.voidId, branchId: original.branch_id, usedExpired };
+}
+
+function auditValues({ quantity, unitCostCents, reason, note }) {
+  return { quantity: quantityToDb(Math.abs(quantity)), unitCostCents, reason, note };
+}
+
+async function correctionRetry(db, actor, operationId, id) {
+  const { rows } = await db.query('SELECT id, user_id, branch_id, corrects_operation_id FROM operations WHERE id = $1', [id]);
+  if (!rows[0]) return null;
+  if (rows[0].user_id !== actor.id || rows[0].corrects_operation_id !== operationId.toLowerCase()) {
+    throw new HttpError(409, 'Esta operación ya se registró. Recargar la pantalla para ver el estado actual.', { code: 'conflict' });
+  }
+  return { id: rows[0].id, duplicate: true, branchId: rows[0].branch_id };
+}
+
 const KINDS = ['entry', 'output', 'void'];
 const OPERATION_REASONS = [...new Set([...ENTRY_REASONS, ...OUTPUT_REASONS])];
 
@@ -433,19 +557,21 @@ export async function listOperations(db, filters, paging) {
   const { where, params } = operationFilters(filters);
   return queryPage(
     db,
-    `SELECT o.id, o.kind, o.reason, o.note, o.occurred_at, o.created_at, o.voids_operation_id,
-            p.id AS product_id, p.name AS product_name, p.unit, u.full_name AS user_name,
+    `SELECT o.id, o.kind, o.reason, o.note, o.occurred_at, o.created_at, o.voids_operation_id, o.corrects_operation_id,
+            p.id AS product_id, p.name AS product_name, p.unit, p.allows_fraction, u.full_name AS user_name,
             (SELECT sum(m.quantity) FROM movements m WHERE m.operation_id = o.id)::text AS quantity,
             (SELECT max(m.unit_cost_cents) FROM movements m WHERE m.operation_id = o.id) AS unit_cost_cents,
             (SELECT string_agg(coalesce(b.lot_code, 'Sin lote') || coalesce(' (' || to_char(b.expires_on, 'YYYY-MM-DD') || ')', ''), ', ')
                FROM movements m JOIN batches b ON b.id = m.batch_id WHERE m.operation_id = o.id) AS lots,
             v.id AS voided_by_id, v.reason AS void_reason, v.created_at AS voided_at, vu.full_name AS voided_by_name,
+            c.id AS corrected_by_id,
             count(*) OVER () AS total
        FROM operations o
        JOIN products p ON p.id = o.product_id
        JOIN users u ON u.id = o.user_id
        LEFT JOIN operations v ON v.voids_operation_id = o.id
        LEFT JOIN users vu ON vu.id = v.user_id
+       LEFT JOIN operations c ON c.corrects_operation_id = o.id
       WHERE ${where}
       ORDER BY o.occurred_at DESC, o.created_at DESC, o.id
       LIMIT $10 OFFSET $11`,
@@ -461,12 +587,15 @@ export async function listOperations(db, filters, paging) {
       productId: r.product_id,
       productName: r.product_name,
       unit: r.unit,
+      allowsFraction: r.allows_fraction,
       userName: r.user_name,
       quantity: quantityFromDb(r.quantity),
       unitCostCents: centsFromDb(r.unit_cost_cents),
       lots: r.lots,
       voidsOperationId: r.voids_operation_id,
       voided: r.voided_by_id ? { reason: r.void_reason, at: r.voided_at, by: r.voided_by_name } : null,
+      correctsOperationId: r.corrects_operation_id,
+      correctedById: r.corrected_by_id,
     }),
   );
 }

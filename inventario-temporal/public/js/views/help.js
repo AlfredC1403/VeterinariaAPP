@@ -253,6 +253,25 @@ export function renderHelp(container) {
       ),
       capture('lista de movimientos con filtros'),
 
+      h('h2', {}, 'Corregir una entrada o una salida'),
+      p(
+        'Si una entrada o una salida se registró con la cantidad, el costo, el motivo o la nota equivocados, hacer clic en Corregir en su fila de Movimientos o del detalle del producto. Cambiar el dato, escribir por qué se corrige y hacer clic en Guardar corrección.',
+      ),
+      h(
+        'ul',
+        {},
+        li(
+          'La operación original queda anulada con la marca Corregida, y la corregida se registra con la misma fecha y la marca Corrige un registro anterior. Las dos quedan en Movimientos y en la auditoría.',
+        ),
+        li(
+          'Una entrada corregida queda en el mismo lote. Si ya salió parte de ese lote, la cantidad corregida tiene que ser al menos lo que salió.',
+        ),
+        li('Una salida corregida vuelve a tomar primero del lote que vence antes.'),
+        li(
+          'Corregir necesita conexión. El producto no se puede cambiar: para eso, anular y registrar de nuevo. El lote y la fecha de vencimiento se corrigen en el detalle del producto.',
+        ),
+      ),
+
       h('h2', {}, 'Anular un movimiento'),
       p(
         'Si un movimiento se registró mal, hacer clic en Anular en su fila de Movimientos y escribir el motivo. La existencia vuelve a como estaba y el movimiento queda marcado como anulado.',

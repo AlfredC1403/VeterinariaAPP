@@ -14,7 +14,8 @@ import { filterCatalog } from '../shared/offline-catalog.js';
 import { pendingStockChange } from '../shared/sync-queue.js';
 import { OPERATION_DATE_MAX_DAYS, operationDateError } from '../shared/operation-date.js';
 import { cachedCatalog, queue, queueItems, refreshCatalog } from '../offline/sync.js';
-import { qty, today } from './common.js';
+import { date, qty, today } from './common.js';
+import { formatQuantity } from '../shared/format.js';
 
 const SEARCH_LIMIT = 10;
 
@@ -470,6 +471,87 @@ export function openProductModal({ product = null, onDone }) {
       }
       toast(`Producto creado: ${name.value.trim()}.`);
       onDone?.(id);
+    },
+  });
+}
+
+// La corrección anula el registro original y guarda el corregido con la misma fecha; ambos quedan visibles.
+export function openCorrectionModal({ operation, onDone }) {
+  const correctionId = newOperationId();
+  const voidId = newOperationId();
+  const isEntry = operation.kind === 'entry';
+  const quantity = textInput({
+    value: formatQuantity(Math.abs(operation.quantity)).replaceAll(',', ''),
+    inputmode: 'decimal',
+    maxlength: 16,
+  });
+  const cost = isEntry
+    ? textInput({ value: centsToPlain(operation.unitCostCents), inputmode: 'decimal', maxlength: 16, placeholder: 'Opcional' })
+    : null;
+  const reasons = isEntry ? session.me.entryReasons : session.me.outputReasons;
+  const reason = createSelect({ options: reasons.map((r) => ({ value: r, label: r })), value: operation.reason });
+  const note = textArea({ maxlength: 300 });
+  note.value = operation.note ?? '';
+  const correctionReason = textArea({ maxlength: 300 });
+  const fields = {
+    quantity: field({ label: `Cantidad (${operation.unit})`, control: quantity }),
+    unitCost: cost ? field({ label: 'Precio de costo', control: cost, hint: 'Por unidad, en lempiras.' }) : null,
+    reason: field({ label: isEntry ? 'Motivo de la entrada' : 'Motivo de la salida', control: reason }),
+    note: field({ label: 'Nota', control: note, span2: true }),
+    correctionReason: field({ label: 'Por qué se corrige', control: correctionReason, span2: true }),
+  };
+  if (!fields.unitCost) delete fields.unitCost;
+  const kindText = isEntry ? 'entrada' : 'salida';
+  openModal({
+    title: `Corregir ${kindText}: ${operation.productName}`,
+    size: 'md',
+    submitLabel: 'Guardar corrección',
+    body: h(
+      'div',
+      { class: 'form-grid' },
+      h(
+        'p',
+        { class: 'span-2' },
+        `La ${kindText} del ${date(operation.occurredAt)} queda anulada y se registra la corregida con la misma fecha. Las dos se ven en Movimientos.`,
+      ),
+      Object.values(fields).map((f) => f.el),
+    ),
+    onSubmit: async (modal) => {
+      const errors = {};
+      const q = parseQuantity(quantity.value, { allowFraction: operation.allowsFraction ?? true });
+      if (!q.ok) errors.quantity = q.error;
+      if (cost) {
+        const c = parseMoney(cost.value, { required: false });
+        if (!c.ok) errors.unitCost = c.error;
+      }
+      if (!correctionReason.value.trim()) errors.correctionReason = 'Escribir por qué se corrige.';
+      if (applyFieldErrors(fields, errors)) return false;
+      const body = {
+        id: correctionId,
+        voidId,
+        quantity: quantity.value,
+        unitCost: cost?.value ?? null,
+        reason: reason.value,
+        note: note.value,
+        correctionReason: correctionReason.value,
+      };
+      let result;
+      try {
+        result = await api(`/api/operations/${operation.id}/correct`, { method: 'POST', body });
+      } catch (error) {
+        if (error.offline) {
+          modal.setFormError('Corregir necesita conexión. Volver a intentar cuando regrese el internet.');
+          return false;
+        }
+        return showServerError(modal, fields, error);
+      }
+      refreshCatalog(session.branchId);
+      toast(
+        result.usedExpired
+          ? `Corrección guardada. La salida incluye producto vencido de ${operation.productName}.`
+          : `Corrección guardada: ${qty(q.value, operation.unit)} de ${operation.productName}.`,
+      );
+      onDone?.();
     },
   });
 }

@@ -565,3 +565,44 @@ test('una entrada olvidada se registra con el día en que pasó y Movimientos la
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('una entrada con la cantidad equivocada se corrige desde Movimientos y la existencia queda bien', async () => {
+  const api = client(server.baseUrl);
+  await api.login('caja', 'caja12345');
+  const created = await api.post('/api/products', {
+    id: newId(),
+    branchId: data.b1,
+    name: 'Collar reflectivo',
+    categoryId: data.categoryId,
+    unit: 'unidad',
+    tracksExpiry: false,
+    salePrice: '60',
+    cost: '30',
+  });
+  const productId = created.data.id;
+  await api.post('/api/operations/entry', { id: newId(), productId, quantity: '40', unitCost: '30', reason: 'Compra' });
+
+  const { page, context, errors } = await openPage();
+  await login(page, 'caja', 'caja12345');
+  await page.getByRole('link', { name: 'Movimientos' }).click();
+  await page.getByLabel('Buscar').fill('Collar reflectivo');
+  const table = page.getByRole('table', { name: 'Movimientos' });
+  await page.waitForFunction(() => document.querySelectorAll('table tbody tr').length === 1);
+  await table.getByRole('button', { name: 'Corregir entrada de Collar reflectivo' }).click();
+  const modal = page.getByRole('dialog', { name: 'Corregir entrada: Collar reflectivo' });
+  assert.equal(await modal.getByLabel(/Cantidad/).inputValue(), '40');
+  await modal.getByLabel(/Cantidad/).fill('4');
+  await modal.getByRole('button', { name: 'Guardar corrección' }).click();
+  await modal.getByText('Escribir por qué se corrige.').waitFor();
+  await modal.getByLabel('Por qué se corrige').fill('Se escribió un cero de más');
+  await modal.getByRole('button', { name: 'Guardar corrección' }).click();
+  await modal.waitFor({ state: 'detached' });
+
+  await page.waitForFunction(() => document.querySelectorAll('table tbody tr').length === 3);
+  await table.getByText(/^Corregida /).waitFor();
+  await table.getByText('Corrige un registro anterior').waitFor();
+  await table.getByText('Corrección: Se escribió un cero de más').waitFor();
+  assert.equal((await api.get(`/api/products/${productId}?branchId=${data.b1}`)).data.stock, 4000);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
