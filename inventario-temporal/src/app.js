@@ -260,7 +260,7 @@ function buildRoutes() {
   const expiringFilters = async (ctx, user) => ({
     branchId: await branchFor(ctx, user, ctx.query.get('branchId')),
     status: ctx.query.get('status') ?? 'soon',
-    q: cleanText(ctx.query.get('q'), 200),
+    q: cleanText(ctx.query.get('q'), 100),
     categoryId: ctx.query.get('categoryId'),
   });
 

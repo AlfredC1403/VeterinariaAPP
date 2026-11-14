@@ -114,7 +114,7 @@ export function renderHelp(container) {
 
       h('h2', {}, 'El menú'),
       p(
-        'El menú de la izquierda lleva a Inicio, Inventario, Movimientos y Ayuda. Arriba se ve el nombre de la sucursal. En el celular y la tableta, el menú se abre con el botón Menú, arriba a la izquierda.',
+        'El menú de la izquierda lleva a Inicio, Inventario, Vencimientos, Movimientos y Ayuda. Arriba se ve el nombre de la sucursal. En el celular y la tableta, el menú se abre con el botón Menú, arriba a la izquierda.',
       ),
       can('reports.view')
         ? p('El administrador también tiene Reportes, Administración y Diseños, y elige arriba la sucursal en la que trabaja.')
@@ -155,7 +155,17 @@ export function renderHelp(container) {
         li(
           `Al entrar muestra los lotes vencidos y los que vencen en ${expiryYellowDays} días o menos. Estado cambia el período; Buscar encuentra por producto, código o lote.`,
         ),
-        li('Descargar lista (CSV) baja la lista con los mismos filtros, en un archivo que abre Excel.'),
+        li('Valor al costo es la existencia del lote por el precio de costo. Si el producto no tiene precio de costo, dice Sin dato.'),
+        li(
+          'Los productos desactivados también aparecen, con la marca Desactivado, porque su existencia sigue en la sucursal y puede vencer. Las alertas de Inicio no los cuentan.',
+        ),
+        li('Al hacer clic en un producto se abre su detalle. Volver a Vencimientos regresa a la lista con los mismos filtros.'),
+        li(
+          'Si ningún lote coincide, Quitar filtros vuelve a la lista que se ve al entrar. Si no hay lotes vencidos ni por vencer, Ver todos los lotes con fecha muestra el resto. Si la sucursal no tiene ningún lote con fecha, Registrar entrada abre el formulario de entrada.',
+        ),
+        li(
+          'Descargar lista (CSV) baja la lista con los mismos filtros, en un archivo que abre Excel. Además trae el estado de cada lote y el precio de costo. Un lote sin código o un producto sin costo quedan con la celda vacía.',
+        ),
       ),
       capture('lista de vencimientos con lotes vencidos y por vencer'),
 

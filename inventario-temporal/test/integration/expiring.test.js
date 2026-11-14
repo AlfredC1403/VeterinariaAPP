@@ -120,9 +120,9 @@ describe('vencimientos', () => {
       .replace(/^\uFEFF/, '')
       .trim()
       .split('\r\n');
-    assert.equal(lines[0], 'Código,Producto,Categoría,Unidad,Lote,Vence,Días para vencer,Existencia,Costo,Valor al costo');
+    assert.equal(lines[0], 'Código,Producto,Categoría,Unidad,Lote,Vence,Estado,Días para vencer,Existencia,Costo,Valor al costo');
     assert.equal(lines.length, 3);
-    assert.equal(lines[1], `,Vacuna triple,Medicinas,libra,HOY,${today()},0,1,12.50,12.50`);
+    assert.equal(lines[1], `,Vacuna triple,Medicinas,libra,HOY,${today()},Vence pronto,0,1,12.50,12.50`);
   });
 
   test('el cajero solo ve su sucursal', async () => {
@@ -135,5 +135,84 @@ describe('vencimientos', () => {
       admin.data.items.map((b) => b.lotCode),
       ['B2'],
     );
+  });
+});
+
+// Datos aparte, filtrados por búsqueda, para no cambiar las listas que comparan los casos de arriba.
+describe('vencimientos: casos límite', () => {
+  const csvLines = async (query) =>
+    (await cashier.get(`/api/export/expiring.csv?branchId=${data.b1}${query}`)).data
+      .replace(/^\uFEFF/, '')
+      .trim()
+      .split('\r\n')
+      .slice(1);
+
+  before(async () => {
+    const third = await product(cashier, data.b1, 'Redondeo tercio');
+    const half = await product(cashier, data.b1, 'Redondeo medio', { cost: '12.51' });
+    const noCost = await product(cashier, data.b1, 'Gasa sin costo', { cost: '' });
+    const retired = await product(cashier, data.b1, 'Retirado');
+    const limit = await product(cashier, data.b1, 'Limite amarillo');
+    const quoted = await product(cashier, data.b1, 'Jeringa, "10 ml"');
+    await entry(cashier, { productId: third, quantity: '0.333', lotCode: 'TERCIO', expiresOn: plusDays(200) });
+    await entry(cashier, { productId: half, quantity: '0.5', lotCode: 'MEDIO', expiresOn: plusDays(200) });
+    await entry(cashier, { productId: noCost, quantity: '2', expiresOn: plusDays(200) });
+    await entry(cashier, { productId: retired, quantity: '1', lotCode: 'RET', expiresOn: plusDays(200) });
+    await entry(cashier, { productId: limit, quantity: '1', lotCode: 'LIM90', expiresOn: plusDays(90) });
+    await entry(cashier, { productId: limit, quantity: '1', lotCode: 'LIM91', expiresOn: plusDays(91) });
+    await entry(cashier, { productId: quoted, quantity: '1', lotCode: 'A,"B"', expiresOn: plusDays(200) });
+    await db.pool.query('UPDATE products SET active = false WHERE id = $1', [retired]);
+  });
+
+  test('el valor al costo redondea la fracción de centavo, también la mitad', async () => {
+    // 0.333 × 1250 = 416.25 y 0.5 × 1251 = 625.5.
+    const items = (await list('&status=all&q=redondeo')).items;
+    assert.deepEqual(
+      items.map((b) => [b.lotCode, b.stock, b.valueCents]),
+      [
+        ['MEDIO', 500, 626],
+        ['TERCIO', 333, 416],
+      ],
+    );
+    assert.deepEqual(await csvLines('&status=all&q=redondeo'), [
+      `,Redondeo medio,Medicinas,libra,MEDIO,${plusDays(200)},Vigente,200,0.5,12.51,6.26`,
+      `,Redondeo tercio,Medicinas,libra,TERCIO,${plusDays(200)},Vigente,200,0.333,12.50,4.16`,
+    ]);
+  });
+
+  test('un producto sin costo no tiene valor y en el CSV quedan vacíos el lote, el costo y el valor', async () => {
+    const [batch] = (await list('&status=all&q=gasa%20sin')).items;
+    assert.equal(batch.costCents, null);
+    assert.equal(batch.valueCents, null);
+    assert.equal(batch.lotCode, null);
+    assert.deepEqual(await csvLines('&status=all&q=gasa%20sin'), [`,Gasa sin costo,Medicinas,libra,,${plusDays(200)},Vigente,200,2,,`]);
+  });
+
+  test('los lotes de un producto desactivado se listan marcados', async () => {
+    const [batch] = (await list('&status=all&q=retirado')).items;
+    assert.equal(batch.lotCode, 'RET');
+    assert.equal(batch.active, false);
+  });
+
+  test('el amarillo llega hasta su último día: 90 entra y 91 no', async () => {
+    const lots = async (status) => (await list(`&status=${status}&q=limite`)).items.map((b) => [b.lotCode, b.expiryStatus]);
+    assert.deepEqual(await lots('yellow'), [['LIM90', 'yellow']]);
+    assert.deepEqual(await lots('soon'), [['LIM90', 'yellow']]);
+    assert.deepEqual(await lots('all'), [
+      ['LIM90', 'yellow'],
+      ['LIM91', 'green'],
+    ]);
+  });
+
+  test('el CSV escapa comas y comillas del nombre y del lote', async () => {
+    assert.deepEqual(await csvLines('&status=all&q=jeringa'), [
+      `,"Jeringa, ""10 ml""",Medicinas,libra,"A,""B""",${plusDays(200)},Vigente,200,1,12.50,12.50`,
+    ]);
+  });
+
+  test('sin sesión, la lista y el CSV responden 401', async () => {
+    const anonymous = client(server.baseUrl);
+    assert.equal((await anonymous.get(`/api/batches/expiring?branchId=${data.b1}`)).status, 401);
+    assert.equal((await anonymous.get(`/api/export/expiring.csv?branchId=${data.b1}`)).status, 401);
   });
 });

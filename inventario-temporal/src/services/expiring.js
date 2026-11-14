@@ -1,20 +1,20 @@
 import { isUuid, likePattern } from '../domain/validation.js';
-import { expiryStatus } from '../../public/js/shared/expiry.js';
-import { formatDate, formatQuantity } from '../../public/js/shared/format.js';
+import { EXPIRY_LABELS, expiryStatus } from '../../public/js/shared/expiry.js';
+import { formatDate } from '../../public/js/shared/format.js';
 import { centsFromDb, centsToPlain } from '../../public/js/shared/money.js';
 import { quantityFromDb } from '../../public/js/shared/quantity.js';
-import { toCsv } from './export.js';
+import { plainQuantity, toCsv } from './export.js';
 import { queryPage } from './paging.js';
 
 // 'soon' junta lo vencido y lo que vence dentro de los días del aviso amarillo: lo que hay que revisar.
 export const EXPIRING_FILTERS = ['soon', 'expired', 'red', 'yellow', 'all'];
 
 // Lotes con existencia y fecha de vencimiento de una sucursal, del que vence antes al que vence después.
-// Los marcadores $1 a $7 son los mismos para la lista y para el CSV.
-function expiringQuery({ branchId, status = 'soon', q = '', categoryId = null }, settings, today) {
+// Los marcadores $1 a $7 son los mismos para la lista y para el CSV; la lista agrega el total para paginar.
+function expiringQuery({ branchId, status = 'soon', q = '', categoryId = null }, settings, today, { withTotal = false } = {}) {
   const filter = EXPIRING_FILTERS.includes(status) ? status : 'soon';
   const sql = `
-    SELECT b.id, b.lot_code, to_char(b.expires_on, 'YYYY-MM-DD') AS expires_on,
+    SELECT ${withTotal ? 'count(*) OVER () AS total, ' : ''}b.id, b.lot_code, to_char(b.expires_on, 'YYYY-MM-DD') AS expires_on,
            (b.expires_on - $2::date) AS days_left,
            p.id AS product_id, p.code, p.name, p.unit, p.active, c.name AS category_name,
            pp.cost_cents, sum(m.quantity)::text AS stock, round(sum(m.quantity) * pp.cost_cents)::text AS value_cents
@@ -42,12 +42,15 @@ function expiringQuery({ branchId, status = 'soon', q = '', categoryId = null },
     today,
     settings.expiryRedDays,
     settings.expiryYellowDays,
-    likePattern(q.trim().slice(0, 100)),
+    likePattern(q),
     isUuid(categoryId) ? categoryId : null,
     filter,
   ];
   return { sql, params };
 }
+
+const statusOf = (expiresOn, settings, today) =>
+  expiryStatus(expiresOn, today, { yellowDays: settings.expiryYellowDays, redDays: settings.expiryRedDays });
 
 function batchRow(r, settings, today) {
   return {
@@ -55,7 +58,7 @@ function batchRow(r, settings, today) {
     lotCode: r.lot_code,
     expiresOn: r.expires_on,
     daysLeft: r.days_left,
-    expiryStatus: expiryStatus(r.expires_on, today, { yellowDays: settings.expiryYellowDays, redDays: settings.expiryRedDays }),
+    expiryStatus: statusOf(r.expires_on, settings, today),
     productId: r.product_id,
     code: r.code,
     productName: r.name,
@@ -69,9 +72,8 @@ function batchRow(r, settings, today) {
 }
 
 export async function listExpiringBatches(db, filters, paging, settings, today) {
-  const { sql, params } = expiringQuery(filters, settings, today);
-  const paged = sql.replace('SELECT b.id,', 'SELECT count(*) OVER () AS total, b.id,') + ' LIMIT $8 OFFSET $9';
-  return queryPage(db, paged, params, paging, (r) => batchRow(r, settings, today));
+  const { sql, params } = expiringQuery(filters, settings, today, { withTotal: true });
+  return queryPage(db, `${sql} LIMIT $8 OFFSET $9`, params, paging, (r) => batchRow(r, settings, today));
 }
 
 // "Días para vencer" es negativo si el lote ya venció.
@@ -79,7 +81,7 @@ export async function expiringCsv(db, filters, settings, today) {
   const { sql, params } = expiringQuery(filters, settings, today);
   const { rows } = await db.query(sql, params);
   return toCsv(
-    ['Código', 'Producto', 'Categoría', 'Unidad', 'Lote', 'Vence', 'Días para vencer', 'Existencia', 'Costo', 'Valor al costo'],
+    ['Código', 'Producto', 'Categoría', 'Unidad', 'Lote', 'Vence', 'Estado', 'Días para vencer', 'Existencia', 'Costo', 'Valor al costo'],
     rows.map((r) => [
       r.code,
       r.name,
@@ -87,8 +89,9 @@ export async function expiringCsv(db, filters, settings, today) {
       r.unit,
       r.lot_code,
       formatDate(r.expires_on),
+      EXPIRY_LABELS[statusOf(r.expires_on, settings, today)],
       r.days_left,
-      formatQuantity(quantityFromDb(r.stock)).replaceAll(',', ''),
+      plainQuantity(quantityFromDb(r.stock)),
       centsToPlain(centsFromDb(r.cost_cents)),
       centsToPlain(centsFromDb(r.value_cents)),
     ]),

@@ -331,8 +331,30 @@ test('Vencimientos lista los lotes por vencer de la sucursal, filtra y descarga 
     expiresOn: soon,
     reason: 'Compra',
   });
-
+  const retired = await api.post('/api/products', {
+    id: newId(),
+    branchId: data.b1,
+    name: 'Vacuna retirada',
+    categoryId: data.categoryId,
+    unit: 'unidad',
+    tracksExpiry: true,
+  });
+  await api.post('/api/operations/entry', {
+    id: newId(),
+    productId: retired.data.id,
+    quantity: '1',
+    lotCode: 'VRET',
+    expiresOn: new Date(Date.now() + 300 * 86_400_000).toISOString().slice(0, 10),
+    reason: 'Compra',
+  });
+  await db.pool.query('UPDATE products SET active = false WHERE id = $1', [retired.data.id]);
   const { page, context, errors } = await openPage();
+  const statusFits = () =>
+    page.getByRole('combobox', { name: 'Estado' }).evaluate((el) => {
+      const value = el.querySelector('.select-value');
+      return value.scrollWidth <= value.clientWidth;
+    });
+
   await login(page, 'caja', 'caja12345');
   await page.getByRole('link', { name: 'Vencimientos' }).click();
   await page.getByRole('heading', { name: 'Vencimientos' }).waitFor();
@@ -340,14 +362,22 @@ test('Vencimientos lista los lotes por vencer de la sucursal, filtra y descarga 
   await table.getByRole('cell', { name: 'VR-10', exact: true }).waitFor();
   await table.getByText(/Faltan (9|10) días/).waitFor();
   await table.getByRole('cell', { name: 'L 360.00' }).waitFor();
+  assert.ok(await statusFits(), 'la opción de Estado se ve completa');
 
   await page.getByRole('combobox', { name: 'Estado' }).click();
   await page.getByRole('option', { name: 'Vencidos', exact: true }).click();
   await page.getByText('Ningún lote con existencia coincide con la búsqueda o los filtros.').waitFor();
+  await page.getByRole('button', { name: 'Quitar filtros' }).click();
+  await table.getByRole('cell', { name: 'VR-10', exact: true }).waitFor();
+  assert.match(await page.getByRole('combobox', { name: 'Estado' }).innerText(), /^Vencidos y que vencen en \d+ días o menos$/);
 
   await page.getByRole('combobox', { name: 'Estado' }).click();
   await page.getByRole('option', { name: 'Todos los lotes con fecha' }).click();
   await table.locator('tbody tr').nth(1).waitFor();
+  await table
+    .getByRole('row', { name: /Vacuna retirada/ })
+    .getByText('Desactivado')
+    .waitFor();
   await page.getByLabel('Buscar').fill('vr-10');
   await page.waitForFunction(() => document.querySelectorAll('table tbody tr').length === 1);
   await table.getByRole('cell', { name: 'VR-10', exact: true }).waitFor();
@@ -359,7 +389,19 @@ test('Vencimientos lista los lotes por vencer de la sucursal, filtra y descarga 
   const csv = await (await download.createReadStream()).toArray();
   const lines = Buffer.concat(csv).toString('utf8').trim().split('\r\n');
   assert.equal(lines.length, 2);
-  assert.match(lines[1], /Vacuna rabia,Medicinas,unidad,VR-10,/);
+  assert.match(lines[1], /Vacuna rabia,Medicinas,unidad,VR-10,\d{4}-\d{2}-\d{2},Vence pronto,/);
+
+  await table.getByRole('link', { name: 'Vacuna rabia' }).click();
+  await page.getByRole('heading', { name: 'Vacuna rabia' }).waitFor();
+  await page.getByRole('link', { name: 'Volver a Vencimientos' }).click();
+  await page.getByRole('heading', { name: 'Vencimientos' }).waitFor();
+  await table.getByRole('cell', { name: 'VR-10', exact: true }).waitFor();
+  assert.equal(await page.getByLabel('Buscar').inputValue(), 'vr-10');
+  assert.equal(await table.locator('tbody tr').count(), 1);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok(await statusFits(), 'la opción de Estado se ve completa en el celular');
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'sin desplazamiento horizontal');
   assert.deepEqual(errors, []);
   await context.close();
 });

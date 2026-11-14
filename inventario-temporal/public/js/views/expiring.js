@@ -1,27 +1,20 @@
 import { h } from '../ui/dom.js';
 import { field, textInput } from '../ui/field.js';
 import { createSelect } from '../ui/select.js';
+import { emptyState } from '../ui/states.js';
 import { can, loadListState, saveListState, session } from '../state.js';
-import { daysLeftText } from '../shared/expiry.js';
+import { daysLeftText, expiryFilterOptions } from '../shared/expiry.js';
 import { expiryChip, money, pageHead, qty, rowLink, today } from './common.js';
 import { downloadCsv } from './download.js';
+import { openEntryModal } from './forms.js';
 import { pagedList } from './paged-list.js';
 
 const FILTERS_KEY = 'expiring-filters';
-
-function statusOptions({ expiryRedDays, expiryYellowDays }) {
-  return [
-    { value: 'soon', label: `Vencidos y que vencen en ${expiryYellowDays} días o menos` },
-    { value: 'expired', label: 'Vencidos' },
-    { value: 'red', label: `Vencen en ${expiryRedDays} días o menos` },
-    { value: 'yellow', label: `Vencen en ${expiryRedDays + 1} a ${expiryYellowDays} días` },
-    { value: 'all', label: 'Todos los lotes con fecha' },
-  ];
-}
+const DEFAULT_FILTERS = { q: '', categoryId: null, status: 'soon' };
 
 export async function renderExpiring(container) {
-  const options = statusOptions(session.me.settings);
-  const filters = loadListState(FILTERS_KEY, { q: '', categoryId: null, status: 'soon', branchId: null });
+  const options = expiryFilterOptions(session.me.settings);
+  const filters = loadListState(FILTERS_KEY, { ...DEFAULT_FILTERS, branchId: null });
   if (filters.branchId !== session.branchId) Object.assign(filters, { q: '', categoryId: null, branchId: session.branchId });
   if (!options.some((o) => o.value === filters.status)) filters.status = 'soon';
   saveListState(FILTERS_KEY, filters);
@@ -31,6 +24,36 @@ export async function renderExpiring(container) {
     Object.assign(filters, changes);
     saveListState(FILTERS_KEY, filters);
     list.resetPage();
+  }
+
+  function setFilters(changes) {
+    clearTimeout(timer);
+    search.value = changes.q ?? search.value;
+    if ('categoryId' in changes) category.setValue(changes.categoryId);
+    if ('status' in changes) status.setValue(changes.status);
+    apply(changes);
+  }
+
+  // Con filtros ofrece quitarlos; sin ellos distingue 'nada por revisar' de 'ningún lote con fecha'.
+  function emptyView() {
+    const button = (label, onclick) => h('button', { type: 'button', class: 'btn', onclick }, label);
+    const { expiryYellowDays } = session.me.settings;
+    if (filters.q || filters.categoryId || !['soon', 'all'].includes(filters.status)) {
+      return emptyState(
+        'Ningún lote con existencia coincide con la búsqueda o los filtros.',
+        button('Quitar filtros', () => setFilters(DEFAULT_FILTERS)),
+      );
+    }
+    if (filters.status === 'soon') {
+      return emptyState(
+        `No hay lotes vencidos ni que venzan en ${expiryYellowDays} días o menos.`,
+        button('Ver todos los lotes con fecha', () => setFilters({ status: 'all' })),
+      );
+    }
+    return emptyState(
+      'Todavía no hay lotes con existencia y fecha de vencimiento en esta sucursal. Aparecen al registrar una entrada con fecha de vencimiento.',
+      can('inventory.entry') ? button('Registrar entrada', () => openEntryModal({ onDone: () => list.load() })) : null,
+    );
   }
 
   const search = textInput({ value: filters.q, maxlength: 100, placeholder: 'Producto, código o lote' });
@@ -55,7 +78,7 @@ export async function renderExpiring(container) {
     path: '/api/batches/expiring',
     query,
     caption: 'Lotes por vencer',
-    emptyText: 'Ningún lote con existencia coincide con la búsqueda o los filtros.',
+    empty: emptyView,
     columns: [
       {
         label: 'Producto',
@@ -64,7 +87,7 @@ export async function renderExpiring(container) {
           h(
             'div',
             {},
-            rowLink(`#/producto/${b.productId}`, b.productName),
+            rowLink(`#/producto/${b.productId}?desde=vencimientos`, b.productName),
             b.code ? h('div', { class: 'muted small' }, b.code) : null,
             b.active ? null : [' ', h('span', { class: 'chip chip-neutral' }, 'Desactivado')],
           ),
@@ -101,7 +124,7 @@ export async function renderExpiring(container) {
       { class: 'toolbar' },
       field({ label: 'Buscar', control: search, className: 'field-search' }).el,
       field({ label: 'Categoría', control: category }).el,
-      field({ label: 'Estado', control: status }).el,
+      field({ label: 'Estado', control: status, className: 'field-wide' }).el,
     ),
     list.el,
   );

@@ -3,7 +3,8 @@ import { KIND_LABELS } from '../../public/js/shared/constants.js';
 import { centsFromDb, centsToPlain } from '../../public/js/shared/money.js';
 import { quantityFromDb } from '../../public/js/shared/quantity.js';
 
-function plainQuantity(milli) {
+// Cantidad sin separador de miles, para que Excel la lea como número.
+export function plainQuantity(milli) {
   return formatQuantity(milli).replaceAll(',', '');
 }
 

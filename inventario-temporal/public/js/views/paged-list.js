@@ -7,7 +7,8 @@ import { DEFAULT_PAGE_SIZE } from '../shared/constants.js';
 import { dataTable } from './common.js';
 
 // Lista paginada en el servidor que recuerda su página (RD-19). `query` agrega los filtros de cada pantalla.
-export function pagedList({ key, path, columns, emptyText, caption, query = () => ({}) }) {
+// `empty` dibuja el estado vacío cuando el texto depende de los filtros; si no, se usa `emptyText`.
+export function pagedList({ key, path, columns, emptyText, empty = () => emptyState(emptyText), caption, query = () => ({}) }) {
   const state = loadListState(key, { page: 1, pageSize: DEFAULT_PAGE_SIZE });
   const el = h('div', {});
   // Solo se dibuja la respuesta de la última carga: una más lenta de un filtro anterior se descarta.
@@ -24,7 +25,7 @@ export function pagedList({ key, path, columns, emptyText, caption, query = () =
       return;
     }
     if (token !== loadToken) return;
-    if (data.total === 0) return el.replaceChildren(emptyState(emptyText));
+    if (data.total === 0) return el.replaceChildren(empty());
     if (state.page > data.pages) {
       state.page = data.pages;
       saveListState(key, state);

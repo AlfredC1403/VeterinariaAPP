@@ -13,7 +13,7 @@ import {
   formatTime,
   todayLocal,
 } from '../../public/js/shared/format.js';
-import { daysBetween, daysLeftText, expiryStatus } from '../../public/js/shared/expiry.js';
+import { daysBetween, daysLeftText, expiryFilterOptions, expiryStatus } from '../../public/js/shared/expiry.js';
 import { initials } from '../../public/js/shared/text.js';
 
 test('parseQuantity acepta enteros y hasta 3 decimales con punto', () => {
@@ -232,4 +232,14 @@ test('daysLeftText dice cuánto falta o hace cuánto venció, en singular y plur
   assert.equal(daysLeftText(45), 'Faltan 45 días');
   assert.equal(daysLeftText(-1), 'Venció hace 1 día');
   assert.equal(daysLeftText(-12), 'Venció hace 12 días');
+});
+
+test('el filtro de vencimientos nombra el período amarillo, y con un solo día no repite el número', () => {
+  const label = (settings) => expiryFilterOptions(settings).find((o) => o.value === 'yellow').label;
+  assert.equal(label({ expiryRedDays: 30, expiryYellowDays: 90 }), 'Vencen en 31 a 90 días');
+  assert.equal(label({ expiryRedDays: 30, expiryYellowDays: 31 }), 'Vencen en 31 días');
+  assert.deepEqual(
+    expiryFilterOptions({ expiryRedDays: 30, expiryYellowDays: 90 }).map((o) => o.value),
+    ['soon', 'expired', 'red', 'yellow', 'all'],
+  );
 });

@@ -650,6 +650,9 @@ textarea.input {
 .toolbar .field-sort {
   flex: 1 1 var(--toolbar-sort-min);
 }
+.toolbar .field-wide {
+  flex: 1 1 min(100%, var(--toolbar-field-wide-min));
+}
 
 /* Select propio */
 
