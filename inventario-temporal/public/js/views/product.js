@@ -6,7 +6,8 @@ import { pagination } from '../ui/pagination.js';
 import { can, session } from '../state.js';
 import { openBatchModal, openEntryModal, openOutputModal, openProductModal } from './forms.js';
 import { operationsList } from './operations.js';
-import { dataTable, expiryChip, money, pageHead, qty } from './common.js';
+import { dataTable, date, expiryChip, money, pageHead, qty } from './common.js';
+import { pagedList } from './paged-list.js';
 
 export async function renderProduct(container, { params }) {
   container.replaceChildren(loadingState());
@@ -60,6 +61,43 @@ export async function renderProduct(container, { params }) {
     );
   };
   renderBatches({ page: 1, pageSize: DEFAULT_PAGE_SIZE });
+
+  // Los lotes terminados se piden al abrir la sección: la mayoría de las veces no hacen falta.
+  let finished = null;
+  const finishedBody = h('div', { id: 'finished-batches', hidden: true });
+  const finishedToggle = h(
+    'button',
+    {
+      type: 'button',
+      class: 'btn btn-small',
+      'aria-expanded': 'false',
+      'aria-controls': 'finished-batches',
+      onclick: () => {
+        const open = finishedBody.hidden;
+        finishedBody.hidden = !open;
+        finishedToggle.setAttribute('aria-expanded', String(open));
+        finishedToggle.textContent = open ? 'Ocultar' : 'Mostrar';
+        if (open && !finished) {
+          finished = pagedList({
+            key: 'product-finished-batches',
+            path: `/api/products/${product.id}/finished-batches`,
+            query: () => ({ branchId: session.branchId }),
+            caption: 'Lotes terminados',
+            emptyText: 'Este producto todavía no tiene lotes terminados.',
+            columns: [
+              { label: 'Lote', className: 'cell-wrap', render: (b) => b.lotCode ?? 'Sin lote' },
+              { label: 'Vencimiento', render: (b) => b.expiresOn ?? 'Sin vencimiento' },
+              { label: 'Entró', num: true, render: (b) => qty(b.entered, product.unit) },
+              { label: 'Se terminó', render: (b) => date(b.finishedAt) },
+            ],
+          });
+          finishedBody.append(finished.el);
+          finished.resetPage();
+        }
+      },
+    },
+    'Mostrar',
+  );
 
   const history = operationsList({ listKey: `product-ops`, productId: product.id, onChanged: reload });
   const actions = [
@@ -127,6 +165,7 @@ export async function renderProduct(container, { params }) {
           ),
       product.batches.length > 1 ? h('p', { class: 'muted small' }, 'Las salidas descuentan primero del lote que vence antes.') : null,
     ),
+    h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', {}, 'Lotes terminados'), finishedToggle), finishedBody),
     h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', {}, 'Movimientos')), history.el),
   );
   await history.load();

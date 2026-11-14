@@ -4,13 +4,12 @@ import { applyFieldErrors, field, showServerError, textInput } from '../ui/field
 import { createSelect } from '../ui/select.js';
 import { createCheckbox } from '../ui/checkbox.js';
 import { openModal } from '../ui/modal.js';
-import { pagination } from '../ui/pagination.js';
-import { emptyState, errorState, loadingState } from '../ui/states.js';
 import { toast } from '../ui/toast.js';
-import { can, loadListState, saveListState, session, setMe } from '../state.js';
-import { dataTable, dateTime, pageHead } from './common.js';
+import { can, session, setMe } from '../state.js';
+import { dateTime, pageHead } from './common.js';
+import { pagedList } from './paged-list.js';
 import { describeAuditValue } from '../shared/audit-format.js';
-import { DEFAULT_PAGE_SIZE, ROLE_LABELS } from '../shared/constants.js';
+import { ROLE_LABELS } from '../shared/constants.js';
 import { formatCount, formatQuantity } from '../shared/format.js';
 import { parseQuantity } from '../shared/quantity.js';
 
@@ -21,45 +20,6 @@ const TABS = [
   { key: 'catalogos', label: 'Categorías y unidades', permission: 'catalog.manage' },
   { key: 'auditoria', label: 'Auditoría', permission: 'audit.view' },
 ];
-
-// Lista paginada genérica para las pestañas de administración.
-function pagedList({ key, path, columns, emptyText }) {
-  const state = loadListState(key, { page: 1, pageSize: DEFAULT_PAGE_SIZE });
-  const el = h('div', {});
-  // Solo se dibuja la respuesta de la última carga: una más lenta de un filtro anterior se descarta.
-  let loadToken = 0;
-  async function load() {
-    el.replaceChildren(loadingState());
-    const token = ++loadToken;
-    let data;
-    try {
-      data = await api(path, { query: { page: state.page, pageSize: state.pageSize } });
-    } catch (error) {
-      if (token !== loadToken) return;
-      el.replaceChildren(errorState(error, load));
-      return;
-    }
-    if (token !== loadToken) return;
-    if (data.total === 0) return el.replaceChildren(emptyState(emptyText));
-    if (state.page > data.pages) {
-      state.page = data.pages;
-      saveListState(key, state);
-      return load();
-    }
-    el.replaceChildren(
-      dataTable({ rows: data.items, columns }),
-      pagination({
-        ...data,
-        onChange: (changes) => {
-          Object.assign(state, changes);
-          saveListState(key, state);
-          load();
-        },
-      }),
-    );
-  }
-  return { el, load };
-}
 
 // La sucursal desactivada de un cajero se muestra para poder editarlo o desactivarlo.
 function branchOptions(user) {

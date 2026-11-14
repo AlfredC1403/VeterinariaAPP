@@ -36,7 +36,15 @@ import {
   updateBatch,
   voidOperation,
 } from './services/inventory.js';
-import { createProduct, getProduct, inventoryAlerts, listInventory, offlineCatalog, updateProduct } from './services/products.js';
+import {
+  createProduct,
+  getProduct,
+  inventoryAlerts,
+  listFinishedBatches,
+  listInventory,
+  offlineCatalog,
+  updateProduct,
+} from './services/products.js';
 import { inventoryReport, movementsReport, productsReport, reportFilters } from './services/reports.js';
 import { login, logout, resolveSession } from './services/sessions.js';
 import { createUser, listUsers, setPassword, updateUser } from './services/users.js';
@@ -168,6 +176,12 @@ function buildRoutes() {
     const user = requirePermission(ctx, 'inventory.view');
     const branchId = await branchFor(ctx, user, ctx.query.get('branchId'));
     return { body: await getProduct(ctx.pool, ctx.params.id, branchId, await getSettings(ctx.pool), today(ctx)) };
+  });
+
+  r.get('/api/products/:id/finished-batches', async (ctx) => {
+    const user = requirePermission(ctx, 'inventory.view');
+    const branchId = await branchFor(ctx, user, ctx.query.get('branchId'));
+    return { body: await listFinishedBatches(ctx.pool, ctx.params.id, branchId, parsePage(ctx.query)) };
   });
 
   r.post('/api/products', async (ctx) => {

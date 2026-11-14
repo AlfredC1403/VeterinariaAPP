@@ -1,5 +1,9 @@
 # Novedades
 
+## Versión 0.8.2
+
+- En el detalle del producto, la sección Lotes terminados muestra los lotes que ya se acabaron, con la cantidad que entró y la fecha en que se terminaron.
+
 ## Versión 0.8.1
 
 - La fecha de vencimiento y el número de lote se pueden corregir. En el detalle del producto, cada lote con existencia tiene el botón Corregir. La existencia no cambia y el cambio queda en la auditoría.

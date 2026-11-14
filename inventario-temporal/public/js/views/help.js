@@ -136,6 +136,9 @@ export function renderHelp(container) {
         li('Buscar un producto escribiendo su nombre o su código. Categoría y Estado filtran la lista.'),
         li('Los botones Entrada y Salida de cada fila registran el movimiento de ese producto.'),
         li('Al hacer clic en un producto se abre su detalle, con sus lotes y sus movimientos.'),
+        li(
+          'En el detalle, Lotes terminados muestra los lotes que ya se vendieron o se sacaron por completo: cuánto entró de cada uno y cuándo se terminó. Hacer clic en Mostrar para verlos.',
+        ),
       ),
       capture('lista de inventario con filtros'),
 
