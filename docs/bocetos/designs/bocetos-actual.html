@@ -128,6 +128,8 @@
   --toolbar-field-min: 12rem;
   --toolbar-search-min: 16rem;
   --toolbar-sort-min: 16rem;
+  /* Ancho en que entra completa la opción más larga del filtro Estado de Vencimientos. */
+  --toolbar-field-wide-min: 23rem;
   --branch-select-max: 16rem;
   --branch-select-max-wide: 22rem;
   --branch-select-height-wide: 3rem;
@@ -1059,6 +1061,9 @@ textarea.input {
 /* Ancho para que "Existencia (menor primero)" se lea completo. */
 .toolbar .field-sort {
   flex: 1 1 var(--toolbar-sort-min);
+}
+.toolbar .field-wide {
+  flex: 1 1 min(100%, var(--toolbar-field-wide-min));
 }
 
 /* Select propio */
@@ -5293,7 +5298,34 @@ const EXPIRY_LABELS = {
   none: 'Sin vencimiento',
 };
 
-return { daysBetween, expiryStatus, EXPIRY_LABELS };
+// Texto de los días que faltan para vencer; negativo es que ya venció.
+function daysLeftText(days) {
+  if (days === 0) return 'Vence hoy';
+  if (days === 1) return 'Falta 1 día';
+  if (days > 1) return `Faltan ${days} días`;
+  if (days === -1) return 'Venció hace 1 día';
+  return `Venció hace ${-days} días`;
+}
+
+// Opciones del filtro Estado de Vencimientos; los valores son los que acepta /api/batches/expiring.
+function expiryFilterOptions({ expiryRedDays, expiryYellowDays }) {
+  const firstYellowDay = expiryRedDays + 1;
+  return [
+    { value: 'soon', label: `Vencidos y que vencen en ${expiryYellowDays} días o menos` },
+    { value: 'expired', label: 'Vencidos' },
+    { value: 'red', label: `Vencen en ${expiryRedDays} días o menos` },
+    {
+      value: 'yellow',
+      label:
+        firstYellowDay === expiryYellowDays
+          ? `Vencen en ${expiryYellowDays} días`
+          : `Vencen en ${firstYellowDay} a ${expiryYellowDays} días`,
+    },
+    { value: 'all', label: 'Todos los lotes con fecha' },
+  ];
+}
+
+return { daysBetween, expiryStatus, EXPIRY_LABELS, daysLeftText, expiryFilterOptions };
 })();
 
 // docs/bocetos/src/ui.js
