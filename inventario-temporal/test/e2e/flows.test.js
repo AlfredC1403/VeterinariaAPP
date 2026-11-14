@@ -1,7 +1,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { createTestDatabase, seed, startServer } from '../helpers.js';
+import { client, createTestDatabase, newId, seed, startServer } from '../helpers.js';
 
 let db;
 let server;
@@ -238,6 +238,44 @@ test('el cajero corrige la fecha de vencimiento de un lote desde el detalle del 
   await lots.getByRole('cell', { name: 'L-B2', exact: true }).waitFor();
   await lots.getByText('2027-09-30').waitFor();
   assert.equal(await stock('Alimento cachorro'), before);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('el detalle del producto muestra los lotes terminados al abrir la sección', async () => {
+  const api = client(server.baseUrl);
+  await api.login('caja', 'caja12345');
+  const created = await api.post('/api/products', {
+    id: newId(),
+    branchId: data.b1,
+    name: 'Pipeta gato',
+    categoryId: data.categoryId,
+    unit: 'unidad',
+    tracksExpiry: true,
+    salePrice: '120',
+  });
+  const productId = created.data.id;
+  await api.post('/api/operations/entry', {
+    id: newId(),
+    productId,
+    quantity: '3',
+    lotCode: 'PG-1',
+    expiresOn: '2027-04-01',
+    reason: 'Compra',
+  });
+  await api.post('/api/operations/output', { id: newId(), productId, quantity: '3', reason: 'Venta' });
+
+  const { page, context, errors } = await openPage();
+  await login(page, 'caja', 'caja12345');
+  await page.goto(`${server.baseUrl}/#/producto/${productId}`);
+  const toggle = page.getByRole('button', { name: 'Mostrar lotes terminados' });
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+  await toggle.click();
+  const section = page.locator('#finished-batches');
+  await section.getByRole('cell', { name: 'PG-1', exact: true }).waitFor();
+  await section.getByRole('cell', { name: '3 unidades' }).waitFor();
+  await page.getByRole('button', { name: 'Ocultar lotes terminados' }).click();
+  assert.equal(await section.isHidden(), true);
   assert.deepEqual(errors, []);
   await context.close();
 });

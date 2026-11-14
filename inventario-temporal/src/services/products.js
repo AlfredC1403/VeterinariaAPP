@@ -180,6 +180,38 @@ export async function getProduct(db, id, branchId, settings, today) {
   return product;
 }
 
+// Lotes que ya no tienen existencia, del que se terminó más reciente al más antiguo.
+export async function listFinishedBatches(db, productId, branchId, paging) {
+  if (!isUuid(productId)) throw new HttpError(404, 'El producto no existe.');
+  const exists = await db.query('SELECT 1 FROM products WHERE id = $1 AND branch_id = $2', [productId, branchId]);
+  if (!exists.rows[0]) throw new HttpError(404, 'El producto no existe en esta sucursal. Buscarlo en el inventario.');
+  return queryPage(
+    db,
+    `SELECT b.id, b.lot_code, to_char(b.expires_on, 'YYYY-MM-DD') AS expires_on,
+            sum(m.quantity) FILTER (WHERE o.kind = 'entry' AND v.id IS NULL)::text AS entered,
+            coalesce(max(o.occurred_at) FILTER (WHERE o.kind <> 'entry'), max(o.occurred_at)) AS finished_at,
+            count(*) OVER () AS total
+       FROM batches b
+       JOIN movements m ON m.batch_id = b.id
+       JOIN operations o ON o.id = m.operation_id
+       LEFT JOIN operations v ON v.voids_operation_id = o.id
+      WHERE b.product_id = $1 AND b.branch_id = $2
+      GROUP BY b.id
+     HAVING sum(m.quantity) = 0 AND coalesce(sum(m.quantity) FILTER (WHERE o.kind = 'entry' AND v.id IS NULL), 0) > 0
+      ORDER BY finished_at DESC, b.id
+      LIMIT $3 OFFSET $4`,
+    [productId, branchId],
+    paging,
+    (r) => ({
+      id: r.id,
+      lotCode: r.lot_code,
+      expiresOn: r.expires_on,
+      entered: quantityFromDb(r.entered),
+      finishedAt: r.finished_at.toISOString(),
+    }),
+  );
+}
+
 async function requireActiveCategory(db, categoryId, currentId = null) {
   if (categoryId === currentId) return;
   const { rows } = await db.query('SELECT active FROM categories WHERE id = $1', [categoryId]);

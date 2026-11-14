@@ -355,6 +355,85 @@ describe('corregir lote y vencimiento', () => {
   });
 });
 
+describe('lotes terminados', () => {
+  const finished = async (c, id, branchId, query = '') => c.get(`/api/products/${id}/finished-batches?branchId=${branchId}${query}`);
+
+  test('lista solo los lotes que se acabaron, con lo que entró, del más reciente al más antiguo', async () => {
+    const id = await createProduct(cashier, data.b1);
+    await entry(cashier, { productId: id, quantity: '2.5', lotCode: 'T1', expiresOn: '2027-01-01' });
+    await entry(cashier, { productId: id, quantity: '1', lotCode: 'T2', expiresOn: '2027-02-01' });
+    await entry(cashier, { productId: id, quantity: '4', lotCode: 'T3', expiresOn: '2027-03-01' });
+    await output(cashier, { productId: id, quantity: '2.5' });
+    await output(cashier, { productId: id, quantity: '1' });
+    const res = await finished(cashier, id, data.b1);
+    assert.equal(res.status, 200, JSON.stringify(res.data));
+    assert.deepEqual(
+      res.data.items.map((b) => [b.lotCode, b.expiresOn, b.entered]),
+      [
+        ['T2', '2027-02-01', 1000],
+        ['T1', '2027-01-01', 2500],
+      ],
+    );
+    assert.equal(res.data.total, 2);
+    assert.ok(res.data.items[0].finishedAt);
+    const p = await product(cashier, id, data.b1);
+    assert.deepEqual(
+      p.batches.map((b) => b.lotCode),
+      ['T3'],
+    );
+  });
+
+  test('pagina y no cuenta un lote cuya única entrada se anuló', async () => {
+    const id = await createProduct(cashier, data.b1);
+    for (const lot of ['P1', 'P2', 'P3']) {
+      await entry(cashier, { productId: id, quantity: '1', lotCode: lot, expiresOn: '2027-01-01' });
+    }
+    await output(cashier, { productId: id, quantity: '3' });
+    const mistaken = await entry(cashier, { productId: id, quantity: '5', lotCode: 'ERR', expiresOn: '2027-01-01' });
+    await cashier.post(`/api/operations/${mistaken.data.id}/void`, { id: newId(), reason: 'Error' });
+    const first = await finished(cashier, id, data.b1, '&pageSize=10&page=1');
+    assert.equal(first.data.total, 3);
+    assert.ok(!first.data.items.some((b) => b.lotCode === 'ERR'));
+    const beyond = await finished(cashier, id, data.b1, '&pageSize=10&page=2');
+    assert.equal(beyond.data.total, 3);
+    assert.equal(beyond.data.items.length, 0);
+  });
+
+  test('un lote vuelve a la existencia si se anula la salida que lo terminó', async () => {
+    const id = await createProduct(cashier, data.b1);
+    await entry(cashier, { productId: id, quantity: '2', lotCode: 'R1', expiresOn: '2027-01-01' });
+    const out = await output(cashier, { productId: id, quantity: '2' });
+    assert.equal((await finished(cashier, id, data.b1)).data.total, 1);
+    await cashier.post(`/api/operations/${out.data.id}/void`, { id: newId(), reason: 'Se registró de más' });
+    assert.equal((await finished(cashier, id, data.b1)).data.total, 0);
+    assert.deepEqual(
+      (await product(cashier, id, data.b1)).batches.map((b) => [b.lotCode, b.stock]),
+      [['R1', 2000]],
+    );
+  });
+
+  test('la fecha de término es la de la salida aunque una entrada sin conexión tenga hora posterior', async () => {
+    const id = await createProduct(cashier, data.b1);
+    const at = (minutesAgo) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
+    await entry(cashier, { productId: id, quantity: '1', lotCode: 'H1', expiresOn: '2027-01-01', occurredAt: at(180) });
+    await entry(cashier, { productId: id, quantity: '1', lotCode: 'H1', expiresOn: '2027-01-01', occurredAt: at(10) });
+    const outAt = at(60);
+    assert.equal((await output(cashier, { productId: id, quantity: '2', occurredAt: outAt })).status, 201);
+    const res = await finished(cashier, id, data.b1);
+    assert.deepEqual(
+      res.data.items.map((b) => [b.lotCode, b.entered, b.finishedAt]),
+      [['H1', 2000, outAt]],
+    );
+  });
+
+  test('el cajero no ve los lotes de un producto de otra sucursal', async () => {
+    const id = await createProduct(superadmin, data.b2, { branchId: data.b2 });
+    assert.equal((await finished(cashier, id, data.b2)).status, 404);
+    assert.equal((await finished(superadmin, id, data.b2)).status, 200);
+    assert.equal((await cashier.get(`/api/products/no-es-uuid/finished-batches`)).status, 404);
+  });
+});
+
 describe('sucursales y permisos', () => {
   test('el cajero solo ve su sucursal aunque pida otra, y no puede mover otra', async () => {
     const id = await createProduct(superadmin, data.b2);
