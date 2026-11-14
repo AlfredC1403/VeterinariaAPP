@@ -253,6 +253,32 @@ export function renderHelp(container) {
       ),
       capture('lista de movimientos con filtros'),
 
+      h('h2', {}, 'Corregir una entrada o una salida'),
+      p(
+        'Si una entrada o una salida se registró con la cantidad, el costo, el motivo o la nota equivocados, hacer clic en Corregir en su fila de Movimientos o del detalle del producto. Cambiar el dato, escribir por qué se corrige y hacer clic en Guardar corrección.',
+      ),
+      h(
+        'ul',
+        {},
+        li(
+          'La operación original queda con la marca Corregida, la corregida con la marca Corrige un registro anterior y la misma fecha, y la anulación que deja la corrección con la marca Anulación por corrección. Las tres quedan en Movimientos, en el CSV (columnas Anula a y Corrige a) y en la auditoría. Reportes cuenta solo la corregida y no suma esa anulación en Anulaciones.',
+        ),
+        li('Se puede corregir una entrada o una salida de cualquier fecha, no solo de los últimos días.'),
+        li(
+          'Una entrada corregida queda en el mismo lote. Si ya salió parte de ese lote, la cantidad corregida no puede ser menor que lo que salió; el aviso junto a Cantidad dice el mínimo.',
+        ),
+        li(
+          'Una salida corregida vuelve a tomar de los mismos lotes que la original. Si la cantidad corregida es mayor, lo que falta sale primero del lote que vence antes.',
+        ),
+        li(
+          'Anular la que tiene la marca Corrige un registro anterior no devuelve la original: la existencia queda como si no se hubiera registrado ninguna de las dos. Si hay que cambiar otro dato, corregirla en vez de anularla.',
+        ),
+        li(
+          'Corregir necesita conexión, y el producto tiene que estar activo. El producto no se puede cambiar: para eso, anular y registrar de nuevo. El lote y la fecha de vencimiento se corrigen en el detalle del producto.',
+        ),
+      ),
+      capture('ventana Corregir entrada con la cantidad y el precio de costo'),
+
       h('h2', {}, 'Anular un movimiento'),
       p(
         'Si un movimiento se registró mal, hacer clic en Anular en su fila de Movimientos y escribir el motivo. La existencia vuelve a como estaba y el movimiento queda marcado como anulado.',

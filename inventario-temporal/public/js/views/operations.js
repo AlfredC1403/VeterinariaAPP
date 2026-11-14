@@ -6,7 +6,7 @@ import { createDatePicker } from '../ui/datepicker.js';
 import { pagination } from '../ui/pagination.js';
 import { emptyState, errorState, loadingState } from '../ui/states.js';
 import { can, loadListState, saveListState, session } from '../state.js';
-import { openVoidModal } from './forms.js';
+import { openCorrectionModal, openVoidModal } from './forms.js';
 import { DEFAULT_PAGE_SIZE, KIND_LABELS } from '../shared/constants.js';
 import { dataTable, date, dateTime, money, pageHead, qty, rowLink, today } from './common.js';
 import { downloadCsv } from './download.js';
@@ -19,10 +19,15 @@ const KIND_OPTIONS = [
 ];
 
 function statusText(op) {
-  if (op.voided) return h('span', { class: 'chip chip-neutral' }, `Anulada ${date(op.voided.at)}`);
-  if (op.kind === 'void') return h('span', { class: 'small' }, 'Anula una operación anterior');
+  if (op.voided) return h('span', { class: 'chip chip-neutral' }, `${op.correctedById ? 'Corregida' : 'Anulada'} ${date(op.voided.at)}`);
+  if (op.kind === 'void')
+    return h('span', { class: 'small' }, op.voidsForCorrection ? 'Anulación por corrección' : 'Anula una operación anterior');
+  if (op.correctsOperationId) return h('span', { class: 'small' }, 'Corrige un registro anterior');
   return null;
 }
+
+// Corregir pide también el permiso de registrar ese tipo de operación.
+const canCorrect = (op) => can('inventory.void') && can(op.kind === 'entry' ? 'inventory.entry' : 'inventory.output');
 
 // Lista paginada de operaciones. Con `productId` se usa dentro del detalle del producto.
 export function operationsList({
@@ -43,6 +48,11 @@ export function operationsList({
     Object.assign(state, changes);
     saveListState(listKey, state);
     load();
+  }
+
+  function changed() {
+    load();
+    onChanged?.();
   }
 
   // Solo se dibuja la respuesta de la última carga: una más lenta de un filtro anterior se descarta.
@@ -105,20 +115,25 @@ export function operationsList({
             'div',
             { class: 'cell-actions' },
             statusText(op),
+            op.kind !== 'void' && !op.voided && op.productActive && canCorrect(op)
+              ? h(
+                  'button',
+                  {
+                    type: 'button',
+                    class: 'btn btn-small',
+                    'aria-label': `Corregir ${KIND_LABELS[op.kind].toLowerCase()} de ${op.productName}`,
+                    onclick: () => openCorrectionModal({ operation: op, onDone: changed }),
+                  },
+                  'Corregir',
+                )
+              : null,
             can('inventory.void') && op.kind !== 'void' && !op.voided
               ? h(
                   'button',
                   {
                     type: 'button',
                     class: 'btn btn-small',
-                    onclick: () =>
-                      openVoidModal({
-                        operation: op,
-                        onDone: () => {
-                          load();
-                          onChanged?.();
-                        },
-                      }),
+                    onclick: () => openVoidModal({ operation: op, onDone: changed }),
                   },
                   'Anular',
                 )

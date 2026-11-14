@@ -34,10 +34,11 @@ const FIELD_LABELS = {
   lowStockMin: 'existencia mínima',
   occurredAt: 'registrada sin conexión el',
   operationDate: 'fecha de la operación',
+  correctionReason: 'motivo de la corrección',
   productsRenamed: 'productos con la unidad renombrada',
 };
 const MONEY_FIELDS = new Set(['unitCostCents', 'salePriceCents', 'costCents', 'sale_price_cents', 'cost_cents']);
-const HIDDEN_FIELDS = new Set(['copiedFrom', 'id', 'branchId', 'category_id', 'categoryId', 'createdAt', 'voidId']);
+const HIDDEN_FIELDS = new Set(['copiedFrom', 'id', 'branchId', 'category_id', 'categoryId', 'createdAt', 'voidId', 'correctionId']);
 
 function formatValue(key, value, timeZone) {
   if (value === true) return 'sí';

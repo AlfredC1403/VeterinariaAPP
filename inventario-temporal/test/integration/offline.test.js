@@ -157,11 +157,11 @@ describe('hora real de las operaciones registradas sin conexión', () => {
 
     const csv = await superadmin.get(`/api/export/operations.csv?branchId=${data.b1}`);
     const lines = csv.data.trim().split('\r\n');
-    assert.match(lines[0], /,Operación,Anula a,Subida al servidor$/);
+    assert.match(lines[0], /,Operación,Anula a,Corrige a,Subida al servidor$/);
     const row = lines.find((line) => line.includes('Registrado sin conexión'));
     assert.ok(row.startsWith(`${formatDateTime(occurredAt, TZ)},Entrada,Compra,`), row);
     const uploaded = (await db.pool.query('SELECT created_at FROM operations WHERE id = $1', [res.data.id])).rows[0].created_at;
-    assert.ok(row.endsWith(`,${res.data.id},,${formatDateTime(uploaded, TZ)}`), row);
+    assert.ok(row.endsWith(`,${res.data.id},,,${formatDateTime(uploaded, TZ)}`), row);
     const dates = lines.slice(1).map((line) => line.slice(0, 16));
     assert.deepEqual(dates, [...dates].sort(), 'el CSV va en orden de fecha real');
   });

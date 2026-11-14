@@ -176,7 +176,9 @@ function salesBuckets(from, to) {
 const PERIOD_OPERATIONS = `
   WITH ops AS (
     SELECT o.id, o.branch_id, o.product_id, o.kind, o.reason, (o.occurred_at AT TIME ZONE $3)::date AS day,
-           EXISTS (SELECT 1 FROM operations v WHERE v.voids_operation_id = o.id) AS voided
+           EXISTS (SELECT 1 FROM operations v WHERE v.voids_operation_id = o.id) AS voided,
+           -- La anulación que deja una corrección no es una anulación para el reporte: la corregida la reemplaza.
+           EXISTS (SELECT 1 FROM operations c WHERE c.corrects_operation_id = o.voids_operation_id) AS correction_void
       FROM operations o
       JOIN branches b ON b.id = o.branch_id AND b.active
       JOIN products p ON p.id = o.product_id
@@ -184,12 +186,12 @@ const PERIOD_OPERATIONS = `
        AND ($4::uuid IS NULL OR o.branch_id = $4)
        AND ($5::uuid IS NULL OR p.category_id = $5)
   ), op_values AS (
-    SELECT ops.id, ops.branch_id, ops.product_id, ops.kind, ops.reason, ops.day, ops.voided,
+    SELECT ops.id, ops.branch_id, ops.product_id, ops.kind, ops.reason, ops.day, ops.voided, ops.correction_void,
            sum(m.quantity) AS quantity,
            sum(round(m.quantity * m.unit_cost_cents)) AS entry_cost,
            bool_or(m.unit_cost_cents IS NULL) AS missing_cost
       FROM ops JOIN movements m ON m.operation_id = ops.id
-     GROUP BY ops.id, ops.branch_id, ops.product_id, ops.kind, ops.reason, ops.day, ops.voided
+     GROUP BY ops.id, ops.branch_id, ops.product_id, ops.kind, ops.reason, ops.day, ops.voided, ops.correction_void
   )`;
 
 // Entradas y salidas del período por sucursal, sin las que después se anularon. `from` y `to` son
@@ -208,7 +210,7 @@ export async function movementsReport(db, { from, to, timeZone }, filters) {
             count(*) FILTER (WHERE v.kind = 'output' AND pp.sale_price_cents IS NULL) AS without_price
        FROM op_values v
        LEFT JOIN product_prices pp ON pp.product_id = v.product_id AND pp.branch_id = v.branch_id
-      WHERE NOT v.voided
+      WHERE NOT v.voided AND NOT v.correction_void
       GROUP BY v.branch_id, v.kind, v.reason, v.day`,
     [period.from, period.to, timeZone, branchId, categoryId],
   );

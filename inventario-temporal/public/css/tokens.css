@@ -117,6 +117,7 @@
   --control-height: 2.75rem;
   --control-height-sm: 2.25rem;
   --textarea-min-height: 5rem;
+  --textarea-short-min-height: 3.5rem;
   --toolbar-field-min: 12rem;
   --toolbar-search-min: 16rem;
   --toolbar-sort-min: 16rem;

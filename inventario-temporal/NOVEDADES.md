@@ -1,5 +1,9 @@
 # Novedades
 
+## Versión 0.8.7
+
+- Una entrada o una salida registrada con un error se puede corregir con el botón Corregir de Movimientos: cantidad, precio de costo, motivo y nota. La original queda marcada como corregida y la nueva conserva la fecha, aunque sea de hace meses. Reportes cuenta solo la corregida.
+
 ## Versión 0.8.6
 
 - Las entradas y salidas tienen el campo Fecha de la operación. Viene con hoy; si algo se olvidó de registrar, se elige el día en que pasó, hasta 31 días atrás. Movimientos y Reportes lo cuentan en ese día.
