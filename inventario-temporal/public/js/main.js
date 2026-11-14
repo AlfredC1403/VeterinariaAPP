@@ -29,6 +29,7 @@ import { OFFLINE_ENTRY_MESSAGE, renderLogin } from './views/login.js';
 import { renderHome } from './views/home.js';
 import { renderInventory } from './views/inventory.js';
 import { renderProduct } from './views/product.js';
+import { renderExpiring } from './views/expiring.js';
 import { renderOperations } from './views/operations.js';
 import { renderAdmin } from './views/admin.js';
 import { renderReports } from './views/reports.js';
@@ -61,6 +62,7 @@ const ROUTES = [
   { pattern: /^#\/inicio$/, nav: 'inicio', render: renderHome },
   { pattern: /^#\/inventario$/, nav: 'inventario', render: renderInventory },
   { pattern: /^#\/producto\/([\w-]+)$/, nav: 'inventario', keys: ['id'], render: renderProduct },
+  { pattern: /^#\/vencimientos$/, nav: 'vencimientos', render: renderExpiring },
   { pattern: /^#\/movimientos$/, nav: 'movimientos', render: renderOperations },
   { pattern: /^#\/reportes(?:\/(\w+))?$/, nav: 'reportes', keys: ['tab'], permission: 'reports.view', render: renderReports },
   { pattern: /^#\/admin(?:\/(\w+))?$/, nav: 'admin', keys: ['tab'], permission: 'catalog.manage', render: renderAdmin },
@@ -72,6 +74,7 @@ function navItems() {
   return [
     { key: 'inicio', href: '#/inicio', label: 'Inicio', icon: 'home' },
     { key: 'inventario', href: '#/inventario', label: 'Inventario', icon: 'inventory' },
+    { key: 'vencimientos', href: '#/vencimientos', label: 'Vencimientos', icon: 'expiring' },
     { key: 'movimientos', href: '#/movimientos', label: 'Movimientos', icon: 'operations' },
     can('reports.view') ? { key: 'reportes', href: '#/reportes', label: 'Reportes', icon: 'reports' } : null,
     can('catalog.manage') ? { key: 'admin', href: '#/admin', label: 'Administración', icon: 'admin' } : null,

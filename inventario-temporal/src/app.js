@@ -27,6 +27,7 @@ import {
   updateSettings,
 } from './services/catalog.js';
 import { inventoryCsv, operationsCsv } from './services/export.js';
+import { expiringCsv, listExpiringBatches } from './services/expiring.js';
 import {
   findOwnOperation,
   listOperations,
@@ -254,6 +255,26 @@ function buildRoutes() {
       timeZone: ctx.config.timeZone,
     };
     return { body: await listOperations(ctx.pool, filters, parsePage(ctx.query)) };
+  });
+
+  const expiringFilters = async (ctx, user) => ({
+    branchId: await branchFor(ctx, user, ctx.query.get('branchId')),
+    status: ctx.query.get('status') ?? 'soon',
+    q: cleanText(ctx.query.get('q'), 100),
+    categoryId: ctx.query.get('categoryId'),
+  });
+
+  r.get('/api/batches/expiring', async (ctx) => {
+    const user = requirePermission(ctx, 'inventory.view');
+    const filters = await expiringFilters(ctx, user);
+    return { body: await listExpiringBatches(ctx.pool, filters, parsePage(ctx.query), await getSettings(ctx.pool), today(ctx)) };
+  });
+
+  r.get('/api/export/expiring.csv', async (ctx) => {
+    const user = requirePermission(ctx, 'export.csv');
+    const filters = await expiringFilters(ctx, user);
+    const content = await expiringCsv(ctx.pool, filters, await getSettings(ctx.pool), today(ctx));
+    return { csv: { filename: `lotes-por-vencer-${today(ctx)}.csv`, content } };
   });
 
   r.get('/api/export/inventory.csv', async (ctx) => {

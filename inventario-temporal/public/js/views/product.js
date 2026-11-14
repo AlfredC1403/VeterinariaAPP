@@ -9,18 +9,21 @@ import { operationsList } from './operations.js';
 import { dataTable, date, expiryChip, money, pageHead, qty } from './common.js';
 import { pagedList } from './paged-list.js';
 
-export async function renderProduct(container, { params }) {
+// Pantallas que abren el detalle con ?desde= para que el enlace de arriba vuelva a ellas.
+const BACK_LINKS = { vencimientos: { href: '#/vencimientos', label: 'Volver a Vencimientos' } };
+const INVENTORY_LINK = { href: '#/inventario', label: 'Volver al inventario' };
+
+export async function renderProduct(container, { params, query }) {
   container.replaceChildren(loadingState());
   let product;
-  const reload = () => renderProduct(container, { params });
+  const back = BACK_LINKS[query?.get('desde')] ?? INVENTORY_LINK;
+  const backLink = () => h('p', {}, h('a', { href: back.href }, back.label));
+  const reload = () => renderProduct(container, { params, query });
   try {
     product = await api(`/api/products/${params.id}`, { query: { branchId: session.branchId } });
   } catch (error) {
-    // Un producto de otra sucursal no aparece por reintentar: solo queda volver al inventario.
-    container.replaceChildren(
-      h('p', {}, h('a', { href: '#/inventario' }, 'Volver al inventario')),
-      errorState(error, error.status === 404 ? null : reload),
-    );
+    // Un producto de otra sucursal no aparece por reintentar: solo queda volver a la lista.
+    container.replaceChildren(backLink(), errorState(error, error.status === 404 ? null : reload));
     return;
   }
 
@@ -123,7 +126,7 @@ export async function renderProduct(container, { params }) {
   ];
 
   container.replaceChildren(
-    h('p', {}, h('a', { href: '#/inventario' }, 'Volver al inventario')),
+    backLink(),
     pageHead(
       product.name,
       [product.code ? `Código ${product.code}` : null, product.categoryName, product.active ? null : 'Inactivo']

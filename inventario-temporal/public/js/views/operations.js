@@ -1,15 +1,15 @@
-import { api, notifySessionExpired } from '../api.js';
+import { api } from '../api.js';
 import { h } from '../ui/dom.js';
 import { field } from '../ui/field.js';
 import { createSelect } from '../ui/select.js';
 import { createDatePicker } from '../ui/datepicker.js';
 import { pagination } from '../ui/pagination.js';
 import { emptyState, errorState, loadingState } from '../ui/states.js';
-import { toast } from '../ui/toast.js';
 import { can, loadListState, saveListState, session } from '../state.js';
 import { openVoidModal } from './forms.js';
 import { DEFAULT_PAGE_SIZE, KIND_LABELS } from '../shared/constants.js';
 import { dataTable, date, dateTime, money, pageHead, qty, rowLink, today } from './common.js';
+import { downloadCsv } from './download.js';
 
 const KIND_OPTIONS = [
   { value: null, label: 'Todos' },
@@ -123,26 +123,6 @@ export function operationsList({ listKey, productId = null, filtersEl = null, ge
   return { el: h('div', {}, filtersEl, results), load, resetPage: () => update({ page: 1 }) };
 }
 
-async function download(path, filename) {
-  try {
-    const response = await fetch(`${path}?branchId=${encodeURIComponent(session.branchId)}`, { credentials: 'same-origin' });
-    if (response.status === 401) return notifySessionExpired();
-    if (!response.ok) {
-      toast('El servidor no pudo preparar el archivo. Volver a intentar en unos minutos.', { type: 'error' });
-      return;
-    }
-    const blob = await response.blob();
-    const link = h('a', { href: URL.createObjectURL(blob), download: filename });
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-    toast('Archivo descargado.');
-  } catch {
-    toast('No se pudo descargar el archivo. Revisar la conexión y volver a intentar.', { type: 'error' });
-  }
-}
-
 export async function renderOperations(container) {
   const filters = loadListState('operations-filters', { kind: null, from: '', to: '' });
   const save = () => saveListState('operations-filters', filters);
@@ -182,12 +162,12 @@ export async function renderOperations(container) {
       'Entradas, salidas y anulaciones de esta sucursal.',
       h(
         'button',
-        { type: 'button', class: 'btn', onclick: () => download('/api/export/operations.csv', `movimientos-${today()}.csv`) },
+        { type: 'button', class: 'btn', onclick: () => downloadCsv('/api/export/operations.csv', `movimientos-${today()}.csv`) },
         'Descargar movimientos (CSV)',
       ),
       h(
         'button',
-        { type: 'button', class: 'btn', onclick: () => download('/api/export/inventory.csv', `inventario-${today()}.csv`) },
+        { type: 'button', class: 'btn', onclick: () => downloadCsv('/api/export/inventory.csv', `inventario-${today()}.csv`) },
         'Descargar inventario (CSV)',
       ),
     ),
