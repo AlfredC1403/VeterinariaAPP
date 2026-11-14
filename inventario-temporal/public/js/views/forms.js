@@ -476,3 +476,55 @@ export function openVoidModal({ operation, onDone }) {
     },
   });
 }
+
+// Corrige el lote o la fecha escritos al registrar la entrada; la existencia del lote no cambia.
+export function openBatchModal({ product, batch, onDone }) {
+  const lot = textInput({ value: batch.lotCode, maxlength: 40 });
+  const pastNotice = h('p', { class: 'form-notice', role: 'status', hidden: true });
+  const warnIfPast = () => {
+    const value = expires.value;
+    pastNotice.hidden = !(value && !expires.error() && value < today());
+    pastNotice.textContent = `La fecha de vencimiento ${value} ya pasó. Se puede guardar; revisar que la fecha esté bien.`;
+  };
+  const expires = createDatePicker({ label: 'Fecha de vencimiento', value: batch.expiresOn, today, onChange: warnIfPast });
+  expires.input.addEventListener('input', warnIfPast);
+  const fields = {
+    lotCode: field({ label: 'Lote', control: lot, hint: 'Opcional. El número que trae la caja o el frasco.' }),
+    expiresOn: field({
+      label: product.tracksExpiry ? 'Fecha de vencimiento' : 'Fecha de vencimiento (opcional)',
+      control: expires,
+    }),
+  };
+  warnIfPast();
+  openModal({
+    title: `Corregir lote: ${product.name}`,
+    size: 'sm',
+    submitLabel: 'Guardar cambios',
+    body: h(
+      'div',
+      { class: 'stack' },
+      h('p', {}, `Existencia del lote: ${qty(batch.stock, product.unit)}. Corregir el lote o la fecha no cambia la existencia.`),
+      fields.lotCode.el,
+      fields.expiresOn.el,
+      pastNotice,
+    ),
+    onSubmit: async (modal) => {
+      const errors = {};
+      if (expires.error()) errors.expiresOn = expires.error();
+      else if (product.tracksExpiry && !expires.value) errors.expiresOn = 'Este producto vence: seleccionar la fecha de vencimiento.';
+      if (applyFieldErrors(fields, errors)) return false;
+      let result;
+      try {
+        result = await api(`/api/batches/${batch.id}`, {
+          method: 'PUT',
+          body: { branchId: session.branchId, lotCode: lot.value, expiresOn: expires.value || null },
+        });
+      } catch (error) {
+        return showServerError(modal, fields, error);
+      }
+      toast(result.changed ? 'Lote corregido.' : 'El lote ya tenía esos datos.');
+      if (result.changed) refreshCatalog(session.branchId);
+      onDone?.();
+    },
+  });
+}

@@ -4,7 +4,7 @@ import { h } from '../ui/dom.js';
 import { errorState, loadingState } from '../ui/states.js';
 import { pagination } from '../ui/pagination.js';
 import { can, session } from '../state.js';
-import { openEntryModal, openOutputModal, openProductModal } from './forms.js';
+import { openBatchModal, openEntryModal, openOutputModal, openProductModal } from './forms.js';
 import { operationsList } from './operations.js';
 import { dataTable, expiryChip, money, pageHead, qty } from './common.js';
 
@@ -34,6 +34,24 @@ export async function renderProduct(container, { params }) {
           { label: 'Lote', className: 'cell-wrap', render: (b) => b.lotCode ?? 'Sin lote' },
           { label: 'Vencimiento', render: (b) => expiryChip(b.expiryStatus, b.expiresOn) },
           { label: 'Existencia', num: true, render: (b) => qty(b.stock, product.unit) },
+          ...(can('inventory.entry')
+            ? [
+                {
+                  label: 'Acciones',
+                  render: (b) =>
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        class: 'btn btn-small',
+                        'aria-label': `Corregir lote ${b.lotCode ?? 'sin número'}`,
+                        onclick: () => openBatchModal({ product, batch: b, onDone: reload }),
+                      },
+                      'Corregir',
+                    ),
+                },
+              ]
+            : []),
         ],
       }),
       ...(product.batches.length > 10

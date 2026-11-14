@@ -1,5 +1,9 @@
 # Novedades
 
+## Versión 0.8.1
+
+- La fecha de vencimiento y el número de lote se pueden corregir. En el detalle del producto, cada lote con existencia tiene el botón Corregir. La existencia no cambia y el cambio queda en la auditoría.
+
 ## Versión 0.8.0
 
 - Nueva sección Diseños para el administrador y el superadmin. Muestra las tres propuestas de diseño para la aplicación final (Actual, Terracota y Verde), con las mismas pantallas y datos de ejemplo, para elegir con el cliente cuál se usa.
