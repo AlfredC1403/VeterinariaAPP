@@ -28,7 +28,10 @@ export function nextSort(current, key) {
   return { sort: key, dir: 'asc' };
 }
 
-// Comparación de nombres como la del servidor (collation es): sin distinguir mayúsculas ni tildes, ñ después de n.
+// Comparación de nombres como la del servidor (collation es, sin mayúsculas): la tilde no cambia la letra, ñ va después de n,
+// y entre dos nombres que solo se diferencian en una tilde va primero el que no la lleva.
 export function compareNames(a, b) {
-  return String(a ?? '').localeCompare(String(b ?? ''), 'es', { sensitivity: 'base' });
+  const x = String(a ?? '');
+  const y = String(b ?? '');
+  return x.localeCompare(y, 'es', { sensitivity: 'base' }) || x.localeCompare(y, 'es', { sensitivity: 'accent' });
 }

@@ -68,8 +68,9 @@ export async function renderInventory(container, { query }) {
   });
   // Al ordenar con el teclado, el foco vuelve al mismo encabezado cuando la tabla se vuelve a dibujar.
   let focusSortKey = null;
-  const sortBy = (key) => {
-    const next = nextSort(state, key);
+  // `current` es el orden que se ve: sin conexión, un orden por precio se muestra por nombre.
+  const sortBy = (key, current = state) => {
+    const next = nextSort(current, key);
     order.setValue(`${next.sort}:${next.dir}`);
     focusSortKey = key;
     update({ ...next, page: 1 });
@@ -258,7 +259,7 @@ export async function renderInventory(container, { query }) {
         caption: 'Inventario guardado en este equipo',
         rows: data.items,
         sort: savedSort,
-        onSort: sortBy,
+        onSort: (key) => sortBy(key, savedSort),
         columns: [
           {
             label: 'Producto',
@@ -334,7 +335,7 @@ export async function renderInventory(container, { query }) {
       field({ label: 'Buscar', control: search, className: 'field-search' }).el,
       field({ label: 'Categoría', control: category }).el,
       field({ label: 'Estado', control: status }).el,
-      field({ label: 'Ordenar por', control: order }).el,
+      field({ label: 'Ordenar por', control: order, className: 'field-sort' }).el,
       inactive?.el,
     ),
     results,

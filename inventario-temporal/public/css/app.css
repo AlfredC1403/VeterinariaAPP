@@ -646,6 +646,10 @@ textarea.input {
 .toolbar .field-search {
   flex: 2 1 var(--toolbar-search-min);
 }
+/* Ancho para que "Existencia (menor primero)" se lea completo. */
+.toolbar .field-sort {
+  flex: 1 1 var(--toolbar-sort-min);
+}
 
 /* Select propio */
 

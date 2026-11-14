@@ -587,11 +587,11 @@ describe('listas, alertas y exportación', () => {
 
   test('por nombre, las tildes van con su letra y la ñ después de la n', async () => {
     const tag = `Tld${newId().slice(0, 6)}`;
-    for (const name of ['Zinc', 'ácido', 'Ñame', 'Nube']) await createProduct(cashier, data.b1, { name: `${tag} ${name}` });
+    for (const name of ['Zinc', 'Papá', 'ácido', 'Ñame', 'papa', 'Nube']) await createProduct(cashier, data.b1, { name: `${tag} ${name}` });
     const res = await cashier.get(`/api/inventory?branchId=${data.b1}&q=${tag}&sort=name&dir=asc`);
     assert.deepEqual(
       res.data.items.map((p) => p.name.slice(tag.length + 1)),
-      ['ácido', 'Nube', 'Ñame', 'Zinc'],
+      ['ácido', 'Nube', 'Ñame', 'papa', 'Papá', 'Zinc'],
     );
   });
 

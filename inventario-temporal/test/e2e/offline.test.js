@@ -418,3 +418,29 @@ test('la pantalla de entrada explica la falta de internet y el exceso de intento
   await page.getByText('Sin conexión con el servidor. Para entrar en este equipo hace falta internet.').waitFor();
   await context.close();
 });
+
+test('sin conexión un orden por precio queda por nombre, con aviso, y un clic en Producto lo invierte', async () => {
+  await productWithStock('Orden sin conexión A', '1');
+  await productWithStock('Orden sin conexión Z', '1');
+  const { page, context, errors } = await openReadyPage();
+  await page.goto(`${server.baseUrl}/#/inventario`);
+  await page.getByRole('table', { name: 'Inventario' }).waitFor();
+
+  await context.setOffline(true);
+  const order = page.getByRole('combobox', { name: 'Ordenar por' });
+  await order.click();
+  await page.getByRole('option', { name: 'Precio (mayor primero)', exact: true }).click();
+  const table = page.getByRole('table', { name: 'Inventario guardado en este equipo' });
+  await page.getByText('Sin conexión no se ordena por precio ni por costo: la lista va por nombre.', { exact: false }).waitFor();
+  const productHeader = table.getByRole('columnheader', { name: 'Producto' });
+  assert.equal(await productHeader.getAttribute('aria-sort'), 'ascending');
+  const names = async () => (await table.locator('tbody .cell-title').allInnerTexts()).filter((n) => n.startsWith('Orden sin conexión'));
+  assert.deepEqual(await names(), ['Orden sin conexión A', 'Orden sin conexión Z']);
+
+  await productHeader.getByRole('button').click();
+  await page.waitForFunction(() => document.querySelector('th[aria-sort="descending"] [data-sort-key="name"]'));
+  assert.deepEqual(await names(), ['Orden sin conexión Z', 'Orden sin conexión A']);
+  assert.equal(await order.innerText(), 'Nombre (Z a A)');
+  assert.deepEqual(errors, []);
+  await context.close();
+});

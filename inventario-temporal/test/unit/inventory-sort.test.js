@@ -29,6 +29,19 @@ describe('orden del inventario', () => {
     const sorted = ['oso', 'Ñame', 'Nube', 'Árbol', 'zinc', 'ácido'].sort(compareNames);
     assert.deepEqual(sorted, ['ácido', 'Árbol', 'Nube', 'Ñame', 'oso', 'zinc']);
   });
+
+  test('dos nombres que solo cambian en la tilde quedan en el mismo orden que en el servidor, en los dos sentidos', () => {
+    const items = [{ name: 'Papá' }, { name: 'papa' }];
+    assert.deepEqual(
+      sortCatalog(items, { sort: 'name', dir: 'asc' }).map((p) => p.name),
+      ['papa', 'Papá'],
+    );
+    assert.deepEqual(
+      sortCatalog(items.toReversed(), { sort: 'name', dir: 'desc' }).map((p) => p.name),
+      ['Papá', 'papa'],
+    );
+    assert.equal(compareNames('Ana', 'ana'), 0);
+  });
 });
 
 describe('orden del catálogo guardado', () => {
