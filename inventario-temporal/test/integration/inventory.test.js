@@ -569,6 +569,30 @@ describe('listas, alertas y exportación', () => {
     assert.deepEqual(await order('cost', 'asc'), ['A', 'C', 'B']);
     assert.deepEqual(await order('category', 'asc'), ['A', 'B', 'C']);
     assert.deepEqual(await order('p.name;DROP', 'x'), ['A', 'B', 'C']);
+    assert.deepEqual(await order('__proto__', 'desc'), ['A', 'B', 'C']);
+  });
+
+  test('un empate en la columna ordenada se desempata por nombre', async () => {
+    const tag = `Emp${newId().slice(0, 6)}`;
+    for (const name of ['D', 'B', 'E', 'A', 'C']) {
+      const id = await createProduct(cashier, data.b1, { name: `${tag} ${name}` });
+      await entry(cashier, { productId: id, quantity: name === 'E' ? '1' : '2', expiresOn: '2027-01-01' });
+    }
+    const res = await cashier.get(`/api/inventory?branchId=${data.b1}&q=${tag}&sort=stock&dir=desc`);
+    assert.deepEqual(
+      res.data.items.map((p) => p.name.slice(-1)),
+      ['A', 'B', 'C', 'D', 'E'],
+    );
+  });
+
+  test('por nombre, las tildes van con su letra y la ñ después de la n', async () => {
+    const tag = `Tld${newId().slice(0, 6)}`;
+    for (const name of ['Zinc', 'ácido', 'Ñame', 'Nube']) await createProduct(cashier, data.b1, { name: `${tag} ${name}` });
+    const res = await cashier.get(`/api/inventory?branchId=${data.b1}&q=${tag}&sort=name&dir=asc`);
+    assert.deepEqual(
+      res.data.items.map((p) => p.name.slice(tag.length + 1)),
+      ['ácido', 'Nube', 'Ñame', 'Zinc'],
+    );
   });
 
   test('lista paginada con filtros de estado y búsqueda', async () => {

@@ -1,7 +1,7 @@
-// Búsqueda y filtros sobre el catálogo guardado en el navegador. Como el buscador de las
+// Búsqueda, filtros y orden sobre el catálogo guardado en el navegador. Como el buscador de las
 // listas desplegables, ignora mayúsculas y tildes (el servidor solo ignora mayúsculas).
 import { normalizeText } from './text.js';
-import { INVENTORY_SORTS, normalizeSort } from './inventory-sort.js';
+import { DEFAULT_SORT, INVENTORY_SORTS, compareNames, normalizeSort } from './inventory-sort.js';
 
 const STATUS_TESTS = {
   all: () => true,
@@ -35,28 +35,32 @@ export function pageOf(items, { page, pageSize }) {
   };
 }
 
-// El catálogo guardado no trae precios: ordenar por precio o costo sin conexión deja el orden por nombre.
+// El catálogo guardado no trae precios: un orden por precio o costo queda por nombre de la A a la Z.
 const OFFLINE_VALUES = {
-  category: (p, categoryName) => normalizeText(categoryName(p.categoryId)),
+  category: (p, categoryName) => categoryName(p.categoryId),
   stock: (p) => p.stock,
   expiry: (p) => p.nextExpiry ?? null,
 };
 
-export function sortCatalog(items, { sort, dir } = {}, categoryName = () => '') {
+export function offlineSort(sort, dir) {
   const order = normalizeSort(sort, dir);
+  return INVENTORY_SORTS[order.sort].offline ? order : { ...DEFAULT_SORT };
+}
+
+export function sortCatalog(items, { sort, dir } = {}, categoryName = () => '') {
+  const order = offlineSort(sort, dir);
   const value = OFFLINE_VALUES[order.sort];
-  const byName = (a, b) => normalizeText(a.name).localeCompare(normalizeText(b.name));
   const sign = order.dir === 'desc' ? -1 : 1;
   const nullsLast = INVENTORY_SORTS[order.sort].nullsLast;
   return [...items].sort((a, b) => {
-    if (!value) return sign * byName(a, b) || 0;
+    if (!value) return sign * compareNames(a.name, b.name);
     const va = value(a, categoryName);
     const vb = value(b, categoryName);
     if (nullsLast && (va === null) !== (vb === null)) return va === null ? 1 : -1;
-    if (va !== vb && va !== null) {
-      const cmp = typeof va === 'string' ? va.localeCompare(vb) : va - vb;
+    if (va !== null && vb !== null) {
+      const cmp = typeof va === 'string' ? compareNames(va, vb) : va - vb;
       if (cmp) return sign * cmp;
     }
-    return byName(a, b);
+    return compareNames(a.name, b.name);
   });
 }

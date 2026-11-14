@@ -1,18 +1,18 @@
 // Orden de la lista de inventario, compartido por el servidor, la pantalla y el catálogo sin conexión.
-// `nullsLast`: lo que no tiene dato (sin vencimiento, sin precio) va al final en los dos sentidos.
+// `offline`: se puede ordenar con el catálogo guardado, que no trae precios. `nullsLast`: lo que no tiene dato (sin vencimiento, sin precio) va al final en los dos sentidos.
 export const INVENTORY_SORTS = {
-  name: { label: 'Nombre', asc: 'Nombre (A a Z)', desc: 'Nombre (Z a A)' },
-  category: { label: 'Categoría', asc: 'Categoría (A a Z)', desc: 'Categoría (Z a A)' },
-  stock: { label: 'Existencia', asc: 'Existencia (menor primero)', desc: 'Existencia (mayor primero)' },
-  expiry: { label: 'Vencimiento', asc: 'Vencimiento (más próximo primero)', desc: 'Vencimiento (más lejano primero)', nullsLast: true },
-  price: { label: 'Precio', asc: 'Precio (menor primero)', desc: 'Precio (mayor primero)', nullsLast: true },
-  cost: { label: 'Costo', asc: 'Costo (menor primero)', desc: 'Costo (mayor primero)', nullsLast: true },
+  name: { offline: true, asc: 'Nombre (A a Z)', desc: 'Nombre (Z a A)' },
+  category: { offline: true, asc: 'Categoría (A a Z)', desc: 'Categoría (Z a A)' },
+  stock: { offline: true, asc: 'Existencia (menor primero)', desc: 'Existencia (mayor primero)' },
+  expiry: { offline: true, asc: 'Vence antes primero', desc: 'Vence después primero', nullsLast: true },
+  price: { asc: 'Precio (menor primero)', desc: 'Precio (mayor primero)', nullsLast: true },
+  cost: { asc: 'Costo (menor primero)', desc: 'Costo (mayor primero)', nullsLast: true },
 };
 
 export const DEFAULT_SORT = { sort: 'name', dir: 'asc' };
 
 export function normalizeSort(sort, dir) {
-  if (!INVENTORY_SORTS[sort]) return { ...DEFAULT_SORT };
+  if (typeof sort !== 'string' || !Object.hasOwn(INVENTORY_SORTS, sort)) return { ...DEFAULT_SORT };
   return { sort, dir: dir === 'desc' ? 'desc' : 'asc' };
 }
 
@@ -26,4 +26,9 @@ export const SORT_OPTIONS = Object.entries(INVENTORY_SORTS).flatMap(([key, s]) =
 export function nextSort(current, key) {
   if (current.sort === key) return { sort: key, dir: current.dir === 'asc' ? 'desc' : 'asc' };
   return { sort: key, dir: 'asc' };
+}
+
+// Comparación de nombres como la del servidor (collation es): sin distinguir mayúsculas ni tildes, ñ después de n.
+export function compareNames(a, b) {
+  return String(a ?? '').localeCompare(String(b ?? ''), 'es', { sensitivity: 'base' });
 }

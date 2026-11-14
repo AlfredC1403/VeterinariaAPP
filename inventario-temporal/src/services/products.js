@@ -40,9 +40,10 @@ function productRow(row, settings, today) {
 const STOCK_CTE = stockCte('$1');
 
 // Columnas fijas por clave: el orden pedido nunca llega como texto al SQL.
+// La collation es de ICU ordena como el catálogo sin conexión: Á junto a la A y Ñ después de la N.
 const SORT_SQL = {
-  name: 'lower(p.name)',
-  category: 'lower(c.name)',
+  name: 'lower(p.name) COLLATE "es-x-icu"',
+  category: 'lower(c.name) COLLATE "es-x-icu"',
   stock: 'coalesce(ps.stock, 0)',
   expiry: 'ps.next_expiry',
   price: 'pp.sale_price_cents',
@@ -52,7 +53,7 @@ const SORT_SQL = {
 function orderBy(sort, dir) {
   const order = normalizeSort(sort, dir);
   const nulls = INVENTORY_SORTS[order.sort].nullsLast ? ' NULLS LAST' : '';
-  return `${SORT_SQL[order.sort]} ${order.dir.toUpperCase()}${nulls}, lower(p.name), p.id`;
+  return `${SORT_SQL[order.sort]} ${order.dir.toUpperCase()}${nulls}, ${SORT_SQL.name}, p.id`;
 }
 
 // Lista de inventario de una sucursal con filtros. `today` es la fecha local aaaa-mm-dd.

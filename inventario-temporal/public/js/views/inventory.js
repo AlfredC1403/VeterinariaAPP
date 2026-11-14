@@ -7,7 +7,7 @@ import { pagination } from '../ui/pagination.js';
 import { emptyState, errorState, loadingState } from '../ui/states.js';
 import { can, loadListState, saveListState, session } from '../state.js';
 import { DEFAULT_PAGE_SIZE } from '../shared/constants.js';
-import { filterCatalog, pageOf, sortCatalog } from '../shared/offline-catalog.js';
+import { filterCatalog, offlineSort, pageOf, sortCatalog } from '../shared/offline-catalog.js';
 import { DEFAULT_SORT, SORT_OPTIONS, nextSort, normalizeSort } from '../shared/inventory-sort.js';
 import { cachedCatalog } from '../offline/sync.js';
 import { openEntryModal, openOutputModal, openProductModal } from './forms.js';
@@ -66,11 +66,18 @@ export async function renderInventory(container, { query }) {
       update({ sort, dir, page: 1 });
     },
   });
+  // Al ordenar con el teclado, el foco vuelve al mismo encabezado cuando la tabla se vuelve a dibujar.
+  let focusSortKey = null;
   const sortBy = (key) => {
     const next = nextSort(state, key);
     order.setValue(`${next.sort}:${next.dir}`);
+    focusSortKey = key;
     update({ ...next, page: 1 });
   };
+  function restoreSortFocus() {
+    if (focusSortKey) results.querySelector(`[data-sort-key="${focusSortKey}"]`)?.focus();
+    focusSortKey = null;
+  }
   // Solo quien edita productos puede ver los desactivados para volver a activarlos.
   const inactive = can('products.edit')
     ? createCheckbox({
@@ -206,6 +213,7 @@ export async function renderInventory(container, { query }) {
       }),
       pagination({ ...data, onChange: (changes) => update(changes) }),
     );
+    restoreSortFocus();
   }
 
   // Sin conexión muestra la existencia que el navegador guardó la última vez que hubo internet.
@@ -222,14 +230,16 @@ export async function renderInventory(container, { query }) {
       return;
     }
     const categories = new Map(session.me.categories.map((c) => [c.id, c.name]));
+    const savedSort = offlineSort(state.sort, state.dir);
     const data = pageOf(
-      sortCatalog(filterCatalog(catalog.items, state), state, (id) => categories.get(id) ?? ''),
+      sortCatalog(filterCatalog(catalog.items, state), savedSort, (id) => categories.get(id) ?? ''),
       state,
     );
+    const sortNote = savedSort.sort === state.sort ? '' : ' Sin conexión no se ordena por precio ni por costo: la lista va por nombre.';
     const notice = h(
       'p',
       { class: 'form-notice', role: 'status' },
-      `Sin conexión. Existencia guardada en este equipo el ${dateTime(catalog.savedAt)}; no incluye lo que falta subir. Los productos y su detalle necesitan conexión.${inactive ? ' Los productos desactivados no se guardan en el equipo, así que no aparecen.' : ''}`,
+      `Sin conexión. Existencia guardada en este equipo el ${dateTime(catalog.savedAt)}; no incluye lo que falta subir. Los productos y su detalle necesitan conexión.${inactive ? ' Los productos desactivados no se guardan en el equipo, así que no aparecen.' : ''}${sortNote}`,
     );
     if (data.total === 0) {
       results.replaceChildren(
@@ -247,7 +257,7 @@ export async function renderInventory(container, { query }) {
       dataTable({
         caption: 'Inventario guardado en este equipo',
         rows: data.items,
-        sort: state,
+        sort: savedSort,
         onSort: sortBy,
         columns: [
           {
@@ -300,6 +310,7 @@ export async function renderInventory(container, { query }) {
       }),
       pagination({ ...data, onChange: (changes) => update(changes) }),
     );
+    restoreSortFocus();
   }
 
   function resetFilters() {

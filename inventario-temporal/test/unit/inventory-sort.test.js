@@ -1,7 +1,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_SORT, SORT_OPTIONS, nextSort, normalizeSort } from '../../public/js/shared/inventory-sort.js';
-import { sortCatalog } from '../../public/js/shared/offline-catalog.js';
+import { DEFAULT_SORT, SORT_OPTIONS, compareNames, nextSort, normalizeSort } from '../../public/js/shared/inventory-sort.js';
+import { offlineSort, sortCatalog } from '../../public/js/shared/offline-catalog.js';
 
 describe('orden del inventario', () => {
   test('normalizeSort acepta solo claves conocidas y sentido asc o desc', () => {
@@ -9,6 +9,9 @@ describe('orden del inventario', () => {
     assert.deepEqual(normalizeSort('stock', 'cualquiera'), { sort: 'stock', dir: 'asc' });
     assert.deepEqual(normalizeSort('lower(p.name); DROP', 'desc'), DEFAULT_SORT);
     assert.deepEqual(normalizeSort(undefined, undefined), DEFAULT_SORT);
+    for (const inherited of ['__proto__', 'constructor', 'toString', 'hasOwnProperty']) {
+      assert.deepEqual(normalizeSort(inherited, 'desc'), DEFAULT_SORT);
+    }
   });
 
   test('un clic en la misma columna invierte el sentido y en otra empieza ascendente', () => {
@@ -19,7 +22,12 @@ describe('orden del inventario', () => {
 
   test('el selector tiene las dos direcciones de cada columna', () => {
     assert.equal(SORT_OPTIONS.length, 12);
-    assert.ok(SORT_OPTIONS.some((o) => o.value === 'expiry:asc' && o.label === 'Vencimiento (más próximo primero)'));
+    assert.ok(SORT_OPTIONS.some((o) => o.value === 'expiry:asc' && o.label === 'Vence antes primero'));
+  });
+
+  test('los nombres se comparan como la collation es: sin tildes ni mayúsculas, ñ después de n', () => {
+    const sorted = ['oso', 'Ñame', 'Nube', 'Árbol', 'zinc', 'ácido'].sort(compareNames);
+    assert.deepEqual(sorted, ['ácido', 'Árbol', 'Nube', 'Ñame', 'oso', 'zinc']);
   });
 });
 
@@ -47,9 +55,11 @@ describe('orden del catálogo guardado', () => {
     assert.deepEqual(names(sortCatalog(items, { sort: 'expiry', dir: 'desc' })), ['árnica', 'Bozal', 'Ñame']);
   });
 
-  test('por precio sin conexión ordena por nombre y no cambia la lista original', () => {
+  test('por precio o costo sin conexión ordena por nombre de la A a la Z y no cambia la lista original', () => {
     const copy = [...items];
-    assert.deepEqual(names(sortCatalog(items, { sort: 'price', dir: 'desc' })), ['Ñame', 'Bozal', 'árnica']);
+    assert.deepEqual(names(sortCatalog(items, { sort: 'price', dir: 'desc' })), ['árnica', 'Bozal', 'Ñame']);
+    assert.deepEqual(offlineSort('cost', 'desc'), { sort: 'name', dir: 'asc' });
+    assert.deepEqual(offlineSort('stock', 'desc'), { sort: 'stock', dir: 'desc' });
     assert.deepEqual(items, copy);
   });
 });

@@ -289,8 +289,10 @@ test('el inventario se ordena con un clic en el encabezado y lo recuerda al volv
   const stockHeader = table.getByRole('columnheader', { name: 'Existencia' });
   assert.equal(await stockHeader.getAttribute('aria-sort'), 'none');
 
-  await stockHeader.getByRole('button').click();
+  await stockHeader.getByRole('button').focus();
+  await page.keyboard.press('Enter');
   await page.waitForFunction(() => document.querySelector('th[aria-sort="ascending"]'));
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.sortKey), 'stock');
   assert.equal(await firstProduct(), 'Pipeta gato');
   assert.equal(await page.getByRole('combobox', { name: 'Ordenar por' }).innerText(), 'Existencia (menor primero)');
 

@@ -35,7 +35,7 @@ export function dataTable({ caption, columns, rows, onRowClick, rowClass, sort, 
     const active = sort?.sort === c.sortKey;
     return h(
       'button',
-      { type: 'button', class: 'th-sort', onclick: () => onSort(c.sortKey) },
+      { type: 'button', class: 'th-sort', 'data-sort-key': c.sortKey, onclick: () => onSort(c.sortKey) },
       c.label,
       active ? icon(sort.dir === 'desc' ? 'chevronDown' : 'chevronUp', 'icon th-sort-icon') : null,
     );
