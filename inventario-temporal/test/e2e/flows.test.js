@@ -279,3 +279,32 @@ test('el detalle del producto muestra los lotes terminados al abrir la sección'
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('el inventario se ordena con un clic en el encabezado y lo recuerda al volver del detalle', async () => {
+  const { page, context, errors } = await openPage();
+  await login(page, 'caja', 'caja12345');
+  await page.goto(`${server.baseUrl}/#/inventario`);
+  const table = page.getByRole('table', { name: 'Inventario' });
+  const firstProduct = () => table.locator('tbody tr').first().locator('.cell-title').innerText();
+  const stockHeader = table.getByRole('columnheader', { name: 'Existencia' });
+  assert.equal(await stockHeader.getAttribute('aria-sort'), 'none');
+
+  await stockHeader.getByRole('button').focus();
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.querySelector('th[aria-sort="ascending"]'));
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.sortKey), 'stock');
+  assert.equal(await firstProduct(), 'Pipeta gato');
+  assert.equal(await page.getByRole('combobox', { name: 'Ordenar por' }).innerText(), 'Existencia (menor primero)');
+
+  await table.getByRole('columnheader', { name: 'Existencia' }).getByRole('button').click();
+  await page.waitForFunction(() => document.querySelector('th[aria-sort="descending"]'));
+  assert.equal(await firstProduct(), 'Alimento cachorro');
+
+  await table.getByRole('link', { name: 'Alimento cachorro' }).click();
+  await page.getByRole('heading', { name: 'Alimento cachorro' }).waitFor();
+  await page.getByRole('link', { name: 'Volver al inventario' }).click();
+  await page.waitForFunction(() => document.querySelector('th[aria-sort="descending"]'));
+  assert.equal(await firstProduct(), 'Alimento cachorro');
+  assert.deepEqual(errors, []);
+  await context.close();
+});

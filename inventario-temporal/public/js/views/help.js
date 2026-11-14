@@ -134,6 +134,9 @@ export function renderHelp(container) {
         'ul',
         {},
         li('Buscar un producto escribiendo su nombre o su código. Categoría y Estado filtran la lista.'),
+        li(
+          'Para ordenar la lista, hacer clic en el nombre de una columna: Producto, Categoría, Existencia, Vencimiento, Precio o Costo. Otro clic invierte el orden. En el celular se usa Ordenar por.',
+        ),
         li('Los botones Entrada y Salida de cada fila registran el movimiento de ese producto.'),
         li('Al hacer clic en un producto se abre su detalle, con sus lotes y sus movimientos.'),
         li(

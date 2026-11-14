@@ -549,6 +549,52 @@ describe('sucursales y permisos', () => {
 });
 
 describe('listas, alertas y exportación', () => {
+  test('ordena por cada columna, con los vacíos al final y desempate por nombre', async () => {
+    const tag = `Ord${newId().slice(0, 6)}`;
+    const make = async (suffix, overrides) => createProduct(cashier, data.b1, { name: `${tag} ${suffix}`, ...overrides });
+    const a = await make('A', { salePrice: '10', cost: '4' });
+    const b = await make('B', { tracksExpiry: false, salePrice: null, cost: null });
+    const c = await make('C', { salePrice: '50.25', cost: '30' });
+    await entry(cashier, { productId: a, quantity: '5', expiresOn: '2027-06-01' });
+    await entry(cashier, { productId: b, quantity: '1.5' });
+    await entry(cashier, { productId: c, quantity: '20', expiresOn: '2026-12-01' });
+    const order = async (sort, dir) =>
+      (await cashier.get(`/api/inventory?branchId=${data.b1}&q=${tag}&sort=${sort}&dir=${dir}`)).data.items.map((p) => p.name.slice(-1));
+    assert.deepEqual(await order('name', 'desc'), ['C', 'B', 'A']);
+    assert.deepEqual(await order('stock', 'asc'), ['B', 'A', 'C']);
+    assert.deepEqual(await order('stock', 'desc'), ['C', 'A', 'B']);
+    assert.deepEqual(await order('expiry', 'asc'), ['C', 'A', 'B']);
+    assert.deepEqual(await order('expiry', 'desc'), ['A', 'C', 'B']);
+    assert.deepEqual(await order('price', 'desc'), ['C', 'A', 'B']);
+    assert.deepEqual(await order('cost', 'asc'), ['A', 'C', 'B']);
+    assert.deepEqual(await order('category', 'asc'), ['A', 'B', 'C']);
+    assert.deepEqual(await order('p.name;DROP', 'x'), ['A', 'B', 'C']);
+    assert.deepEqual(await order('__proto__', 'desc'), ['A', 'B', 'C']);
+  });
+
+  test('un empate en la columna ordenada se desempata por nombre', async () => {
+    const tag = `Emp${newId().slice(0, 6)}`;
+    for (const name of ['D', 'B', 'E', 'A', 'C']) {
+      const id = await createProduct(cashier, data.b1, { name: `${tag} ${name}` });
+      await entry(cashier, { productId: id, quantity: name === 'E' ? '1' : '2', expiresOn: '2027-01-01' });
+    }
+    const res = await cashier.get(`/api/inventory?branchId=${data.b1}&q=${tag}&sort=stock&dir=desc`);
+    assert.deepEqual(
+      res.data.items.map((p) => p.name.slice(-1)),
+      ['A', 'B', 'C', 'D', 'E'],
+    );
+  });
+
+  test('por nombre, las tildes van con su letra y la ñ después de la n', async () => {
+    const tag = `Tld${newId().slice(0, 6)}`;
+    for (const name of ['Zinc', 'Papá', 'ácido', 'Ñame', 'papa', 'Nube']) await createProduct(cashier, data.b1, { name: `${tag} ${name}` });
+    const res = await cashier.get(`/api/inventory?branchId=${data.b1}&q=${tag}&sort=name&dir=asc`);
+    assert.deepEqual(
+      res.data.items.map((p) => p.name.slice(tag.length + 1)),
+      ['ácido', 'Nube', 'Ñame', 'papa', 'Papá', 'Zinc'],
+    );
+  });
+
   test('lista paginada con filtros de estado y búsqueda', async () => {
     const id = await createProduct(superadmin, data.b2, { name: 'Filtro vencido' });
     await entry(superadmin, { branchId: data.b2, productId: id, quantity: '1', expiresOn: '2020-01-01' });

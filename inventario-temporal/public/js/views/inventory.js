@@ -7,7 +7,8 @@ import { pagination } from '../ui/pagination.js';
 import { emptyState, errorState, loadingState } from '../ui/states.js';
 import { can, loadListState, saveListState, session } from '../state.js';
 import { DEFAULT_PAGE_SIZE } from '../shared/constants.js';
-import { filterCatalog, pageOf } from '../shared/offline-catalog.js';
+import { filterCatalog, offlineSort, pageOf, sortCatalog } from '../shared/offline-catalog.js';
+import { DEFAULT_SORT, SORT_OPTIONS, nextSort, normalizeSort } from '../shared/inventory-sort.js';
 import { cachedCatalog } from '../offline/sync.js';
 import { openEntryModal, openOutputModal, openProductModal } from './forms.js';
 import { dataTable, dateTime, expiryChip, money, pageHead, qty, rowLink } from './common.js';
@@ -28,6 +29,7 @@ export async function renderInventory(container, { query }) {
     categoryId: null,
     status: 'all',
     includeInactive: false,
+    ...DEFAULT_SORT,
     page: 1,
     pageSize: DEFAULT_PAGE_SIZE,
     branchId: null,
@@ -40,6 +42,7 @@ export async function renderInventory(container, { query }) {
   }
   // Después de leer la dirección, que puede traer un estado escrito a mano que no existe.
   if (!STATUS_OPTIONS.some((o) => o.value === state.status)) state.status = 'all';
+  Object.assign(state, normalizeSort(state.sort, state.dir));
   saveListState(LIST_KEY, state);
 
   const search = textInput({ value: state.q, maxlength: 100, placeholder: 'Nombre o código' });
@@ -54,6 +57,28 @@ export async function renderInventory(container, { query }) {
     onChange: (value) => update({ categoryId: value, page: 1 }),
   });
   const status = createSelect({ options: STATUS_OPTIONS, value: state.status, onChange: (value) => update({ status: value, page: 1 }) });
+  // En el celular la tabla no muestra encabezados: este selector es la forma de ordenar ahí.
+  const order = createSelect({
+    options: SORT_OPTIONS,
+    value: `${state.sort}:${state.dir}`,
+    onChange: (value) => {
+      const [sort, dir] = value.split(':');
+      update({ sort, dir, page: 1 });
+    },
+  });
+  // Al ordenar con el teclado, el foco vuelve al mismo encabezado cuando la tabla se vuelve a dibujar.
+  let focusSortKey = null;
+  // `current` es el orden que se ve: sin conexión, un orden por precio se muestra por nombre.
+  const sortBy = (key, current = state) => {
+    const next = nextSort(current, key);
+    order.setValue(`${next.sort}:${next.dir}`);
+    focusSortKey = key;
+    update({ ...next, page: 1 });
+  };
+  function restoreSortFocus() {
+    if (focusSortKey) results.querySelector(`[data-sort-key="${focusSortKey}"]`)?.focus();
+    focusSortKey = null;
+  }
   // Solo quien edita productos puede ver los desactivados para volver a activarlos.
   const inactive = can('products.edit')
     ? createCheckbox({
@@ -92,6 +117,8 @@ export async function renderInventory(container, { query }) {
           categoryId: state.categoryId,
           status: state.status,
           includeInactive: inactive && state.includeInactive ? 'true' : null,
+          sort: state.sort,
+          dir: state.dir,
           page: state.page,
           pageSize: state.pageSize,
         },
@@ -120,10 +147,13 @@ export async function renderInventory(container, { query }) {
       dataTable({
         caption: 'Inventario',
         rows: data.items,
+        sort: state,
+        onSort: sortBy,
         onRowClick: (p) => (location.hash = `#/producto/${p.id}`),
         columns: [
           {
             label: 'Producto',
+            sortKey: 'name',
             className: 'cell-wrap',
             render: (p) =>
               h(
@@ -134,9 +164,10 @@ export async function renderInventory(container, { query }) {
                 p.active ? null : [' ', h('span', { class: 'chip chip-neutral' }, 'Desactivado')],
               ),
           },
-          { label: 'Categoría', render: (p) => p.categoryName },
+          { label: 'Categoría', sortKey: 'category', render: (p) => p.categoryName },
           {
             label: 'Existencia',
+            sortKey: 'stock',
             num: true,
             render: (p) =>
               h(
@@ -147,9 +178,9 @@ export async function renderInventory(container, { query }) {
                 p.lowStock ? h('span', { class: 'chip chip-low' }, p.stock <= 0 ? 'Agotado' : 'Baja') : null,
               ),
           },
-          { label: 'Vencimiento', render: (p) => expiryChip(p.expiryStatus, p.nextExpiry) },
-          { label: 'Precio', num: true, render: (p) => money(p.salePriceCents) },
-          { label: 'Costo', num: true, render: (p) => money(p.costCents) },
+          { label: 'Vencimiento', sortKey: 'expiry', render: (p) => expiryChip(p.expiryStatus, p.nextExpiry) },
+          { label: 'Precio', sortKey: 'price', num: true, render: (p) => money(p.salePriceCents) },
+          { label: 'Costo', sortKey: 'cost', num: true, render: (p) => money(p.costCents) },
           canEntry || canOutput
             ? {
                 label: 'Acciones',
@@ -183,6 +214,7 @@ export async function renderInventory(container, { query }) {
       }),
       pagination({ ...data, onChange: (changes) => update(changes) }),
     );
+    restoreSortFocus();
   }
 
   // Sin conexión muestra la existencia que el navegador guardó la última vez que hubo internet.
@@ -199,11 +231,16 @@ export async function renderInventory(container, { query }) {
       return;
     }
     const categories = new Map(session.me.categories.map((c) => [c.id, c.name]));
-    const data = pageOf(filterCatalog(catalog.items, state), state);
+    const savedSort = offlineSort(state.sort, state.dir);
+    const data = pageOf(
+      sortCatalog(filterCatalog(catalog.items, state), savedSort, (id) => categories.get(id) ?? ''),
+      state,
+    );
+    const sortNote = savedSort.sort === state.sort ? '' : ' Sin conexión no se ordena por precio ni por costo: la lista va por nombre.';
     const notice = h(
       'p',
       { class: 'form-notice', role: 'status' },
-      `Sin conexión. Existencia guardada en este equipo el ${dateTime(catalog.savedAt)}; no incluye lo que falta subir. Los productos y su detalle necesitan conexión.${inactive ? ' Los productos desactivados no se guardan en el equipo, así que no aparecen.' : ''}`,
+      `Sin conexión. Existencia guardada en este equipo el ${dateTime(catalog.savedAt)}; no incluye lo que falta subir. Los productos y su detalle necesitan conexión.${inactive ? ' Los productos desactivados no se guardan en el equipo, así que no aparecen.' : ''}${sortNote}`,
     );
     if (data.total === 0) {
       results.replaceChildren(
@@ -221,16 +258,20 @@ export async function renderInventory(container, { query }) {
       dataTable({
         caption: 'Inventario guardado en este equipo',
         rows: data.items,
+        sort: savedSort,
+        onSort: (key) => sortBy(key, savedSort),
         columns: [
           {
             label: 'Producto',
+            sortKey: 'name',
             className: 'cell-wrap',
             render: (p) =>
               h('div', {}, h('span', { class: 'cell-title' }, p.name), p.code ? h('div', { class: 'muted small' }, p.code) : null),
           },
-          { label: 'Categoría', render: (p) => categories.get(p.categoryId) ?? '' },
+          { label: 'Categoría', sortKey: 'category', render: (p) => categories.get(p.categoryId) ?? '' },
           {
             label: 'Existencia guardada',
+            sortKey: 'stock',
             num: true,
             render: (p) =>
               h(
@@ -241,7 +282,7 @@ export async function renderInventory(container, { query }) {
                 p.lowStock ? h('span', { class: 'chip chip-low' }, p.stock <= 0 ? 'Agotado' : 'Baja') : null,
               ),
           },
-          { label: 'Vencimiento', render: (p) => expiryChip(p.expiryStatus, p.nextExpiry) },
+          { label: 'Vencimiento', sortKey: 'expiry', render: (p) => expiryChip(p.expiryStatus, p.nextExpiry) },
           canEntry || canOutput
             ? {
                 label: 'Acciones',
@@ -270,6 +311,7 @@ export async function renderInventory(container, { query }) {
       }),
       pagination({ ...data, onChange: (changes) => update(changes) }),
     );
+    restoreSortFocus();
   }
 
   function resetFilters() {
@@ -293,6 +335,7 @@ export async function renderInventory(container, { query }) {
       field({ label: 'Buscar', control: search, className: 'field-search' }).el,
       field({ label: 'Categoría', control: category }).el,
       field({ label: 'Estado', control: status }).el,
+      field({ label: 'Ordenar por', control: order, className: 'field-sort' }).el,
       inactive?.el,
     ),
     results,

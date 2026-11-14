@@ -1,4 +1,5 @@
 import { h } from '../ui/dom.js';
+import { icon } from '../ui/icons.js';
 import { session } from '../state.js';
 import { formatDate, formatDateTime, formatMoney, formatQuantityWithUnit, todayLocal } from '../shared/format.js';
 import { EXPIRY_LABELS } from '../shared/expiry.js';
@@ -27,14 +28,30 @@ export function pageHead(title, subtitle, ...buttons) {
 }
 
 // Tabla con encabezado fijo; en pantallas angostas cada fila se apila con su etiqueta.
-export function dataTable({ caption, columns, rows, onRowClick, rowClass }) {
+// Una columna con `sortKey` lleva un botón en el encabezado; `sort` es el orden actual y `onSort` recibe la clave.
+export function dataTable({ caption, columns, rows, onRowClick, rowClass, sort, onSort }) {
+  const header = (c) => {
+    if (!c.sortKey || !onSort) return c.label;
+    const active = sort?.sort === c.sortKey;
+    return h(
+      'button',
+      { type: 'button', class: 'th-sort', 'data-sort-key': c.sortKey, onclick: () => onSort(c.sortKey) },
+      c.label,
+      active ? icon(sort.dir === 'desc' ? 'chevronDown' : 'chevronUp', 'icon th-sort-icon') : null,
+    );
+  };
+  const ariaSort = (c) => {
+    if (!c.sortKey || !onSort) return null;
+    if (sort?.sort !== c.sortKey) return 'none';
+    return sort.dir === 'desc' ? 'descending' : 'ascending';
+  };
   const thead = h(
     'thead',
     {},
     h(
       'tr',
       {},
-      columns.map((c) => h('th', { scope: 'col', class: c.num ? 'num' : null }, c.label)),
+      columns.map((c) => h('th', { scope: 'col', class: c.num ? 'num' : null, 'aria-sort': ariaSort(c) }, header(c))),
     ),
   );
   const tbody = h(
