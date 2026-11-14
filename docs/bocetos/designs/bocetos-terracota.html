@@ -98,6 +98,7 @@
   --textarea-min-height: 5rem;
   --toolbar-field-min: 12rem;
   --toolbar-search-min: 16rem;
+  --toolbar-sort-min: 16rem;
   --branch-select-max: 16rem;
   --branch-select-max-wide: 22rem;
   --branch-select-height-wide: 3rem;
@@ -151,6 +152,7 @@
 
   --sidebar-width: 16rem;
   --topbar-height: 4.5rem;
+  --icon-size-sm: 0.875rem;
   --icon-size: 1.125rem;
   --icon-size-lg: 1.5rem;
   --icon-tile-size: 3.5rem;
@@ -1169,6 +1171,10 @@ textarea.input {
 .toolbar .field-search {
   flex: 2 1 var(--toolbar-search-min);
 }
+/* Ancho para que "Existencia (menor primero)" se lea completo. */
+.toolbar .field-sort {
+  flex: 1 1 var(--toolbar-sort-min);
+}
 
 /* Select propio */
 
@@ -1513,6 +1519,28 @@ thead th {
   font-weight: var(--font-weight-bold);
   white-space: nowrap;
   border-bottom-color: var(--color-border-strong);
+}
+/* Encabezado que ordena: se ve como el texto del encabezado y muestra el sentido con una flecha. */
+.th-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.th-sort:hover {
+  color: var(--color-ink);
+}
+th.num .th-sort {
+  flex-direction: row-reverse;
+}
+.th-sort-icon {
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
 }
 tbody tr:last-child td {
   border-bottom: none;
@@ -4150,6 +4178,14 @@ const ICONS = {
   chevronRight: [
     '0 0 320 512',
     'M310.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-192 192c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L242.7 256 73.4 86.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l192 192z',
+  ],
+  chevronUp: [
+    '0 0 512 512',
+    'M233.4 105.4c12.5-12.5 32.8-12.5 45.3 0l192 192c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L256 173.3 86.6 342.6c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3l192-192z',
+  ],
+  chevronDown: [
+    '0 0 512 512',
+    'M233.4 406.6c12.5 12.5 32.8 12.5 45.3 0l192-192c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L256 338.7 86.6 169.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l192 192z',
   ],
   expired: [
     '0 0 448 512',
