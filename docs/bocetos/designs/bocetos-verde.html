@@ -162,6 +162,9 @@
   /* Visor de diseños: el boceto ocupa el alto de la pantalla menos el encabezado, sin bajar de lo que se lee cómodo. */
   --design-frame-min-height: 36rem;
   --design-frame-offset: 16rem;
+  /* El boceto se muestra a este ancho de escritorio, achicado, salvo que haga falta achicarlo más que min-scale. */
+  --design-frame-desktop-width: 1440px;
+  --design-frame-min-scale: 0.7;
 
   /* La sombra solo separa del fondo crema lo que se lee encima: tarjetas, tablas y lo que flota. */
   --shadow-card: 0 1px 3px rgb(139 40 33 / 8%);
@@ -223,6 +226,9 @@
   /* Fondo de las pestañas y del selector segmentado. */
   --color-seg: var(--color-surface-sunken);
   --color-logo-tile: var(--color-paper);
+  /* Rojo de la marca cuando es texto (totales y títulos de la ayuda); un diseño lo cambia si su marca no se lee sobre
+     las superficies. */
+  --color-brand-text: var(--color-brand);
   /* El ticket se ve como el papel de la impresora en todos los temas. */
   --color-ticket-paper: #ffffff;
   --color-ticket-ink: #1f1b18;
@@ -253,6 +259,8 @@
   --font-size-display: var(--font-size-xl);
   --font-size-stat: clamp(1.9rem, 2.4vw, 2.7rem);
   --font-size-stat-text: clamp(1.6rem, 2.1vw, 2.2rem);
+  /* La L de lempiras junto a una cifra grande, en proporción a la cifra. */
+  --stat-currency-scale: 0.42em;
   --font-size-gauge: 2.75rem;
   --font-size-label: 0.72rem;
   --letter-spacing-tight: -0.01em;
@@ -265,10 +273,14 @@
   --border-width-strong: 2px;
 
   /* Marco */
+  /* Nombre de la clínica junto al logo en el menú: none lo oculta, flex lo muestra. */
+  --brand-text-display: none;
   --shell-gap: 0rem;
   --sidebar-width-mini: 5.5rem;
   --topbar-scroll-clearance: 7rem;
   --logo-width-sidebar: 8.5rem;
+  /* Ancho mínimo del nombre de la sucursal en el encabezado del celular antes de bajar los botones a otra fila. */
+  --topbar-branch-min: 5.5rem;
   --content-max: 88rem;
   --form-max: 56rem;
   --nav-indicator-width: 3px;
@@ -279,6 +291,10 @@
   --icon-tile-size-sm: 2.5rem;
   --tile-icon-size: 2.75rem;
   --tile-icon-glyph: 1.25rem;
+  /* Grosor del trazo de los íconos de línea del encabezado (campana, menú contraído, Nueva venta). */
+  --icon-line-stroke: 1.8;
+  /* Ancho máximo del logo dentro de su placa, para que no toque el borde. */
+  --logo-max-width: 100%;
 
   /* Medidas de las pantallas de los bocetos. */
   --sale-side-width: 21rem;
@@ -307,6 +323,10 @@
   --dash-chart-axis: 4.4rem;
   --gauge-max: 20rem;
   --gauge-stroke: 22;
+  /* Marcas del medidor de lotes: largo de cada marca y del espacio entre ellas, en unidades del trazo. */
+  --gauge-dash: 1.1 1.4;
+  /* La cifra del medidor queda un poco arriba del borde de abajo, dentro del semicírculo. */
+  --gauge-label-bottom: 4%;
   --meter-height: 0.875rem;
   --swatch-size: 0.75rem;
   --stat-hero-ring-size: 17.5rem;
@@ -367,7 +387,8 @@
   --stat-hero-from: #137a50;
   --stat-hero-to: #0a3b28;
   --stat-hero-ink: #ffffff;
-  --stat-hero-muted: #d3ecdf;
+  /* Nota del recuadro Vendido hoy: 4.8:1 sobre la parte más clara del degradado. */
+  --stat-hero-muted: #e8f5ee;
   --stat-hero-ring: rgb(255 255 255 / 12%);
   --chart-bar-from: var(--st-ok);
   --chart-bar-to: var(--color-primary);
@@ -392,6 +413,8 @@
   --font-size-xl: 1.5rem;
   --font-size-display: clamp(1.9rem, 3.2vw, 2.75rem);
   --font-weight-black: 800;
+  --line-height-display: 1.08;
+  --line-height-compact: 1.3;
   --letter-spacing-tight: -0.02em;
   --letter-spacing-display: -0.035em;
   --letter-spacing-number: -0.04em;
@@ -408,6 +431,7 @@
   --avatar-size: 2.625rem;
   --logo-tile-height: 6rem;
   --logo-max-height: 5rem;
+  --logo-max-width: 88%;
   --logo-tile-height-mini: 4rem;
   --logo-max-height-mini: 3.125rem;
   --nav-indicator-width: 4px;
@@ -2316,21 +2340,31 @@ tr.row-error td {
 }
 .design-stage {
   position: relative;
-}
-.design-stage .state {
-  position: absolute;
-  inset: 0;
-  background: var(--color-surface);
-  border-radius: var(--radius-md);
-}
-.design-frame {
-  display: block;
-  width: 100%;
   height: max(var(--design-frame-min-height), calc(100dvh - var(--design-frame-offset)));
+  overflow: hidden;
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
   box-shadow: var(--shadow-card);
+}
+.design-stage .state {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: var(--color-surface);
+}
+.design-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+/* Ancho de escritorio achicado para que quepa: --design-scale lo calcula designs.js con el ancho disponible. */
+.design-stage.is-scaled .design-frame {
+  width: var(--design-frame-desktop-width);
+  height: calc(100% / var(--design-scale));
+  transform: scale(var(--design-scale));
+  transform-origin: 0 0;
 }
 
 /* Marco de los bocetos encima del de la web temporal (app.css): grupos del menú, contador de alertas, usuario al pie del
@@ -2350,6 +2384,23 @@ h3 {
 .shell {
   gap: var(--shell-gap);
   padding: var(--shell-gap);
+}
+
+.brand-text {
+  display: var(--brand-text-display);
+  flex-direction: column;
+  min-width: 0;
+}
+.brand-title {
+  font-family: var(--font-family-display);
+  font-weight: var(--font-weight-black);
+  letter-spacing: var(--letter-spacing-tight);
+}
+.brand-sub {
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--letter-spacing-label);
+  text-transform: uppercase;
 }
 
 .nav {
@@ -2384,8 +2435,12 @@ h3 {
   display: none;
 }
 
+/* Ayuda y el usuario quedan siempre a la vista al pie del menú; si el menú no cabe, se desplaza lo de arriba. */
 .sidebar-foot {
+  position: sticky;
+  bottom: 0;
   margin-top: auto;
+  background: inherit;
 }
 .sidebar-foot .nav {
   padding: 0;
@@ -2428,6 +2483,9 @@ h3 {
 .new-sale {
   gap: var(--space-2);
 }
+.icon-line {
+  stroke-width: var(--icon-line-stroke);
+}
 
 @media (min-width: 80rem) {
   .collapse-button {
@@ -2442,7 +2500,8 @@ h3 {
   }
   .shell[data-side='mini'] .nav-label,
   .shell[data-side='mini'] .nav-badge,
-  .shell[data-side='mini'] .user-meta {
+  .shell[data-side='mini'] .user-meta,
+  .shell[data-side='mini'] .brand-text {
     display: none;
   }
   /* Contraído, el nombre del grupo queda como una raya que separa los grupos. */
@@ -2459,10 +2518,14 @@ h3 {
     justify-content: center;
   }
 }
+/* En el celular los botones del encabezado quedan solo con su ícono; el nombre sigue en su aria-label. */
 @media (max-width: 48rem) {
+  .topbar-tools .btn-label,
   .new-sale .new-sale-text {
     display: none;
   }
+  .topbar-tools .help-button,
+  .topbar-tools .theme-toggle,
   .new-sale {
     width: var(--control-height);
     padding: 0;
@@ -2539,6 +2602,11 @@ main {
   border-color: var(--color-primary);
   color: var(--color-on-primary);
 }
+/* Más específico que .btn:hover de cada diseño: al pasar el mouse, el botón presionado conserva su texto legible. */
+.btn[aria-pressed='true']:hover {
+  background: var(--color-primary-hover);
+  border-color: var(--color-primary-hover);
+}
 .sketch-note {
   color: var(--color-ink-muted);
   font-size: var(--font-size-sm);
@@ -2593,7 +2661,7 @@ main {
   align-items: baseline;
   padding-top: var(--space-3);
   border-top: var(--border-width) solid var(--color-border);
-  color: var(--color-brand);
+  color: var(--color-brand-text);
   font-weight: var(--font-weight-bold);
 }
 .sale-total strong {
@@ -2620,7 +2688,7 @@ main {
 }
 .sum-strong {
   font-weight: var(--font-weight-bold);
-  color: var(--color-brand);
+  color: var(--color-brand-text);
 }
 .shortcuts h2 {
   font-size: var(--font-size-md);
@@ -2699,7 +2767,7 @@ kbd {
   padding: var(--space-4);
   background: var(--color-primary-soft);
   border-radius: var(--radius-md);
-  color: var(--color-brand);
+  color: var(--color-brand-text);
   font-weight: var(--font-weight-bold);
 }
 .checkout-total strong {
@@ -2898,7 +2966,7 @@ kbd {
   list-style: none;
 }
 .help-page h3 {
-  color: var(--color-brand);
+  color: var(--color-brand-text);
   font-size: var(--font-size-md);
 }
 .sale-lines .line-name {
@@ -3180,7 +3248,7 @@ td:has(> a.cell-title) {
 }
 .stat-value small {
   margin-right: var(--space-1);
-  font-size: 0.42em;
+  font-size: var(--stat-currency-scale);
 }
 .stat-tile .stat-note {
   margin-top: 0;
@@ -3349,7 +3417,7 @@ td:has(> a.cell-title) {
 .gauge .g-arc {
   fill: none;
   stroke-width: var(--gauge-stroke);
-  stroke-dasharray: 1.1 1.4;
+  stroke-dasharray: var(--gauge-dash);
 }
 .gauge .g-track {
   stroke: var(--color-seg);
@@ -3358,7 +3426,7 @@ td:has(> a.cell-title) {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 4%;
+  bottom: var(--gauge-label-bottom);
   text-align: center;
 }
 .gauge-c b {
@@ -3513,199 +3581,24 @@ td:has(> a.cell-title) {
   background: var(--color-panel);
 }
 
-/* Diseño Verde: menú, encabezado y contenido como tarjetas sobre fondo gris verdoso. Colores y medidas salen de
-   tokens.css de este diseño (RD-15). */
+/* Diseño Verde: menú, encabezado y contenido como tarjetas redondeadas sobre fondo gris verdoso. Colores y medidas
+   salen de tokens.css de este diseño (RD-15); aquí solo va lo que app.css no toma de un token. */
 
-/* Marco: menú claro con el logo pequeño; el rojo queda para lo seleccionado. */
-.sidebar {
-  background: var(--color-surface);
-  color: var(--color-ink);
-  border-right: var(--border-width) solid var(--color-border);
-  scrollbar-color: var(--color-scrollbar) var(--color-surface);
-}
-.sidebar :focus-visible {
-  outline-color: var(--color-focus);
-}
-.sidebar-brand {
-  align-items: flex-start;
-  padding: var(--space-5) var(--space-4) var(--space-4);
-  border-bottom: none;
-}
-.sidebar-brand .brand {
-  width: var(--logo-width-sidebar);
-  padding: var(--space-2);
-  background: var(--color-logo-tile);
-  border-radius: var(--radius-md);
-}
-.nav {
-  gap: var(--gap-hairline);
-  padding: var(--space-2) var(--space-3) var(--space-4);
-}
-.nav a {
-  position: relative;
-  gap: var(--space-3);
-  min-height: var(--control-height);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-sm);
-  color: var(--color-ink-muted);
-}
-.nav a:hover {
-  background: var(--color-surface-sunken);
-  color: var(--color-ink);
-}
-/* La pantalla actual: fondo rojo suave, texto rojo y una raya a la izquierda que no depende del color. */
-.nav a[aria-current='page'] {
-  background: var(--color-primary-soft);
-  color: var(--color-primary);
-  box-shadow: none;
-}
-.nav a[aria-current='page']::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: var(--space-2);
-  bottom: var(--space-2);
-  width: var(--nav-indicator-width);
-  border-radius: var(--nav-indicator-radius);
-  background: currentColor;
-}
-.sidebar-foot {
-  border-top: var(--border-width) solid var(--color-border);
-}
-.sidebar-user {
-  color: var(--color-ink-muted);
-}
-@media (min-width: 80rem) {
-  /* El menú y su borde siguen hasta abajo aunque la página sea más alta que la pantalla. */
-  .shell {
-    background: linear-gradient(
-      to right,
-      var(--color-surface) calc(var(--sidebar-width) - var(--border-width)),
-      var(--color-border) calc(var(--sidebar-width) - var(--border-width)) var(--sidebar-width),
-      transparent var(--sidebar-width)
-    );
-  }
-  /* El usuario ya sale en el encabezado; el pie del menú solo se usa en el cajón. */
-  .sidebar-foot {
-    display: none;
-  }
-}
-
-.topbar {
-  min-height: var(--topbar-height);
-  padding: var(--space-2) var(--space-6);
-  box-shadow: none;
-}
-.menu-button {
-  color: var(--color-ink);
-}
-.menu-button:hover {
-  background: var(--color-surface-sunken);
-}
-.topbar-branch {
-  gap: 0;
-}
-.branch-name {
-  color: var(--color-ink);
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-bold);
-}
-.topbar-tools {
-  gap: var(--space-3);
-}
-.topbar-tools .btn {
-  min-height: var(--control-height-sm);
-  padding: 0 var(--space-3);
-}
-.topbar-tools .btn[aria-pressed='true'] {
-  background: var(--color-surface-sunken);
-  border-color: var(--color-border-strong);
-  color: var(--color-ink);
-}
-@media (max-width: 48rem) {
-  .topbar {
-    padding: var(--space-2) var(--space-4);
-  }
-  /* Solo el ícono; el nombre del botón queda en su aria-label. */
-  .topbar-tools .btn-label {
-    display: none;
-  }
-}
-
-.page-head {
-  align-items: flex-end;
-  margin-bottom: var(--space-5);
-}
-.page-head h1 {
-  color: var(--color-ink);
-  font-size: var(--font-size-display);
-}
-.page-head p {
-  margin-top: var(--space-1);
-  color: var(--color-ink-muted);
-}
-
-.panel {
-  box-shadow: var(--shadow-card);
-}
-.panel-head h2,
-.modal-head h2,
-.help h2,
-.help-page h3,
-.chart-title {
-  color: var(--color-ink);
-}
-.panel-head h2 {
-  font-size: var(--font-size-lg);
-}
-.summary dd {
-  color: var(--color-ink);
-}
-
-/* Tablas: encabezado discreto. */
-thead th {
-  background: var(--color-surface-sunken);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
-  border-bottom-color: var(--color-border);
-}
-th,
-td {
-  padding: var(--space-3) var(--space-4);
-}
-.table-wrap {
-  box-shadow: none;
-}
-
-.btn {
-  font-weight: var(--font-weight-semibold);
-}
-.btn-primary {
-  box-shadow: var(--shadow-card);
-}
-
-.shell {
-  gap: var(--shell-gap);
-  padding: var(--shell-gap);
-  background: none;
-}
-.workspace {
-  gap: var(--space-4);
-}
-.icon-button {
-  border-radius: var(--radius-md);
-}
-
+/* Menú: tarjeta clara con el logo en su placa; el verde queda para lo seleccionado. */
 .sidebar {
   border: 0;
   background: var(--color-surface);
   color: var(--color-ink);
   box-shadow: var(--shadow-card);
   padding-bottom: var(--space-3);
+  scrollbar-color: var(--color-scrollbar) var(--color-surface);
+}
+.sidebar :focus-visible {
+  outline-color: var(--color-focus);
 }
 .sidebar-brand {
-  padding: var(--space-5) var(--space-4) var(--space-2);
   align-items: stretch;
+  padding: var(--space-5) var(--space-4) var(--space-2);
   border: 0;
 }
 .sidebar-brand .brand {
@@ -3720,68 +3613,54 @@ td {
 }
 .brand-logo {
   width: auto;
-  max-width: 88%;
+  max-width: var(--logo-max-width);
   max-height: var(--logo-max-height);
   margin: auto;
 }
 .nav {
-  flex: none;
   gap: var(--gap-hairline);
   padding: 0 var(--space-3) var(--space-1);
 }
 .nav-group {
-  margin: 0;
   padding: var(--space-4) var(--space-3) var(--space-2);
-  font-size: var(--font-size-label);
-  font-weight: var(--font-weight-bold);
-  letter-spacing: var(--letter-spacing-label);
-  text-transform: uppercase;
   color: var(--color-ink-muted);
 }
 .nav a {
+  gap: var(--space-3);
   min-height: var(--control-height);
   padding: 0 var(--space-3);
-  gap: var(--space-3);
   border-radius: var(--radius-md);
+  color: var(--color-ink-muted);
   font-size: var(--font-size-sm);
 }
+.nav a:hover {
+  background: var(--color-surface-sunken);
+  color: var(--color-ink);
+}
+/* La pantalla actual: fondo verde suave, texto verde y una raya a la izquierda que no depende del color. */
 .nav a[aria-current='page'] {
-  background: var(--color-brand-soft);
-  color: var(--color-brand);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
   font-weight: var(--font-weight-bold);
+  box-shadow: none;
 }
 .nav a[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  left: calc(-1 * var(--gap-hairline));
   top: var(--space-3);
   bottom: var(--space-3);
-  left: calc(-1 * var(--gap-hairline));
   width: var(--nav-indicator-width);
-}
-.nav-label {
-  min-width: 0;
+  border-radius: var(--nav-indicator-radius);
+  background: currentColor;
 }
 .nav-badge {
-  margin-left: auto;
-  min-width: var(--nav-badge-min);
   padding: var(--border-width) var(--space-2);
-  border-radius: var(--radius-pill);
-  background: var(--color-danger-soft);
-  color: var(--color-danger);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-bold);
-  text-align: center;
-}
-.nav-badge:empty {
-  display: none;
 }
 .sidebar-foot {
-  display: flex;
-  margin-top: auto;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3) 0;
   border: 0;
-}
-.sidebar-foot .nav {
-  padding: 0;
 }
 .sidebar-foot .user-card {
   padding: var(--space-3);
@@ -3790,13 +3669,8 @@ td {
   border-radius: var(--radius-md);
   background: var(--color-panel);
 }
-.avatar {
-  width: var(--avatar-size);
-  height: var(--avatar-size);
-  font-size: var(--font-size-sm);
-}
 .user-meta {
-  line-height: 1.3;
+  line-height: var(--line-height-compact);
 }
 .user-name {
   font-size: var(--font-size-sm);
@@ -3807,11 +3681,12 @@ td {
   font-size: var(--font-size-xs);
 }
 
+/* Encabezado: tarjeta con la sucursal en una placa y botones cuadrados del mismo alto. */
 .topbar {
   top: 0;
   gap: var(--space-3);
   min-height: var(--topbar-height);
-  padding: var(--space-3) var(--space-3);
+  padding: var(--space-3);
   border: 0;
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-card);
@@ -3830,13 +3705,18 @@ td {
   color: var(--color-ink-muted);
 }
 .branch-name {
+  color: var(--color-ink);
   font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
   -webkit-line-clamp: 1;
   line-clamp: 1;
 }
 .topbar-tools {
-  margin-left: auto;
   gap: var(--space-3);
+}
+.topbar-tools .btn {
+  min-height: var(--control-height-sm);
+  padding: 0 var(--space-3);
 }
 .topbar .icon-button,
 .topbar-tools .btn.help-button,
@@ -3864,27 +3744,10 @@ td {
 .topbar-tools .btn-label {
   display: none;
 }
-.menu-button {
-  width: var(--topbar-control);
-  padding: 0;
-}
-.menu-button .menu-text {
-  display: none;
-}
 .bell-dot {
-  position: absolute;
   top: var(--space-3);
   right: var(--space-3);
-  width: var(--bell-dot-size);
-  height: var(--bell-dot-size);
-  border-radius: 50%;
-  background: var(--st-red);
   border: var(--border-width-strong) solid var(--color-panel);
-}
-.new-sale {
-  min-height: var(--topbar-control);
-  padding: 0 var(--space-5);
-  border-radius: var(--radius-md);
 }
 
 .sketch-bar {
@@ -3894,6 +3757,12 @@ td {
   background: var(--color-surface);
 }
 
+.shell {
+  background: none;
+}
+.workspace {
+  gap: var(--space-4);
+}
 main {
   flex: 1;
   max-width: none;
@@ -3902,11 +3771,11 @@ main {
   border-radius: var(--radius-xl);
   background: var(--color-panel);
 }
+.icon-button {
+  border-radius: var(--radius-md);
+}
 
 @media (min-width: 80rem) {
-  .shell {
-    background: none;
-  }
   .sidebar {
     top: var(--shell-gap);
     height: calc(100dvh - 2 * var(--shell-gap));
@@ -3915,20 +3784,11 @@ main {
   .topbar {
     top: var(--shell-gap);
   }
-  .sidebar-foot {
-    display: flex;
-  }
   .toasts {
     left: calc(var(--sidebar-width) + 2 * var(--shell-gap));
   }
-  .menu-button {
-    display: none;
-  }
-  .collapse-button {
-    display: inline-flex;
-  }
 
-  /* Menú contraído: solo los íconos. */
+  /* Menú contraído: el logo se achica y los grupos se separan con una raya. */
   .shell[data-side='mini'] .sidebar-brand {
     padding-inline: var(--space-3);
   }
@@ -3941,28 +3801,14 @@ main {
   .shell[data-side='mini'] .nav {
     padding-inline: var(--space-2);
   }
-  .shell[data-side='mini'] .nav a {
-    justify-content: center;
-    padding: 0;
-  }
-  .shell[data-side='mini'] .nav-label,
-  .shell[data-side='mini'] .nav-badge,
-  .shell[data-side='mini'] .user-meta {
-    display: none;
-  }
   .shell[data-side='mini'] .nav-group {
-    height: var(--border-width);
-    margin: var(--space-3) var(--space-3);
-    padding: 0;
-    overflow: hidden;
-    font-size: 0;
+    margin: var(--space-3);
     background: var(--color-border);
   }
   .shell[data-side='mini'] .sidebar-foot {
     padding-inline: var(--space-2);
   }
   .shell[data-side='mini'] .user-card {
-    justify-content: center;
     padding: var(--space-2);
   }
 }
@@ -3972,9 +3818,6 @@ main {
   }
   .sidebar {
     border-radius: 0 var(--radius-xl) var(--radius-xl) 0;
-  }
-  .collapse-button {
-    display: none;
   }
   .topbar {
     top: var(--shell-gap);
@@ -3988,28 +3831,28 @@ main {
   .topbar-branch .topbar-label {
     display: none;
   }
-  .new-sale .new-sale-text {
-    display: none;
-  }
   .new-sale {
-    padding: 0;
     width: var(--topbar-control);
   }
 }
 
-/* ---------- Encabezado de pantalla y tarjetas ---------- */
-
+/* Encabezado de pantalla y tarjetas */
+.page-head {
+  align-items: flex-end;
+  margin-bottom: var(--space-5);
+}
 .page-head h1 {
+  color: var(--color-ink);
   font-size: var(--font-size-display);
-  line-height: 1.08;
+  line-height: var(--line-height-display);
   font-weight: var(--font-weight-bold);
   letter-spacing: var(--letter-spacing-display);
 }
 .page-head p {
   margin-top: var(--space-2);
+  color: var(--color-ink-muted);
   font-size: var(--font-size-md);
 }
-
 .panel {
   padding: var(--space-5);
   border: 0;
@@ -4019,16 +3862,22 @@ main {
 .panel + .panel {
   margin-top: var(--space-4);
 }
+.panel-head h2,
+.modal-head h2,
+.help h2,
+.help-page h3,
+.chart-title,
+.summary dd {
+  color: var(--color-ink);
+}
 .panel-head h2 {
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-semibold);
 }
 
-/* ---------- Botones, campos, etiquetas ---------- */
-
+/* Botones y campos: app.css toma el radio de .btn y .btn-small de los tokens; estos no tienen token propio. */
 .btn {
   border-color: var(--color-line);
-  border-radius: var(--radius-md);
   font-weight: var(--font-weight-semibold);
 }
 .btn:hover {
@@ -4043,19 +3892,9 @@ main {
 .btn-primary:hover {
   background: var(--color-primary-hover);
 }
-.btn-danger {
-  border-radius: var(--radius-md);
-}
-.btn-small {
-  border-radius: var(--radius-sm);
-}
 .btn-link {
   border-radius: var(--radius-sm);
 }
-.btn-large {
-  border-radius: var(--radius-md);
-}
-
 .input,
 .select-trigger {
   min-height: var(--topbar-control);
@@ -4088,6 +3927,7 @@ main {
   color: var(--color-ink-muted);
 }
 
+/* Pestañas y selector segmentado: la opción elegida se ve como una tarjeta blanca sobre el gris. */
 .tabs {
   display: inline-flex;
   gap: var(--space-1);
@@ -4134,8 +3974,7 @@ main {
   box-shadow: var(--seg-active-shadow);
 }
 
-/* ---------- Tablas ---------- */
-
+/* Tablas: encabezado discreto. */
 .table-wrap {
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-md);
@@ -4155,10 +3994,8 @@ td {
 td a {
   color: var(--color-ink);
 }
-/* Los precios de cada unidad de venta van uno debajo de otro; así el nombre del producto conserva su ancho. */
 
-/* ---------- Diálogos y avisos ---------- */
-
+/* Diálogos y avisos */
 .modal {
   border-radius: var(--radius-xl);
 }
@@ -4184,7 +4021,6 @@ td a {
 .modal-discard {
   border-radius: var(--radius-md);
 }
-
 .ticket {
   border-radius: var(--radius-sm);
 }
@@ -6029,16 +5865,20 @@ const PAGES = {
   inicio: {
     title: 'Inicio',
     purpose:
-      'Muestra lo vendido hoy, el efectivo que debería haber en la caja, lo que deben los clientes con crédito, y los productos vencidos, por vencer y por acabarse.',
+      'Muestra lo del día y lo que requiere atención: lo vendido hoy, el efectivo que debería haber en la caja, lo que deben los clientes con crédito, los productos vencidos, por vencer y por acabarse, y las ventas de los últimos días.',
     steps: [
       'Leer Vendido hoy: el monto ya resta las ventas anuladas y las devoluciones del día.',
       'Tocar Vendido hoy, Efectivo en caja o Por cobrar a clientes para ir a Ventas registradas, Caja o Clientes con crédito.',
-      'Tocar una alerta para ver en Inventario solo esos productos.',
-      'Usar Vender o Registrar mercadería para ir directo a esas tareas.',
+      'En Requiere atención, tocar una alerta para ver en Inventario solo esos productos: lotes vencidos, que vencen pronto o que se están acabando.',
+      'Estado de los lotes muestra en un medidor qué parte de los lotes con fecha de vencimiento sigue vigente, con la cantidad de cada estado debajo.',
+      'Por acabarse compara con una barra la existencia de cada producto con la cantidad mínima de la sucursal.',
+      'Ventas recientes y Clientes con saldo muestran las últimas ventas y quién debe más; Ver todas y Ver clientes llevan a la lista completa.',
+      'Ventas por día muestra en barras lo vendido en cada uno de los últimos días, sin anuladas ni devoluciones.',
+      'Usar Registrar mercadería para ir directo a la entrada de mercadería.',
     ],
     fields: [],
     messages: [],
-    capture: 'Inicio con el resumen del día, la caja abierta y alertas de vencimiento',
+    capture: 'Inicio con el resumen del día, la caja abierta, alertas de vencimiento y ventas por día',
   },
   vender: {
     title: 'Vender',
@@ -6308,6 +6148,27 @@ function renderHelpIndex(container) {
         GUIDES.map((g) => h('li', {}, g)),
       ),
     ),
+    h(
+      'section',
+      { class: 'panel stack' },
+      h('h2', {}, 'Menú y encabezado'),
+      h(
+        'p',
+        {},
+        'El menú de la izquierda va por grupos: General, Inventario, Finanzas y, para el administrador, Administración. Al pie del menú están Ayuda y el usuario que entró, con su puesto. Junto a Inventario, un número dice cuántos productos requieren atención.',
+      ),
+      h(
+        'p',
+        {},
+        'En pantallas anchas, el botón de la izquierda del encabezado contrae el menú para dejar solo los íconos, y al tocarlo otra vez lo expande. En el celular y la tableta, el menú se abre con el botón Menú.',
+      ),
+      h(
+        'p',
+        {},
+        'Arriba a la derecha están la campana, que lleva a Inventario y muestra un punto rojo si algún producto requiere atención, Ayuda, Modo oscuro y Nueva venta, que abre la pantalla de venta desde cualquier lado.',
+      ),
+      h('p', { class: 'capture-mark' }, '[Captura pendiente: menú por grupos y encabezado con la campana y Nueva venta]'),
+    ),
     h('section', { class: 'panel stack' }, h('h2', {}, 'Atajos de teclado de la venta'), shortcutList({ class: 'shortcuts' })),
     h(
       'section',
@@ -6326,7 +6187,12 @@ function renderHelpIndex(container) {
       h(
         'p',
         {},
-        'El botón Modo oscuro, arriba a la derecha, pone la pantalla en colores oscuros, y al tocarlo otra vez vuelve a los claros. La computadora recuerda la elección. Sin elección, la app usa los colores del sistema. En el celular, Ayuda y Modo oscuro se ven solo con su ícono.',
+        'El botón Modo oscuro, arriba a la derecha, pone la pantalla en colores oscuros, y al tocarlo otra vez vuelve a los claros. La computadora recuerda la elección, igual que el menú contraído. Sin elección, la app usa los colores del sistema. En el celular, Ayuda, Modo oscuro y Nueva venta se ven solo con su ícono.',
+      ),
+      h(
+        'p',
+        {},
+        'En este boceto, visto dentro de la sección Diseños de la web temporal, el modo oscuro y el menú contraído duran hasta recargar la página.',
       ),
     ),
   );
@@ -10767,12 +10633,11 @@ const LINE_ICONS = {
 function lineIcon(name) {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('class', 'icon');
+  svg.setAttribute('class', 'icon icon-line');
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('focusable', 'false');
   svg.setAttribute('fill', 'none');
   svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '1.8');
   svg.setAttribute('stroke-linecap', 'round');
   svg.setAttribute('stroke-linejoin', 'round');
   for (const [tag, attrs] of LINE_ICONS[name]) {
@@ -10869,7 +10734,23 @@ function renderShell() {
   const sidebar = h(
     'div',
     { class: 'sidebar', id: 'sidebar' },
-    h('div', { class: 'sidebar-brand' }, closeButton, h('a', { href: '#/inicio', class: 'brand-link', onclick: closeDrawer }, brandMark())),
+    h(
+      'div',
+      { class: 'sidebar-brand' },
+      closeButton,
+      h(
+        'a',
+        { href: '#/inicio', class: 'brand-link', onclick: closeDrawer },
+        brandMark(),
+        // Nombre junto al logo: cada diseño decide si se ve (--brand-text-display). El alt del logo ya dice el nombre.
+        h(
+          'span',
+          { class: 'brand-text' },
+          h('span', { class: 'brand-title', 'aria-hidden': 'true' }, 'Veterinaria Castro'),
+          h('span', { class: 'brand-sub' }, 'Clínica & Farmacia'),
+        ),
+      ),
+    ),
     h(
       'nav',
       { class: 'nav', 'aria-label': 'Secciones' },

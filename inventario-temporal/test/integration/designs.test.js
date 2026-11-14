@@ -67,3 +67,29 @@ test('un diseño que no existe responde 404 con un mensaje claro', async () => {
     assert.equal(res.data.error, 'Ese diseño no está disponible.');
   }
 });
+
+test('si el navegador pide HTML, un diseño que no se puede abrir responde una página legible y no JSON', async () => {
+  const html = { Accept: 'text/html,application/xhtml+xml,*/*;q=0.8' };
+  const owner = client(server.baseUrl);
+  await owner.login('dueno', 'dueno12345');
+  const cashier = client(server.baseUrl);
+  await cashier.login('caja', 'caja12345');
+  const cases = [
+    [client(server.baseUrl), '/api/designs/current', 401, 'La sesión terminó'],
+    [cashier, '/api/designs/current', 403, ''],
+    [owner, '/api/designs/otro', 404, 'Ese diseño no está disponible.'],
+  ];
+  for (const [user, path, status, message] of cases) {
+    const res = await user.get(path, html);
+    assert.equal(res.status, status, path);
+    assert.match(res.headers.get('content-type'), /^text\/html/);
+    assert.match(res.data, /<h1>No se pudo abrir el diseño<\/h1>/);
+    assert.ok(res.data.includes(message), `${status} explica qué pasó`);
+    assert.match(res.data, /href="\/#\/disenos"/);
+    assert.match(res.headers.get('content-security-policy'), /sandbox allow-scripts;/);
+  }
+  // Con el diseño disponible, el mismo pedido recibe el boceto.
+  const ok = await owner.get('/api/designs/green', html);
+  assert.equal(ok.status, 200);
+  assert.match(ok.data, /data-design="green"/);
+});

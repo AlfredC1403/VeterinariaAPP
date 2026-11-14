@@ -34,3 +34,30 @@ export async function readDesign(id, dir = BOCETOS_DIR) {
     throw error;
   }
 }
+
+const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
+
+// Página corta para cuando el diseño se abre en otra pestaña y no se puede mostrar (sesión vencida, sin permiso, no
+// existe). Usa los colores del sistema: va fuera de la app y sin sus estilos.
+export function designErrorPage(message) {
+  return `<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>No se pudo abrir el diseño · Veterinaria Castro</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body { max-width: 36rem; margin: 3rem auto; padding: 0 1rem; font: 1rem/1.5 system-ui, sans-serif; }
+      h1 { font-size: 1.5rem; }
+    </style>
+  </head>
+  <body>
+    <h1>No se pudo abrir el diseño</h1>
+    <p>${escapeHtml(message)}</p>
+    <p>Volver a la <a href="/#/disenos">web de inventario</a> y abrir el diseño desde la sección Diseños.</p>
+  </body>
+</html>
+`;
+}

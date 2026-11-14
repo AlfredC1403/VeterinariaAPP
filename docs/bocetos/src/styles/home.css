@@ -110,7 +110,7 @@ td:has(> a.cell-title) {
 }
 .stat-value small {
   margin-right: var(--space-1);
-  font-size: 0.42em;
+  font-size: var(--stat-currency-scale);
 }
 .stat-tile .stat-note {
   margin-top: 0;
@@ -279,7 +279,7 @@ td:has(> a.cell-title) {
 .gauge .g-arc {
   fill: none;
   stroke-width: var(--gauge-stroke);
-  stroke-dasharray: 1.1 1.4;
+  stroke-dasharray: var(--gauge-dash);
 }
 .gauge .g-track {
   stroke: var(--color-seg);
@@ -288,7 +288,7 @@ td:has(> a.cell-title) {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 4%;
+  bottom: var(--gauge-label-bottom);
   text-align: center;
 }
 .gauge-c b {

@@ -39,6 +39,22 @@ body {
   width: auto;
   height: 100%;
 }
+/* Logo y nombre de la clínica en una fila, como en el boceto original de Terracota. */
+.brand-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  color: var(--color-ink);
+  text-decoration: none;
+}
+.brand-title {
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-tight);
+}
+.brand-sub {
+  color: var(--color-primary);
+}
 .nav {
   gap: var(--gap-hairline);
   padding: var(--space-1) var(--space-3) var(--space-3);

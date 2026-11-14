@@ -77,7 +77,7 @@ export function fontFace(css) {
   });
 }
 
-// Cada diseño trae sus fuentes, así que las de tokens.css de la web temporal no se incluyen.
+// Un diseño con fonts.css propio no usa las fuentes de tokens.css de la web temporal.
 export function withoutFontFaces(css) {
   return css.replace(/@font-face\s*\{[^}]*\}\s*/g, '');
 }
@@ -89,12 +89,18 @@ function svgDataUri(path) {
 export const DESIGNS = JSON.parse(readFileSync(join(HERE, 'src/designs/designs.json'), 'utf8'));
 
 // Orden de las capas de estilo de un diseño. Las pantallas y los controles son los mismos para todos; lo que cambia es
-// lo que está en src/designs/<diseño>/: fuentes, tokens y marco.
-export function styleLayers(id) {
+// lo que está en src/designs/<diseño>/: fuentes, tokens y marco. Sin fonts.css, el diseño usa las fuentes de la web
+// temporal, que ya vienen en su tokens.css.
+export function styleLayers(id, hasFile = existsSync) {
   const design = (file) => join(HERE, 'src/designs', id, file);
+  const fonts = hasFile(design('fonts.css'))
+    ? [
+        { path: join(PUBLIC, 'css/tokens.css'), transform: withoutFontFaces },
+        { path: design('fonts.css'), transform: fontFace },
+      ]
+    : [{ path: join(PUBLIC, 'css/tokens.css'), transform: fontFace }];
   return [
-    { path: join(PUBLIC, 'css/tokens.css'), transform: withoutFontFaces },
-    { path: design('fonts.css'), transform: fontFace },
+    ...fonts,
     { path: join(HERE, 'src/styles/tokens.css') },
     { path: design('tokens.css') },
     { path: join(PUBLIC, 'css/app.css') },

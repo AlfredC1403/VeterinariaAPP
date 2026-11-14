@@ -76,7 +76,16 @@ function designSections() {
     p(
       'Arriba, las pestañas cambian de diseño. Dentro del boceto se puede navegar y probar todo: la barra de arriba cambia entre cajero y administrador, y el botón Modo oscuro (el dibujo de la luna) cambia a colores oscuros. Lo que se registra ahí no se guarda en el inventario ni en ningún otro lado.',
     ),
-    p('Abrir en otra pestaña muestra el diseño en toda la pantalla, para verlo mejor o ponerlo al lado de otro.'),
+    p(
+      'En una pantalla ancha el boceto se ve como en una computadora, un poco más chico para que quepa, con el menú completo a la izquierda. En una pantalla angosta se ve como en el celular o la tableta, con el menú en el botón Menú.',
+    ),
+    p(
+      'Dentro de esta página el boceto no recuerda el modo oscuro ni el menú contraído: al recargar o cambiar de diseño vuelve a los colores del sistema y al menú completo.',
+    ),
+    p(
+      'Abrir en otra pestaña muestra el diseño en toda la pantalla, para verlo mejor o ponerlo al lado de otro. Si la sesión terminó, la pestaña lo dice: iniciar sesión otra vez en la web de inventario y volver a abrir el diseño.',
+    ),
+    p('Si un diseño no se puede cargar, la página muestra qué pasó y el botón Volver a intentar.'),
     capture('pantalla Diseños con la pestaña Terracota abierta'),
   ];
 }

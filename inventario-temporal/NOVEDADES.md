@@ -2,7 +2,7 @@
 
 ## Versión 0.8.0
 
-- Nueva sección Diseños para el administrador. Muestra las tres propuestas de diseño para la aplicación final (Actual, Terracota y Verde), con las mismas pantallas y datos de ejemplo, para elegir con el cliente cuál se usa.
+- Nueva sección Diseños para el administrador y el superadmin. Muestra las tres propuestas de diseño para la aplicación final (Actual, Terracota y Verde), con las mismas pantallas y datos de ejemplo, para elegir con el cliente cuál se usa.
 - Cada diseño se puede recorrer completo dentro de la página o abrir en otra pestaña. Lo que se registra en los bocetos no se guarda en el inventario.
 
 ## Versión 0.7.0

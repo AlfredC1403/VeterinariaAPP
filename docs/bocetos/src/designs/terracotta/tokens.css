@@ -74,6 +74,7 @@
   /* Inter para leer tablas y formularios largos a tamaño chico; Plus Jakarta Sans da carácter a títulos y cifras. */
   --font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif;
   --font-family-display: 'Plus Jakarta Sans', 'Inter', 'Segoe UI', system-ui, sans-serif;
+  --brand-text-display: flex;
   --font-size-xs: 0.75rem;
   --font-size-sm: 0.8125rem;
   --font-size-md: 0.9375rem;

@@ -131,12 +131,11 @@ const LINE_ICONS = {
 function lineIcon(name) {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('class', 'icon');
+  svg.setAttribute('class', 'icon icon-line');
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('focusable', 'false');
   svg.setAttribute('fill', 'none');
   svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '1.8');
   svg.setAttribute('stroke-linecap', 'round');
   svg.setAttribute('stroke-linejoin', 'round');
   for (const [tag, attrs] of LINE_ICONS[name]) {
@@ -233,7 +232,23 @@ function renderShell() {
   const sidebar = h(
     'div',
     { class: 'sidebar', id: 'sidebar' },
-    h('div', { class: 'sidebar-brand' }, closeButton, h('a', { href: '#/inicio', class: 'brand-link', onclick: closeDrawer }, brandMark())),
+    h(
+      'div',
+      { class: 'sidebar-brand' },
+      closeButton,
+      h(
+        'a',
+        { href: '#/inicio', class: 'brand-link', onclick: closeDrawer },
+        brandMark(),
+        // Nombre junto al logo: cada diseño decide si se ve (--brand-text-display). El alt del logo ya dice el nombre.
+        h(
+          'span',
+          { class: 'brand-text' },
+          h('span', { class: 'brand-title', 'aria-hidden': 'true' }, 'Veterinaria Castro'),
+          h('span', { class: 'brand-sub' }, 'Clínica & Farmacia'),
+        ),
+      ),
+    ),
     h(
       'nav',
       { class: 'nav', 'aria-label': 'Secciones' },

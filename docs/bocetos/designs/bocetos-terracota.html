@@ -162,6 +162,9 @@
   /* Visor de diseños: el boceto ocupa el alto de la pantalla menos el encabezado, sin bajar de lo que se lee cómodo. */
   --design-frame-min-height: 36rem;
   --design-frame-offset: 16rem;
+  /* El boceto se muestra a este ancho de escritorio, achicado, salvo que haga falta achicarlo más que min-scale. */
+  --design-frame-desktop-width: 1440px;
+  --design-frame-min-scale: 0.7;
 
   /* La sombra solo separa del fondo crema lo que se lee encima: tarjetas, tablas y lo que flota. */
   --shadow-card: 0 1px 3px rgb(139 40 33 / 8%);
@@ -244,6 +247,9 @@
   /* Fondo de las pestañas y del selector segmentado. */
   --color-seg: var(--color-surface-sunken);
   --color-logo-tile: var(--color-paper);
+  /* Rojo de la marca cuando es texto (totales y títulos de la ayuda); un diseño lo cambia si su marca no se lee sobre
+     las superficies. */
+  --color-brand-text: var(--color-brand);
   /* El ticket se ve como el papel de la impresora en todos los temas. */
   --color-ticket-paper: #ffffff;
   --color-ticket-ink: #1f1b18;
@@ -274,6 +280,8 @@
   --font-size-display: var(--font-size-xl);
   --font-size-stat: clamp(1.9rem, 2.4vw, 2.7rem);
   --font-size-stat-text: clamp(1.6rem, 2.1vw, 2.2rem);
+  /* La L de lempiras junto a una cifra grande, en proporción a la cifra. */
+  --stat-currency-scale: 0.42em;
   --font-size-gauge: 2.75rem;
   --font-size-label: 0.72rem;
   --letter-spacing-tight: -0.01em;
@@ -286,10 +294,14 @@
   --border-width-strong: 2px;
 
   /* Marco */
+  /* Nombre de la clínica junto al logo en el menú: none lo oculta, flex lo muestra. */
+  --brand-text-display: none;
   --shell-gap: 0rem;
   --sidebar-width-mini: 5.5rem;
   --topbar-scroll-clearance: 7rem;
   --logo-width-sidebar: 8.5rem;
+  /* Ancho mínimo del nombre de la sucursal en el encabezado del celular antes de bajar los botones a otra fila. */
+  --topbar-branch-min: 5.5rem;
   --content-max: 88rem;
   --form-max: 56rem;
   --nav-indicator-width: 3px;
@@ -300,6 +312,10 @@
   --icon-tile-size-sm: 2.5rem;
   --tile-icon-size: 2.75rem;
   --tile-icon-glyph: 1.25rem;
+  /* Grosor del trazo de los íconos de línea del encabezado (campana, menú contraído, Nueva venta). */
+  --icon-line-stroke: 1.8;
+  /* Ancho máximo del logo dentro de su placa, para que no toque el borde. */
+  --logo-max-width: 100%;
 
   /* Medidas de las pantallas de los bocetos. */
   --sale-side-width: 21rem;
@@ -328,6 +344,10 @@
   --dash-chart-axis: 4.4rem;
   --gauge-max: 20rem;
   --gauge-stroke: 22;
+  /* Marcas del medidor de lotes: largo de cada marca y del espacio entre ellas, en unidades del trazo. */
+  --gauge-dash: 1.1 1.4;
+  /* La cifra del medidor queda un poco arriba del borde de abajo, dentro del semicírculo. */
+  --gauge-label-bottom: 4%;
   --meter-height: 0.875rem;
   --swatch-size: 0.75rem;
   --stat-hero-ring-size: 17.5rem;
@@ -410,6 +430,7 @@
   /* Inter para leer tablas y formularios largos a tamaño chico; Plus Jakarta Sans da carácter a títulos y cifras. */
   --font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif;
   --font-family-display: 'Plus Jakarta Sans', 'Inter', 'Segoe UI', system-ui, sans-serif;
+  --brand-text-display: flex;
   --font-size-xs: 0.75rem;
   --font-size-sm: 0.8125rem;
   --font-size-md: 0.9375rem;
@@ -2345,21 +2366,31 @@ tr.row-error td {
 }
 .design-stage {
   position: relative;
-}
-.design-stage .state {
-  position: absolute;
-  inset: 0;
-  background: var(--color-surface);
-  border-radius: var(--radius-md);
-}
-.design-frame {
-  display: block;
-  width: 100%;
   height: max(var(--design-frame-min-height), calc(100dvh - var(--design-frame-offset)));
+  overflow: hidden;
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
   box-shadow: var(--shadow-card);
+}
+.design-stage .state {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: var(--color-surface);
+}
+.design-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+/* Ancho de escritorio achicado para que quepa: --design-scale lo calcula designs.js con el ancho disponible. */
+.design-stage.is-scaled .design-frame {
+  width: var(--design-frame-desktop-width);
+  height: calc(100% / var(--design-scale));
+  transform: scale(var(--design-scale));
+  transform-origin: 0 0;
 }
 
 /* Marco de los bocetos encima del de la web temporal (app.css): grupos del menú, contador de alertas, usuario al pie del
@@ -2379,6 +2410,23 @@ h3 {
 .shell {
   gap: var(--shell-gap);
   padding: var(--shell-gap);
+}
+
+.brand-text {
+  display: var(--brand-text-display);
+  flex-direction: column;
+  min-width: 0;
+}
+.brand-title {
+  font-family: var(--font-family-display);
+  font-weight: var(--font-weight-black);
+  letter-spacing: var(--letter-spacing-tight);
+}
+.brand-sub {
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--letter-spacing-label);
+  text-transform: uppercase;
 }
 
 .nav {
@@ -2413,8 +2461,12 @@ h3 {
   display: none;
 }
 
+/* Ayuda y el usuario quedan siempre a la vista al pie del menú; si el menú no cabe, se desplaza lo de arriba. */
 .sidebar-foot {
+  position: sticky;
+  bottom: 0;
   margin-top: auto;
+  background: inherit;
 }
 .sidebar-foot .nav {
   padding: 0;
@@ -2457,6 +2509,9 @@ h3 {
 .new-sale {
   gap: var(--space-2);
 }
+.icon-line {
+  stroke-width: var(--icon-line-stroke);
+}
 
 @media (min-width: 80rem) {
   .collapse-button {
@@ -2471,7 +2526,8 @@ h3 {
   }
   .shell[data-side='mini'] .nav-label,
   .shell[data-side='mini'] .nav-badge,
-  .shell[data-side='mini'] .user-meta {
+  .shell[data-side='mini'] .user-meta,
+  .shell[data-side='mini'] .brand-text {
     display: none;
   }
   /* Contraído, el nombre del grupo queda como una raya que separa los grupos. */
@@ -2488,10 +2544,14 @@ h3 {
     justify-content: center;
   }
 }
+/* En el celular los botones del encabezado quedan solo con su ícono; el nombre sigue en su aria-label. */
 @media (max-width: 48rem) {
+  .topbar-tools .btn-label,
   .new-sale .new-sale-text {
     display: none;
   }
+  .topbar-tools .help-button,
+  .topbar-tools .theme-toggle,
   .new-sale {
     width: var(--control-height);
     padding: 0;
@@ -2568,6 +2628,11 @@ main {
   border-color: var(--color-primary);
   color: var(--color-on-primary);
 }
+/* Más específico que .btn:hover de cada diseño: al pasar el mouse, el botón presionado conserva su texto legible. */
+.btn[aria-pressed='true']:hover {
+  background: var(--color-primary-hover);
+  border-color: var(--color-primary-hover);
+}
 .sketch-note {
   color: var(--color-ink-muted);
   font-size: var(--font-size-sm);
@@ -2622,7 +2687,7 @@ main {
   align-items: baseline;
   padding-top: var(--space-3);
   border-top: var(--border-width) solid var(--color-border);
-  color: var(--color-brand);
+  color: var(--color-brand-text);
   font-weight: var(--font-weight-bold);
 }
 .sale-total strong {
@@ -2649,7 +2714,7 @@ main {
 }
 .sum-strong {
   font-weight: var(--font-weight-bold);
-  color: var(--color-brand);
+  color: var(--color-brand-text);
 }
 .shortcuts h2 {
   font-size: var(--font-size-md);
@@ -2728,7 +2793,7 @@ kbd {
   padding: var(--space-4);
   background: var(--color-primary-soft);
   border-radius: var(--radius-md);
-  color: var(--color-brand);
+  color: var(--color-brand-text);
   font-weight: var(--font-weight-bold);
 }
 .checkout-total strong {
@@ -2927,7 +2992,7 @@ kbd {
   list-style: none;
 }
 .help-page h3 {
-  color: var(--color-brand);
+  color: var(--color-brand-text);
   font-size: var(--font-size-md);
 }
 .sale-lines .line-name {
@@ -3209,7 +3274,7 @@ td:has(> a.cell-title) {
 }
 .stat-value small {
   margin-right: var(--space-1);
-  font-size: 0.42em;
+  font-size: var(--stat-currency-scale);
 }
 .stat-tile .stat-note {
   margin-top: 0;
@@ -3378,7 +3443,7 @@ td:has(> a.cell-title) {
 .gauge .g-arc {
   fill: none;
   stroke-width: var(--gauge-stroke);
-  stroke-dasharray: 1.1 1.4;
+  stroke-dasharray: var(--gauge-dash);
 }
 .gauge .g-track {
   stroke: var(--color-seg);
@@ -3387,7 +3452,7 @@ td:has(> a.cell-title) {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 4%;
+  bottom: var(--gauge-label-bottom);
   text-align: center;
 }
 .gauge-c b {
@@ -3582,6 +3647,22 @@ body {
 .brand-logo {
   width: auto;
   height: 100%;
+}
+/* Logo y nombre de la clínica en una fila, como en el boceto original de Terracota. */
+.brand-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  color: var(--color-ink);
+  text-decoration: none;
+}
+.brand-title {
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-tight);
+}
+.brand-sub {
+  color: var(--color-primary);
 }
 .nav {
   gap: var(--gap-hairline);
@@ -5675,16 +5756,20 @@ const PAGES = {
   inicio: {
     title: 'Inicio',
     purpose:
-      'Muestra lo vendido hoy, el efectivo que debería haber en la caja, lo que deben los clientes con crédito, y los productos vencidos, por vencer y por acabarse.',
+      'Muestra lo del día y lo que requiere atención: lo vendido hoy, el efectivo que debería haber en la caja, lo que deben los clientes con crédito, los productos vencidos, por vencer y por acabarse, y las ventas de los últimos días.',
     steps: [
       'Leer Vendido hoy: el monto ya resta las ventas anuladas y las devoluciones del día.',
       'Tocar Vendido hoy, Efectivo en caja o Por cobrar a clientes para ir a Ventas registradas, Caja o Clientes con crédito.',
-      'Tocar una alerta para ver en Inventario solo esos productos.',
-      'Usar Vender o Registrar mercadería para ir directo a esas tareas.',
+      'En Requiere atención, tocar una alerta para ver en Inventario solo esos productos: lotes vencidos, que vencen pronto o que se están acabando.',
+      'Estado de los lotes muestra en un medidor qué parte de los lotes con fecha de vencimiento sigue vigente, con la cantidad de cada estado debajo.',
+      'Por acabarse compara con una barra la existencia de cada producto con la cantidad mínima de la sucursal.',
+      'Ventas recientes y Clientes con saldo muestran las últimas ventas y quién debe más; Ver todas y Ver clientes llevan a la lista completa.',
+      'Ventas por día muestra en barras lo vendido en cada uno de los últimos días, sin anuladas ni devoluciones.',
+      'Usar Registrar mercadería para ir directo a la entrada de mercadería.',
     ],
     fields: [],
     messages: [],
-    capture: 'Inicio con el resumen del día, la caja abierta y alertas de vencimiento',
+    capture: 'Inicio con el resumen del día, la caja abierta, alertas de vencimiento y ventas por día',
   },
   vender: {
     title: 'Vender',
@@ -5954,6 +6039,27 @@ function renderHelpIndex(container) {
         GUIDES.map((g) => h('li', {}, g)),
       ),
     ),
+    h(
+      'section',
+      { class: 'panel stack' },
+      h('h2', {}, 'Menú y encabezado'),
+      h(
+        'p',
+        {},
+        'El menú de la izquierda va por grupos: General, Inventario, Finanzas y, para el administrador, Administración. Al pie del menú están Ayuda y el usuario que entró, con su puesto. Junto a Inventario, un número dice cuántos productos requieren atención.',
+      ),
+      h(
+        'p',
+        {},
+        'En pantallas anchas, el botón de la izquierda del encabezado contrae el menú para dejar solo los íconos, y al tocarlo otra vez lo expande. En el celular y la tableta, el menú se abre con el botón Menú.',
+      ),
+      h(
+        'p',
+        {},
+        'Arriba a la derecha están la campana, que lleva a Inventario y muestra un punto rojo si algún producto requiere atención, Ayuda, Modo oscuro y Nueva venta, que abre la pantalla de venta desde cualquier lado.',
+      ),
+      h('p', { class: 'capture-mark' }, '[Captura pendiente: menú por grupos y encabezado con la campana y Nueva venta]'),
+    ),
     h('section', { class: 'panel stack' }, h('h2', {}, 'Atajos de teclado de la venta'), shortcutList({ class: 'shortcuts' })),
     h(
       'section',
@@ -5972,7 +6078,12 @@ function renderHelpIndex(container) {
       h(
         'p',
         {},
-        'El botón Modo oscuro, arriba a la derecha, pone la pantalla en colores oscuros, y al tocarlo otra vez vuelve a los claros. La computadora recuerda la elección. Sin elección, la app usa los colores del sistema. En el celular, Ayuda y Modo oscuro se ven solo con su ícono.',
+        'El botón Modo oscuro, arriba a la derecha, pone la pantalla en colores oscuros, y al tocarlo otra vez vuelve a los claros. La computadora recuerda la elección, igual que el menú contraído. Sin elección, la app usa los colores del sistema. En el celular, Ayuda, Modo oscuro y Nueva venta se ven solo con su ícono.',
+      ),
+      h(
+        'p',
+        {},
+        'En este boceto, visto dentro de la sección Diseños de la web temporal, el modo oscuro y el menú contraído duran hasta recargar la página.',
       ),
     ),
   );
@@ -10413,12 +10524,11 @@ const LINE_ICONS = {
 function lineIcon(name) {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('class', 'icon');
+  svg.setAttribute('class', 'icon icon-line');
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('focusable', 'false');
   svg.setAttribute('fill', 'none');
   svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '1.8');
   svg.setAttribute('stroke-linecap', 'round');
   svg.setAttribute('stroke-linejoin', 'round');
   for (const [tag, attrs] of LINE_ICONS[name]) {
@@ -10515,7 +10625,23 @@ function renderShell() {
   const sidebar = h(
     'div',
     { class: 'sidebar', id: 'sidebar' },
-    h('div', { class: 'sidebar-brand' }, closeButton, h('a', { href: '#/inicio', class: 'brand-link', onclick: closeDrawer }, brandMark())),
+    h(
+      'div',
+      { class: 'sidebar-brand' },
+      closeButton,
+      h(
+        'a',
+        { href: '#/inicio', class: 'brand-link', onclick: closeDrawer },
+        brandMark(),
+        // Nombre junto al logo: cada diseño decide si se ve (--brand-text-display). El alt del logo ya dice el nombre.
+        h(
+          'span',
+          { class: 'brand-text' },
+          h('span', { class: 'brand-title', 'aria-hidden': 'true' }, 'Veterinaria Castro'),
+          h('span', { class: 'brand-sub' }, 'Clínica & Farmacia'),
+        ),
+      ),
+    ),
     h(
       'nav',
       { class: 'nav', 'aria-label': 'Secciones' },

@@ -53,7 +53,7 @@ docs/bocetos/
 ├── build.mjs           empaquetador
 ├── src/                pantallas, datos de ejemplo y ayuda, iguales para todos los diseños
 │   ├── styles/         tokens y estilos comunes: marco, pantallas e Inicio
-│   └── designs/        un directorio por diseño: fonts.css, tokens.css y frame.css
+│   └── designs/        un directorio por diseño: tokens.css, frame.css y fonts.css si tiene letras propias
 │       └── designs.json   lista de diseños con su nombre y archivo
 └── test/               pruebas
 ```

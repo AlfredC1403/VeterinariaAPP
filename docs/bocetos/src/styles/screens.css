@@ -37,6 +37,11 @@ main {
   border-color: var(--color-primary);
   color: var(--color-on-primary);
 }
+/* Más específico que .btn:hover de cada diseño: al pasar el mouse, el botón presionado conserva su texto legible. */
+.btn[aria-pressed='true']:hover {
+  background: var(--color-primary-hover);
+  border-color: var(--color-primary-hover);
+}
 .sketch-note {
   color: var(--color-ink-muted);
   font-size: var(--font-size-sm);
@@ -91,7 +96,7 @@ main {
   align-items: baseline;
   padding-top: var(--space-3);
   border-top: var(--border-width) solid var(--color-border);
-  color: var(--color-brand);
+  color: var(--color-brand-text);
   font-weight: var(--font-weight-bold);
 }
 .sale-total strong {
@@ -118,7 +123,7 @@ main {
 }
 .sum-strong {
   font-weight: var(--font-weight-bold);
-  color: var(--color-brand);
+  color: var(--color-brand-text);
 }
 .shortcuts h2 {
   font-size: var(--font-size-md);
@@ -197,7 +202,7 @@ kbd {
   padding: var(--space-4);
   background: var(--color-primary-soft);
   border-radius: var(--radius-md);
-  color: var(--color-brand);
+  color: var(--color-brand-text);
   font-weight: var(--font-weight-bold);
 }
 .checkout-total strong {
@@ -396,7 +401,7 @@ kbd {
   list-style: none;
 }
 .help-page h3 {
-  color: var(--color-brand);
+  color: var(--color-brand-text);
   font-size: var(--font-size-md);
 }
 .sale-lines .line-name {

@@ -20,6 +20,8 @@
   --color-primary-soft: #3a1f1b;
   --color-on-primary: #1a0c0a;
   --color-brand-soft: #3a1f1b;
+  /* El vino del menú no se lee como texto sobre negro (1.2:1): los textos en rojo de la marca pasan al salmón. */
+  --color-brand-text: var(--color-primary);
   --color-accent: #e6a356;
   --color-on-accent: #3d2100;
 

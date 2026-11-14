@@ -12,6 +12,9 @@
   /* Fondo de las pestañas y del selector segmentado. */
   --color-seg: var(--color-surface-sunken);
   --color-logo-tile: var(--color-paper);
+  /* Rojo de la marca cuando es texto (totales y títulos de la ayuda); un diseño lo cambia si su marca no se lee sobre
+     las superficies. */
+  --color-brand-text: var(--color-brand);
   /* El ticket se ve como el papel de la impresora en todos los temas. */
   --color-ticket-paper: #ffffff;
   --color-ticket-ink: #1f1b18;
@@ -42,6 +45,8 @@
   --font-size-display: var(--font-size-xl);
   --font-size-stat: clamp(1.9rem, 2.4vw, 2.7rem);
   --font-size-stat-text: clamp(1.6rem, 2.1vw, 2.2rem);
+  /* La L de lempiras junto a una cifra grande, en proporción a la cifra. */
+  --stat-currency-scale: 0.42em;
   --font-size-gauge: 2.75rem;
   --font-size-label: 0.72rem;
   --letter-spacing-tight: -0.01em;
@@ -54,10 +59,14 @@
   --border-width-strong: 2px;
 
   /* Marco */
+  /* Nombre de la clínica junto al logo en el menú: none lo oculta, flex lo muestra. */
+  --brand-text-display: none;
   --shell-gap: 0rem;
   --sidebar-width-mini: 5.5rem;
   --topbar-scroll-clearance: 7rem;
   --logo-width-sidebar: 8.5rem;
+  /* Ancho mínimo del nombre de la sucursal en el encabezado del celular antes de bajar los botones a otra fila. */
+  --topbar-branch-min: 5.5rem;
   --content-max: 88rem;
   --form-max: 56rem;
   --nav-indicator-width: 3px;
@@ -68,6 +77,10 @@
   --icon-tile-size-sm: 2.5rem;
   --tile-icon-size: 2.75rem;
   --tile-icon-glyph: 1.25rem;
+  /* Grosor del trazo de los íconos de línea del encabezado (campana, menú contraído, Nueva venta). */
+  --icon-line-stroke: 1.8;
+  /* Ancho máximo del logo dentro de su placa, para que no toque el borde. */
+  --logo-max-width: 100%;
 
   /* Medidas de las pantallas de los bocetos. */
   --sale-side-width: 21rem;
@@ -96,6 +109,10 @@
   --dash-chart-axis: 4.4rem;
   --gauge-max: 20rem;
   --gauge-stroke: 22;
+  /* Marcas del medidor de lotes: largo de cada marca y del espacio entre ellas, en unidades del trazo. */
+  --gauge-dash: 1.1 1.4;
+  /* La cifra del medidor queda un poco arriba del borde de abajo, dentro del semicírculo. */
+  --gauge-label-bottom: 4%;
   --meter-height: 0.875rem;
   --swatch-size: 0.75rem;
   --stat-hero-ring-size: 17.5rem;

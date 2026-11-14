@@ -58,15 +58,18 @@
   }
 }
 
-/* En oscuro el menú es vino oscuro; títulos, nombre de la sucursal y botones del encabezado usan el salmón, que se lee
-   sobre fondo negro. */
+/* app.css pinta estos textos con --color-brand, que en oscuro es el vino del menú: aquí pasan a --color-brand-text. */
 :root[data-theme='dark'] .page-head h1,
 :root[data-theme='dark'] .panel-head h2,
+:root[data-theme='dark'] .modal-head h2,
+:root[data-theme='dark'] .help h2,
+:root[data-theme='dark'] .chart-title,
+:root[data-theme='dark'] .summary dd,
 :root[data-theme='dark'] .branch-name,
 :root[data-theme='dark'] .topbar .icon-button,
 :root[data-theme='dark'] .menu-button,
 :root[data-theme='dark'] .skip-link {
-  color: var(--color-primary);
+  color: var(--color-brand-text);
 }
 :root[data-theme='dark'] .nav a[aria-current='page'] {
   background: var(--color-on-brand);
@@ -82,4 +85,20 @@
   flex-direction: row;
   align-items: center;
   gap: var(--space-2);
+}
+/* En el celular el nombre de la sucursal se queda con el espacio que dejan los botones; si no le alcanza, los botones
+   bajan a otra fila. */
+@media (max-width: 48rem) {
+  .topbar-branch {
+    flex: 1 1 var(--topbar-branch-min);
+  }
+  .topbar-branch .topbar-label {
+    display: none;
+  }
+  .branch-name {
+    font-size: var(--font-size-md);
+  }
+  .topbar-tools {
+    gap: var(--space-2);
+  }
 }

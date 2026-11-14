@@ -17,6 +17,23 @@ h3 {
   padding: var(--shell-gap);
 }
 
+.brand-text {
+  display: var(--brand-text-display);
+  flex-direction: column;
+  min-width: 0;
+}
+.brand-title {
+  font-family: var(--font-family-display);
+  font-weight: var(--font-weight-black);
+  letter-spacing: var(--letter-spacing-tight);
+}
+.brand-sub {
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--letter-spacing-label);
+  text-transform: uppercase;
+}
+
 .nav {
   flex: none;
 }
@@ -49,8 +66,12 @@ h3 {
   display: none;
 }
 
+/* Ayuda y el usuario quedan siempre a la vista al pie del menú; si el menú no cabe, se desplaza lo de arriba. */
 .sidebar-foot {
+  position: sticky;
+  bottom: 0;
   margin-top: auto;
+  background: inherit;
 }
 .sidebar-foot .nav {
   padding: 0;
@@ -93,6 +114,9 @@ h3 {
 .new-sale {
   gap: var(--space-2);
 }
+.icon-line {
+  stroke-width: var(--icon-line-stroke);
+}
 
 @media (min-width: 80rem) {
   .collapse-button {
@@ -107,7 +131,8 @@ h3 {
   }
   .shell[data-side='mini'] .nav-label,
   .shell[data-side='mini'] .nav-badge,
-  .shell[data-side='mini'] .user-meta {
+  .shell[data-side='mini'] .user-meta,
+  .shell[data-side='mini'] .brand-text {
     display: none;
   }
   /* Contraído, el nombre del grupo queda como una raya que separa los grupos. */
@@ -124,10 +149,14 @@ h3 {
     justify-content: center;
   }
 }
+/* En el celular los botones del encabezado quedan solo con su ícono; el nombre sigue en su aria-label. */
 @media (max-width: 48rem) {
+  .topbar-tools .btn-label,
   .new-sale .new-sale-text {
     display: none;
   }
+  .topbar-tools .help-button,
+  .topbar-tools .theme-toggle,
   .new-sale {
     width: var(--control-height);
     padding: 0;

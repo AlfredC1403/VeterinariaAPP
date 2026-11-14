@@ -115,15 +115,34 @@ test('build falla con un diseño que no existe', () => {
   assert.throws(() => build('otro'), /No existe el diseño otro/);
 });
 
-test('cada diseño tiene sus tres archivos y las capas comunes van entre ellos', () => {
+test('cada diseño tiene sus tokens y su marco, y las capas comunes van entre ellos', () => {
   for (const design of DESIGNS) {
     const layers = styleLayers(design.id).map((l) => l.path);
-    for (const file of ['fonts.css', 'tokens.css', 'frame.css']) {
+    for (const file of ['tokens.css', 'frame.css']) {
       assert.ok(existsSync(join(HERE, 'src/designs', design.id, file)), `${design.id}/${file}`);
     }
+    const common = layers.indexOf(join(HERE, 'src/styles/tokens.css'));
     assert.ok(layers.at(-1).endsWith(join(design.id, 'frame.css')), 'el marco del diseño va al final');
-    assert.ok(layers[3].endsWith(join(design.id, 'tokens.css')), 'los tokens del diseño van después de los comunes');
+    assert.equal(
+      layers[common + 1],
+      join(HERE, 'src/designs', design.id, 'tokens.css'),
+      'los tokens del diseño van después de los comunes',
+    );
   }
+});
+
+test('sin fonts.css el diseño toma las fuentes de la web temporal, sin copiarlas', () => {
+  const [own, web] = [true, false].map((has) => styleLayers('x', () => has));
+  assert.deepEqual(
+    own.slice(0, 2).map((l) => [l.path.split('/').slice(-2).join('/'), l.transform.name]),
+    [
+      ['css/tokens.css', 'withoutFontFaces'],
+      ['x/fonts.css', 'fontFace'],
+    ],
+  );
+  assert.equal(web[0].transform, fontFace);
+  assert.equal(web.length, own.length - 1);
+  assert.ok(!existsSync(join(HERE, 'src/designs/current/fonts.css')), 'Actual usa las fuentes de la web temporal');
 });
 
 // RD-15: fuera de los tokens no se escriben colores; los diseños los toman de sus variables.
