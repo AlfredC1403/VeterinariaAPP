@@ -405,3 +405,111 @@ test('Vencimientos lista los lotes por vencer de la sucursal, filtra y descarga 
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('Movimientos busca por lote, filtra por motivo y usuario, y descarga solo lo filtrado', async () => {
+  const api = client(server.baseUrl);
+  await api.login('caja', 'caja12345');
+  const created = await api.post('/api/products', {
+    id: newId(),
+    branchId: data.b1,
+    name: 'Shampoo avena',
+    categoryId: data.categoryId,
+    unit: 'unidad',
+    tracksExpiry: true,
+    salePrice: '120',
+    cost: '70',
+  });
+  const productId = created.data.id;
+  await api.post('/api/operations/entry', {
+    id: newId(),
+    productId,
+    quantity: '6',
+    lotCode: 'SH-77',
+    expiresOn: '2099-05-01',
+    reason: 'Compra',
+  });
+  await api.post('/api/operations/output', { id: newId(), productId, quantity: '1', reason: 'Merma o daño' });
+  await api.post('/api/operations/output', { id: newId(), productId, quantity: '2', reason: 'Venta' });
+
+  const { page, context, errors } = await openPage();
+  await login(page, 'caja', 'caja12345');
+  await page.getByRole('link', { name: 'Movimientos' }).click();
+  await page.getByRole('heading', { name: 'Movimientos' }).waitFor();
+  const table = page.getByRole('table', { name: 'Movimientos' });
+  await page.getByLabel('Buscar').fill('sh-77');
+  await page.waitForFunction(() => document.querySelectorAll('table tbody tr').length === 3);
+
+  await page.getByRole('combobox', { name: 'Motivo' }).click();
+  await page.getByRole('option', { name: 'Merma o daño' }).click();
+  await page.waitForFunction(() => document.querySelectorAll('table tbody tr').length === 1);
+  await table.getByRole('cell', { name: 'Merma o daño' }).waitFor();
+
+  await page.getByRole('combobox', { name: 'Usuario' }).click();
+  await page.getByRole('option', { name: 'Cajero A' }).click();
+  await table.getByRole('cell', { name: 'Merma o daño' }).waitFor();
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Descargar movimientos (CSV)' }).click(),
+  ]);
+  const csv = await (await download.createReadStream()).toArray();
+  const lines = Buffer.concat(csv).toString('utf8').trim().split('\r\n');
+  assert.equal(lines.length, 2);
+  assert.match(lines[1], /Shampoo avena/);
+  assert.match(lines[1], /Merma o daño/);
+
+  await page.getByRole('combobox', { name: 'Motivo' }).click();
+  await page.getByRole('option', { name: 'Compra' }).click();
+  await table.getByRole('cell', { name: 'Compra' }).waitFor();
+  await page.getByLabel('Buscar').fill('no existe este lote');
+  await page.getByText('No hay movimientos con estos filtros.').waitFor();
+  // Con teclado: el botón desaparece y el foco tiene que quedar en Buscar.
+  await page.getByRole('button', { name: 'Quitar filtros' }).focus();
+  await page.keyboard.press('Enter');
+  await table.getByRole('cell', { name: 'Venta' }).first().waitFor();
+  assert.ok((await table.locator('tbody tr').count()) >= 3);
+  assert.equal(await page.getByLabel('Buscar').inputValue(), '');
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('placeholder')), 'Producto, código o lote');
+
+  // Descargar justo después de escribir usa lo escrito, sin esperar a que la lista se actualice.
+  await page.getByLabel('Buscar').fill('sh-77');
+  const [quick] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Descargar movimientos (CSV)' }).click(),
+  ]);
+  const quickLines = Buffer.concat(await (await quick.createReadStream()).toArray())
+    .toString('utf8')
+    .trim()
+    .split('\r\n');
+  assert.equal(quickLines.length, 4);
+  assert.ok(quickLines.slice(1).every((line) => line.includes('SH-77')));
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('Movimientos no deja aplicado un usuario que el selector no muestra y recarga la lista de usuarios', async () => {
+  const { page, context, errors } = await openPage();
+  await login(page, 'caja', 'caja12345');
+  await page.getByRole('link', { name: 'Movimientos' }).click();
+  await page.getByRole('combobox', { name: 'Usuario' }).click();
+  await page.getByRole('option', { name: 'Cajero A' }).click();
+  await page.getByRole('link', { name: 'Inicio' }).click();
+
+  await page.route('**/api/operations/users**', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }));
+  const userIds = [];
+  page.on('request', (req) => {
+    if (req.url().includes('/api/operations?')) userIds.push(new URL(req.url()).searchParams.get('userId'));
+  });
+  await page.getByRole('link', { name: 'Movimientos' }).click();
+  await page.getByRole('table', { name: 'Movimientos' }).waitFor();
+  assert.equal(await page.getByRole('combobox', { name: 'Usuario' }).innerText(), 'Todos');
+  assert.deepEqual(userIds, [null]);
+
+  // Cuando el servidor vuelve, la siguiente carga de la lista trae a los usuarios.
+  await page.unroute('**/api/operations/users**');
+  await page.getByRole('combobox', { name: 'Tipo' }).click();
+  await page.getByRole('option', { name: 'Salidas' }).click();
+  await page.getByRole('combobox', { name: 'Usuario' }).click();
+  await page.getByRole('option', { name: 'Cajero A' }).waitFor();
+  assert.deepEqual(errors, []);
+  await context.close();
+});

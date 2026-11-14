@@ -101,6 +101,7 @@
   --toolbar-sort-min: 16rem;
   /* Ancho en que entra completa la opción más larga del filtro Estado de Vencimientos. */
   --toolbar-field-wide-min: 23rem;
+  --toolbar-grid-col-min: 10.5rem;
   --branch-select-max: 16rem;
   --branch-select-max-wide: 22rem;
   --branch-select-height-wide: 3rem;
@@ -1179,6 +1180,41 @@ textarea.input {
 }
 .toolbar .field-wide {
   flex: 1 1 min(100%, var(--toolbar-field-wide-min));
+}
+/* Muchos filtros (Movimientos): columnas iguales para que ninguno se estire solo en una fila aparte,
+   y de a dos en el teléfono para que la lista se vea sin desplazar. */
+.toolbar-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--toolbar-grid-col-min), 1fr));
+}
+.toolbar-grid .field-search,
+.toolbar-pair {
+  grid-column: span 2;
+}
+/* Desde y Hasta van juntos: ocupan dos columnas de la grilla y nunca se separan de fila. */
+.toolbar-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: end;
+}
+@media (max-width: 40rem) {
+  .toolbar-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: var(--space-2);
+  }
+  .toolbar-grid .field-search,
+  .toolbar-grid .field-row,
+  .toolbar-pair {
+    grid-column: 1 / -1;
+  }
+}
+/* Debajo de este ancho una fecha completa ya no cabe en media fila. */
+@media (max-width: 22rem) {
+  .toolbar-pair {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--space-2);
+  }
 }
 
 /* Select propio */
@@ -5295,7 +5331,7 @@ function createSelect({
   ariaLabel,
 } = {}) {
   let current = options.find((o) => o.value === value) ?? null;
-  const items = options;
+  let items = options;
   let visible = [];
   let activeIndex = -1;
   let open = false;
@@ -5507,6 +5543,13 @@ function createSelect({
     setValue(newValue, option) {
       current = option ?? items.find((o) => o.value === newValue) ?? null;
       renderValue();
+    },
+    // El valor elegido se conserva si sigue en las opciones nuevas.
+    setOptions(newOptions) {
+      items = newOptions;
+      current = items.find((o) => o.value === current?.value) ?? null;
+      renderValue();
+      if (open) applyFilter();
     },
     setInvalid(invalid) {
       if (invalid) trigger.setAttribute('aria-invalid', 'true');

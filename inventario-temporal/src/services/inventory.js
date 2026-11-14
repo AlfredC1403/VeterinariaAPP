@@ -1,7 +1,16 @@
 import { HttpError } from '../http/http.js';
 import { allocateOutput } from '../domain/fefo.js';
 import { can } from '../domain/permissions.js';
-import { ENTRY_REASONS, OUTPUT_REASONS, ValidationError, cleanText, isIsoDate, isUuid, validateOccurredAt } from '../domain/validation.js';
+import {
+  ENTRY_REASONS,
+  OUTPUT_REASONS,
+  ValidationError,
+  cleanText,
+  isIsoDate,
+  isUuid,
+  likePattern,
+  validateOccurredAt,
+} from '../domain/validation.js';
 import { parseMoney, centsFromDb } from '../../public/js/shared/money.js';
 import { parseQuantity, quantityFromDb, quantityToDb } from '../../public/js/shared/quantity.js';
 import { formatQuantityWithUnit } from '../../public/js/shared/format.js';
@@ -346,9 +355,48 @@ export async function updateBatch(db, actor, branchId, batchId, input) {
 }
 
 const KINDS = ['entry', 'output', 'void'];
+const OPERATION_REASONS = [...new Set([...ENTRY_REASONS, ...OUTPUT_REASONS])];
 
+// Filtros de la lista de movimientos y de su CSV. Ocupan los marcadores $1 a $9.
 // `from` y `to` son fechas locales; se comparan contra la fecha local en que ocurrió la operación.
-export async function listOperations(db, { branchId, productId = null, kind = null, from = null, to = null, timeZone }, paging) {
+// `q` busca en el nombre o código del producto y en el lote de cualquiera de sus movimientos.
+export function operationFilters({
+  branchId,
+  productId = null,
+  kind = null,
+  from = null,
+  to = null,
+  timeZone,
+  q = '',
+  reason = null,
+  userId = null,
+}) {
+  const where = `o.branch_id = $1
+        AND ($2::uuid IS NULL OR o.product_id = $2)
+        AND ($3::text IS NULL OR o.kind = $3)
+        AND ($4::date IS NULL OR (o.occurred_at AT TIME ZONE $6)::date >= $4)
+        AND ($5::date IS NULL OR (o.occurred_at AT TIME ZONE $6)::date <= $5)
+        AND ($7 = '' OR p.name ILIKE '%' || $7 || '%' OR p.code ILIKE '%' || $7 || '%'
+             OR EXISTS (SELECT 1 FROM movements mq JOIN batches bq ON bq.id = mq.batch_id
+                         WHERE mq.operation_id = o.id AND bq.lot_code ILIKE '%' || $7 || '%'))
+        AND ($8::text IS NULL OR o.reason = $8)
+        AND ($9::uuid IS NULL OR o.user_id = $9)`;
+  const params = [
+    branchId,
+    isUuid(productId) ? productId : null,
+    KINDS.includes(kind) ? kind : null,
+    isIsoDate(from) ? from : null,
+    isIsoDate(to) ? to : null,
+    timeZone,
+    likePattern(cleanText(q, 100)),
+    OPERATION_REASONS.includes(reason) ? reason : null,
+    isUuid(userId) ? userId : null,
+  ];
+  return { where, params };
+}
+
+export async function listOperations(db, filters, paging) {
+  const { where, params } = operationFilters(filters);
   return queryPage(
     db,
     `SELECT o.id, o.kind, o.reason, o.note, o.occurred_at, o.created_at, o.voids_operation_id,
@@ -364,21 +412,10 @@ export async function listOperations(db, { branchId, productId = null, kind = nu
        JOIN users u ON u.id = o.user_id
        LEFT JOIN operations v ON v.voids_operation_id = o.id
        LEFT JOIN users vu ON vu.id = v.user_id
-      WHERE o.branch_id = $1
-        AND ($2::uuid IS NULL OR o.product_id = $2)
-        AND ($3::text IS NULL OR o.kind = $3)
-        AND ($4::date IS NULL OR (o.occurred_at AT TIME ZONE $6)::date >= $4)
-        AND ($5::date IS NULL OR (o.occurred_at AT TIME ZONE $6)::date <= $5)
+      WHERE ${where}
       ORDER BY o.occurred_at DESC, o.created_at DESC, o.id
-      LIMIT $7 OFFSET $8`,
-    [
-      branchId,
-      isUuid(productId) ? productId : null,
-      KINDS.includes(kind) ? kind : null,
-      isIsoDate(from) ? from : null,
-      isIsoDate(to) ? to : null,
-      timeZone,
-    ],
+      LIMIT $10 OFFSET $11`,
+    params,
     paging,
     (r) => ({
       id: r.id,
@@ -398,4 +435,15 @@ export async function listOperations(db, { branchId, productId = null, kind = nu
       voided: r.voided_by_id ? { reason: r.void_reason, at: r.voided_at, by: r.voided_by_name } : null,
     }),
   );
+}
+
+// Usuarios que registraron algo en la sucursal, para el filtro de Movimientos.
+export async function operationUsers(db, branchId) {
+  const { rows } = await db.query(
+    `SELECT u.id, u.full_name FROM users u
+      WHERE EXISTS (SELECT 1 FROM operations o WHERE o.user_id = u.id AND o.branch_id = $1)
+      ORDER BY lower(u.full_name) COLLATE "es-x-icu", u.id`,
+    [branchId],
+  );
+  return rows.map((r) => ({ id: r.id, fullName: r.full_name }));
 }

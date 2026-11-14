@@ -225,12 +225,19 @@ export function renderHelp(container) {
       capture('formulario de salida con la existencia disponible'),
 
       h('h2', {}, 'Movimientos'),
-      p('Lista de entradas, salidas y anulaciones de la sucursal. Se puede filtrar por tipo y por fechas.'),
+      p('Lista de entradas, salidas y anulaciones de la sucursal, de la más reciente a la más antigua.'),
       h(
         'ul',
         {},
-        li('Descargar inventario (CSV) baja la existencia en un archivo que abre Excel.'),
-        li('Descargar movimientos (CSV) baja el historial de la sucursal.'),
+        li('Buscar encuentra los movimientos de un producto por su nombre, su código o el número de lote.'),
+        li(
+          'Tipo, Motivo y Usuario dejan solo las entradas, salidas o anulaciones, un motivo (por ejemplo Merma o daño) o lo que registró una persona. Usuario lista a quienes registraron algo en la sucursal. Motivo no sirve para las anulaciones, porque su motivo se escribe a mano: para verlas se usa Tipo.',
+        ),
+        li('Desde y Hasta limitan las fechas. Si ningún movimiento coincide, Quitar filtros vuelve a mostrar todos.'),
+        li(
+          'Descargar movimientos (CSV) baja en un archivo que abre Excel los movimientos que coinciden con los filtros, también lo recién escrito en Buscar. Sin filtros baja todo el historial de la sucursal. El archivo trae una línea por lote: una salida que tomó de dos lotes trae las dos, aunque se busque uno solo.',
+        ),
+        li('Descargar inventario (CSV) baja la existencia de la sucursal.'),
       ),
       capture('lista de movimientos con filtros'),
 

@@ -122,6 +122,7 @@
   --toolbar-sort-min: 16rem;
   /* Ancho en que entra completa la opción más larga del filtro Estado de Vencimientos. */
   --toolbar-field-wide-min: 23rem;
+  --toolbar-grid-col-min: 10.5rem;
   --branch-select-max: 16rem;
   --branch-select-max-wide: 22rem;
   --branch-select-height-wide: 3rem;
