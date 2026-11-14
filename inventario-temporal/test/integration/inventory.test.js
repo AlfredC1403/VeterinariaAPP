@@ -232,7 +232,7 @@ describe('anulaciones', () => {
 });
 
 describe('corregir lote y vencimiento', () => {
-  const editBatch = (c, batchId, body) => c.put(`/api/batches/${batchId}`, body);
+  const editBatch = (c, batchId, body) => c.put(`/api/batches/${batchId}`, { reason: 'Fecha mal escrita', ...body });
   const auditRows = async (batchId) =>
     (await db.pool.query(`SELECT before_value, after_value FROM audit_log WHERE action = 'batch_updated' AND entity_id = $1`, [batchId]))
       .rows;
@@ -256,6 +256,7 @@ describe('corregir lote y vencimiento', () => {
     assert.equal(rows.length, 1);
     assert.equal(rows[0].before_value.expiresOn, '2026-01-15');
     assert.equal(rows[0].after_value.expiresOn, '2027-01-15');
+    assert.equal(rows[0].after_value.reason, 'Fecha mal escrita');
   });
 
   test('corrige el número de lote y las salidas usan la fecha corregida', async () => {
@@ -285,15 +286,47 @@ describe('corregir lote y vencimiento', () => {
     res = await editBatch(cashier, batch.id, { lotCode: 'L'.repeat(41), expiresOn: '2027-01-01' });
     assert.equal(res.status, 422);
     assert.ok(res.data.fields.lotCode);
+    res = await editBatch(cashier, batch.id, { lotCode: 'L2', expiresOn: '2027-01-01', reason: '  ' });
+    assert.equal(res.status, 422);
+    assert.match(res.data.fields.reason, /motivo/);
     assert.equal((await product(cashier, id, data.b1)).batches[0].expiresOn, '2027-01-01');
   });
 
-  test('un producto sin vencimiento puede quedar sin fecha', async () => {
+  test('un producto sin vencimiento puede quedar sin lote ni fecha, y la auditoría lo dice', async () => {
     const id = await createProduct(cashier, data.b1, { tracksExpiry: false });
-    await entry(cashier, { productId: id, quantity: '3', expiresOn: '2027-01-01' });
+    await entry(cashier, { productId: id, quantity: '3', lotCode: 'C-1', expiresOn: '2027-01-01' });
     const [batch] = (await product(cashier, id, data.b1)).batches;
-    assert.equal((await editBatch(cashier, batch.id, { expiresOn: '' })).status, 200);
-    assert.equal((await product(cashier, id, data.b1)).batches[0].expiresOn, null);
+    assert.equal((await editBatch(cashier, batch.id, { lotCode: '', expiresOn: '' })).status, 200);
+    const [after] = (await product(cashier, id, data.b1)).batches;
+    assert.equal(after.lotCode, null);
+    assert.equal(after.expiresOn, null);
+    const [row] = await auditRows(batch.id);
+    assert.equal(row.after_value.lotCode, 'Sin lote');
+    assert.equal(row.after_value.expiresOn, 'Sin fecha');
+  });
+
+  test('una entrada posterior con los datos corregidos se suma al mismo lote', async () => {
+    const id = await createProduct(cashier, data.b1);
+    await entry(cashier, { productId: id, quantity: '2', lotCode: 'M1', expiresOn: '2026-02-01' });
+    const [batch] = (await product(cashier, id, data.b1)).batches;
+    await editBatch(cashier, batch.id, { lotCode: 'M1', expiresOn: '2027-02-01' });
+    await entry(cashier, { productId: id, quantity: '3', lotCode: 'm1', expiresOn: '2027-02-01' });
+    const p = await product(cashier, id, data.b1);
+    assert.deepEqual(
+      p.batches.map((b) => [b.id, b.stock]),
+      [[batch.id, 5000]],
+    );
+  });
+
+  test('tampoco deja repetir un lote que ya se terminó', async () => {
+    const id = await createProduct(cashier, data.b1);
+    await entry(cashier, { productId: id, quantity: '1', lotCode: 'Z1', expiresOn: '2027-05-01' });
+    await output(cashier, { productId: id, quantity: '1' });
+    await entry(cashier, { productId: id, quantity: '1', lotCode: 'Z2', expiresOn: '2027-05-01' });
+    const [current] = (await product(cashier, id, data.b1)).batches;
+    const res = await editBatch(cashier, current.id, { lotCode: 'Z1', expiresOn: '2027-05-01' });
+    assert.equal(res.status, 422);
+    assert.match(res.data.fields.batch, /ya no tenga existencia/);
   });
 
   test('no deja dos lotes iguales y sin cambios no audita', async () => {
@@ -303,7 +336,7 @@ describe('corregir lote y vencimiento', () => {
     const [first, second] = (await product(cashier, id, data.b1)).batches;
     const clash = await editBatch(cashier, second.id, { lotCode: first.lotCode.toLowerCase(), expiresOn: first.expiresOn });
     assert.equal(clash.status, 422);
-    assert.match(clash.data.fields.expiresOn, /otro lote/);
+    assert.match(clash.data.fields.batch, /otro lote/);
     const same = await editBatch(cashier, first.id, { lotCode: first.lotCode, expiresOn: first.expiresOn });
     assert.equal(same.status, 200);
     assert.equal(same.data.changed, false);

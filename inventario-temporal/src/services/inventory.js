@@ -298,7 +298,7 @@ export async function updateBatch(db, actor, branchId, batchId, input) {
   if (!isUuid(batchId)) throw new HttpError(404, 'El lote no existe en esta sucursal. Recargar la pantalla.');
   const found = await db.query('SELECT product_id FROM batches WHERE id = $1 AND branch_id = $2', [batchId, branchId]);
   if (!found.rows[0]) throw new HttpError(404, 'El lote no existe en esta sucursal. Recargar la pantalla.');
-  // Mismo orden de bloqueo que entradas y salidas (producto, luego lotes).
+  // Mismo orden de bloqueo que entradas y salidas (producto, luego lotes). Un producto desactivado también se puede corregir.
   const { rows: products } = await db.query('SELECT id, name, tracks_expiry FROM products WHERE id = $1 FOR UPDATE', [
     found.rows[0].product_id,
   ]);
@@ -315,6 +315,9 @@ export async function updateBatch(db, actor, branchId, batchId, input) {
   const expiresOn = input.expiresOn || null;
   if (expiresOn && !isIsoDate(expiresOn)) fields.expiresOn = 'Seleccionar una fecha válida.';
   if (product.tracks_expiry && !expiresOn) fields.expiresOn = 'Este producto vence: seleccionar la fecha de vencimiento.';
+  const reason = cleanText(input.reason, 1000);
+  if (!reason) fields.reason = 'Ingresar el motivo de la corrección.';
+  else if (reason.length > 300) fields.reason = 'El motivo admite hasta 300 caracteres.';
   if (Object.keys(fields).length) throw new ValidationError(fields);
   if (lotCode === batch.lot_code && expiresOn === batch.expires_on) return { ok: true, changed: false };
 
@@ -325,8 +328,8 @@ export async function updateBatch(db, actor, branchId, batchId, input) {
   );
   if (clash.rows.length) {
     throw new ValidationError({
-      expiresOn:
-        'Este producto ya tiene otro lote con el mismo número y la misma fecha de vencimiento. Cambiar el número de lote o la fecha.',
+      batch:
+        'Este producto ya tiene otro lote con el mismo lote y la misma fecha de vencimiento, aunque ya no tenga existencia. Cambiar el lote o la fecha.',
     });
   }
   await db.query('UPDATE batches SET lot_code = $2, expires_on = $3 WHERE id = $1', [batchId, lotCode, expiresOn]);
@@ -336,8 +339,8 @@ export async function updateBatch(db, actor, branchId, batchId, input) {
     action: 'batch_updated',
     entity: 'batch',
     entityId: batchId,
-    before: { product: product.name, lotCode: batch.lot_code, expiresOn: batch.expires_on },
-    after: { product: product.name, lotCode, expiresOn },
+    before: { product: product.name, lotCode: batch.lot_code ?? 'Sin lote', expiresOn: batch.expires_on ?? 'Sin fecha' },
+    after: { product: product.name, lotCode: lotCode ?? 'Sin lote', expiresOn: expiresOn ?? 'Sin fecha', reason },
   });
   return { ok: true, changed: true };
 }

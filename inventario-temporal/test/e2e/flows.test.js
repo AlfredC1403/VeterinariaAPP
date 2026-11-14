@@ -229,6 +229,9 @@ test('el cajero corrige la fecha de vencimiento de un lote desde el detalle del 
   await date.fill('2027-09-30');
   await dialog.getByLabel('Lote').fill('L-B2');
   await dialog.getByRole('button', { name: 'Guardar cambios' }).click();
+  await dialog.getByText('Ingresar el motivo de la corrección.').waitFor();
+  await dialog.getByLabel('Motivo de la corrección').fill('La fecha se escribió mal');
+  await dialog.getByRole('button', { name: 'Guardar cambios' }).click();
   await dialog.waitFor({ state: 'detached' });
   await page.getByText('Lote corregido.').waitFor();
   const lots = page.locator('table').first();

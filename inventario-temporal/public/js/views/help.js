@@ -211,10 +211,18 @@ export function renderHelp(container) {
 
       h('h2', {}, 'Corregir el lote o la fecha de vencimiento'),
       p(
-        'Si al registrar una entrada se escribió mal el número de lote o la fecha de vencimiento, abrir el detalle del producto y, en Lotes con existencia, hacer clic en Corregir en la fila del lote. Cambiar el dato y hacer clic en Guardar cambios. La existencia no cambia.',
+        'Si al registrar una entrada se escribió mal el lote o la fecha de vencimiento, abrir el detalle del producto y, en Lotes con existencia, hacer clic en Corregir en la fila del lote. Cambiar el dato, escribir el motivo y hacer clic en Guardar cambios.',
       ),
-      p(
-        'Si el producto ya tiene otro lote con el mismo número y la misma fecha, el cambio no se guarda. Los lotes solo se corrigen con internet.',
+      h(
+        'ul',
+        {},
+        li('La existencia no cambia. Los movimientos de ese lote muestran el dato corregido; el dato anterior queda en la auditoría.'),
+        li(
+          'Si el producto ya tiene otro lote con el mismo lote y la misma fecha, aunque ya se haya terminado, el cambio no se guarda. Cambiar el lote o la fecha.',
+        ),
+        li(
+          'Los lotes solo se corrigen con internet. Una entrada guardada sin conexión con el dato equivocado vuelve a crear ese lote al subirse: corregirlo otra vez.',
+        ),
       ),
       capture('formulario para corregir el lote y la fecha de vencimiento'),
 
