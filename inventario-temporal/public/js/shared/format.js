@@ -1,7 +1,7 @@
 // Única fuente de formato para moneda, fechas, horas y cantidades (RD-25).
 import { QUANTITY_SCALE } from './quantity.js';
 
-const DEFAULT_TIME_ZONE = 'America/Tegucigalpa';
+export const DEFAULT_TIME_ZONE = 'America/Tegucigalpa';
 
 function groupThousands(digits) {
   return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');

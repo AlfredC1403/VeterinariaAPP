@@ -5,6 +5,7 @@ import {
   addMonths,
   addYears,
   cleanPastedDate,
+  dateTextError,
   dayKeyTarget,
   fromIso,
   monthKeyTarget,
@@ -24,6 +25,13 @@ test('fromIso acepta solo fechas que existen, en formato aaaa-mm-dd', () => {
   assert.equal(d('10/11/2026'), null);
   assert.equal(d(''), null);
   assert.equal(d(undefined), null);
+});
+
+test('dateTextError distingue una fecha que no existe de una mal escrita', () => {
+  assert.equal(dateTextError(''), '');
+  assert.equal(dateTextError('2028-02-29'), '');
+  assert.equal(dateTextError('2026-02-29'), 'La fecha 2026-02-29 no existe. Revisar el día y el mes.');
+  assert.equal(dateTextError('14/11/2026'), 'Escribir la fecha como aaaa-mm-dd o elegirla en el calendario.');
 });
 
 test('addDays cruza meses y años', () => {

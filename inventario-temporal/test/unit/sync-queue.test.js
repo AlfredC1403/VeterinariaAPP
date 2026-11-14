@@ -92,6 +92,18 @@ describe('cola de operaciones sin conexión', () => {
     assert.equal(store.items.size, 1);
   });
 
+  test('conserva la fecha de la operación elegida y la envía tal cual', async () => {
+    const { queue, store } = setup();
+    const body = { branchId: 'b1', productId: 'p1', quantity: '1.5', reason: 'Venta', operationDate: '2026-11-08' };
+    await queue.add(operation({ id: 'a', body, recordedAt: '2026-11-10T14:00:00.000Z' }));
+    const bodies = [];
+    const sender = createSyncQueue({ store, send: async (item) => void bodies.push(item.body) });
+    await sender.sync('u1');
+    assert.equal(bodies.length, 1);
+    assert.equal(bodies[0].operationDate, '2026-11-08');
+    assert.equal(bodies[0].occurredAt, '2026-11-10T14:00:00.000Z');
+  });
+
   test('agregar dos veces el mismo id no duplica la operación', async () => {
     const { queue, store } = setup();
     await queue.add(operation({ id: 'a' }));
@@ -280,25 +292,28 @@ describe('cola de operaciones sin conexión', () => {
     assert.deepEqual(await queue.list(), []);
   });
 
-  test('las rechazadas por la hora, la sucursal o un permiso no se pueden reintentar', async () => {
+  test('las rechazadas por la hora, la fecha de la operación, la sucursal o un permiso no se pueden reintentar', async () => {
     const { queue } = setup({
       stock: httpError(422, 'x', { quantity: 'No hay suficiente existencia.' }),
       old: httpError(422, 'x', { occurredAt: 'La operación se registró hace más de 7 días.' }),
+      date: httpError(422, 'x', { operationDate: 'Solo se pueden registrar operaciones de los últimos 31 días.' }),
       branch: httpError(409, 'Este usuario ya no está asignado a la sucursal.'),
       forbidden: httpError(403, 'Sin permiso.'),
     });
-    for (const id of ['stock', 'old', 'branch', 'forbidden']) await queue.add(operation({ id }));
+    for (const id of ['stock', 'old', 'date', 'branch', 'forbidden']) await queue.add(operation({ id }));
     await queue.sync('u1');
     assert.deepEqual(
       (await queue.list()).map((i) => [i.id, i.retryable]),
       [
         ['stock', true],
         ['old', false],
+        ['date', false],
         ['branch', false],
         ['forbidden', false],
       ],
     );
     assert.equal(await queue.retry('old'), false);
+    assert.equal(await queue.retry('date'), false);
     assert.equal(await queue.retry('stock'), true);
   });
 
@@ -383,6 +398,10 @@ describe('clasificación de respuestas', () => {
     assert.equal(isRetryable(httpError(422, 'x', { quantity: 'No hay suficiente existencia.' })), true);
     assert.equal(isRetryable(httpError(422, 'x', { productId: 'El producto está desactivado.' })), true);
     assert.equal(isRetryable(httpError(422, 'x', { occurredAt: 'adelantada' })), false);
+    assert.equal(
+      isRetryable(httpError(422, 'x', { operationDate: 'Solo se pueden registrar operaciones de los últimos 31 días.' })),
+      false,
+    );
     for (const status of [400, 403, 404, 409]) assert.equal(isRetryable(httpError(status, 'x')), false, String(status));
   });
 

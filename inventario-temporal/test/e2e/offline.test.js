@@ -1,7 +1,9 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { client, createTestDatabase, newId, seed, startServer } from '../helpers.js';
+import { client, createTestDatabase, newId, seed, startServer, TEST_CONFIG } from '../helpers.js';
+import { formatDate, todayLocal } from '../../public/js/shared/format.js';
+import { addDays, fromIso, toIso } from '../../public/js/shared/calendar.js';
 
 let db;
 let server;
@@ -100,6 +102,8 @@ test('entrada y salida sin conexión: sobreviven a recargar la página y al volv
   await output.getByLabel(/Cantidad/).fill('14');
   await output.getByText(/La cantidad supera lo disponible según lo guardado en este equipo \(13 dosis\)/).waitFor();
   await output.getByLabel(/Cantidad/).fill('5');
+  const yesterday = toIso(addDays(fromIso(todayLocal(TEST_CONFIG.timeZone)), -1));
+  await output.getByRole('textbox', { name: 'Fecha de la operación' }).fill(yesterday);
   await output.getByRole('button', { name: 'Guardar salida' }).click();
   await output.waitFor({ state: 'detached' });
   await indicator(page, '2 pendientes').waitFor();
@@ -114,6 +118,8 @@ test('entrada y salida sin conexión: sobreviven a recargar la página y al volv
   assert.equal(await rows.count(), 2);
   await rows.filter({ hasText: 'Entrada' }).filter({ hasText: '3 dosis' }).getByText('Pendiente').waitFor();
   await rows.filter({ hasText: 'Salida' }).filter({ hasText: '5 dosis' }).getByText('Pendiente').waitFor();
+  await rows.filter({ hasText: 'Salida' }).getByText(`Fecha de la operación ${yesterday}`).waitFor();
+  assert.doesNotMatch(await rows.filter({ hasText: 'Entrada' }).innerText(), /Fecha de la operación/);
   await panel.getByText('2 operaciones sin subir. Se suben solas al volver internet.').waitFor();
   assert.doesNotMatch(await panel.innerText(), /null|undefined/);
   await panel.getByRole('button', { name: 'Cerrar' }).click();
@@ -125,7 +131,7 @@ test('entrada y salida sin conexión: sobreviven a recargar la página y al volv
   await context.setOffline(false);
   await indicator(page, 'Sincronizado').waitFor();
   assert.equal(await stock(productId), '8.000');
-  const ops = await db.pool.query(`SELECT kind, occurred_at, created_at FROM operations WHERE product_id = $1 ORDER BY occurred_at`, [
+  const ops = await db.pool.query(`SELECT kind, occurred_at, created_at FROM operations WHERE product_id = $1 ORDER BY created_at`, [
     productId,
   ]);
   assert.deepEqual(
@@ -133,6 +139,7 @@ test('entrada y salida sin conexión: sobreviven a recargar la página y al volv
     ['entry', 'entry', 'output'],
   );
   for (const row of ops.rows.slice(1)) assert.ok(row.occurred_at <= row.created_at);
+  assert.equal(formatDate(ops.rows.find((r) => r.kind === 'output').occurred_at.toISOString(), TEST_CONFIG.timeZone), yesterday);
   await page.getByText('Sin conexión con el servidor.', { exact: false }).first().waitFor({ state: 'hidden' });
   assert.deepEqual(errors, []);
   await context.close();

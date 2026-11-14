@@ -34,8 +34,8 @@ after(async () => {
   await db?.drop();
 });
 
-async function signIn(width) {
-  const context = await browser.newContext({ viewport: { width, height: 844 } });
+async function signIn(width, height = 844) {
+  const context = await browser.newContext({ viewport: { width, height } });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -220,6 +220,69 @@ test('a 320 px el calendario no se sale de la pantalla en Movimientos ni en el f
   assert.equal(await entry.isVisible(), true);
   assert.deepEqual(errors, []);
   await context.close();
+});
+
+// Dónde quedó el calendario abierto respecto del modal, del título y del campo que lo abrió.
+const popupInModal = (page) =>
+  page.locator('.datepicker-popup:not([hidden])').evaluate((popup) => {
+    const r = popup.getBoundingClientRect();
+    const modal = popup.closest('.modal').getBoundingClientRect();
+    const title = popup.closest('.modal').querySelector('.modal-head h2').getBoundingClientRect();
+    const input = popup.closest('.datepicker').querySelector('.datepicker-control').getBoundingClientRect();
+    const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    return {
+      inside: r.top >= modal.top - 0.5 && r.bottom <= modal.bottom + 0.5 && r.left >= modal.left - 0.5 && r.right <= modal.right + 0.5,
+      onScreen: r.top >= 0 && r.bottom <= document.documentElement.clientHeight,
+      titleVisible: title.top >= 0 && !overlaps(r, title),
+      coversField: overlaps(r, input),
+    };
+  });
+
+test('en Registrar entrada y Registrar salida el calendario queda dentro del modal sin cortar el título', async () => {
+  const cashier = client(server.baseUrl);
+  await cashier.login('caja', 'caja12345');
+  const stocked = await cashier.post('/api/operations/entry', {
+    id: newId(),
+    productId,
+    quantity: '3',
+    reason: 'Compra',
+    expiresOn: '2030-01-31',
+  });
+  assert.equal(stocked.status, 201, JSON.stringify(stocked.data));
+  for (const [width, height] of [
+    [1280, 900],
+    [1280, 720],
+    [390, 844],
+  ]) {
+    const { context, page, errors } = await signIn(width, height);
+    const desktop = width > 600;
+    const cases = [
+      { from: `/#/producto/${productId}`, button: 'Registrar salida', dialog: /Registrar salida/ },
+      { from: '/#/inicio', button: 'Registrar salida', dialog: /Registrar salida/ },
+      { from: `/#/producto/${productId}`, button: 'Registrar entrada', dialog: /Registrar entrada/ },
+    ];
+    for (const { from, button, dialog } of cases) {
+      const name = `${width}x${height} ${button} desde ${from.split('/')[1]}`;
+      await page.goto(`${server.baseUrl}${from}`);
+      await page.locator('#main h1').first().waitFor();
+      await page.getByRole('button', { name: button }).first().click();
+      const modal = page.getByRole('dialog', { name: dialog });
+      await modal.waitFor();
+      await modal.getByRole('button', { name: 'Abrir calendario de Fecha de la operación' }).click();
+      await page.getByRole('dialog', { name: 'Elegir fecha' }).waitFor();
+      const where = await popupInModal(page);
+      assert.equal(where.inside, true, `${name}: se sale del modal`);
+      assert.equal(where.onScreen, true, `${name}: se sale de la pantalla`);
+      assert.equal(where.titleVisible, true, `${name}: tapa o corta el título`);
+      // En escritorio hay lugar al lado; a 390 px no, y se sube encima del campo dentro del modal.
+      if (desktop) assert.equal(where.coversField, false, `${name}: tapa el campo`);
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
+      await modal.waitFor({ state: 'detached' });
+    }
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
 });
 
 test('en el formulario de entrada el día elegido queda en Fecha de vencimiento', async () => {
@@ -421,13 +484,17 @@ test('el calendario se vuelve a acomodar al cambiar el ancho de la ventana', asy
   const entry = await openEntry(page);
   await entry.getByRole('button', { name: 'Abrir calendario de Fecha de vencimiento' }).click();
   await page.getByRole('dialog', { name: 'Elegir fecha' }).waitFor();
-  const popup = page.locator('.datepicker-popup:not([hidden])');
-  assert.notEqual(await popup.evaluate((el) => el.style.translate), '', 'a 320 px se corre a la izquierda');
+  // Solo cuenta el corrimiento a lo ancho: dentro del modal también puede subir para no salirse.
+  const shiftX = () => parseFloat(document.querySelector('.datepicker-popup:not([hidden])')?.style.translate || '0');
+  // Funciones y no texto: la política de seguridad de la página no deja evaluar texto como código.
+  const centered = () => parseFloat(document.querySelector('.datepicker-popup:not([hidden])')?.style.translate || '0') === 0;
+  const shifted = () => parseFloat(document.querySelector('.datepicker-popup:not([hidden])')?.style.translate || '0') !== 0;
+  assert.notEqual(await page.evaluate(shiftX), 0, 'a 320 px se corre a la izquierda');
   await page.setViewportSize({ width: 600, height: 844 });
-  await page.waitForFunction(() => document.querySelector('.datepicker-popup:not([hidden])')?.style.translate === '');
+  await page.waitForFunction(centered);
   assert.deepEqual(await popupFits(page), { inside: true, scrolls: false });
   await page.setViewportSize({ width: 320, height: 844 });
-  await page.waitForFunction(() => document.querySelector('.datepicker-popup:not([hidden])')?.style.translate !== '');
+  await page.waitForFunction(shifted);
   assert.deepEqual(await popupFits(page), { inside: true, scrolls: false });
   assert.deepEqual(errors, []);
   await context.close();

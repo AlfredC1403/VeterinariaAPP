@@ -6,6 +6,7 @@ import {
   addMonths,
   addYears,
   cleanPastedDate,
+  dateTextError,
   dayKeyTarget,
   fromIso,
   monthKeyTarget,
@@ -246,11 +247,7 @@ export function createDatePicker({ id = uid('date'), value = '', today, onChange
     },
     // Mensaje de validación, o '' si la fecha está vacía o es válida.
     error() {
-      const text = input.value.trim();
-      if (text === '' || fromIso(text)) return '';
-      return /^\d{4}-\d{2}-\d{2}$/.test(text)
-        ? `La fecha ${text} no existe. Revisar el día y el mes.`
-        : 'Escribir la fecha como aaaa-mm-dd o elegirla en el calendario.';
+      return dateTextError(input.value.trim());
     },
     setInvalid(invalid) {
       if (invalid) input.setAttribute('aria-invalid', 'true');

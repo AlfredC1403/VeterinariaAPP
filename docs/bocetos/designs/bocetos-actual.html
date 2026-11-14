@@ -4062,6 +4062,14 @@ function fromIso(iso) {
   return toIso(date) === iso ? date : null;
 }
 
+// Mensaje para una fecha escrita que no se entiende, o '' si está vacía o es válida.
+function dateTextError(text) {
+  if (text === '' || fromIso(text)) return '';
+  return /^\d{4}-\d{2}-\d{2}$/.test(text)
+    ? `La fecha ${text} no existe. Revisar el día y el mes.`
+    : 'Escribir la fecha como aaaa-mm-dd o elegirla en el calendario.';
+}
+
 function addDays(date, days) {
   return new Date(date.getTime() + days * 86_400_000);
 }
@@ -4120,7 +4128,7 @@ function periodDays(from, to) {
   return (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000 + 1;
 }
 
-return { MONTHS, MONTH_COLUMNS, toIso, fromIso, addDays, addMonths, addYears, monthTitle, dayKeyTarget, monthKeyTarget, cleanPastedDate, periodDays };
+return { MONTHS, MONTH_COLUMNS, toIso, fromIso, dateTextError, addDays, addMonths, addYears, monthTitle, dayKeyTarget, monthKeyTarget, cleanPastedDate, periodDays };
 })();
 
 // inventario-temporal/public/js/shared/number-text.js
@@ -4292,7 +4300,7 @@ function todayLocal(timeZone = DEFAULT_TIME_ZONE, now = new Date()) {
   return formatDate(now, timeZone);
 }
 
-return { formatMoney, formatQuantity, formatCount, formatQuantityWithUnit, formatDate, formatTime, formatDateTime, todayLocal };
+return { DEFAULT_TIME_ZONE, formatMoney, formatQuantity, formatCount, formatQuantityWithUnit, formatDate, formatTime, formatDateTime, todayLocal };
 })();
 
 // docs/bocetos/src/data.js
@@ -4776,7 +4784,14 @@ function openModal({
   );
   const form = h(
     'form',
-    { class: `modal modal-${size}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId, novalidate: true },
+    {
+      class: `modal modal-${size}`,
+      role: 'dialog',
+      'aria-modal': 'true',
+      'aria-labelledby': titleId,
+      novalidate: true,
+      'data-popover-bounds': true,
+    },
     h('div', { class: 'modal-head' }, h('h2', { id: titleId }, title)),
     toasts,
     discard,
@@ -4903,22 +4918,38 @@ function popoverShift({ anchorLeft, popupWidth, viewportWidth, gap }) {
 }
 
 // Abre hacia arriba solo si debajo no cabe y arriba sí; así la página no crece al abrir un desplegable al pie.
-function popoverSide({ anchorTop, anchorBottom, popupHeight, viewportHeight, gap }) {
-  const fitsBelow = popupHeight <= viewportHeight - gap - anchorBottom;
-  const fitsAbove = popupHeight <= anchorTop - gap;
+// Dentro de un modal, `boundsTop` y `boundsBottom` son los bordes visibles del modal en vez de los de la pantalla.
+function popoverSide({ anchorTop, anchorBottom, popupHeight, viewportHeight, gap, boundsTop = 0, boundsBottom = viewportHeight }) {
+  const fitsBelow = popupHeight <= boundsBottom - gap - anchorBottom;
+  const fitsAbove = popupHeight <= anchorTop - boundsTop - gap;
   return !fitsBelow && fitsAbove ? 'top' : 'bottom';
 }
 
-return { popoverShift, popoverSide };
+// Desplazamiento vertical (px) que mete el desplegable entre los bordes del modal cuando no cabe ni arriba
+// ni abajo del campo. Si es más alto que el modal, queda pegado arriba para que se vea su encabezado.
+function popoverLift({ popupTop, popupBottom, boundsTop, boundsBottom, gap }) {
+  const lift = Math.min(0, boundsBottom - gap - popupBottom);
+  return Math.max(lift, Math.min(0, boundsTop + gap - popupTop));
+}
+
+// Desplazamiento horizontal (px) que pone el desplegable al lado del campo, a la derecha o si no a la
+// izquierda, cuando arriba y abajo no cabe. null si tampoco cabe al lado.
+function popoverAside({ anchorLeft, anchorRight, popupWidth, boundsLeft, boundsRight, gap, offset }) {
+  if (anchorRight + offset + popupWidth <= boundsRight - gap) return anchorRight + offset - anchorLeft;
+  if (anchorLeft - offset - popupWidth >= boundsLeft + gap) return -offset - popupWidth;
+  return null;
+}
+
+return { popoverShift, popoverSide, popoverLift, popoverAside };
 })();
 
 // inventario-temporal/public/js/ui/popover.js
 const __m16 = (() => {
-const { popoverShift, popoverSide } = __m15;
+const { popoverAside, popoverLift, popoverShift, popoverSide } = __m15;
 
 
 // Desplegable de los controles propios (select y calendario): se abre junto a `root`,
-// no se sale de la pantalla y se cierra al hacer clic afuera.
+// no se sale de la pantalla ni del contenedor marcado con data-popover-bounds (el modal) y se cierra al hacer clic afuera.
 function createPopover({ root, popup, onOutside }) {
   // Si la pantalla cambió con el desplegable abierto, `root` ya no está en la página y las escuchas se quitan.
   function detached() {
@@ -4934,19 +4965,58 @@ function createPopover({ root, popup, onOutside }) {
     // El margen con el borde lo da scroll-margin en el CSS, ya convertido a px por el navegador.
     const gap = parseFloat(getComputedStyle(popup).scrollMarginLeft) || 0;
     const viewportWidth = document.documentElement.clientWidth;
+    const viewportHeight = document.documentElement.clientHeight;
     popup.style.maxWidth = `${viewportWidth - 2 * gap}px`;
+    const area = root.closest('[data-popover-bounds]')?.getBoundingClientRect();
+    const bounds = area && {
+      top: Math.max(0, area.top),
+      bottom: Math.min(viewportHeight, area.bottom),
+      left: Math.max(0, area.left),
+      right: Math.min(viewportWidth, area.right),
+    };
     const anchor = root.getBoundingClientRect();
-    const box = popup.getBoundingClientRect();
+    let box = popup.getBoundingClientRect();
+    const offset = box.top - anchor.bottom;
     const side = popoverSide({
       anchorTop: anchor.top,
       anchorBottom: anchor.bottom,
       popupHeight: box.bottom - anchor.bottom,
-      viewportHeight: document.documentElement.clientHeight,
+      viewportHeight,
       gap,
+      boundsTop: bounds?.top,
+      boundsBottom: bounds?.bottom,
     });
-    if (side === 'top') popup.dataset.side = 'top';
-    const shift = popoverShift({ anchorLeft: anchor.left, popupWidth: box.width, viewportWidth, gap });
-    if (shift) popup.style.translate = `${shift}px 0`;
+    if (side === 'top') {
+      popup.dataset.side = 'top';
+      box = popup.getBoundingClientRect();
+    }
+    let shift = popoverShift({ anchorLeft: anchor.left, popupWidth: box.width, viewportWidth, gap });
+    let lift = 0;
+    // Fuera de un modal la página se desplaza para mostrarlo. Dentro, si no cabe arriba ni abajo,
+    // va al lado del campo o, si tampoco hay lugar, se sube hasta quedar dentro del modal.
+    if (bounds && (box.top < bounds.top + gap || box.bottom > bounds.bottom - gap)) {
+      const aside = popoverAside({
+        anchorLeft: anchor.left,
+        anchorRight: anchor.right,
+        popupWidth: box.width,
+        boundsLeft: bounds.left,
+        boundsRight: bounds.right,
+        gap,
+        offset,
+      });
+      if (aside !== null) {
+        shift = aside;
+        lift = anchor.top - box.top;
+      }
+      lift += popoverLift({
+        popupTop: box.top + lift,
+        popupBottom: box.bottom + lift,
+        boundsTop: bounds.top,
+        boundsBottom: bounds.bottom,
+        gap,
+      });
+    }
+    if (shift || lift) popup.style.translate = `${shift}px ${lift}px`;
   }
 
   function reveal() {
@@ -6371,7 +6441,7 @@ const __m25 = (() => {
 const { clear, h, uid } = __m0;
 const { icon } = __m4;
 const { createPopover } = __m16;
-const { MONTHS, addMonths, addYears, cleanPastedDate, dayKeyTarget, fromIso, monthKeyTarget, monthTitle, toIso } = __m7;
+const { MONTHS, addMonths, addYears, cleanPastedDate, dateTextError, dayKeyTarget, fromIso, monthKeyTarget, monthTitle, toIso } = __m7;
 
 
 
@@ -6610,11 +6680,7 @@ function createDatePicker({ id = uid('date'), value = '', today, onChange, ariaL
     },
     // Mensaje de validación, o '' si la fecha está vacía o es válida.
     error() {
-      const text = input.value.trim();
-      if (text === '' || fromIso(text)) return '';
-      return /^\d{4}-\d{2}-\d{2}$/.test(text)
-        ? `La fecha ${text} no existe. Revisar el día y el mes.`
-        : 'Escribir la fecha como aaaa-mm-dd o elegirla en el calendario.';
+      return dateTextError(input.value.trim());
     },
     setInvalid(invalid) {
       if (invalid) input.setAttribute('aria-invalid', 'true');

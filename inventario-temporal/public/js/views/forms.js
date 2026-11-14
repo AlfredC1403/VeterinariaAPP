@@ -12,6 +12,7 @@ import { centsToPlain, parseMoney } from '../shared/money.js';
 import { EXPIRY_LABELS } from '../shared/expiry.js';
 import { filterCatalog } from '../shared/offline-catalog.js';
 import { pendingStockChange } from '../shared/sync-queue.js';
+import { OPERATION_DATE_MAX_DAYS, operationDateError } from '../shared/operation-date.js';
 import { cachedCatalog, queue, queueItems, refreshCatalog } from '../offline/sync.js';
 import { qty, today } from './common.js';
 
@@ -95,6 +96,26 @@ function pastExpiryNotice(className, saveText) {
   return { el: notice, update, attach };
 }
 
+// Fecha de la operación: viene con hoy y se cambia cuando la entrada o salida fue otro día.
+// Se revisa al elegirla o al salir del campo, sin esperar a Guardar.
+function operationDateField() {
+  const error = () =>
+    picker.error() || operationDateError(picker.value, today()) || (picker.value ? '' : 'Elegir la fecha de la operación.');
+  const picker = createDatePicker({ label: 'Fecha de la operación', value: today(), today, onChange: () => shown.setError(error()) });
+  const shown = field({
+    label: 'Fecha de la operación',
+    control: picker,
+    hint: `Cambiarla solo si fue otro día, hasta ${OPERATION_DATE_MAX_DAYS} días atrás.`,
+  });
+  return {
+    field: shown,
+    error,
+    // Hoy se manda vacío: el servidor usa la hora en que se registra. Si el modal sigue abierto
+    // después de medianoche, la fecha que muestra el campo ya no es hoy y se manda.
+    value: () => (picker.value === today() ? null : picker.value),
+  };
+}
+
 export function openEntryModal({ product = null, onDone }) {
   const operationId = newOperationId();
   let selected = product;
@@ -115,6 +136,7 @@ export function openEntryModal({ product = null, onDone }) {
     costEdited = true;
   });
   const reason = createSelect({ options: session.me.entryReasons.map((r) => ({ value: r, label: r })), value: 'Compra' });
+  const date = operationDateField();
   const note = textArea({ maxlength: 300 });
   const fields = {
     productId: picker ? field({ label: 'Producto', control: picker, span2: true }) : null,
@@ -127,6 +149,7 @@ export function openEntryModal({ product = null, onDone }) {
       control: cost,
       hint: 'Por unidad, en lempiras. Viene con el precio de costo del producto; cambiarlo si esta compra costó distinto.',
     }),
+    operationDate: date.field,
     note: field({ label: 'Nota', control: note, span2: true }),
   };
   if (!fields.productId) delete fields.productId;
@@ -142,7 +165,7 @@ export function openEntryModal({ product = null, onDone }) {
 
   openModal({
     title: product ? `Registrar entrada: ${product.name}` : 'Registrar entrada',
-    size: product ? 'md' : 'lg',
+    size: 'lg',
     submitLabel: 'Guardar entrada',
     body: h(
       'div',
@@ -159,6 +182,7 @@ export function openEntryModal({ product = null, onDone }) {
       else if (selected?.tracksExpiry && !expires.value) errors.expiresOn = 'Este producto vence: seleccionar la fecha de vencimiento.';
       const c = parseMoney(cost.value, { required: false });
       if (!c.ok) errors.unitCost = c.error;
+      if (date.error()) errors.operationDate = date.error();
       if (applyFieldErrors(fields, errors)) return false;
       const body = {
         id: operationId,
@@ -170,6 +194,7 @@ export function openEntryModal({ product = null, onDone }) {
         unitCost: cost.value,
         reason: reason.value,
         note: note.value,
+        operationDate: date.value(),
       };
       try {
         await api('/api/operations/entry', { method: 'POST', body });
@@ -201,11 +226,13 @@ export function openOutputModal({ product = null, onDone }) {
   const quantity = textInput({ inputmode: 'decimal', maxlength: 16 });
   quantity.addEventListener('input', warnIfOver);
   const reason = createSelect({ options: session.me.outputReasons.map((r) => ({ value: r, label: r })), value: 'Venta' });
+  const date = operationDateField();
   const note = textArea({ maxlength: 300 });
   const fields = {
     productId: picker ? field({ label: 'Producto', control: picker, span2: true }) : null,
     quantity: field({ label: 'Cantidad', control: quantity }),
     reason: field({ label: 'Motivo', control: reason }),
+    operationDate: date.field,
     note: field({ label: 'Nota', control: note, span2: true }),
   };
   if (!fields.productId) delete fields.productId;
@@ -259,6 +286,7 @@ export function openOutputModal({ product = null, onDone }) {
       if (!q.ok) errors.quantity = q.error;
       else if (selected && !selected.fromCache && q.value > selected.stock)
         errors.quantity = `No hay suficiente existencia. Disponible: ${qty(selected.stock, selected.unit)}.`;
+      if (date.error()) errors.operationDate = date.error();
       if (applyFieldErrors(fields, errors)) return false;
       const body = {
         id: operationId,
@@ -267,6 +295,7 @@ export function openOutputModal({ product = null, onDone }) {
         quantity: quantity.value,
         reason: reason.value,
         note: note.value,
+        operationDate: date.value(),
       };
       let result;
       try {
