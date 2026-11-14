@@ -13,7 +13,7 @@ import {
   formatTime,
   todayLocal,
 } from '../../public/js/shared/format.js';
-import { daysBetween, expiryStatus } from '../../public/js/shared/expiry.js';
+import { daysBetween, daysLeftText, expiryStatus } from '../../public/js/shared/expiry.js';
 import { initials } from '../../public/js/shared/text.js';
 
 test('parseQuantity acepta enteros y hasta 3 decimales con punto', () => {
@@ -224,4 +224,12 @@ test('formatCount agrupa miles', () => {
   assert.equal(formatCount(999), '999');
   assert.equal(formatCount(1250), '1,250');
   assert.equal(formatCount(-1234567), '-1,234,567');
+});
+
+test('daysLeftText dice cuánto falta o hace cuánto venció, en singular y plural', () => {
+  assert.equal(daysLeftText(0), 'Vence hoy');
+  assert.equal(daysLeftText(1), 'Falta 1 día');
+  assert.equal(daysLeftText(45), 'Faltan 45 días');
+  assert.equal(daysLeftText(-1), 'Venció hace 1 día');
+  assert.equal(daysLeftText(-12), 'Venció hace 12 días');
 });

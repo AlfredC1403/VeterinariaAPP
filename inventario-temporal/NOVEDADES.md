@@ -1,5 +1,9 @@
 # Novedades
 
+## Versión 0.8.4
+
+- Nueva sección Vencimientos: muestra todos los lotes con existencia de la sucursal ordenados por fecha de vencimiento, con los días que faltan y su valor al costo. Se filtra por período, categoría o búsqueda, y se descarga en un archivo que abre Excel.
+
 ## Versión 0.8.3
 
 - El inventario se puede ordenar por producto, categoría, existencia, vencimiento, precio o costo. Se hace clic en el nombre de la columna, o se elige en Ordenar por. El orden se conserva al volver del detalle de un producto.

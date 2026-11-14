@@ -308,3 +308,58 @@ test('el inventario se ordena con un clic en el encabezado y lo recuerda al volv
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('Vencimientos lista los lotes por vencer de la sucursal, filtra y descarga el CSV', async () => {
+  const api = client(server.baseUrl);
+  await api.login('caja', 'caja12345');
+  const created = await api.post('/api/products', {
+    id: newId(),
+    branchId: data.b1,
+    name: 'Vacuna rabia',
+    categoryId: data.categoryId,
+    unit: 'unidad',
+    tracksExpiry: true,
+    salePrice: '150',
+    cost: '90',
+  });
+  const soon = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
+  await api.post('/api/operations/entry', {
+    id: newId(),
+    productId: created.data.id,
+    quantity: '4',
+    lotCode: 'VR-10',
+    expiresOn: soon,
+    reason: 'Compra',
+  });
+
+  const { page, context, errors } = await openPage();
+  await login(page, 'caja', 'caja12345');
+  await page.getByRole('link', { name: 'Vencimientos' }).click();
+  await page.getByRole('heading', { name: 'Vencimientos' }).waitFor();
+  const table = page.getByRole('table', { name: 'Lotes por vencer' });
+  await table.getByRole('cell', { name: 'VR-10', exact: true }).waitFor();
+  await table.getByText(/Faltan (9|10) días/).waitFor();
+  await table.getByRole('cell', { name: 'L 360.00' }).waitFor();
+
+  await page.getByRole('combobox', { name: 'Estado' }).click();
+  await page.getByRole('option', { name: 'Vencidos', exact: true }).click();
+  await page.getByText('Ningún lote con existencia coincide con la búsqueda o los filtros.').waitFor();
+
+  await page.getByRole('combobox', { name: 'Estado' }).click();
+  await page.getByRole('option', { name: 'Todos los lotes con fecha' }).click();
+  await table.locator('tbody tr').nth(1).waitFor();
+  await page.getByLabel('Buscar').fill('vr-10');
+  await page.waitForFunction(() => document.querySelectorAll('table tbody tr').length === 1);
+  await table.getByRole('cell', { name: 'VR-10', exact: true }).waitFor();
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Descargar lista (CSV)' }).click(),
+  ]);
+  assert.match(download.suggestedFilename(), /^lotes-por-vencer-\d{4}-\d{2}-\d{2}\.csv$/);
+  const csv = await (await download.createReadStream()).toArray();
+  const lines = Buffer.concat(csv).toString('utf8').trim().split('\r\n');
+  assert.equal(lines.length, 2);
+  assert.match(lines[1], /Vacuna rabia,Medicinas,unidad,VR-10,/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

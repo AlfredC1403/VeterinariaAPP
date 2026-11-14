@@ -145,6 +145,20 @@ export function renderHelp(container) {
       ),
       capture('lista de inventario con filtros'),
 
+      h('h2', {}, 'Vencimientos'),
+      p(
+        'Lista cada lote con existencia y fecha de vencimiento de la sucursal, del que vence antes al que vence después, con los días que faltan y su valor al costo.',
+      ),
+      h(
+        'ul',
+        {},
+        li(
+          `Al entrar muestra los lotes vencidos y los que vencen en ${expiryYellowDays} días o menos. Estado cambia el período; Buscar encuentra por producto, código o lote.`,
+        ),
+        li('Descargar lista (CSV) baja la lista con los mismos filtros, en un archivo que abre Excel.'),
+      ),
+      capture('lista de vencimientos con lotes vencidos y por vencer'),
+
       h('h2', {}, 'Colores de vencimiento'),
       h(
         'ul',
