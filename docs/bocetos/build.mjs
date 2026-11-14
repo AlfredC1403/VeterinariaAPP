@@ -1,6 +1,6 @@
-// Arma docs/bocetos/bocetos.html: un solo archivo que se abre con doble clic, sin servidor ni internet.
-// Junta los módulos de src/ y los componentes de la web temporal que importan, el CSS y las fuentes.
-import { readFileSync, writeFileSync } from 'node:fs';
+// Arma un HTML por diseño en docs/bocetos/designs/: cada uno es un solo archivo que se abre con doble clic, sin servidor
+// ni internet. Junta los módulos de src/ y los componentes de la web temporal que importan, el CSS y las fuentes.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -68,15 +68,16 @@ export function bundle(entry, readFile = (path) => readFileSync(path, 'utf8')) {
   return `(() => {\n'use strict';\n${chunks.join('\n\n')}\n})();`;
 }
 
-// Las fuentes del tema van en base64 porque los bocetos abren sin internet.
+// Las fuentes van en base64 porque los bocetos abren sin internet. Se aceptan las de un paquete @fontsource y las de
+// /fonts/ de la web temporal.
 export function fontFace(css) {
-  return css.replace(/url\((['"])@fontsource\/([^'"]+)\1\)/g, (_, quote, file) => {
-    const data = readFileSync(join(HERE, 'node_modules/@fontsource', file)).toString('base64');
-    return `url(data:font/woff2;base64,${data})`;
+  return css.replace(/url\((['"])(@fontsource\/|\/fonts\/)([^'"]+)\1\)/g, (_, quote, origin, file) => {
+    const path = origin === '/fonts/' ? join(PUBLIC, 'fonts', file) : join(HERE, 'node_modules/@fontsource', file);
+    return `url(data:font/woff2;base64,${readFileSync(path).toString('base64')})`;
   });
 }
 
-// El tema cambia la tipografía, así que las fuentes de tokens.css no se incluyen.
+// Un diseño con fonts.css propio no usa las fuentes de tokens.css de la web temporal.
 export function withoutFontFaces(css) {
   return css.replace(/@font-face\s*\{[^}]*\}\s*/g, '');
 }
@@ -85,35 +86,66 @@ function svgDataUri(path) {
   return `data:image/svg+xml;base64,${readFileSync(path).toString('base64')}`;
 }
 
-export function build() {
+export const DESIGNS = JSON.parse(readFileSync(join(HERE, 'src/designs/designs.json'), 'utf8'));
+
+// Orden de las capas de estilo de un diseño. Las pantallas y los controles son los mismos para todos; lo que cambia es
+// lo que está en src/designs/<diseño>/: fuentes, tokens y marco. Sin fonts.css, el diseño usa las fuentes de la web
+// temporal, que ya vienen en su tokens.css.
+export function styleLayers(id, hasFile = existsSync) {
+  const design = (file) => join(HERE, 'src/designs', id, file);
+  const fonts = hasFile(design('fonts.css'))
+    ? [
+        { path: join(PUBLIC, 'css/tokens.css'), transform: withoutFontFaces },
+        { path: design('fonts.css'), transform: fontFace },
+      ]
+    : [{ path: join(PUBLIC, 'css/tokens.css'), transform: fontFace }];
+  return [
+    ...fonts,
+    { path: join(HERE, 'src/styles/tokens.css') },
+    { path: design('tokens.css') },
+    { path: join(PUBLIC, 'css/app.css') },
+    { path: join(HERE, 'src/styles/frame.css') },
+    { path: join(HERE, 'src/styles/screens.css') },
+    { path: join(HERE, 'src/styles/home.css') },
+    { path: design('frame.css') },
+  ];
+}
+
+export function build(id) {
+  const design = DESIGNS.find((d) => d.id === id);
+  if (!design) throw new Error(`No existe el diseño ${id}.`);
   const logo = svgDataUri(join(PUBLIC, 'img/logo.svg'));
   const js = bundle(join(HERE, 'src/main.js')).replaceAll("'/img/logo.svg'", `'${logo}'`);
-  const css = [
-    withoutFontFaces(readFileSync(join(PUBLIC, 'css/tokens.css'), 'utf8')),
-    fontFace(readFileSync(join(HERE, 'src/theme.css'), 'utf8')),
-    readFileSync(join(PUBLIC, 'css/app.css'), 'utf8'),
-    readFileSync(join(HERE, 'src/bocetos.css'), 'utf8'),
-  ].join('\n');
+  const css = styleLayers(id)
+    .map(({ path, transform = (text) => text }) => transform(readFileSync(path, 'utf8')))
+    .join('\n');
   const template = readFileSync(join(HERE, 'src/index.html'), 'utf8');
   if (js.includes('</script')) throw new Error('El código no puede contener </script.');
   return template
+    .replace('DESIGN_ID', () => design.id)
+    .replace('DESIGN_NAME', () => design.name)
     .replace('/* ESTILOS */', () => css)
     .replace('/* CODIGO */', () => js)
     .replace('FAVICON', () => svgDataUri(join(PUBLIC, 'favicon.svg')));
 }
 
-// Sin argumentos escribe bocetos.html. Con --check solo comprueba que el archivo guardado coincide con las fuentes (lo usa el CI).
+// Sin argumentos escribe un HTML por diseño en designs/. Con --check solo comprueba que los archivos guardados coinciden
+// con las fuentes (lo usa el CI).
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const out = join(HERE, 'bocetos.html');
-  const html = build();
-  if (process.argv.includes('--check')) {
-    if (readFileSync(out, 'utf8') !== html) {
-      console.error('bocetos.html no coincide con las fuentes. Ejecutar npm run build y guardar el resultado.');
-      process.exit(1);
+  const check = process.argv.includes('--check');
+  let stale = false;
+  mkdirSync(join(HERE, 'designs'), { recursive: true });
+  for (const design of DESIGNS) {
+    const out = join(HERE, 'designs', design.file);
+    const html = build(design.id);
+    if (!check) {
+      writeFileSync(out, html);
+      console.log(`Listo: ${relative(process.cwd(), out)}`);
+    } else if (!existsSync(out) || readFileSync(out, 'utf8') !== html) {
+      console.error(`${design.file} no coincide con las fuentes. Ejecutar npm run build y guardar el resultado.`);
+      stale = true;
     }
-    console.log('bocetos.html coincide con las fuentes.');
-  } else {
-    writeFileSync(out, html);
-    console.log(`Listo: ${relative(process.cwd(), out)}`);
   }
+  if (stale) process.exit(1);
+  if (check) console.log('Los bocetos coinciden con las fuentes.');
 }

@@ -3,8 +3,8 @@
 
 export const ROLES = ['cashier', 'admin', 'superadmin'];
 
-// El administrador registra y ajusta en cualquier sucursal, agrega categorías y unidades y ve los reportes;
-// el superadmin además administra usuarios y ajustes, y es el único que ve la auditoría.
+// El administrador registra y ajusta en cualquier sucursal, agrega categorías y unidades, ve los reportes y los diseños
+// propuestos para la app final; el superadmin además administra usuarios y ajustes, y es el único que ve la auditoría.
 const RULES = {
   'inventory.view': ['cashier', 'admin', 'superadmin'],
   'inventory.entry': ['cashier', 'admin', 'superadmin'],
@@ -19,6 +19,7 @@ const RULES = {
   'settings.manage': ['superadmin'],
   'audit.view': ['superadmin'],
   'branches.all': ['admin', 'superadmin'],
+  'designs.view': ['admin', 'superadmin'],
 };
 
 export function can(user, permission) {

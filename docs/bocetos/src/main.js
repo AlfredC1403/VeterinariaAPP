@@ -8,7 +8,7 @@ import { initialTheme } from './theme.js';
 import { settings, users } from './data.js';
 import { store } from './store.js';
 import { openScreenHelp, renderHelpIndex } from './help.js';
-import { renderHome } from './screens/home.js';
+import { renderHome, attentionCount } from './screens/home.js';
 import { renderSell, renderSales } from './screens/sell.js';
 import { renderInventory, renderItem } from './screens/inventory.js';
 import { renderEntry } from './screens/entry.js';
@@ -21,18 +21,19 @@ import { renderSettings, renderUsers } from './screens/admin.js';
 const DRAWER_QUERY = '(max-width: 79.9375rem)';
 const ROLE_LABELS = { cajero: 'Cajero', administrador: 'Administrador' };
 
+// El menú va en grupos; Ayuda queda abajo, junto al usuario.
 const NAV = [
-  { key: 'inicio', href: '#/inicio', icon: 'home', label: 'Inicio' },
-  { key: 'vender', href: '#/vender', icon: 'sell', label: 'Vender' },
-  { key: 'inventario', href: '#/inventario', icon: 'inventory', label: 'Inventario' },
-  { key: 'entrada', href: '#/entrada', icon: 'entry', label: 'Entrada de mercadería' },
-  { key: 'servicios', href: '#/servicios', icon: 'services', label: 'Servicios' },
-  { key: 'clientes', href: '#/clientes', icon: 'customers', label: 'Clientes con crédito' },
-  { key: 'caja', href: '#/caja', icon: 'cash', label: 'Caja' },
-  { key: 'reportes', href: '#/reportes', icon: 'reports', label: 'Reportes' },
-  { key: 'usuarios', href: '#/usuarios', icon: 'users', label: 'Usuarios', admin: true },
-  { key: 'configuracion', href: '#/configuracion', icon: 'settings', label: 'Configuración', admin: true },
-  { key: 'ayuda', href: '#/ayuda', icon: 'help', label: 'Ayuda' },
+  { key: 'inicio', group: 'General', href: '#/inicio', icon: 'home', label: 'Inicio' },
+  { key: 'vender', group: 'General', href: '#/vender', icon: 'sell', label: 'Vender' },
+  { key: 'inventario', group: 'Inventario', href: '#/inventario', icon: 'inventory', label: 'Inventario', badge: true },
+  { key: 'entrada', group: 'Inventario', href: '#/entrada', icon: 'entry', label: 'Entrada de mercadería' },
+  { key: 'servicios', group: 'Inventario', href: '#/servicios', icon: 'services', label: 'Servicios' },
+  { key: 'caja', group: 'Finanzas', href: '#/caja', icon: 'cash', label: 'Caja' },
+  { key: 'clientes', group: 'Finanzas', href: '#/clientes', icon: 'customers', label: 'Clientes con crédito' },
+  { key: 'reportes', group: 'Finanzas', href: '#/reportes', icon: 'reports', label: 'Reportes' },
+  { key: 'usuarios', group: 'Administración', href: '#/usuarios', icon: 'users', label: 'Usuarios', admin: true },
+  { key: 'configuracion', group: 'Administración', href: '#/configuracion', icon: 'settings', label: 'Configuración', admin: true },
+  { key: 'ayuda', foot: true, href: '#/ayuda', icon: 'help', label: 'Ayuda' },
 ];
 
 const ROUTES = [
@@ -53,6 +54,7 @@ const ROUTES = [
 ];
 
 const THEME_KEY = 'bocetos-tema';
+const SIDE_KEY = 'bocetos-menu';
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 
 const app = document.getElementById('app');
@@ -94,12 +96,54 @@ function themeToggle() {
       type: 'button',
       class: 'btn theme-toggle',
       'aria-label': 'Modo oscuro',
+      title: 'Modo oscuro',
       'aria-pressed': String(document.documentElement.dataset.theme === 'dark'),
       onclick: toggleTheme,
     },
     icon('moon'),
     h('span', { class: 'btn-label' }, 'Modo oscuro'),
   );
+}
+
+// El menú contraído (solo íconos) también se recuerda en este navegador.
+function savedSide() {
+  try {
+    return localStorage.getItem(SIDE_KEY) === 'mini' ? 'mini' : 'full';
+  } catch {
+    return 'full';
+  }
+}
+let sideMode = savedSide();
+
+// Íconos de trazo para el marco; el resto de los íconos de la app son los de siempre.
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const LINE_ICONS = {
+  bell: [
+    ['path', { d: 'M6 17v-6a6 6 0 0 1 12 0v6l1.6 2.2H4.4z' }],
+    ['path', { d: 'M10 21.5h4' }],
+  ],
+  panel: [
+    ['rect', { x: 3.5, y: 4.5, width: 17, height: 15, rx: 3 }],
+    ['path', { d: 'M9.5 4.5v15' }],
+  ],
+  plus: [['path', { d: 'M12 5v14M5 12h14' }]],
+};
+function lineIcon(name) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', 'icon icon-line');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  for (const [tag, attrs] of LINE_ICONS[name]) {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, String(value));
+    svg.append(el);
+  }
+  return svg;
 }
 
 function roleSwitch() {
@@ -132,14 +176,35 @@ function roleSwitch() {
   );
 }
 
+// Productos que piden atención: el número va en el menú y en la campana, y se pone al día en cada pantalla.
+function updateAttention() {
+  const n = attentionCount();
+  const badge = app.querySelector('.nav-badge');
+  if (badge) {
+    badge.replaceChildren(
+      ...(n
+        ? [String(n), h('span', { class: 'visually-hidden' }, n === 1 ? ' producto requiere atención' : ' productos requieren atención')]
+        : []),
+    );
+  }
+  const bell = app.querySelector('.bell');
+  if (bell) {
+    bell.setAttribute(
+      'aria-label',
+      n ? `Alertas: ${n} ${n === 1 ? 'producto requiere' : 'productos requieren'} atención` : 'Alertas: ningún producto requiere atención',
+    );
+    bell.querySelector('.bell-dot')?.toggleAttribute('hidden', !n);
+  }
+}
+
 function renderShell() {
   const userName = users[store.role];
   main = h('main', { id: 'main', tabindex: '-1' });
   const menuButton = h(
     'button',
-    { type: 'button', class: 'icon-button menu-button', 'aria-controls': 'sidebar', 'aria-expanded': 'false' },
+    { type: 'button', class: 'icon-button menu-button', 'aria-controls': 'sidebar', 'aria-expanded': 'false', 'aria-label': 'Menú' },
     icon('menu'),
-    'Menú',
+    h('span', { class: 'menu-text' }, 'Menú'),
   );
   const closeButton = h(
     'button',
@@ -148,20 +213,90 @@ function renderShell() {
     h('span', { class: 'visually-hidden' }, 'Cerrar menú'),
   );
   const closeDrawer = () => drawer?.hide();
+
+  const navLink = (item) =>
+    h(
+      'a',
+      { href: item.href, title: item.label, dataset: { nav: item.key }, onclick: closeDrawer },
+      icon(item.icon),
+      h('span', { class: 'nav-label' }, item.label),
+      item.badge ? h('span', { class: 'nav-badge' }) : null,
+    );
+  const groups = [];
+  for (const item of NAV.filter((i) => !i.foot && (!i.admin || store.role === 'administrador'))) {
+    let group = groups.find((g) => g.name === item.group);
+    if (!group) groups.push((group = { name: item.group, items: [] }));
+    group.items.push(item);
+  }
+
   const sidebar = h(
     'div',
     { class: 'sidebar', id: 'sidebar' },
-    h('div', { class: 'sidebar-brand' }, closeButton, h('a', { href: '#/inicio', class: 'brand-link', onclick: closeDrawer }, brandMark())),
+    h(
+      'div',
+      { class: 'sidebar-brand' },
+      closeButton,
+      h(
+        'a',
+        { href: '#/inicio', class: 'brand-link', onclick: closeDrawer },
+        brandMark(),
+        // Nombre junto al logo: cada diseño decide si se ve (--brand-text-display). El alt del logo ya dice el nombre.
+        h(
+          'span',
+          { class: 'brand-text' },
+          h('span', { class: 'brand-title', 'aria-hidden': 'true' }, 'Veterinaria Castro'),
+          h('span', { class: 'brand-sub' }, 'Clínica & Farmacia'),
+        ),
+      ),
+    ),
     h(
       'nav',
       { class: 'nav', 'aria-label': 'Secciones' },
-      NAV.filter((item) => !item.admin || store.role === 'administrador').map((item) =>
-        h('a', { href: item.href, dataset: { nav: item.key }, onclick: closeDrawer }, icon(item.icon), h('span', {}, item.label)),
+      groups.flatMap((g) => [h('p', { class: 'nav-group' }, h('span', { class: 'nav-group-text' }, g.name)), ...g.items.map(navLink)]),
+    ),
+    h(
+      'div',
+      { class: 'sidebar-foot' },
+      h('nav', { class: 'nav', 'aria-label': 'Ayuda' }, NAV.filter((i) => i.foot).map(navLink)),
+      h(
+        'div',
+        { class: 'user-card' },
+        h('span', { class: 'avatar', 'aria-hidden': 'true' }, initials(userName)),
+        h(
+          'span',
+          { class: 'user-meta' },
+          h('span', { class: 'user-name' }, userName),
+          h('span', { class: 'user-role' }, ROLE_LABELS[store.role]),
+        ),
       ),
     ),
-    h('div', { class: 'sidebar-foot' }, h('p', { class: 'sidebar-user' }, `${userName} · ${ROLE_LABELS[store.role]}`)),
   );
   const overlay = h('div', { class: 'drawer-overlay', hidden: true });
+
+  const shell = h('div', { class: 'shell', dataset: { side: sideMode } });
+  const collapseButton = h(
+    'button',
+    { type: 'button', class: 'icon-button collapse-button', 'aria-controls': 'sidebar' },
+    lineIcon('panel'),
+  );
+  const syncCollapse = () => {
+    const expanded = sideMode !== 'mini';
+    collapseButton.setAttribute('aria-expanded', String(expanded));
+    collapseButton.setAttribute('aria-label', expanded ? 'Contraer el menú' : 'Expandir el menú');
+    collapseButton.setAttribute('title', expanded ? 'Contraer el menú' : 'Expandir el menú');
+    shell.dataset.side = sideMode;
+  };
+  collapseButton.addEventListener('click', () => {
+    sideMode = sideMode === 'mini' ? 'full' : 'mini';
+    try {
+      localStorage.setItem(SIDE_KEY, sideMode);
+    } catch {
+      // La elección queda en sideMode.
+    }
+    syncCollapse();
+  });
+  syncCollapse();
+
   const workspace = h(
     'div',
     { class: 'workspace' },
@@ -169,10 +304,11 @@ function renderShell() {
       'header',
       { class: 'topbar' },
       menuButton,
+      collapseButton,
       h(
         'div',
         { class: 'topbar-branch' },
-        h('span', { class: 'topbar-label', 'aria-hidden': 'true' }, icon('branch'), 'Sucursal'),
+        h('span', { class: 'topbar-label', 'aria-hidden': 'true' }, icon('branch')),
         h('span', { class: 'visually-hidden' }, 'Sucursal:'),
         h('span', { class: 'branch-name' }, settings.branch),
       ),
@@ -180,11 +316,18 @@ function renderShell() {
         'div',
         { class: 'topbar-tools' },
         h(
+          'a',
+          { class: 'icon-button bell', href: '#/inventario', 'aria-label': 'Alertas', title: 'Alertas de inventario' },
+          lineIcon('bell'),
+          h('span', { class: 'bell-dot', 'aria-hidden': 'true' }),
+        ),
+        h(
           'button',
           {
             type: 'button',
             class: 'btn help-button',
             'aria-label': 'Ayuda',
+            title: 'Ayuda de esta pantalla',
             onclick: () => openScreenHelp(currentRoute?.help ?? 'indice'),
           },
           icon('help'),
@@ -192,15 +335,10 @@ function renderShell() {
         ),
         themeToggle(),
         h(
-          'div',
-          { class: 'user-card' },
-          h('span', { class: 'avatar', 'aria-hidden': 'true' }, initials(userName)),
-          h(
-            'span',
-            { class: 'user-meta' },
-            h('span', { class: 'user-name' }, userName),
-            h('span', { class: 'user-role' }, ROLE_LABELS[store.role]),
-          ),
+          'a',
+          { class: 'btn btn-primary new-sale', href: '#/vender', 'aria-label': 'Nueva venta' },
+          lineIcon('plus'),
+          h('span', { class: 'new-sale-text' }, 'Nueva venta'),
         ),
       ),
     ),
@@ -209,7 +347,8 @@ function renderShell() {
   );
   const skip = h('a', { class: 'skip-link', href: '#main', onclick: (event) => (event.preventDefault(), main.focus()) }, 'Ir al contenido');
   drawer?.destroy?.();
-  app.replaceChildren(skip, h('div', { class: 'shell' }, sidebar, overlay, workspace));
+  shell.append(sidebar, overlay, workspace);
+  app.replaceChildren(skip, shell);
   drawer = createDrawer({ panel: sidebar, toggle: menuButton, overlay, background: workspace, query: DRAWER_QUERY });
 }
 
@@ -236,6 +375,7 @@ function route() {
   const refresh = () => route();
   const result = match.r.render(main, { params: match.params, refresh });
   if (typeof result === 'function') cleanup = result;
+  updateAttention();
   window.scrollTo(0, 0);
 }
 

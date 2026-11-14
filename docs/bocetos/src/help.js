@@ -8,16 +8,20 @@ export const PAGES = {
   inicio: {
     title: 'Inicio',
     purpose:
-      'Muestra lo vendido hoy, el efectivo que debería haber en la caja, lo que deben los clientes con crédito, y los productos vencidos, por vencer y por acabarse.',
+      'Muestra lo del día y lo que requiere atención: lo vendido hoy, el efectivo que debería haber en la caja, lo que deben los clientes con crédito, los productos vencidos, por vencer y por acabarse, y las ventas de los últimos días.',
     steps: [
       'Leer Vendido hoy: el monto ya resta las ventas anuladas y las devoluciones del día.',
       'Tocar Vendido hoy, Efectivo en caja o Por cobrar a clientes para ir a Ventas registradas, Caja o Clientes con crédito.',
-      'Tocar una alerta para ver en Inventario solo esos productos.',
-      'Usar Vender o Registrar mercadería para ir directo a esas tareas.',
+      'En Requiere atención, tocar una alerta para ver en Inventario solo esos productos: lotes vencidos, que vencen pronto o que se están acabando.',
+      'Estado de los lotes muestra en un medidor qué parte de los lotes con fecha de vencimiento sigue vigente, con la cantidad de cada estado debajo.',
+      'Por acabarse compara con una barra la existencia de cada producto con la cantidad mínima de la sucursal.',
+      'Ventas recientes y Clientes con saldo muestran las últimas ventas y quién debe más; Ver todas y Ver clientes llevan a la lista completa.',
+      'Ventas por día muestra en barras lo vendido en cada uno de los últimos días, sin anuladas ni devoluciones.',
+      'Usar Registrar mercadería para ir directo a la entrada de mercadería.',
     ],
     fields: [],
     messages: [],
-    capture: 'Inicio con el resumen del día, la caja abierta y alertas de vencimiento',
+    capture: 'Inicio con el resumen del día, la caja abierta, alertas de vencimiento y ventas por día',
   },
   vender: {
     title: 'Vender',
@@ -287,6 +291,27 @@ export function renderHelpIndex(container) {
         GUIDES.map((g) => h('li', {}, g)),
       ),
     ),
+    h(
+      'section',
+      { class: 'panel stack' },
+      h('h2', {}, 'Menú y encabezado'),
+      h(
+        'p',
+        {},
+        'El menú de la izquierda va por grupos: General, Inventario, Finanzas y, para el administrador, Administración. Al pie del menú están Ayuda y el usuario que entró, con su puesto. Junto a Inventario, un número dice cuántos productos requieren atención.',
+      ),
+      h(
+        'p',
+        {},
+        'En pantallas anchas, el botón de la izquierda del encabezado contrae el menú para dejar solo los íconos, y al tocarlo otra vez lo expande. En el celular y la tableta, el menú se abre con el botón Menú.',
+      ),
+      h(
+        'p',
+        {},
+        'Arriba a la derecha están la campana, que lleva a Inventario y muestra un punto rojo si algún producto requiere atención, Ayuda, Modo oscuro y Nueva venta, que abre la pantalla de venta desde cualquier lado.',
+      ),
+      h('p', { class: 'capture-mark' }, '[Captura pendiente: menú por grupos y encabezado con la campana y Nueva venta]'),
+    ),
     h('section', { class: 'panel stack' }, h('h2', {}, 'Atajos de teclado de la venta'), shortcutList({ class: 'shortcuts' })),
     h(
       'section',
@@ -305,7 +330,12 @@ export function renderHelpIndex(container) {
       h(
         'p',
         {},
-        'El botón Modo oscuro, arriba a la derecha, pone la pantalla en colores oscuros, y al tocarlo otra vez vuelve a los claros. La computadora recuerda la elección. Sin elección, la app usa los colores del sistema. En el celular, Ayuda y Modo oscuro se ven solo con su ícono.',
+        'El botón Modo oscuro, arriba a la derecha, pone la pantalla en colores oscuros, y al tocarlo otra vez vuelve a los claros. La computadora recuerda la elección, igual que el menú contraído. Sin elección, la app usa los colores del sistema. En el celular, Ayuda, Modo oscuro y Nueva venta se ven solo con su ícono.',
+      ),
+      h(
+        'p',
+        {},
+        'En este boceto, visto dentro de la sección Diseños de la web temporal, el modo oscuro y el menú contraído duran hasta recargar la página.',
       ),
     ),
   );

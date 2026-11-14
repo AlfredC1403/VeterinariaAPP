@@ -237,7 +237,7 @@ Incluye:
 - Proyecto Electron en `app-escritorio/`, lint y formato (RD-39), CI en Linux para unitarias e integración y en Windows para punta a punta.
 - Base SQLite (WAL, `synchronous=FULL`) en la carpeta de datos, separada de la carpeta del programa, con migraciones versionadas.
 - Todo local: fuente Source Sans 3, logo, iconos e imágenes empaquetados. Política de seguridad del contenido que impide cargar cualquier recurso de internet.
-- Tokens de diseño en un solo archivo (RD-15), tomados del tema de los bocetos (`docs/bocetos/src/theme.css`), que reemplaza el estilo de la web temporal a pedido de Moises: tipografía, colores claros y oscuros, y medidas.
+- Tokens de diseño en un solo archivo (RD-15), tomados del diseño elegido de los bocetos (`docs/bocetos/src/styles/tokens.css` y `docs/bocetos/src/designs/<id>/`, pasos en [`bocetos/aplicar-diseno.md`](bocetos/aplicar-diseno.md)), que reemplaza el estilo de la web temporal a pedido de Moises: tipografía, colores claros y oscuros, y medidas.
 - Librería de componentes propios con uso por teclado (RD-20, RD-21): select, combobox, menú, selector de fecha, checkbox, radio, interruptor, tooltip, aviso breve, modal en tres tamaños con sus reglas de cierre (RD-16, RD-17), paginación 10/25/50 con encabezado fijo (RD-18, RD-19), barras de desplazamiento con los colores de la app. Se portan de `inventario-temporal/public/js/ui/` donde ya existen.
 - Estados de pantalla: cargando, vacío con acción, error con qué hacer (RD-23). El estado "sin conexión" no aplica: la app no depende de internet.
 - Funciones únicas de formato: moneda `L 1,250.00`, fecha `aaaa-mm-dd`, hora, peso y cantidad (RD-25).

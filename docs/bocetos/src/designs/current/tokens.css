@@ -1,0 +1,74 @@
+/* Diseño actual: el de la web temporal. En claro usa tal cual inventario-temporal/public/css/tokens.css y los valores
+   por omisión de src/styles/tokens.css; aquí solo va el modo oscuro, que la web temporal todavía no tiene.
+   Para pasar este diseño a la app no hay que cambiar nada en claro; el oscuro se copia de este archivo. */
+
+/* Oscuro: fondos casi negros con un poco de calor y el menú en un rojo vino oscuro, para que la columna roja siga
+   siendo la seña del diseño. El rojo que se lee como texto y en los botones es un salmón claro, con texto oscuro encima:
+   un rojo oscuro no se leería sobre fondo negro. Contraste medido con la fórmula WCAG 2.x. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Menú: crema 12.6:1 y crema apagado 9.2:1 sobre el vino. */
+  --color-brand: #4a1612;
+  --color-brand-light: #6b231d;
+  --color-on-brand: #fdfbf7;
+  --color-on-brand-muted: #e6d1cc;
+
+  /* Botones, títulos y lo seleccionado: salmón 7.4:1 sobre las superficies; su texto oscuro 8.9:1. */
+  --color-primary: #f0897c;
+  --color-primary-hover: #f4a196;
+  --color-primary-soft: #3a1f1b;
+  --color-on-primary: #1a0c0a;
+  --color-brand-soft: #3a1f1b;
+  /* El vino del menú no se lee como texto sobre negro (1.2:1): los textos en rojo de la marca pasan al salmón. */
+  --color-brand-text: var(--color-primary);
+  --color-accent: #e6a356;
+  --color-on-accent: #3d2100;
+
+  /* Texto 14.1:1 y secundario 7.0:1 sobre las superficies. */
+  --color-ink: #ece6e0;
+  --color-ink-muted: #ada299;
+  --color-paper: #141210;
+  --color-surface: #1c1917;
+  --color-surface-sunken: #25211e;
+  --color-row-hover: #231f1c;
+  --color-border: #332d29;
+  /* Borde de los campos: 3.6:1 sobre las superficies. */
+  --color-border-strong: #7a6f67;
+  --color-focus: #ece6e0;
+  --color-logo-tile: #f5f3f0;
+
+  --color-danger: #ff8f80;
+  --color-danger-hover: #ffaa9e;
+  --color-danger-soft: #3d1c18;
+  --color-warning: #f0b45a;
+  --color-warning-soft: #36280f;
+  --color-success: #7fcf98;
+  --color-success-soft: #15301f;
+  --color-neutral-soft: #2b2522;
+
+  --color-chart-bar: var(--color-primary);
+  --color-chart-bar-active: var(--color-primary-hover);
+  --color-overlay: rgb(0 0 0 / 60%);
+  --color-scrollbar: #4a423c;
+  --color-scrollbar-track: var(--color-paper);
+  /* Las huellas del fondo no se ven sobre negro: en oscuro el fondo va liso. */
+  --pattern-paw: none;
+  --hatch: repeating-linear-gradient(135deg, rgb(255 255 255 / 6%) 0 2px, transparent 2px 7px);
+
+  --stat-hero-from: #6b231d;
+  --stat-hero-to: #4a1612;
+  --stat-hero-ink: #fdfbf7;
+  --stat-hero-muted: #e6d1cc;
+  --chart-bar-from: var(--color-primary-hover);
+  --chart-bar-to: var(--color-primary);
+  --toast-bg: var(--color-ink);
+  --toast-ink: var(--color-paper);
+  --toast-error-bg: #ffb3aa;
+  --avatar-bg: var(--color-primary);
+  --avatar-ink: var(--color-on-primary);
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 35%);
+  --shadow-raised: 0 12px 32px rgb(0 0 0 / 55%);
+  --shadow-sidebar: 4px 0 24px rgb(0 0 0 / 55%);
+}

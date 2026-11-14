@@ -33,6 +33,7 @@ import { renderOperations } from './views/operations.js';
 import { renderAdmin } from './views/admin.js';
 import { renderReports } from './views/reports.js';
 import { renderHelp } from './views/help.js';
+import { renderDesigns } from './views/designs.js';
 import { openEntryModal, openOutputModal } from './views/forms.js';
 
 const app = document.getElementById('app');
@@ -63,6 +64,7 @@ const ROUTES = [
   { pattern: /^#\/movimientos$/, nav: 'movimientos', render: renderOperations },
   { pattern: /^#\/reportes(?:\/(\w+))?$/, nav: 'reportes', keys: ['tab'], permission: 'reports.view', render: renderReports },
   { pattern: /^#\/admin(?:\/(\w+))?$/, nav: 'admin', keys: ['tab'], permission: 'catalog.manage', render: renderAdmin },
+  { pattern: /^#\/disenos(?:\/(\w+))?$/, nav: 'disenos', keys: ['tab'], permission: 'designs.view', render: renderDesigns },
   { pattern: /^#\/ayuda$/, nav: 'ayuda', render: renderHelp },
 ];
 
@@ -73,6 +75,7 @@ function navItems() {
     { key: 'movimientos', href: '#/movimientos', label: 'Movimientos', icon: 'operations' },
     can('reports.view') ? { key: 'reportes', href: '#/reportes', label: 'Reportes', icon: 'reports' } : null,
     can('catalog.manage') ? { key: 'admin', href: '#/admin', label: 'Administración', icon: 'admin' } : null,
+    can('designs.view') ? { key: 'disenos', href: '#/disenos', label: 'Diseños', icon: 'designs' } : null,
     { key: 'ayuda', href: '#/ayuda', label: 'Ayuda', icon: 'help' },
   ].filter(Boolean);
 }

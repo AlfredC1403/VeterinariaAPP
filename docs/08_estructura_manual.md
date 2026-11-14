@@ -1,6 +1,6 @@
 # Estructura del manual
 
-Cómo se organiza el manual de la aplicación (propuesta, punto 2.9). Lo define la Fase 0 del plan ([`06_plan_fases.md`](06_plan_fases.md)); los bocetos ([`bocetos/bocetos.html`](bocetos/bocetos.html)) ya lo muestran con el botón Ayuda y la sección Ayuda.
+Cómo se organiza el manual de la aplicación (propuesta, punto 2.9). Lo define la Fase 0 del plan ([`06_plan_fases.md`](06_plan_fases.md)); los bocetos ([`bocetos/designs/`](bocetos/designs/)) ya lo muestran con el botón Ayuda y la sección Ayuda.
 
 ## Partes
 

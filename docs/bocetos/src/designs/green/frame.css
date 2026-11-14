@@ -1,0 +1,449 @@
+/* Diseño Verde: menú, encabezado y contenido como tarjetas redondeadas sobre fondo gris verdoso. Colores y medidas
+   salen de tokens.css de este diseño (RD-15); aquí solo va lo que app.css no toma de un token. */
+
+/* Menú: tarjeta clara con el logo en su placa; el verde queda para lo seleccionado. */
+.sidebar {
+  border: 0;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-card);
+  padding-bottom: var(--space-3);
+  scrollbar-color: var(--color-scrollbar) var(--color-surface);
+}
+.sidebar :focus-visible {
+  outline-color: var(--color-focus);
+}
+.sidebar-brand {
+  align-items: stretch;
+  padding: var(--space-5) var(--space-4) var(--space-2);
+  border: 0;
+}
+.sidebar-brand .brand {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: var(--logo-tile-height);
+  padding: var(--space-2);
+  background: var(--color-logo-tile);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+.brand-logo {
+  width: auto;
+  max-width: var(--logo-max-width);
+  max-height: var(--logo-max-height);
+  margin: auto;
+}
+.nav {
+  gap: var(--gap-hairline);
+  padding: 0 var(--space-3) var(--space-1);
+}
+.nav-group {
+  padding: var(--space-4) var(--space-3) var(--space-2);
+  color: var(--color-ink-muted);
+}
+.nav a {
+  gap: var(--space-3);
+  min-height: var(--control-height);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-sm);
+}
+.nav a:hover {
+  background: var(--color-surface-sunken);
+  color: var(--color-ink);
+}
+/* La pantalla actual: fondo verde suave, texto verde y una raya a la izquierda que no depende del color. */
+.nav a[aria-current='page'] {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-weight: var(--font-weight-bold);
+  box-shadow: none;
+}
+.nav a[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  left: calc(-1 * var(--gap-hairline));
+  top: var(--space-3);
+  bottom: var(--space-3);
+  width: var(--nav-indicator-width);
+  border-radius: var(--nav-indicator-radius);
+  background: currentColor;
+}
+.nav-badge {
+  padding: var(--border-width) var(--space-2);
+}
+.sidebar-foot {
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3) 0;
+  border: 0;
+}
+.sidebar-foot .user-card {
+  padding: var(--space-3);
+  gap: var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-panel);
+}
+.user-meta {
+  line-height: var(--line-height-compact);
+}
+.user-name {
+  font-size: var(--font-size-sm);
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+.user-role {
+  font-size: var(--font-size-xs);
+}
+
+/* Encabezado: tarjeta con la sucursal en una placa y botones cuadrados del mismo alto. */
+.topbar {
+  top: 0;
+  gap: var(--space-3);
+  min-height: var(--topbar-height);
+  padding: var(--space-3);
+  border: 0;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+.topbar-branch {
+  flex: 0 1 auto;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--topbar-control);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-panel);
+}
+.topbar-label {
+  color: var(--color-ink-muted);
+}
+.branch-name {
+  color: var(--color-ink);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+.topbar-tools {
+  gap: var(--space-3);
+}
+.topbar-tools .btn {
+  min-height: var(--control-height-sm);
+  padding: 0 var(--space-3);
+}
+.topbar .icon-button,
+.topbar-tools .btn.help-button,
+.topbar-tools .btn.theme-toggle {
+  position: relative;
+  width: var(--topbar-control);
+  min-height: var(--topbar-control);
+  height: var(--topbar-control);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--color-panel);
+  color: var(--color-ink);
+  box-shadow: none;
+}
+.topbar .icon-button:hover,
+.topbar-tools .btn.help-button:hover,
+.topbar-tools .btn.theme-toggle:hover {
+  background: var(--color-brand-soft);
+}
+.topbar-tools .btn.theme-toggle[aria-pressed='true'] {
+  background: var(--color-brand-soft);
+  color: var(--color-brand);
+}
+.topbar-tools .btn-label {
+  display: none;
+}
+.bell-dot {
+  top: var(--space-3);
+  right: var(--space-3);
+  border: var(--border-width-strong) solid var(--color-panel);
+}
+
+.sketch-bar {
+  padding: var(--space-2) var(--space-4);
+  border: var(--border-width) dashed var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.shell {
+  background: none;
+}
+.workspace {
+  gap: var(--space-4);
+}
+main {
+  flex: 1;
+  max-width: none;
+  margin: 0;
+  padding: var(--space-5);
+  border-radius: var(--radius-xl);
+  background: var(--color-panel);
+}
+.icon-button {
+  border-radius: var(--radius-md);
+}
+
+@media (min-width: 80rem) {
+  .sidebar {
+    top: var(--shell-gap);
+    height: calc(100dvh - 2 * var(--shell-gap));
+    border-radius: var(--radius-xl);
+  }
+  .topbar {
+    top: var(--shell-gap);
+  }
+  .toasts {
+    left: calc(var(--sidebar-width) + 2 * var(--shell-gap));
+  }
+
+  /* Menú contraído: el logo se achica y los grupos se separan con una raya. */
+  .shell[data-side='mini'] .sidebar-brand {
+    padding-inline: var(--space-3);
+  }
+  .shell[data-side='mini'] .sidebar-brand .brand {
+    height: var(--logo-tile-height-mini);
+  }
+  .shell[data-side='mini'] .brand-logo {
+    max-height: var(--logo-max-height-mini);
+  }
+  .shell[data-side='mini'] .nav {
+    padding-inline: var(--space-2);
+  }
+  .shell[data-side='mini'] .nav-group {
+    margin: var(--space-3);
+    background: var(--color-border);
+  }
+  .shell[data-side='mini'] .sidebar-foot {
+    padding-inline: var(--space-2);
+  }
+  .shell[data-side='mini'] .user-card {
+    padding: var(--space-2);
+  }
+}
+@media (max-width: 79.9375rem) {
+  .shell {
+    --shell-gap: var(--space-3);
+  }
+  .sidebar {
+    border-radius: 0 var(--radius-xl) var(--radius-xl) 0;
+  }
+  .topbar {
+    top: var(--shell-gap);
+  }
+}
+@media (max-width: 48rem) {
+  main {
+    padding: var(--space-4);
+    border-radius: var(--radius-lg);
+  }
+  .topbar-branch .topbar-label {
+    display: none;
+  }
+  .new-sale {
+    width: var(--topbar-control);
+  }
+}
+
+/* Encabezado de pantalla y tarjetas */
+.page-head {
+  align-items: flex-end;
+  margin-bottom: var(--space-5);
+}
+.page-head h1 {
+  color: var(--color-ink);
+  font-size: var(--font-size-display);
+  line-height: var(--line-height-display);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: var(--letter-spacing-display);
+}
+.page-head p {
+  margin-top: var(--space-2);
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-md);
+}
+.panel {
+  padding: var(--space-5);
+  border: 0;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+.panel + .panel {
+  margin-top: var(--space-4);
+}
+.panel-head h2,
+.modal-head h2,
+.help h2,
+.help-page h3,
+.chart-title,
+.summary dd {
+  color: var(--color-ink);
+}
+.panel-head h2 {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* Botones y campos: app.css toma el radio de .btn y .btn-small de los tokens; estos no tienen token propio. */
+.btn {
+  border-color: var(--color-line);
+  font-weight: var(--font-weight-semibold);
+}
+.btn:hover {
+  background: var(--color-row-hover);
+}
+.btn-primary {
+  background: linear-gradient(180deg, var(--btn-primary-from), var(--btn-primary-to));
+  border-color: var(--btn-primary-to);
+  color: var(--color-on-primary);
+  box-shadow: var(--btn-primary-shadow);
+}
+.btn-primary:hover {
+  background: var(--color-primary-hover);
+}
+.btn-link {
+  border-radius: var(--radius-sm);
+}
+.input,
+.select-trigger {
+  min-height: var(--topbar-control);
+  border-width: var(--input-border-width);
+  border-radius: var(--radius-md);
+}
+.input:focus,
+.select-trigger:focus-visible {
+  border-color: var(--color-primary);
+}
+.field-label {
+  font-weight: var(--font-weight-semibold);
+  font-size: var(--font-size-sm);
+}
+.select-popup,
+.datepicker-popup {
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-raised);
+}
+
+.chip {
+  min-height: var(--chip-height);
+  padding: var(--gap-hairline) var(--space-3);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+}
+.chip-neutral,
+.chip-none {
+  color: var(--color-ink-muted);
+}
+
+/* Pestañas y selector segmentado: la opción elegida se ve como una tarjeta blanca sobre el gris. */
+.tabs {
+  display: inline-flex;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--color-seg);
+}
+.tabs a {
+  min-height: var(--control-height-sm);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--color-ink-muted);
+  font-weight: var(--font-weight-semibold);
+}
+.tabs a:hover {
+  color: var(--color-ink);
+}
+.tabs a[aria-current='page'] {
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-weight: var(--font-weight-bold);
+  box-shadow: var(--seg-active-shadow);
+}
+.segmented {
+  display: inline-flex;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-md);
+  background: var(--color-seg);
+}
+.segmented .btn {
+  min-height: var(--control-height-sm);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-ink-muted);
+}
+.segmented .btn[aria-pressed='true'] {
+  background: var(--color-surface);
+  color: var(--color-ink);
+  box-shadow: var(--seg-active-shadow);
+}
+
+/* Tablas: encabezado discreto. */
+.table-wrap {
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+}
+thead th {
+  background: var(--color-panel);
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+  border-bottom-color: var(--color-border);
+}
+th,
+td {
+  padding: var(--space-3) var(--space-4);
+}
+td a {
+  color: var(--color-ink);
+}
+
+/* Diálogos y avisos */
+.modal {
+  border-radius: var(--radius-xl);
+}
+.modal-head {
+  padding: var(--space-5) var(--space-5) var(--space-4);
+  border-bottom: 0;
+}
+.modal-head h2 {
+  font-size: var(--font-size-xl);
+  letter-spacing: var(--letter-spacing-tight);
+}
+.modal-body {
+  padding: var(--space-1) var(--space-5) var(--space-5);
+}
+.modal-foot {
+  padding: var(--space-4) var(--space-5);
+  border-top: var(--border-width) solid var(--color-border);
+  border-radius: 0 0 var(--radius-xl) var(--radius-xl);
+  background: var(--color-panel);
+}
+.form-error,
+.form-notice,
+.modal-discard {
+  border-radius: var(--radius-md);
+}
+.ticket {
+  border-radius: var(--radius-sm);
+}
+
+/* El aviso de 31 a 90 días va en ámbar suave: el verde del acento se confundiría con «vigente». */
+.alert-item.has-items.tone-warning .alert-icon {
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+}

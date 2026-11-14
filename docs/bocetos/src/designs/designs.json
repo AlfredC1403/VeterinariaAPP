@@ -1,0 +1,20 @@
+[
+  {
+    "id": "current",
+    "name": "Actual",
+    "file": "bocetos-actual.html",
+    "description": "El de la web temporal: menú rojo, fondo crema con huellas y letra Nunito."
+  },
+  {
+    "id": "terracotta",
+    "name": "Terracota",
+    "file": "bocetos-terracota.html",
+    "description": "Menú blanco con secciones, rojo de la marca solo en lo seleccionado y letras Inter y Plus Jakarta Sans."
+  },
+  {
+    "id": "green",
+    "name": "Verde",
+    "file": "bocetos-verde.html",
+    "description": "Verdes suaves, menú y contenido como tarjetas redondeadas sobre fondo gris verdoso y letra Plus Jakarta Sans."
+  }
+]

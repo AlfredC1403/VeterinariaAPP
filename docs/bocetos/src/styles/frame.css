@@ -1,0 +1,195 @@
+/* Marco de los bocetos encima del de la web temporal (app.css): grupos del menú, contador de alertas, usuario al pie del
+   menú, campana, botón Nueva venta y menú contraído. Aquí va solo la estructura; colores, radios y sombras de cada
+   diseño van en src/designs/<diseño>/frame.css. */
+
+body {
+  font-variant-numeric: tabular-nums;
+}
+h1,
+h2,
+h3 {
+  font-family: var(--font-family-display);
+  letter-spacing: var(--letter-spacing-tight);
+}
+
+.shell {
+  gap: var(--shell-gap);
+  padding: var(--shell-gap);
+}
+
+.brand-text {
+  display: var(--brand-text-display);
+  flex-direction: column;
+  min-width: 0;
+}
+.brand-title {
+  font-family: var(--font-family-display);
+  font-weight: var(--font-weight-black);
+  letter-spacing: var(--letter-spacing-tight);
+}
+.brand-sub {
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--letter-spacing-label);
+  text-transform: uppercase;
+}
+
+.nav {
+  flex: none;
+}
+.nav-group {
+  margin: 0;
+  padding: var(--space-4) var(--space-4) var(--space-1);
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: var(--letter-spacing-label);
+  text-transform: uppercase;
+}
+.nav a {
+  position: relative;
+}
+.nav-label {
+  min-width: 0;
+}
+.nav-badge {
+  margin-left: auto;
+  min-width: var(--nav-badge-min);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+  text-align: center;
+}
+.nav-badge:empty {
+  display: none;
+}
+
+/* Ayuda y el usuario quedan siempre a la vista al pie del menú; si el menú no cabe, se desplaza lo de arriba. */
+.sidebar-foot {
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  background: inherit;
+}
+.sidebar-foot .nav {
+  padding: 0;
+}
+.sidebar .user-meta {
+  display: flex;
+}
+.avatar {
+  background: var(--avatar-bg);
+  color: var(--avatar-ink);
+  font-size: var(--font-size-sm);
+}
+
+.topbar-tools {
+  margin-left: auto;
+}
+.menu-button .menu-text {
+  display: none;
+}
+.menu-button {
+  width: var(--control-height);
+  padding: 0;
+}
+.collapse-button {
+  display: none;
+}
+.bell {
+  position: relative;
+  color: inherit;
+}
+.bell-dot {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  width: var(--bell-dot-size);
+  height: var(--bell-dot-size);
+  border-radius: var(--radius-round);
+  background: var(--st-red);
+}
+.new-sale {
+  gap: var(--space-2);
+}
+.icon-line {
+  stroke-width: var(--icon-line-stroke);
+}
+
+@media (min-width: 80rem) {
+  .collapse-button {
+    display: inline-flex;
+  }
+  .shell[data-side='mini'] {
+    --sidebar-width: var(--sidebar-width-mini);
+  }
+  .shell[data-side='mini'] .nav a {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .shell[data-side='mini'] .nav-label,
+  .shell[data-side='mini'] .nav-badge,
+  .shell[data-side='mini'] .user-meta,
+  .shell[data-side='mini'] .brand-text {
+    display: none;
+  }
+  /* Contraído, el nombre del grupo queda como una raya que separa los grupos. */
+  .shell[data-side='mini'] .nav-group {
+    height: var(--border-width);
+    margin: var(--space-2) var(--space-3);
+    padding: 0;
+    overflow: hidden;
+    font-size: 0;
+    background: currentColor;
+    opacity: 0.4;
+  }
+  .shell[data-side='mini'] .user-card {
+    justify-content: center;
+  }
+}
+/* En el celular los botones del encabezado quedan solo con su ícono; el nombre sigue en su aria-label. */
+@media (max-width: 48rem) {
+  .topbar-tools .btn-label,
+  .new-sale .new-sale-text {
+    display: none;
+  }
+  .topbar-tools .help-button,
+  .topbar-tools .theme-toggle,
+  .new-sale {
+    width: var(--control-height);
+    padding: 0;
+  }
+}
+
+/* Avisos abajo a la izquierda del contenido: las acciones principales van a la derecha y Cajero y Administrador arriba. */
+.toasts {
+  align-items: flex-start;
+}
+.toast {
+  background: var(--toast-bg);
+  color: var(--toast-ink);
+}
+.toast-error {
+  background: var(--toast-error-bg);
+}
+@media (min-width: 80rem) {
+  .toasts {
+    left: calc(var(--sidebar-width) + 2 * var(--shell-gap) + var(--space-6));
+  }
+}
+/* El encabezado queda fijo arriba: un campo que recibe el foco se ve debajo de él, no tapado. */
+html {
+  scroll-padding-top: var(--topbar-scroll-clearance);
+}
+/* En el celular los avisos ocupan el ancho de abajo: al llevar el foco a un campo, este queda por encima de ellos, y al
+   final de la página sobra espacio para que el último botón suba por encima. */
+@media (max-width: 48rem) {
+  html {
+    scroll-padding-bottom: var(--toast-reserve);
+  }
+  main {
+    padding-bottom: var(--toast-reserve);
+  }
+}

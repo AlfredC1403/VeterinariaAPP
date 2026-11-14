@@ -1,0 +1,161 @@
+/* Diseño Verde: verdes suaves y oscuros, fondos blancos y grises muy claros, tarjetas redondeadas y sombras suaves.
+   Cambia los valores de inventario-temporal/public/css/tokens.css y de src/styles/tokens.css. Para pasar este diseño a
+   la app, estos valores reemplazan a los de tokens.css y se agrega frame.css. Contraste medido con la fórmula WCAG 2.x. */
+
+:root {
+  --color-brand: #126b47;
+  --color-brand-light: #0e5037;
+  --color-brand-soft: #e3f3ea;
+  --color-on-brand: #ffffff;
+  --color-on-brand-muted: #d3ecdf;
+  --color-accent: #2fa874;
+  --color-on-accent: #04150d;
+  --color-primary: #126b47;
+  --color-primary-hover: #0e5037;
+  --color-primary-soft: #e3f3ea;
+  --color-on-primary: #ffffff;
+
+  /* Texto 16.1:1 y secundario 5.8:1 sobre las superficies; 5.4:1 sobre el panel. */
+  --color-ink: #13241b;
+  --color-ink-muted: #556a5e;
+  --color-paper: #e9eeeb;
+  --color-panel: #f4f7f5;
+  --color-surface: #ffffff;
+  --color-surface-sunken: #eef3f0;
+  --color-row-hover: #f1f8f4;
+  --color-border: #e1e8e3;
+  --color-line: #c5d1c9;
+  /* Borde de los campos: 3.2:1 sobre blanco. */
+  --color-border-strong: #839489;
+  --color-focus: #13241b;
+  --color-focus-on-brand: #ffffff;
+  --color-seg: #e4ebe6;
+  --color-logo-tile: #ffffff;
+
+  --color-danger: #b42318;
+  --color-danger-hover: #912018;
+  --color-danger-soft: #fdecea;
+  --color-warning: #8a4b00;
+  --color-warning-soft: #fdf1dc;
+  --color-success: #1b6b43;
+  --color-success-soft: #e3f3ea;
+  --color-neutral-soft: #e4ebe6;
+  --color-chart-bar: var(--color-primary);
+  --color-chart-bar-active: var(--color-primary-hover);
+
+  --st-expired: #8e1b12;
+  --st-red: #d9503e;
+  --st-yellow: #e6a356;
+  --st-ok: #2fa874;
+  --hatch: repeating-linear-gradient(135deg, rgb(19 36 27 / 6%) 0 2px, transparent 2px 7px);
+
+  --stat-hero-from: #137a50;
+  --stat-hero-to: #0a3b28;
+  --stat-hero-ink: #ffffff;
+  /* Nota del recuadro Vendido hoy: 4.8:1 sobre la parte más clara del degradado. */
+  --stat-hero-muted: #e8f5ee;
+  --stat-hero-ring: rgb(255 255 255 / 12%);
+  --chart-bar-from: var(--st-ok);
+  --chart-bar-to: var(--color-primary);
+  --btn-primary-from: #147a52;
+  --btn-primary-to: #0e5037;
+  --btn-primary-shadow: 0 6px 16px rgb(18 107 71 / 28%);
+  --seg-active-shadow: 0 1px 3px rgb(16 40 28 / 14%);
+  --toast-bg: #0a3b28;
+  --toast-ink: #ffffff;
+  --toast-error-bg: #5c120c;
+  --avatar-bg: #126b47;
+  --avatar-ink: #ffffff;
+
+  --color-overlay: rgb(8 28 18 / 58%);
+  --color-scrollbar: #b6c6bb;
+  --color-scrollbar-track: var(--color-paper);
+  --pattern-paw: none;
+
+  /* Plus Jakarta Sans: letra redonda y abierta que acompaña las esquinas redondeadas; se lee bien en cifras grandes. */
+  --font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif;
+  --font-size-lg: 1.125rem;
+  --font-size-xl: 1.5rem;
+  --font-size-display: clamp(1.9rem, 3.2vw, 2.75rem);
+  --font-weight-black: 800;
+  --line-height-display: 1.08;
+  --line-height-compact: 1.3;
+  --letter-spacing-tight: -0.02em;
+  --letter-spacing-display: -0.035em;
+  --letter-spacing-number: -0.04em;
+  --letter-spacing-label: 0.09em;
+
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-xl: 28px;
+  --control-height: 2.75rem;
+  --control-height-sm: 2.5rem;
+  --topbar-control: 3rem;
+  --input-border-width: 1.5px;
+  --avatar-size: 2.625rem;
+  --logo-tile-height: 6rem;
+  --logo-max-height: 5rem;
+  --logo-max-width: 88%;
+  --logo-tile-height-mini: 4rem;
+  --logo-max-height-mini: 3.125rem;
+  --nav-indicator-width: 4px;
+
+  --sidebar-width: 17rem;
+  --topbar-height: 4.5rem;
+  --shell-gap: 1.25rem;
+
+  --shadow-card: 0 1px 2px rgb(16 40 28 / 5%), 0 8px 24px rgb(16 40 28 / 6%);
+  --shadow-raised: 0 24px 60px rgb(10 40 25 / 24%);
+  --shadow-sidebar: 4px 0 28px rgb(10 40 25 / 20%);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --color-brand: #46c28a;
+  --color-brand-light: #6fd6a6;
+  --color-brand-soft: #16382a;
+  --color-on-brand: #04150d;
+  --color-primary: #46c28a;
+  --color-primary-hover: #6fd6a6;
+  --color-primary-soft: #16382a;
+  --color-on-primary: #04150d;
+
+  --color-ink: #e7f1eb;
+  --color-ink-muted: #93a89b;
+  --color-paper: #0a130f;
+  --color-panel: #0f1c16;
+  --color-surface: #14241d;
+  --color-surface-sunken: #1b2f25;
+  --color-row-hover: #17301f;
+  --color-border: #22382d;
+  --color-line: #33503f;
+  --color-border-strong: #5f7a6a;
+  --color-focus: #e7f1eb;
+  --color-seg: #1b2f25;
+  --color-logo-tile: #f4f7f5;
+
+  --color-danger: #ff9186;
+  --color-danger-hover: #ffaa9e;
+  --color-danger-soft: #3a1714;
+  --color-warning: #f5bb6b;
+  --color-warning-soft: #3a2a10;
+  --color-success: #6fdca5;
+  --color-success-soft: #15382a;
+  --color-neutral-soft: #1b2f25;
+
+  --hatch: repeating-linear-gradient(135deg, rgb(255 255 255 / 6%) 0 2px, transparent 2px 7px);
+  --btn-primary-from: #46c28a;
+  --btn-primary-to: #2fa874;
+  --btn-primary-shadow: none;
+  --toast-bg: #e7f1eb;
+  --toast-ink: #0a3b28;
+  --toast-error-bg: #ffb3aa;
+  --avatar-bg: #1b8a5b;
+  --color-overlay: rgb(0 0 0 / 62%);
+  --color-scrollbar: #3a5546;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 40%), 0 10px 28px rgb(0 0 0 / 35%);
+  --shadow-raised: 0 24px 60px rgb(0 0 0 / 60%);
+  --shadow-sidebar: 4px 0 28px rgb(0 0 0 / 55%);
+}

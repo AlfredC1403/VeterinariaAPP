@@ -39,6 +39,7 @@ import { createProduct, getProduct, inventoryAlerts, listInventory, offlineCatal
 import { inventoryReport, movementsReport, productsReport, reportFilters } from './services/reports.js';
 import { login, logout, resolveSession } from './services/sessions.js';
 import { createUser, listUsers, setPassword, updateUser } from './services/users.js';
+import { designErrorPage, listDesigns, readDesign } from './services/designs.js';
 
 const PUBLIC_DIR = fileURLToPath(new URL('../public/', import.meta.url));
 const SESSION_COOKIE = 'sid';
@@ -56,6 +57,16 @@ const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'same-origin',
   'X-Frame-Options': 'DENY',
+};
+// Los bocetos traen su código y sus estilos dentro del archivo. Se abren en un sandbox sin el origen de la app: no leen
+// la cookie de sesión ni lo guardado en el navegador, y solo se pueden mostrar dentro de la propia app.
+const DESIGN_HEADERS = {
+  'Content-Security-Policy':
+    "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'",
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'X-Frame-Options': 'SAMEORIGIN',
+  'Cache-Control': 'no-cache',
 };
 
 function buildRoutes() {
@@ -329,6 +340,33 @@ function buildRoutes() {
     return { body: await listAudit(ctx.pool, parsePage(ctx.query)) };
   });
 
+  r.get('/api/designs', async (ctx) => {
+    requirePermission(ctx, 'designs.view');
+    return { body: { items: await listDesigns() } };
+  });
+
+  // Lo abren el marco de la sección Diseños y la pestaña aparte, que piden HTML: un error se ve como una página legible.
+  r.get('/api/designs/:id', async (ctx) => {
+    const wantsHtml = /\btext\/html\b/.test(ctx.headers.accept ?? '');
+    try {
+      requirePermission(ctx, 'designs.view');
+      const html = await readDesign(ctx.params.id);
+      if (!html) throw new HttpError(404, 'Ese diseño no está disponible.', { code: 'not_found' });
+      return { designHtml: html };
+    } catch (error) {
+      if (!wantsHtml) throw error;
+      if (error instanceof HttpError) return { status: error.status, designHtml: designErrorPage(error.message) };
+      logEvent('error', 'request_failed', {
+        method: 'GET',
+        path: `/api/designs/${ctx.params.id}`,
+        user: ctx.session?.user.username ?? null,
+        error: error.message,
+        stack: error.stack,
+      });
+      return { status: 500, designHtml: designErrorPage('No se pudo cargar el diseño. Volver a intentar en un momento.') };
+    }
+  });
+
   r.post('/api/client-errors', async (ctx) => {
     const body = await ctx.body();
     logEvent('error', 'client_error', {
@@ -419,7 +457,7 @@ export function createApp({ pool, config }) {
       const cookies = parseCookies(req.headers.cookie);
       const session = await resolveSession(pool, cookies[SESSION_COOKIE], { idleMinutes: config.sessionIdleMinutes });
       checkExpectedUser(req, url.pathname, session);
-      ctx = { pool, config, session, ip, query: url.searchParams, params: {}, body: () => readJson(req) };
+      ctx = { pool, config, session, ip, headers: req.headers, query: url.searchParams, params: {}, body: () => readJson(req) };
       const { handler, params, pathMatched } = router.match(req.method, url.pathname);
       if (!handler) {
         throw pathMatched ? new HttpError(405, 'Método no permitido.') : new HttpError(404, 'La ruta no existe.', { code: 'not_found' });
@@ -427,6 +465,10 @@ export function createApp({ pool, config }) {
       ctx.params = params;
       const result = await handler(ctx);
       if (result.csv) return sendCsv(res, result.csv.filename, result.csv.content);
+      if (result.designHtml) {
+        res.writeHead(result.status ?? 200, { ...DESIGN_HEADERS, 'Content-Type': CONTENT_TYPES['.html'] });
+        return res.end(result.designHtml);
+      }
       const headers = result.cookies ? { 'Set-Cookie': result.cookies } : {};
       if (result.status === 204) {
         res.writeHead(204, headers);
