@@ -268,13 +268,13 @@ test('el detalle del producto muestra los lotes terminados al abrir la sección'
   const { page, context, errors } = await openPage();
   await login(page, 'caja', 'caja12345');
   await page.goto(`${server.baseUrl}/#/producto/${productId}`);
-  const toggle = page.getByRole('button', { name: 'Mostrar' });
+  const toggle = page.getByRole('button', { name: 'Mostrar lotes terminados' });
   assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
   await toggle.click();
   const section = page.locator('#finished-batches');
   await section.getByRole('cell', { name: 'PG-1', exact: true }).waitFor();
   await section.getByRole('cell', { name: '3 unidades' }).waitFor();
-  await page.getByRole('button', { name: 'Ocultar' }).click();
+  await page.getByRole('button', { name: 'Ocultar lotes terminados' }).click();
   assert.equal(await section.isHidden(), true);
   assert.deepEqual(errors, []);
   await context.close();

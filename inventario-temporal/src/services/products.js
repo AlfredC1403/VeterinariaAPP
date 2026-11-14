@@ -189,7 +189,8 @@ export async function listFinishedBatches(db, productId, branchId, paging) {
     db,
     `SELECT b.id, b.lot_code, to_char(b.expires_on, 'YYYY-MM-DD') AS expires_on,
             sum(m.quantity) FILTER (WHERE o.kind = 'entry' AND v.id IS NULL)::text AS entered,
-            max(o.occurred_at) AS finished_at, count(*) OVER () AS total
+            coalesce(max(o.occurred_at) FILTER (WHERE o.kind <> 'entry'), max(o.occurred_at)) AS finished_at,
+            count(*) OVER () AS total
        FROM batches b
        JOIN movements m ON m.batch_id = b.id
        JOIN operations o ON o.id = m.operation_id
@@ -197,7 +198,7 @@ export async function listFinishedBatches(db, productId, branchId, paging) {
       WHERE b.product_id = $1 AND b.branch_id = $2
       GROUP BY b.id
      HAVING sum(m.quantity) = 0 AND coalesce(sum(m.quantity) FILTER (WHERE o.kind = 'entry' AND v.id IS NULL), 0) > 0
-      ORDER BY max(o.occurred_at) DESC, b.id
+      ORDER BY finished_at DESC, b.id
       LIMIT $3 OFFSET $4`,
     [productId, branchId],
     paging,

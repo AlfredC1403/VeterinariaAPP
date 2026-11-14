@@ -394,6 +394,22 @@ describe('lotes terminados', () => {
     const first = await finished(cashier, id, data.b1, '&pageSize=10&page=1');
     assert.equal(first.data.total, 3);
     assert.ok(!first.data.items.some((b) => b.lotCode === 'ERR'));
+    const beyond = await finished(cashier, id, data.b1, '&pageSize=10&page=2');
+    assert.equal(beyond.data.total, 3);
+    assert.equal(beyond.data.items.length, 0);
+  });
+
+  test('un lote vuelve a la existencia si se anula la salida que lo terminó', async () => {
+    const id = await createProduct(cashier, data.b1);
+    await entry(cashier, { productId: id, quantity: '2', lotCode: 'R1', expiresOn: '2027-01-01' });
+    const out = await output(cashier, { productId: id, quantity: '2' });
+    assert.equal((await finished(cashier, id, data.b1)).data.total, 1);
+    await cashier.post(`/api/operations/${out.data.id}/void`, { id: newId(), reason: 'Se registró de más' });
+    assert.equal((await finished(cashier, id, data.b1)).data.total, 0);
+    assert.deepEqual(
+      (await product(cashier, id, data.b1)).batches.map((b) => [b.lotCode, b.stock]),
+      [['R1', 2000]],
+    );
   });
 
   test('el cajero no ve los lotes de un producto de otra sucursal', async () => {

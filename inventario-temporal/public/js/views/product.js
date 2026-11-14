@@ -72,11 +72,13 @@ export async function renderProduct(container, { params }) {
       class: 'btn btn-small',
       'aria-expanded': 'false',
       'aria-controls': 'finished-batches',
+      'aria-label': 'Mostrar lotes terminados',
       onclick: () => {
         const open = finishedBody.hidden;
         finishedBody.hidden = !open;
         finishedToggle.setAttribute('aria-expanded', String(open));
         finishedToggle.textContent = open ? 'Ocultar' : 'Mostrar';
+        finishedToggle.setAttribute('aria-label', open ? 'Ocultar lotes terminados' : 'Mostrar lotes terminados');
         if (open && !finished) {
           finished = pagedList({
             key: 'product-finished-batches',
