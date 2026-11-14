@@ -486,12 +486,15 @@ test('el calendario se vuelve a acomodar al cambiar el ancho de la ventana', asy
   await page.getByRole('dialog', { name: 'Elegir fecha' }).waitFor();
   // Solo cuenta el corrimiento a lo ancho: dentro del modal también puede subir para no salirse.
   const shiftX = () => parseFloat(document.querySelector('.datepicker-popup:not([hidden])')?.style.translate || '0');
+  // Funciones y no texto: la política de seguridad de la página no deja evaluar texto como código.
+  const centered = () => parseFloat(document.querySelector('.datepicker-popup:not([hidden])')?.style.translate || '0') === 0;
+  const shifted = () => parseFloat(document.querySelector('.datepicker-popup:not([hidden])')?.style.translate || '0') !== 0;
   assert.notEqual(await page.evaluate(shiftX), 0, 'a 320 px se corre a la izquierda');
   await page.setViewportSize({ width: 600, height: 844 });
-  await page.waitForFunction(`(${shiftX})() === 0`);
+  await page.waitForFunction(centered);
   assert.deepEqual(await popupFits(page), { inside: true, scrolls: false });
   await page.setViewportSize({ width: 320, height: 844 });
-  await page.waitForFunction(`(${shiftX})() !== 0`);
+  await page.waitForFunction(shifted);
   assert.deepEqual(await popupFits(page), { inside: true, scrolls: false });
   assert.deepEqual(errors, []);
   await context.close();
