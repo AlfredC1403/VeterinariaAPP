@@ -412,6 +412,20 @@ describe('lotes terminados', () => {
     );
   });
 
+  test('la fecha de término es la de la salida aunque una entrada sin conexión tenga hora posterior', async () => {
+    const id = await createProduct(cashier, data.b1);
+    const at = (minutesAgo) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
+    await entry(cashier, { productId: id, quantity: '1', lotCode: 'H1', expiresOn: '2027-01-01', occurredAt: at(180) });
+    await entry(cashier, { productId: id, quantity: '1', lotCode: 'H1', expiresOn: '2027-01-01', occurredAt: at(10) });
+    const outAt = at(60);
+    assert.equal((await output(cashier, { productId: id, quantity: '2', occurredAt: outAt })).status, 201);
+    const res = await finished(cashier, id, data.b1);
+    assert.deepEqual(
+      res.data.items.map((b) => [b.lotCode, b.entered, b.finishedAt]),
+      [['H1', 2000, outAt]],
+    );
+  });
+
   test('el cajero no ve los lotes de un producto de otra sucursal', async () => {
     const id = await createProduct(superadmin, data.b2, { branchId: data.b2 });
     assert.equal((await finished(cashier, id, data.b2)).status, 404);
