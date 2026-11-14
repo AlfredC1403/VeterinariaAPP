@@ -1,7 +1,9 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { client, createTestDatabase, newId, seed, startServer } from '../helpers.js';
+import { client, createTestDatabase, newId, seed, startServer, TEST_CONFIG } from '../helpers.js';
+import { todayLocal } from '../../public/js/shared/format.js';
+import { addDays, fromIso, toIso } from '../../public/js/shared/calendar.js';
 
 let db;
 let server;
@@ -510,6 +512,47 @@ test('Movimientos no deja aplicado un usuario que el selector no muestra y recar
   await page.getByRole('option', { name: 'Salidas' }).click();
   await page.getByRole('combobox', { name: 'Usuario' }).click();
   await page.getByRole('option', { name: 'Cajero A' }).waitFor();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('una entrada olvidada se registra con el día en que pasó y Movimientos la muestra en ese día', async () => {
+  const api = client(server.baseUrl);
+  await api.login('caja', 'caja12345');
+  const created = await api.post('/api/products', {
+    id: newId(),
+    branchId: data.b1,
+    name: 'Arena para gato',
+    categoryId: data.categoryId,
+    unit: 'unidad',
+    tracksExpiry: false,
+    salePrice: '80',
+    cost: '50',
+  });
+  const daysAgo = (days) => toIso(addDays(fromIso(todayLocal(TEST_CONFIG.timeZone)), -days));
+
+  const { page, context, errors } = await openPage();
+  await login(page, 'caja', 'caja12345');
+  await page.goto(`${server.baseUrl}/#/producto/${created.data.id}`);
+  await page.getByRole('button', { name: 'Registrar entrada' }).click();
+  const entry = page.getByRole('dialog', { name: /Registrar entrada/ });
+  const date = entry.getByRole('textbox', { name: 'Fecha de la operación' });
+  assert.equal(await date.inputValue(), todayLocal(TEST_CONFIG.timeZone));
+  await entry.getByLabel(/Cantidad/).fill('3');
+  await date.fill(daysAgo(40));
+  await entry.getByRole('button', { name: 'Guardar entrada' }).click();
+  await entry.getByText(`Elegir una fecha desde ${daysAgo(31)}.`, { exact: false }).waitFor();
+  await date.fill(daysAgo(2));
+  await entry.getByRole('button', { name: 'Guardar entrada' }).click();
+  await entry.waitFor({ state: 'detached' });
+
+  await page.getByRole('link', { name: 'Movimientos' }).click();
+  await page.getByRole('heading', { name: 'Movimientos' }).waitFor();
+  await page.getByLabel('Buscar').fill('Arena para gato');
+  const table = page.getByRole('table', { name: 'Movimientos' });
+  const row = table.locator('tbody tr').filter({ hasText: 'Arena para gato' });
+  await row.waitFor();
+  assert.match(await row.textContent(), new RegExp(`${daysAgo(2)} .*Subida ${todayLocal(TEST_CONFIG.timeZone)}`));
   assert.deepEqual(errors, []);
   await context.close();
 });

@@ -1,5 +1,6 @@
 import { h } from '../ui/dom.js';
 import { can, session } from '../state.js';
+import { OPERATION_DATE_MAX_DAYS } from '../shared/operation-date.js';
 
 const capture = (text) => h('p', { class: 'capture-mark' }, `[Captura pendiente: ${text}]`);
 const p = (...children) => h('p', {}, ...children);
@@ -208,6 +209,7 @@ export function renderHelp(container) {
         li('Escribir la cantidad. Para decimales se usa punto: 2.5.'),
         li('Escribir el lote, si lo trae, y la fecha de vencimiento.'),
         li('El precio de costo ya viene con el del producto. Cambiarlo solo si esta compra costó distinto.'),
+        li('La fecha de la operación viene con hoy. Si la mercadería llegó otro día, elegir ese día.'),
         li('Elegir el motivo y hacer clic en Guardar entrada.'),
       ),
       capture('formulario de entrada con el precio de costo lleno'),
@@ -219,9 +221,14 @@ export function renderHelp(container) {
         {},
         li('Hacer clic en Registrar salida.'),
         li('Buscar el producto y escribir la cantidad. El formulario muestra cuánto hay.'),
+        li('Si la salida fue otro día, cambiar la fecha de la operación.'),
         li('Elegir el motivo y hacer clic en Guardar salida.'),
       ),
       p('La salida se descuenta primero del lote que vence antes.'),
+      h('h2', {}, 'Registrar algo de otro día'),
+      p(
+        `Si una entrada o una salida se olvidó, se registra con la fecha en que pasó, hasta ${OPERATION_DATE_MAX_DAYS} días atrás. Una fecha posterior a hoy no se acepta. En Movimientos y en Reportes cuenta en esa fecha, y la fila muestra también cuándo se subió. La existencia de hoy es la misma con cualquier fecha.`,
+      ),
       capture('formulario de salida con la existencia disponible'),
 
       h('h2', {}, 'Movimientos'),

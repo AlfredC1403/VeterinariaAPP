@@ -212,7 +212,7 @@ function buildRoutes() {
     if (retried) return { body: retried };
     const user = requirePermission(ctx, 'inventory.entry');
     const branchId = await writeBranchFor(ctx, user, body.branchId);
-    const result = await tx(ctx, (db) => registerEntry(db, user, branchId, body));
+    const result = await tx(ctx, (db) => registerEntry(db, user, branchId, body, ctx.config.timeZone));
     return { status: result.duplicate ? 200 : 201, body: result };
   });
 
@@ -223,7 +223,7 @@ function buildRoutes() {
     if (retried) return { body: retried };
     const user = requirePermission(ctx, 'inventory.output');
     const branchId = await writeBranchFor(ctx, user, body.branchId);
-    const result = await tx(ctx, (db) => registerOutput(db, user, branchId, body, today(ctx)));
+    const result = await tx(ctx, (db) => registerOutput(db, user, branchId, body, today(ctx), ctx.config.timeZone));
     return { status: result.duplicate ? 200 : 201, body: result };
   });
 

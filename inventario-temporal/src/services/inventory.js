@@ -13,7 +13,8 @@ import {
 } from '../domain/validation.js';
 import { parseMoney, centsFromDb } from '../../public/js/shared/money.js';
 import { parseQuantity, quantityFromDb, quantityToDb } from '../../public/js/shared/quantity.js';
-import { formatQuantityWithUnit } from '../../public/js/shared/format.js';
+import { DEFAULT_TIME_ZONE, formatQuantityWithUnit, todayLocal } from '../../public/js/shared/format.js';
+import { operationDateError } from '../../public/js/shared/operation-date.js';
 import { audit } from './audit.js';
 import { queryPage } from './paging.js';
 
@@ -88,6 +89,27 @@ function validateTime(value, fields) {
   return result.value ?? null;
 }
 
+// Una operación de otro día queda en ese día local, a la hora en que se registró.
+async function operationTime(db, input, timeZone, fields) {
+  const recordedAt = validateTime(input.occurredAt, fields);
+  const none = { occurredAt: recordedAt, operationDate: null, recordedAt };
+  if (!input.operationDate || fields.occurredAt) return none;
+  const base = recordedAt ?? new Date().toISOString();
+  const recordedOn = todayLocal(timeZone, new Date(base));
+  if (input.operationDate === recordedOn) return none;
+  const error = operationDateError(input.operationDate, recordedOn);
+  if (error) {
+    fields.operationDate = error;
+    return none;
+  }
+  const { rows } = await db.query(`SELECT ($1::date + ($2::timestamptz AT TIME ZONE $3)::time) AT TIME ZONE $3 AS at`, [
+    input.operationDate,
+    base,
+    timeZone,
+  ]);
+  return { occurredAt: rows[0].at.toISOString(), operationDate: input.operationDate, recordedAt };
+}
+
 async function lockBatches(db, productId, branchId) {
   await db.query('SELECT id FROM batches WHERE product_id = $1 AND branch_id = $2 FOR UPDATE', [productId, branchId]);
 }
@@ -102,7 +124,7 @@ function requireOperationId(id) {
   if (!isUuid(id)) throw new HttpError(400, 'Falta el identificador de la operación. Recargar la pantalla y volver a intentar.');
 }
 
-export async function registerEntry(db, actor, branchId, input) {
+export async function registerEntry(db, actor, branchId, input, timeZone = DEFAULT_TIME_ZONE) {
   requireOperationId(input.id);
   const dup = await existingOperation(db, input.id, actor, 'entry', input.productId);
   if (dup) return dup;
@@ -119,7 +141,7 @@ export async function registerEntry(db, actor, branchId, input) {
   if (!cost.ok) fields.unitCost = cost.error;
   if (!ENTRY_REASONS.includes(input.reason)) fields.reason = 'Seleccionar el motivo de la entrada.';
   const note = validateNote(input.note, fields);
-  const occurredAt = validateTime(input.occurredAt, fields);
+  const time = await operationTime(db, input, timeZone, fields);
   if (Object.keys(fields).length) throw new ValidationError(fields);
 
   await db.query(
@@ -141,7 +163,7 @@ export async function registerEntry(db, actor, branchId, input) {
     reason: input.reason,
     note: note || null,
     userId: actor.id,
-    occurredAt,
+    occurredAt: time.occurredAt,
   });
   await db.query(`INSERT INTO movements (operation_id, batch_id, quantity, unit_cost_cents) VALUES ($1, $2, $3, $4)`, [
     input.id,
@@ -163,7 +185,8 @@ export async function registerEntry(db, actor, branchId, input) {
       unitCostCents: cost.value,
       reason: input.reason,
       note,
-      occurredAt,
+      occurredAt: time.recordedAt,
+      operationDate: time.operationDate,
     },
   });
   return { id: input.id, duplicate: false };
@@ -181,7 +204,7 @@ async function lockedBatchStock(db, productId, branchId) {
   return rows.map((r) => ({ id: r.id, expiresOn: r.expires_on, createdAt: r.created_at.toISOString(), stock: quantityFromDb(r.stock) }));
 }
 
-export async function registerOutput(db, actor, branchId, input, today) {
+export async function registerOutput(db, actor, branchId, input, today, timeZone = DEFAULT_TIME_ZONE) {
   requireOperationId(input.id);
   const dup = await existingOperation(db, input.id, actor, 'output', input.productId);
   if (dup) return dup;
@@ -191,7 +214,7 @@ export async function registerOutput(db, actor, branchId, input, today) {
   if (!qty.ok) fields.quantity = qty.error;
   if (!OUTPUT_REASONS.includes(input.reason)) fields.reason = 'Seleccionar el motivo de la salida.';
   const note = validateNote(input.note, fields);
-  const occurredAt = validateTime(input.occurredAt, fields);
+  const time = await operationTime(db, input, timeZone, fields);
   if (Object.keys(fields).length) throw new ValidationError(fields);
 
   const batches = await lockedBatchStock(db, product.id, branchId);
@@ -209,7 +232,7 @@ export async function registerOutput(db, actor, branchId, input, today) {
     reason: input.reason,
     note: note || null,
     userId: actor.id,
-    occurredAt,
+    occurredAt: time.occurredAt,
   });
   for (const a of result.allocations) {
     await db.query('INSERT INTO movements (operation_id, batch_id, quantity) VALUES ($1, $2, $3)', [
@@ -225,7 +248,15 @@ export async function registerOutput(db, actor, branchId, input, today) {
     action: 'inventory_output',
     entity: 'operation',
     entityId: input.id,
-    after: { product: product.name, quantity: quantityToDb(qty.value), reason: input.reason, note, usedExpired, occurredAt },
+    after: {
+      product: product.name,
+      quantity: quantityToDb(qty.value),
+      reason: input.reason,
+      note,
+      usedExpired,
+      occurredAt: time.recordedAt,
+      operationDate: time.operationDate,
+    },
   });
   return { id: input.id, duplicate: false, usedExpired };
 }
