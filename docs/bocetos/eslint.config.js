@@ -2,7 +2,7 @@ import js from '@eslint/js';
 import globals from 'globals';
 
 export default [
-  { ignores: ['node_modules/', 'bocetos.html'] },
+  { ignores: ['node_modules/', 'designs/'] },
   js.configs.recommended,
   {
     files: ['build.mjs', 'test/**/*.mjs', 'eslint.config.js'],

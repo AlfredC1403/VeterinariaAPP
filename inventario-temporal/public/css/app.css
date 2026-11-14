@@ -1827,3 +1827,35 @@ tr.row-error td {
   color: var(--color-ink-muted);
   font-style: italic;
 }
+
+/* Diseños propuestos */
+.design-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+.design-info p {
+  max-width: var(--modal-md);
+  color: var(--color-ink-muted);
+}
+.design-stage {
+  position: relative;
+}
+.design-stage .state {
+  position: absolute;
+  inset: 0;
+  background: var(--color-surface);
+  border-radius: var(--radius-md);
+}
+.design-frame {
+  display: block;
+  width: 100%;
+  height: max(var(--design-frame-min-height), calc(100dvh - var(--design-frame-offset)));
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}

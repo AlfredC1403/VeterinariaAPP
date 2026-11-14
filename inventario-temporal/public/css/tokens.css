@@ -180,6 +180,9 @@
   --brand-rule-width: 4px;
   --avatar-size: 2.5rem;
   --user-meta-max: 14rem;
+  /* Visor de diseños: el boceto ocupa el alto de la pantalla menos el encabezado, sin bajar de lo que se lee cómodo. */
+  --design-frame-min-height: 36rem;
+  --design-frame-offset: 16rem;
 
   /* La sombra solo separa del fondo crema lo que se lee encima: tarjetas, tablas y lo que flota. */
   --shadow-card: 0 1px 3px rgb(139 40 33 / 8%);

@@ -1,0 +1,85 @@
+/* Diseño actual: el marco de la web temporal (app.css) ya es el de este diseño. Aquí van solo las piezas que la web
+   temporal no tiene: grupos del menú, contador de alertas, usuario al pie del menú, campana y botón Nueva venta. */
+
+.nav {
+  gap: var(--gap-hairline);
+  padding-block: 0 var(--space-3);
+}
+.nav-group {
+  color: var(--color-on-brand-muted);
+}
+/* Sobre el rojo del menú el contador va en el ámbar de la marca, que se lee sin depender del rojo de alerta. */
+.nav-badge {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+.nav a[aria-current='page'] .nav-badge {
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+}
+.sidebar-foot .user-card {
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--color-brand-light);
+}
+.sidebar .user-role {
+  color: var(--color-on-brand-muted);
+}
+.sidebar .avatar {
+  background: var(--color-on-brand);
+  color: var(--color-brand);
+}
+
+.topbar .icon-button {
+  color: var(--color-brand);
+}
+.topbar .icon-button:hover {
+  background: var(--color-brand-soft);
+}
+.topbar-tools {
+  gap: var(--space-3);
+}
+.bell-dot {
+  border: var(--border-width-strong) solid var(--color-surface);
+}
+
+@media (min-width: 80rem) {
+  .shell[data-side='mini'] .sidebar-brand {
+    padding-inline: var(--space-2);
+  }
+  .shell[data-side='mini'] .sidebar-brand .brand {
+    padding: var(--space-1);
+  }
+  .shell[data-side='mini'] .nav {
+    padding-inline: var(--space-2);
+  }
+  .shell[data-side='mini'] .sidebar-foot {
+    padding-inline: var(--space-2);
+  }
+}
+
+/* En oscuro el menú es vino oscuro; títulos, nombre de la sucursal y botones del encabezado usan el salmón, que se lee
+   sobre fondo negro. */
+:root[data-theme='dark'] .page-head h1,
+:root[data-theme='dark'] .panel-head h2,
+:root[data-theme='dark'] .branch-name,
+:root[data-theme='dark'] .topbar .icon-button,
+:root[data-theme='dark'] .menu-button,
+:root[data-theme='dark'] .skip-link {
+  color: var(--color-primary);
+}
+:root[data-theme='dark'] .nav a[aria-current='page'] {
+  background: var(--color-on-brand);
+  color: var(--color-brand);
+}
+
+/* El logo va sobre su placa clara en los dos temas: es negro y rojo oscuro. */
+.sidebar-brand .brand {
+  background: var(--color-logo-tile);
+}
+/* El ícono de la sucursal va al lado del nombre. */
+.topbar-branch {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2);
+}

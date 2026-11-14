@@ -2,10 +2,10 @@ name: Inventario temporal
 
 on:
   pull_request:
-    paths: ['inventario-temporal/**', 'docs/marca/**', '.github/workflows/inventario-temporal.yml']
+    paths: ['inventario-temporal/**', 'docs/marca/**', 'docs/bocetos/designs/**', 'docs/bocetos/src/designs/designs.json', '.github/workflows/inventario-temporal.yml']
   push:
     branches: [main]
-    paths: ['inventario-temporal/**', 'docs/marca/**', '.github/workflows/inventario-temporal.yml']
+    paths: ['inventario-temporal/**', 'docs/marca/**', 'docs/bocetos/designs/**', 'docs/bocetos/src/designs/designs.json', '.github/workflows/inventario-temporal.yml']
 
 permissions:
   contents: read

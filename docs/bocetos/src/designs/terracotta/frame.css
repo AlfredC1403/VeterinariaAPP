@@ -1,0 +1,298 @@
+/* Diseño Terracota: menú blanco con secciones, encabezado blanco con la sucursal en una cápsula y tarjetas blancas con
+   borde fino sobre fondo piedra. Colores y medidas salen de tokens.css de este diseño (RD-15). */
+
+body {
+  background: var(--color-paper);
+}
+
+/* Menú blanco: el rojo queda para la pantalla actual y la acción principal. */
+.sidebar {
+  background: var(--color-surface);
+  color: var(--color-ink);
+  border-right: var(--border-width) solid var(--color-border);
+  scrollbar-color: var(--color-scrollbar) var(--color-surface);
+}
+.sidebar :focus-visible {
+  outline-color: var(--color-focus);
+}
+.sidebar-brand {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--topbar-height);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+/* El logo es negro y rojo oscuro: va en una placa clara con borde fino en los dos temas. */
+.sidebar-brand .brand {
+  display: grid;
+  place-items: center;
+  width: auto;
+  height: calc(var(--topbar-height) - var(--space-4));
+  padding: var(--space-1) var(--space-2);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-logo-tile);
+}
+.brand-logo {
+  width: auto;
+  height: 100%;
+}
+.nav {
+  gap: var(--gap-hairline);
+  padding: var(--space-1) var(--space-3) var(--space-3);
+}
+.nav-group {
+  padding: var(--space-4) var(--space-3) var(--space-2);
+  color: var(--color-ink-muted);
+}
+.nav a {
+  gap: var(--space-3);
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+}
+.nav a:hover {
+  background: var(--color-surface-sunken);
+  color: var(--color-ink);
+}
+.nav a[aria-current='page'] {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  box-shadow: none;
+}
+/* La pantalla actual lleva una raya a la izquierda además del color, para no depender solo del rojo. */
+.nav a[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  left: calc(-1 * var(--space-3));
+  top: var(--space-2);
+  bottom: var(--space-2);
+  width: var(--nav-indicator-width);
+  border-radius: 0 var(--nav-indicator-radius) var(--nav-indicator-radius) 0;
+  background: currentColor;
+}
+.nav-badge {
+  border: var(--border-width) solid currentColor;
+}
+.sidebar-foot {
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-top: var(--border-width) solid var(--color-border);
+}
+.sidebar-foot .user-card {
+  gap: var(--space-3);
+  padding: var(--space-2);
+}
+.sidebar .user-role {
+  color: var(--color-ink-muted);
+}
+@media (min-width: 80rem) {
+  /* El menú y su borde siguen hasta abajo aunque la página sea más alta que la pantalla. */
+  .shell {
+    background: linear-gradient(
+      to right,
+      var(--color-surface) calc(var(--sidebar-width) - var(--border-width)),
+      var(--color-border) calc(var(--sidebar-width) - var(--border-width)) var(--sidebar-width),
+      transparent var(--sidebar-width)
+    );
+  }
+  .shell[data-side='mini'] .sidebar-brand {
+    justify-content: center;
+    padding-inline: var(--space-2);
+  }
+  .shell[data-side='mini'] .nav {
+    padding-inline: var(--space-2);
+  }
+  .shell[data-side='mini'] .nav a[aria-current='page']::before {
+    left: calc(-1 * var(--space-2));
+  }
+}
+
+/* Encabezado: una franja blanca del alto del logo, con la sucursal en una cápsula con borde. */
+.topbar {
+  min-height: var(--topbar-height);
+  padding: var(--space-2) var(--space-5);
+  border-bottom: var(--border-width) solid var(--color-border);
+  box-shadow: none;
+}
+.topbar .icon-button {
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink);
+}
+.topbar .icon-button:hover {
+  background: var(--color-surface-sunken);
+}
+.topbar-branch {
+  flex: 0 1 auto;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+  padding: 0 var(--space-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-panel);
+}
+.topbar-label {
+  color: var(--color-ink-muted);
+}
+.branch-name {
+  color: var(--color-ink);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+.topbar-tools {
+  gap: var(--space-2);
+}
+.topbar-tools .btn {
+  min-height: var(--control-height);
+  padding: 0 var(--space-3);
+}
+.topbar-tools .btn-label {
+  display: none;
+}
+.topbar-tools .btn.theme-toggle,
+.topbar-tools .btn.help-button {
+  width: var(--control-height);
+  padding: 0;
+}
+.topbar-tools .btn[aria-pressed='true'] {
+  background: var(--color-primary-soft);
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+.bell-dot {
+  border: var(--border-width-strong) solid var(--color-surface);
+}
+@media (min-width: 80rem) {
+  .branch-name {
+    font-size: var(--font-size-md);
+  }
+}
+@media (max-width: 48rem) {
+  .topbar {
+    padding: var(--space-2) var(--space-4);
+  }
+}
+
+.sketch-bar {
+  border-bottom: var(--border-width) solid var(--color-border);
+  background: var(--color-panel);
+}
+
+/* Títulos de pantalla y de tarjeta en tinta oscura con la letra de títulos; el rojo queda para lo que se toca. */
+.page-head h1 {
+  color: var(--color-ink);
+  font-size: var(--font-size-display);
+  font-weight: var(--font-weight-black);
+}
+.page-head p {
+  color: var(--color-ink-muted);
+}
+.panel {
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+.panel-head h2,
+.modal-head h2,
+.help h2,
+.help-page h3,
+.chart-title,
+.summary dd {
+  color: var(--color-ink);
+}
+.panel-head h2 {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-black);
+}
+
+/* Encabezado de tabla en mayúsculas pequeñas: separa las columnas de los datos sin otro color. */
+thead th {
+  background: var(--color-panel);
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: var(--letter-spacing-label);
+  text-transform: uppercase;
+  border-bottom-color: var(--color-border);
+}
+th,
+td {
+  padding: var(--space-3) var(--space-4);
+}
+.table-wrap {
+  border-radius: var(--radius-lg);
+  box-shadow: none;
+}
+td a {
+  color: var(--color-ink);
+}
+
+.btn {
+  border-color: var(--color-line);
+  border-radius: var(--radius-sm);
+  font-weight: var(--font-weight-semibold);
+}
+.btn-primary {
+  box-shadow: var(--btn-primary-shadow);
+}
+.input,
+.select-trigger {
+  border-radius: var(--radius-sm);
+}
+.select-popup,
+.datepicker-popup,
+.modal {
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-raised);
+}
+.chip {
+  border: var(--border-width) solid currentColor;
+  border-radius: var(--radius-pill);
+  font-weight: var(--font-weight-semibold);
+}
+.tabs {
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--color-seg);
+}
+.tabs a {
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+.tabs a[aria-current='page'] {
+  background: var(--color-surface);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-card);
+}
+
+/* Inicio: recuadros blancos con borde; Vendido hoy lleva el borde rojo porque es la cifra que se mira primero. */
+.dash-top .stat-tile {
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+.dash-top .stat-tile.is-hero {
+  border-color: var(--color-primary);
+}
+.stat-tile.is-hero .tile-icon {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+.alert-item a {
+  border: var(--border-width) solid var(--color-border);
+}
+.alert-item.has-items.tone-warning .alert-icon {
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+}

@@ -39,6 +39,7 @@ import { createProduct, getProduct, inventoryAlerts, listInventory, offlineCatal
 import { inventoryReport, movementsReport, productsReport, reportFilters } from './services/reports.js';
 import { login, logout, resolveSession } from './services/sessions.js';
 import { createUser, listUsers, setPassword, updateUser } from './services/users.js';
+import { listDesigns, readDesign } from './services/designs.js';
 
 const PUBLIC_DIR = fileURLToPath(new URL('../public/', import.meta.url));
 const SESSION_COOKIE = 'sid';
@@ -56,6 +57,16 @@ const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'same-origin',
   'X-Frame-Options': 'DENY',
+};
+// Los bocetos traen su código y sus estilos dentro del archivo. Se abren en un sandbox sin el origen de la app: no leen
+// la cookie de sesión ni lo guardado en el navegador, y solo se pueden mostrar dentro de la propia app.
+const DESIGN_HEADERS = {
+  'Content-Security-Policy':
+    "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'",
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'X-Frame-Options': 'SAMEORIGIN',
+  'Cache-Control': 'no-cache',
 };
 
 function buildRoutes() {
@@ -329,6 +340,18 @@ function buildRoutes() {
     return { body: await listAudit(ctx.pool, parsePage(ctx.query)) };
   });
 
+  r.get('/api/designs', async (ctx) => {
+    requirePermission(ctx, 'designs.view');
+    return { body: { items: await listDesigns() } };
+  });
+
+  r.get('/api/designs/:id', async (ctx) => {
+    requirePermission(ctx, 'designs.view');
+    const html = await readDesign(ctx.params.id);
+    if (!html) throw new HttpError(404, 'Ese diseño no está disponible.', { code: 'not_found' });
+    return { html };
+  });
+
   r.post('/api/client-errors', async (ctx) => {
     const body = await ctx.body();
     logEvent('error', 'client_error', {
@@ -427,6 +450,10 @@ export function createApp({ pool, config }) {
       ctx.params = params;
       const result = await handler(ctx);
       if (result.csv) return sendCsv(res, result.csv.filename, result.csv.content);
+      if (result.html) {
+        res.writeHead(200, { ...DESIGN_HEADERS, 'Content-Type': CONTENT_TYPES['.html'] });
+        return res.end(result.html);
+      }
       const headers = result.cookies ? { 'Set-Cookie': result.cookies } : {};
       if (result.status === 204) {
         res.writeHead(204, headers);

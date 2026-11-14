@@ -2,7 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build, bundle, fontFace, parseModule, withoutFontFaces } from '../build.mjs';
+import { existsSync, readFileSync } from 'node:fs';
+import { DESIGNS, build, bundle, fontFace, parseModule, styleLayers, withoutFontFaces } from '../build.mjs';
+
+const HERE = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 const files = (map) => (path) => {
   const key = Object.keys(map).find((name) => resolve(name) === path);
@@ -88,14 +91,53 @@ test('bundle detecta importaciones circulares', () => {
   );
 });
 
-test('build deja un solo HTML sin referencias externas', () => {
-  const html = build();
-  assert.ok(!html.includes('/* ESTILOS */') && !html.includes('/* CODIGO */') && !html.includes('FAVICON'));
-  assert.ok(!/\bsrc="(?!data:)/.test(html), 'una imagen o script apunta a un archivo externo');
-  assert.ok(!/url\(['"]?(\/fonts|@fontsource)\//.test(html), 'una fuente no quedó incrustada');
-  assert.ok(html.includes("font-family: 'Source Sans 3'"), 'falta la fuente del tema');
-  assert.equal(html.match(/@font-face/g).length, 3, 'solo van las tres fuentes del tema');
-  assert.ok(!html.includes("'/img/logo.svg'"), 'el logo no quedó incrustado');
+const FONTS = { current: ['Nunito', 4], terracotta: ['Inter', 7], green: ['Plus Jakarta Sans', 4] };
+
+test('build deja un HTML por diseño sin referencias externas y con sus propias fuentes', () => {
+  assert.deepEqual(
+    DESIGNS.map((d) => d.id),
+    Object.keys(FONTS),
+  );
+  for (const design of DESIGNS) {
+    const html = build(design.id);
+    assert.ok(!html.includes('/* ESTILOS */') && !html.includes('/* CODIGO */') && !html.includes('FAVICON'));
+    assert.ok(html.includes(`data-design="${design.id}"`) && html.includes(`<title>Bocetos ${design.name} ·`));
+    assert.ok(!/\bsrc="(?!data:)/.test(html), 'una imagen o script apunta a un archivo externo');
+    assert.ok(!/url\(['"]?(\/fonts|@fontsource)\//.test(html), 'una fuente no quedó incrustada');
+    const [family, faces] = FONTS[design.id];
+    assert.ok(html.includes(`font-family: '${family}'`), `falta la fuente de ${design.id}`);
+    assert.equal(html.match(/@font-face/g).length, faces, `${design.id} lleva solo sus fuentes`);
+    assert.ok(!html.includes("'/img/logo.svg'"), 'el logo no quedó incrustado');
+  }
+});
+
+test('build falla con un diseño que no existe', () => {
+  assert.throws(() => build('otro'), /No existe el diseño otro/);
+});
+
+test('cada diseño tiene sus tres archivos y las capas comunes van entre ellos', () => {
+  for (const design of DESIGNS) {
+    const layers = styleLayers(design.id).map((l) => l.path);
+    for (const file of ['fonts.css', 'tokens.css', 'frame.css']) {
+      assert.ok(existsSync(join(HERE, 'src/designs', design.id, file)), `${design.id}/${file}`);
+    }
+    assert.ok(layers.at(-1).endsWith(join(design.id, 'frame.css')), 'el marco del diseño va al final');
+    assert.ok(layers[3].endsWith(join(design.id, 'tokens.css')), 'los tokens del diseño van después de los comunes');
+  }
+});
+
+// RD-15: fuera de los tokens no se escriben colores; los diseños los toman de sus variables.
+test('los estilos comunes y los marcos de los diseños no escriben colores directo', () => {
+  const files = [
+    'src/styles/frame.css',
+    'src/styles/screens.css',
+    'src/styles/home.css',
+    ...DESIGNS.map((d) => `src/designs/${d.id}/frame.css`),
+  ];
+  for (const file of files) {
+    const css = readFileSync(join(HERE, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b|rgba?\(/, `${file} tiene un color escrito directo`);
+  }
 });
 
 test('withoutFontFaces quita las fuentes y deja el resto', () => {
@@ -103,9 +145,10 @@ test('withoutFontFaces quita las fuentes y deja el resto', () => {
   assert.equal(withoutFontFaces(css), ':root {\n  --x: 1px;\n}\n');
 });
 
-test('fontFace incrusta la fuente con comillas simples o dobles', () => {
-  const file = '@fontsource/source-sans-3/files/source-sans-3-latin-400-normal.woff2';
-  for (const css of [`src: url('${file}');`, `src: url("${file}");`]) {
-    assert.match(fontFace(css), /^src: url\(data:font\/woff2;base64,[A-Za-z0-9+/=]+\);$/);
+test('fontFace incrusta la fuente de un paquete o de la web temporal, con comillas simples o dobles', () => {
+  for (const file of ['@fontsource/inter/files/inter-latin-400-normal.woff2', '/fonts/nunito-latin-400-normal.woff2']) {
+    for (const css of [`src: url('${file}');`, `src: url("${file}");`]) {
+      assert.match(fontFace(css), /^src: url\(data:font\/woff2;base64,[A-Za-z0-9+/=]+\);$/);
+    }
   }
 });

@@ -1,0 +1,103 @@
+/* Medidas y colores que usan las pantallas de los bocetos y que la web temporal no tiene (RD-15). Van después de
+   tokens.css de la web temporal. Los valores de aquí son los del diseño actual; cada diseño de src/designs/ cambia los
+   que necesita en su propio tokens.css. */
+
+:root {
+  color-scheme: light;
+
+  /* Fondo de lo que va dentro de una tarjeta (alertas, cajas de crédito, encabezados de tabla). */
+  --color-panel: var(--color-surface-sunken);
+  /* Bordes punteados y de botones: más visibles que --color-border. */
+  --color-line: var(--color-border-strong);
+  /* Fondo de las pestañas y del selector segmentado. */
+  --color-seg: var(--color-surface-sunken);
+  --color-logo-tile: var(--color-paper);
+  /* El ticket se ve como el papel de la impresora en todos los temas. */
+  --color-ticket-paper: #ffffff;
+  --color-ticket-ink: #1f1b18;
+
+  /* Semáforo de los lotes: siempre va con texto al lado, el color solo refuerza. */
+  --st-expired: #8e1b12;
+  --st-red: #d9503e;
+  --st-yellow: #e6a356;
+  --st-ok: #2f8f5b;
+  /* Rayado del fondo vacío de barras y medidores. */
+  --hatch: repeating-linear-gradient(135deg, rgb(51 51 51 / 6%) 0 2px, transparent 2px 7px);
+
+  /* Recuadro principal de Inicio (Vendido hoy): el color de la marca de arriba abajo. */
+  --stat-hero-from: var(--color-brand-light);
+  --stat-hero-to: var(--color-brand);
+  --stat-hero-ink: var(--color-on-brand);
+  --stat-hero-muted: var(--color-on-brand-muted);
+  --stat-hero-ring: rgb(255 255 255 / 8%);
+  --chart-bar-from: var(--color-brand-light);
+  --chart-bar-to: var(--color-brand);
+  --toast-bg: var(--color-ink);
+  --toast-ink: var(--color-surface);
+  --toast-error-bg: var(--color-danger-hover);
+  --avatar-bg: var(--color-brand);
+  --avatar-ink: var(--color-on-brand);
+
+  --font-family-display: var(--font-family);
+  --font-size-display: var(--font-size-xl);
+  --font-size-stat: clamp(1.9rem, 2.4vw, 2.7rem);
+  --font-size-stat-text: clamp(1.6rem, 2.1vw, 2.2rem);
+  --font-size-gauge: 2.75rem;
+  --font-size-label: 0.72rem;
+  --letter-spacing-tight: -0.01em;
+  --letter-spacing-number: -0.03em;
+  --letter-spacing-label: 0.08em;
+
+  --radius-lg: var(--radius-md);
+  --radius-xl: var(--radius-md);
+  --radius-pill: 999px;
+  --border-width-strong: 2px;
+
+  /* Marco */
+  --shell-gap: 0rem;
+  --sidebar-width-mini: 5.5rem;
+  --topbar-scroll-clearance: 7rem;
+  --logo-width-sidebar: 8.5rem;
+  --content-max: 88rem;
+  --form-max: 56rem;
+  --nav-indicator-width: 3px;
+  --nav-indicator-radius: var(--nav-indicator-width);
+  --nav-badge-min: 1.5rem;
+  --bell-dot-size: 0.6875rem;
+  --link-underline-offset: 0.2em;
+  --icon-tile-size-sm: 2.5rem;
+  --tile-icon-size: 2.75rem;
+  --tile-icon-glyph: 1.25rem;
+
+  /* Medidas de las pantallas de los bocetos. */
+  --sale-side-width: 21rem;
+  --sale-qty-width: 7rem;
+  --sale-price-width: 7rem;
+  --search-list-max-height: 22rem;
+  --ticket-width: 19rem;
+  --ticket-font-size: var(--font-size-sm);
+  --total-font-size: var(--font-size-xxl);
+  --cash-col-min: 20rem;
+  --sketch-bar-gap: var(--space-3);
+  /* Botón Quitar del pago, bajado a la altura de los campos de su fila. */
+  --pay-remove-offset: var(--catalog-add-offset);
+  /* Alto de dos avisos apilados en el celular (uno de una línea y otro de dos), con su margen. */
+  --toast-reserve: 9.5rem;
+
+  /* Inicio */
+  --dash-gap: var(--space-4);
+  --dash-tile-min: 14.5rem;
+  --dash-tile-min-height: 9.5rem;
+  --dash-col-wide: 32rem;
+  --dash-col-narrow: 20rem;
+  --dash-alert-min: 15rem;
+  --dash-alert-height: 5rem;
+  --dash-chart-height: 13.75rem;
+  --dash-chart-axis: 4.4rem;
+  --gauge-max: 20rem;
+  --gauge-stroke: 22;
+  --meter-height: 0.875rem;
+  --swatch-size: 0.75rem;
+  --stat-hero-ring-size: 17.5rem;
+  --stat-hero-ring-width: 2.4rem;
+}

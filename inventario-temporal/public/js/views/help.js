@@ -62,6 +62,22 @@ function adminSections() {
       'Desactivar no borra: los productos que ya la tienen la conservan, pero no se puede elegir para otros productos. Al editar uno de esos productos aparece con la marca (desactivada), y el filtro de categoría del Inventario también la muestra así mientras algún producto activo la use. Activar la vuelve a mostrar en la lista. Si al agregar o renombrar el nombre ya existe en una desactivada, el aviso pide activarla en su tabla.',
     ),
     capture('administración con las tablas de categorías y unidades'),
+    ...designSections(),
+  ];
+}
+
+function designSections() {
+  if (!can('designs.view')) return [];
+  return [
+    h('h2', {}, 'Diseños'),
+    p(
+      'Muestra las propuestas de diseño para la aplicación final: Actual, Terracota y Verde. Las tres tienen las mismas pantallas (venta, inventario, entrada de mercadería, caja, clientes con crédito, reportes y configuración) con datos de ejemplo; cambian los colores, las letras y la forma del menú. Sirven para elegir con el cliente cuál se usa.',
+    ),
+    p(
+      'Arriba, las pestañas cambian de diseño. Dentro del boceto se puede navegar y probar todo: la barra de arriba cambia entre cajero y administrador, y el botón Modo oscuro (el dibujo de la luna) cambia a colores oscuros. Lo que se registra ahí no se guarda en el inventario ni en ningún otro lado.',
+    ),
+    p('Abrir en otra pestaña muestra el diseño en toda la pantalla, para verlo mejor o ponerlo al lado de otro.'),
+    capture('pantalla Diseños con la pestaña Terracota abierta'),
   ];
 }
 
@@ -92,7 +108,7 @@ export function renderHelp(container) {
         'El menú de la izquierda lleva a Inicio, Inventario, Movimientos y Ayuda. Arriba se ve el nombre de la sucursal. En el celular y la tableta, el menú se abre con el botón Menú, arriba a la izquierda.',
       ),
       can('reports.view')
-        ? p('El administrador también tiene Reportes y Administración, y elige arriba la sucursal en la que trabaja.')
+        ? p('El administrador también tiene Reportes, Administración y Diseños, y elige arriba la sucursal en la que trabaja.')
         : null,
       capture('menú de la izquierda y encabezado con la sucursal'),
 

@@ -1,6 +1,6 @@
 # Trazabilidad de los bocetos
 
-Cada punto "Incluye" de la propuesta ([`03_propuesta.md`](03_propuesta.md), sección 2), y dónde se ve en los bocetos ([`bocetos/bocetos.html`](bocetos/bocetos.html)). Es la revisión de la Fase 0 del plan ([`06_plan_fases.md`](06_plan_fases.md)).
+Cada punto "Incluye" de la propuesta ([`03_propuesta.md`](03_propuesta.md), sección 2), y dónde se ve en los bocetos ([`bocetos/designs/`](bocetos/designs/), un archivo por diseño con las mismas pantallas). Es la revisión de la Fase 0 del plan ([`06_plan_fases.md`](06_plan_fases.md)).
 
 En la columna Estado:
 

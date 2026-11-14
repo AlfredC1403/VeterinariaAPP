@@ -1,5 +1,10 @@
 # Novedades
 
+## Versión 0.8.0
+
+- Nueva sección Diseños para el administrador. Muestra las tres propuestas de diseño para la aplicación final (Actual, Terracota y Verde), con las mismas pantallas y datos de ejemplo, para elegir con el cliente cuál se usa.
+- Cada diseño se puede recorrer completo dentro de la página o abrir en otra pestaña. Lo que se registra en los bocetos no se guarda en el inventario.
+
 ## Versión 0.7.0
 
 - Reportes ahora tiene dos pestañas. La pestaña Reportes es un tablero con recuadros de los datos principales y gráficas de barras: ventas por día, ventas y valor al costo por sucursal, valor al costo por categoría y salidas por motivo.

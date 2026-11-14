@@ -77,12 +77,20 @@ test('el cajero registra, edita y anula en su sucursal, pero no administra', () 
     assert.equal(can(cashier, permission), true, permission);
   }
   assert.equal(can(cashier, 'export.csv'), true);
-  for (const permission of ['users.manage', 'settings.manage', 'audit.view', 'branches.all', 'catalog.manage', 'reports.view']) {
+  for (const permission of [
+    'users.manage',
+    'settings.manage',
+    'audit.view',
+    'branches.all',
+    'catalog.manage',
+    'reports.view',
+    'designs.view',
+  ]) {
     assert.equal(can(cashier, permission), false, permission);
   }
 });
 
-test('el administrador registra en todas las sucursales, agrega categorías y unidades y ve reportes, pero no administra ni ve la auditoría', () => {
+test('el administrador registra en todas las sucursales, agrega categorías y unidades y ve reportes y diseños, pero no administra ni ve la auditoría', () => {
   const allowed = [
     'inventory.view',
     'inventory.entry',
@@ -94,6 +102,7 @@ test('el administrador registra en todas las sucursales, agrega categorías y un
     'branches.all',
     'catalog.manage',
     'reports.view',
+    'designs.view',
   ];
   for (const permission of PERMISSIONS) assert.equal(can(admin, permission), allowed.includes(permission), permission);
 });
