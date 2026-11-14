@@ -209,6 +209,23 @@ export function renderHelp(container) {
         'Si un movimiento se registró mal, hacer clic en Anular en su fila de Movimientos y escribir el motivo. La existencia vuelve a como estaba y el movimiento queda marcado como anulado.',
       ),
 
+      h('h2', {}, 'Corregir el lote o la fecha de vencimiento'),
+      p(
+        'Si al registrar una entrada se escribió mal el lote o la fecha de vencimiento, abrir el detalle del producto y, en Lotes con existencia, hacer clic en Corregir en la fila del lote. Cambiar el dato, escribir el motivo y hacer clic en Guardar cambios.',
+      ),
+      h(
+        'ul',
+        {},
+        li('La existencia no cambia. Los movimientos de ese lote muestran el dato corregido; el dato anterior queda en la auditoría.'),
+        li(
+          'Si el producto ya tiene otro lote con el mismo lote y la misma fecha, aunque ya se haya terminado, el cambio no se guarda. Cambiar el lote o la fecha.',
+        ),
+        li(
+          'Los lotes solo se corrigen con internet. Una entrada guardada sin conexión con el dato equivocado vuelve a crear ese lote al subirse: corregirlo otra vez.',
+        ),
+      ),
+      capture('formulario para corregir el lote y la fecha de vencimiento'),
+
       ...adminSections(),
 
       h('h2', {}, 'Sin internet'),

@@ -77,6 +77,24 @@ function productPicker(product, onPick) {
   return select;
 }
 
+// Avisa sin bloquear que la fecha de vencimiento ya pasó: puede ser real (devolución, conteo).
+function pastExpiryNotice(className, saveText) {
+  const notice = h('p', { class: className, role: 'status', hidden: true });
+  let picker = null;
+  const update = () => {
+    const value = picker.value;
+    notice.hidden = !(value && !picker.error() && value < today());
+    notice.textContent = `La fecha de vencimiento ${value} ya pasó. ${saveText}; revisar que la fecha esté bien.`;
+  };
+  const attach = (datePicker) => {
+    picker = datePicker;
+    picker.input.addEventListener('input', update);
+    update();
+    return picker;
+  };
+  return { el: notice, update, attach };
+}
+
 export function openEntryModal({ product = null, onDone }) {
   const operationId = newOperationId();
   let selected = product;
@@ -90,15 +108,8 @@ export function openEntryModal({ product = null, onDone }) {
   });
   const quantity = textInput({ inputmode: 'decimal', maxlength: 16 });
   const lot = textInput({ maxlength: 40 });
-  const pastNotice = h('p', { class: 'form-notice span-2', role: 'status', hidden: true });
-  // Avisa sin bloquear: una entrada vencida puede ser real (devolución, conteo).
-  const warnIfPast = () => {
-    const value = expires.value;
-    pastNotice.hidden = !(value && !expires.error() && value < today());
-    pastNotice.textContent = `La fecha de vencimiento ${value} ya pasó. La entrada se puede guardar; revisar que la fecha esté bien.`;
-  };
-  const expires = createDatePicker({ label: 'Fecha de vencimiento', today, onChange: warnIfPast });
-  expires.input.addEventListener('input', warnIfPast);
+  const past = pastExpiryNotice('form-notice span-2', 'La entrada se puede guardar');
+  const expires = past.attach(createDatePicker({ label: 'Fecha de vencimiento', today, onChange: () => past.update() }));
   const cost = textInput({ value: centsToPlain(product?.costCents), inputmode: 'decimal', maxlength: 16, placeholder: 'Opcional' });
   cost.addEventListener('input', () => {
     costEdited = true;
@@ -137,7 +148,7 @@ export function openEntryModal({ product = null, onDone }) {
       'div',
       { class: 'form-grid' },
       Object.values(fields).map((f) => f.el),
-      pastNotice,
+      past.el,
     ),
     onSubmit: async (modal) => {
       const errors = {};
@@ -301,14 +312,8 @@ export function openProductModal({ product = null, onDone }) {
   const cost = textInput({ value: centsToPlain(product?.costCents), inputmode: 'decimal', maxlength: 16, placeholder: 'Opcional' });
   const price = textInput({ value: centsToPlain(product?.salePriceCents), inputmode: 'decimal', maxlength: 16 });
   const quantity = editing ? null : textInput({ inputmode: 'decimal', maxlength: 16, placeholder: 'Opcional' });
-  const pastNotice = h('p', { class: 'form-notice span-2', role: 'status', hidden: true });
-  const warnIfPast = () => {
-    const value = expires.value;
-    pastNotice.hidden = !(value && !expires.error() && value < today());
-    pastNotice.textContent = `La fecha de vencimiento ${value} ya pasó. El producto se puede guardar; revisar que la fecha esté bien.`;
-  };
-  const expires = editing ? null : createDatePicker({ label: 'Fecha de vencimiento', today, onChange: warnIfPast });
-  expires?.input.addEventListener('input', warnIfPast);
+  const past = pastExpiryNotice('form-notice span-2', 'El producto se puede guardar');
+  const expires = editing ? null : past.attach(createDatePicker({ label: 'Fecha de vencimiento', today, onChange: () => past.update() }));
   const fraction = createCheckbox({ label: 'Se vende por fracción (libras, pastillas sueltas)', checked: product?.allowsFraction });
   const expiry = createCheckbox({
     label: 'Tiene fecha de vencimiento',
@@ -355,7 +360,7 @@ export function openProductModal({ product = null, onDone }) {
       'div',
       { class: 'form-grid' },
       Object.values(fields).map((f) => f.el),
-      pastNotice,
+      past.el,
       h('div', { class: 'span-2' }, fraction.el),
       h('div', { class: 'span-2' }, expiry.el),
       active
@@ -472,6 +477,61 @@ export function openVoidModal({ operation, onDone }) {
         return showServerError(modal, fields, error);
       }
       toast('Operación anulada.');
+      onDone?.();
+    },
+  });
+}
+
+// Corrige el lote o la fecha escritos al registrar la entrada; la existencia del lote no cambia.
+export function openBatchModal({ product, batch, onDone }) {
+  const lot = textInput({ value: batch.lotCode, maxlength: 40 });
+  const past = pastExpiryNotice('form-notice', 'Se puede guardar');
+  const expires = past.attach(
+    createDatePicker({ label: 'Fecha de vencimiento', value: batch.expiresOn, today, onChange: () => past.update() }),
+  );
+  const reason = textArea({ maxlength: 300 });
+  const fields = {
+    lotCode: field({ label: 'Lote', control: lot, hint: 'Opcional. El número que trae la caja o el frasco.' }),
+    expiresOn: field({
+      label: product.tracksExpiry ? 'Fecha de vencimiento' : 'Fecha de vencimiento (opcional)',
+      control: expires,
+    }),
+    reason: field({
+      label: 'Motivo de la corrección',
+      control: reason,
+      hint: 'Por ejemplo: la fecha se escribió mal al registrar la entrada.',
+    }),
+  };
+  openModal({
+    title: `Corregir lote: ${product.name}`,
+    size: 'md',
+    submitLabel: 'Guardar cambios',
+    body: h(
+      'div',
+      { class: 'stack' },
+      h('p', {}, `Existencia del lote: ${qty(batch.stock, product.unit)}. Corregir el lote o la fecha no cambia la existencia.`),
+      fields.lotCode.el,
+      fields.expiresOn.el,
+      past.el,
+      fields.reason.el,
+    ),
+    onSubmit: async (modal) => {
+      const errors = {};
+      if (expires.error()) errors.expiresOn = expires.error();
+      else if (product.tracksExpiry && !expires.value) errors.expiresOn = 'Este producto vence: seleccionar la fecha de vencimiento.';
+      if (!reason.value.trim()) errors.reason = 'Ingresar el motivo de la corrección.';
+      if (applyFieldErrors(fields, errors)) return false;
+      let result;
+      try {
+        result = await api(`/api/batches/${batch.id}`, {
+          method: 'PUT',
+          body: { branchId: session.branchId, lotCode: lot.value, expiresOn: expires.value || null, reason: reason.value },
+        });
+      } catch (error) {
+        return showServerError(modal, fields, error);
+      }
+      toast(result.changed ? 'Lote corregido.' : 'El lote ya tenía esos datos.');
+      if (result.changed) refreshCatalog(session.branchId);
       onDone?.();
     },
   });

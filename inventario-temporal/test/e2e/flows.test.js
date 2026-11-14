@@ -94,7 +94,7 @@ test('el cajero crea un producto, registra entradas por lote y una salida que to
   assert.equal(await stock('Alimento cachorro'), '9.500');
 
   const lots = page.locator('table').first();
-  await lots.getByRole('cell', { name: 'L-B' }).waitFor();
+  await lots.getByRole('cell', { name: 'L-B', exact: true }).waitFor();
   assert.equal(await lots.getByRole('cell', { name: 'L-A' }).count(), 0);
   assert.deepEqual(errors, []);
   await context.close();
@@ -210,5 +210,34 @@ test('un nombre largo sin espacios no ensancha la página ni la tabla en el celu
     return document.documentElement.scrollWidth <= window.innerWidth && wrap.scrollWidth <= wrap.clientWidth;
   });
   assert.equal(fits, true);
+  await context.close();
+});
+
+test('el cajero corrige la fecha de vencimiento de un lote desde el detalle del producto', async () => {
+  const { page, context, errors } = await openPage();
+  await login(page, 'caja', 'caja12345');
+  await page.goto(`${server.baseUrl}/#/inventario`);
+  await page.getByRole('link', { name: 'Alimento cachorro' }).click();
+  const before = await stock('Alimento cachorro');
+  await page.getByRole('button', { name: 'Corregir lote L-B' }).click();
+  const dialog = page.getByRole('dialog', { name: /Corregir lote/ });
+  const date = dialog.getByRole('textbox', { name: /Fecha de vencimiento/ });
+  assert.equal(await date.inputValue(), '2027-08-01');
+  await date.fill('');
+  await dialog.getByRole('button', { name: 'Guardar cambios' }).click();
+  await dialog.getByText('Este producto vence: seleccionar la fecha de vencimiento.').waitFor();
+  await date.fill('2027-09-30');
+  await dialog.getByLabel('Lote').fill('L-B2');
+  await dialog.getByRole('button', { name: 'Guardar cambios' }).click();
+  await dialog.getByText('Ingresar el motivo de la corrección.').waitFor();
+  await dialog.getByLabel('Motivo de la corrección').fill('La fecha se escribió mal');
+  await dialog.getByRole('button', { name: 'Guardar cambios' }).click();
+  await dialog.waitFor({ state: 'detached' });
+  await page.getByText('Lote corregido.').waitFor();
+  const lots = page.locator('table').first();
+  await lots.getByRole('cell', { name: 'L-B2', exact: true }).waitFor();
+  await lots.getByText('2027-09-30').waitFor();
+  assert.equal(await stock('Alimento cachorro'), before);
+  assert.deepEqual(errors, []);
   await context.close();
 });

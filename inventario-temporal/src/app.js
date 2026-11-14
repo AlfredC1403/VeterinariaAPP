@@ -33,6 +33,7 @@ import {
   withCurrentProductId,
   registerEntry,
   registerOutput,
+  updateBatch,
   voidOperation,
 } from './services/inventory.js';
 import { createProduct, getProduct, inventoryAlerts, listInventory, offlineCatalog, updateProduct } from './services/products.js';
@@ -216,6 +217,13 @@ function buildRoutes() {
     const user = requirePermission(ctx, 'inventory.void');
     const result = await tx(ctx, (db) => voidOperation(db, user, ctx.params.id, body));
     return { status: result.duplicate ? 200 : 201, body: result };
+  });
+
+  r.put('/api/batches/:id', async (ctx) => {
+    const user = requirePermission(ctx, 'inventory.entry');
+    const body = await ctx.body();
+    const branchId = await writeBranchFor(ctx, user, body.branchId);
+    return { body: await tx(ctx, (db) => updateBatch(db, user, branchId, ctx.params.id, body)) };
   });
 
   r.get('/api/operations', async (ctx) => {

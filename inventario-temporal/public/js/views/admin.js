@@ -534,6 +534,7 @@ const ACTION_LABELS = {
   inventory_entry: 'Entrada de inventario',
   inventory_output: 'Salida de inventario',
   operation_voided: 'Operación anulada',
+  batch_updated: 'Lote corregido',
 };
 
 function auditTab() {
