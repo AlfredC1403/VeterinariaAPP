@@ -118,7 +118,10 @@ describe('corregir una entrada', () => {
     await output({ productId, quantity: '6.25' });
     const low = await correct(original, { quantity: '6', reason: 'Compra' });
     assert.equal(low.status, 422);
-    assert.match(low.data.fields.quantity, /Ya salieron 6\.25 libras/);
+    assert.equal(
+      low.data.fields.quantity,
+      'La cantidad corregida tiene que ser de al menos 6.25 libras, porque ya salió parte de este lote.',
+    );
     assert.equal(await stock(productId), 3750);
     const exact = await correct(original, { quantity: '6.25', reason: 'Compra' });
     assert.equal(exact.status, 201, JSON.stringify(exact.data));
@@ -130,8 +133,32 @@ describe('corregir una entrada', () => {
     const original = await entry({ productId, quantity: '2', unitCost: '5' });
     const res = await correct(original, { quantity: '2.000', unitCost: '5.00', reason: 'Compra', note: '  ' });
     assert.equal(res.status, 422);
-    assert.match(res.data.error ?? res.data.message, /No hay cambios/);
+    assert.equal(res.data.error, 'No hay cambios para guardar. Cambiar la cantidad, el costo, el motivo o la nota.');
     assert.equal((await operations(productId)).length, 1);
+  });
+
+  test('sin cambios en una entrada sin costo tampoco guarda nada', async () => {
+    const productId = await createProduct();
+    const original = await entry({ productId, quantity: '1.5', note: 'Caja 3' });
+    const res = await correct(original, { quantity: '1.5', unitCost: '', reason: 'Compra', note: 'Caja 3' });
+    assert.equal(res.status, 422);
+    assert.match(res.data.error, /^No hay cambios/);
+    const withCost = await correct(original, { quantity: '1.5', unitCost: '0.01', reason: 'Compra', note: 'Caja 3' });
+    assert.equal(withCost.status, 201, 'agregar un costo que faltaba sí es un cambio');
+  });
+
+  test('una entrada con un lote que tuvo otras entradas exige el mínimo que deja el lote en cero', async () => {
+    const productId = await createProduct(cashier, data.b1, { tracksExpiry: true });
+    const first = await entry({ productId, quantity: '4', lotCode: 'M-1', expiresOn: '2099-05-01' });
+    await entry({ productId, quantity: '3', lotCode: 'M-1', expiresOn: '2099-05-01' });
+    await output({ productId, quantity: '5.5' });
+    const low = await correct(first, { quantity: '2.4', reason: 'Compra' });
+    assert.equal(
+      low.data.fields?.quantity,
+      'La cantidad corregida tiene que ser de al menos 2.5 libras, porque ya salió parte de este lote.',
+    );
+    assert.equal((await correct(first, { quantity: '2.5', reason: 'Compra' })).status, 201);
+    assert.equal(await stock(productId), 0);
   });
 });
 
@@ -161,6 +188,53 @@ describe('corregir una salida', () => {
   });
 });
 
+describe('salida repartida en dos lotes', () => {
+  const lotsOf = async (productId, id) =>
+    (await operations(productId))
+      .find((o) => o.id === id)
+      .lots.split(', ')
+      .sort()
+      .join(', ');
+  const batchStock = async (productId) =>
+    Object.fromEntries((await cashier.get(`/api/products/${productId}?branchId=${data.b1}`)).data.batches.map((b) => [b.lotCode, b.stock]));
+
+  test('cambiar solo la nota deja los mismos lotes, aunque después entró uno que vence antes', async () => {
+    const productId = await createProduct(cashier, data.b1, { tracksExpiry: true });
+    await entry({ productId, quantity: '2.25', lotCode: 'A', expiresOn: '2098-01-01' });
+    await entry({ productId, quantity: '5', lotCode: 'B', expiresOn: '2099-01-01' });
+    const original = await output({ productId, quantity: '4' });
+    assert.equal(await lotsOf(productId, original), 'A (2098-01-01), B (2099-01-01)');
+    await entry({ productId, quantity: '3', lotCode: 'C', expiresOn: '2097-01-01' });
+
+    const noteOnly = await correct(original, { quantity: '4', reason: 'Venta', note: 'Cliente frecuente' });
+    assert.equal(noteOnly.status, 201, JSON.stringify(noteOnly.data));
+    assert.equal(await lotsOf(productId, noteOnly.data.id), 'A (2098-01-01), B (2099-01-01)');
+    assert.deepEqual(await batchStock(productId), { C: 3000, B: 3250 });
+
+    const less = await correct(noteOnly.data.id, { quantity: '3.1', reason: 'Venta' });
+    assert.equal(less.status, 201, JSON.stringify(less.data));
+    assert.equal(await lotsOf(productId, less.data.id), 'A (2098-01-01), B (2099-01-01)');
+    assert.deepEqual(await batchStock(productId), { C: 3000, B: 4150 });
+
+    // Solo lo que pasa de la cantidad original sale del lote que vence antes.
+    const more = await correct(less.data.id, { quantity: '4.6', reason: 'Venta' });
+    assert.equal(more.status, 201, JSON.stringify(more.data));
+    assert.equal(await lotsOf(productId, more.data.id), 'A (2098-01-01), B (2099-01-01), C (2097-01-01)');
+    assert.deepEqual(await batchStock(productId), { C: 1500, B: 4150 });
+    assert.equal(await stock(productId), 5650);
+  });
+
+  test('sin cambios en una salida no guarda nada y el aviso no habla de costo', async () => {
+    const productId = await createProduct();
+    await entry({ productId, quantity: '3' });
+    const original = await output({ productId, quantity: '1.75', note: 'Mostrador' });
+    const res = await correct(original, { quantity: '1.750', reason: 'Venta', note: ' Mostrador ' });
+    assert.equal(res.status, 422);
+    assert.equal(res.data.error, 'No hay cambios para guardar. Cambiar la cantidad, el motivo o la nota.');
+    assert.equal((await operations(productId)).length, 2);
+  });
+});
+
 describe('reglas de la corrección', () => {
   test('valida motivo, cantidad y el motivo de la corrección junto al campo', async () => {
     const productId = await createProduct();
@@ -176,7 +250,8 @@ describe('reglas de la corrección', () => {
     const first = await correct(original, { quantity: '5', reason: 'Compra' });
     assert.equal(first.status, 201);
     assert.equal((await correct(original, { quantity: '6', reason: 'Compra' })).status, 409);
-    assert.equal((await correct(first.data.voidId, { quantity: '6', reason: 'Compra' })).status, 400);
+    const onVoid = await correct(first.data.voidId, { quantity: '6', reason: 'Compra' });
+    assert.deepEqual([onVoid.status, onVoid.data.error], [400, 'Una anulación no se puede corregir.']);
     const again = await correct(first.data.id, { quantity: '6', reason: 'Compra' });
     assert.equal(again.status, 201, 'la corregida se puede volver a corregir');
     assert.equal(await stock(productId), 6000);
@@ -217,5 +292,138 @@ describe('reglas de la corrección', () => {
     const res = await correct(original, { quantity: '2', reason: 'Venta' });
     assert.equal(res.status, 201);
     assert.equal(res.data.usedExpired, true);
+  });
+});
+
+describe('identificadores, producto desactivado y concurrencia', () => {
+  test('la anulación necesita su propio id, distinto del de la corregida y de cualquier otra operación', async () => {
+    const productId = await createProduct();
+    const original = await entry({ productId, quantity: '4' });
+    const id = newId();
+    const same = await correct(original, { id, voidId: id, quantity: '3', reason: 'Compra' });
+    assert.equal(same.status, 400);
+    assert.match(same.data.error, /Falta el identificador/);
+    const other = await entry({ productId, quantity: '1' });
+    const taken = await correct(original, { voidId: other, quantity: '3', reason: 'Compra' });
+    assert.equal(taken.status, 409);
+    assert.equal(taken.data.code, 'conflict');
+    assert.equal(await stock(productId), 5000);
+    assert.equal((await operations(productId)).length, 2);
+  });
+
+  test('un producto desactivado no se corrige y la lista lo indica', async () => {
+    const productId = await createProduct();
+    const original = await entry({ productId, quantity: '2' });
+    await db.pool.query('UPDATE products SET active = false WHERE id = $1', [productId]);
+    try {
+      const res = await correct(original, { quantity: '3', reason: 'Compra' });
+      assert.equal(res.status, 409);
+      assert.equal(res.data.code, 'product_inactive');
+      assert.equal(res.data.fields, undefined, 'no es un error de un campo del formulario');
+      assert.equal(res.data.error, 'El producto está desactivado. Activarlo en Inventario antes de corregir sus movimientos.');
+      assert.equal((await operations(productId))[0].productActive, false);
+      assert.equal(await stock(productId), 2000);
+    } finally {
+      await db.pool.query('UPDATE products SET active = true WHERE id = $1', [productId]);
+    }
+    assert.equal((await operations(productId))[0].productActive, true);
+  });
+
+  test('dos correcciones simultáneas de la misma operación: una se guarda y la otra se rechaza', async () => {
+    const productId = await createProduct();
+    await entry({ productId, quantity: '10' });
+    const original = await output({ productId, quantity: '2' });
+    const results = await Promise.all(['3', '4'].map((quantity) => correct(original, { quantity, reason: 'Venta' })));
+    assert.deepEqual(results.map((r) => r.status).sort(), [201, 409]);
+    const saved = results.find((r) => r.status === 201);
+    const quantity = (await operations(productId)).find((o) => o.id === saved.data.id).quantity;
+    assert.equal(await stock(productId), 10000 + quantity);
+    assert.equal((await operations(productId)).length, 4);
+  });
+
+  test('una corrección y una anulación simultáneas: solo una se aplica', async () => {
+    const productId = await createProduct();
+    const original = await entry({ productId, quantity: '6' });
+    const [fix, voiding] = await Promise.all([
+      correct(original, { quantity: '7.5', reason: 'Compra' }),
+      cashier.post(`/api/operations/${original}/void`, { id: newId(), reason: 'Error' }),
+    ]);
+    assert.deepEqual([fix.status, voiding.status].sort(), [201, 409]);
+    assert.equal(await stock(productId), fix.status === 201 ? 7500 : 0);
+  });
+
+  test('la fila de la anulación indica que viene de una corrección y cuántos lotes tenía la original', async () => {
+    const productId = await createProduct();
+    const original = await entry({ productId, quantity: '2' });
+    const plain = await entry({ productId, quantity: '1' });
+    const voidPlain = await cashier.post(`/api/operations/${plain}/void`, { id: newId(), reason: 'Error' });
+    const res = await correct(original, { quantity: '2.5', reason: 'Compra' });
+    const ops = await operations(productId);
+    assert.equal(ops.find((o) => o.id === res.data.voidId).voidsForCorrection, true);
+    assert.equal(ops.find((o) => o.id === voidPlain.data.id).voidsForCorrection, false);
+    assert.equal(ops.find((o) => o.id === res.data.id).lotCount, 1);
+  });
+});
+
+describe('correcciones en reportes, lotes terminados y CSV', () => {
+  test('Reportes cuenta la corregida con decimales y no cuenta su anulación en Anulaciones', async () => {
+    const today = todayLocal(zone);
+    const category = await superadmin.post('/api/categories', { name: `Corregidos ${newId().slice(0, 6)}` });
+    assert.equal(category.status, 201, JSON.stringify(category.data));
+    const categoryId = category.data.id ?? (await db.pool.query('SELECT id FROM categories ORDER BY created_at DESC LIMIT 1')).rows[0].id;
+    const productId = await createProduct(cashier, data.b1, { categoryId, salePrice: '12.35', cost: '3.33' });
+    const entryId = await entry({ productId, quantity: '10.5', unitCost: '3.33' });
+    const sale = await output({ productId, quantity: '2.125' });
+    const mistaken = await output({ productId, quantity: '1', reason: 'Uso en consulta' });
+    assert.equal((await correct(entryId, { quantity: '10.25', unitCost: '3.37', reason: 'Compra' })).status, 201);
+    assert.equal((await correct(sale, { quantity: '2.375', reason: 'Venta' })).status, 201);
+    assert.equal((await cashier.post(`/api/operations/${mistaken}/void`, { id: newId(), reason: 'No se usó' })).status, 201);
+
+    const { data: report } = await superadmin.get(
+      `/api/reports/movements?from=${today}&to=${today}&branchId=${data.b1}&categoryId=${categoryId}`,
+    );
+    const b1 = report.byBranch[data.b1];
+    // 10.25 x 3.37 = 34.5425 y 2.375 x 12.35 = 29.33125: cada uno se redondea a centavos.
+    assert.deepEqual(
+      [b1.entries, b1.entryCostCents, b1.outputs.Venta, b1.outputs['Uso en consulta'], b1.saleCents, b1.voids],
+      [1, 3454, 1, 0, 2933, 1],
+    );
+
+    const products = await superadmin.get(`/api/reports/products?from=${today}&to=${today}&branchId=${data.b1}&categoryId=${categoryId}`);
+    assert.equal(products.status, 200, JSON.stringify(products.data));
+    const row = products.data.items.find((p) => p.id === productId);
+    assert.deepEqual([row.stock, row.outputs, row.sold, row.soldCents], [7875, 2375, 2375, 2933]);
+  });
+
+  test('corregir la salida que terminó un lote no cambia la fecha en que terminó', async () => {
+    const productId = await createProduct(cashier, data.b1, { tracksExpiry: true });
+    await entry({ productId, quantity: '2', lotCode: 'FIN', expiresOn: '2099-03-01', operationDate: daysAgo(5) });
+    const original = await output({ productId, quantity: '2', operationDate: daysAgo(4) });
+    const finished = async () => (await cashier.get(`/api/products/${productId}/finished-batches?branchId=${data.b1}`)).data.items;
+    const before = await finished();
+    assert.equal(formatDate(before[0].finishedAt, zone), daysAgo(4));
+    assert.equal((await correct(original, { quantity: '2', reason: 'Venta', note: 'Venta de mostrador' })).status, 201);
+    const after = await finished();
+    assert.deepEqual(
+      after.map((b) => [b.lotCode, b.entered, formatDate(b.finishedAt, zone)]),
+      [['FIN', 2000, daysAgo(4)]],
+    );
+  });
+
+  test('el CSV de movimientos dice a cuál corrige cada corregida', async () => {
+    const productId = await createProduct(cashier, data.b1, { name: `CSV corregido ${newId().slice(0, 6)}` });
+    const original = await entry({ productId, quantity: '3' });
+    const res = await correct(original, { quantity: '3.5', reason: 'Compra' });
+    const csv = await superadmin.get(`/api/export/operations.csv?branchId=${data.b1}&productId=${productId}`);
+    const lines = csv.data.trim().split('\r\n');
+    const header = lines[0].split(',');
+    assert.deepEqual(header.slice(-4), ['Operación', 'Anula a', 'Corrige a', 'Subida al servidor']);
+    const column = (name) => header.indexOf(name);
+    const rows = lines.slice(1).map((line) => line.split(','));
+    const rowOf = (id) => rows.find((r) => r[column('Operación')] === id);
+    assert.equal(rowOf(res.data.id)[column('Corrige a')], original);
+    assert.equal(rowOf(res.data.id)[column('Anula a')], '');
+    assert.equal(rowOf(res.data.voidId)[column('Anula a')], original);
+    assert.equal(rowOf(original)[column('Corrige a')], '');
   });
 });

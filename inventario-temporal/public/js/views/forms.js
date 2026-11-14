@@ -492,27 +492,32 @@ export function openCorrectionModal({ operation, onDone }) {
   const reason = createSelect({ options: reasons.map((r) => ({ value: r, label: r })), value: operation.reason });
   const note = textArea({ maxlength: 300 });
   note.value = operation.note ?? '';
+  note.classList.add('input-short');
+  note.rows = 2;
   const correctionReason = textArea({ maxlength: 300 });
+  // En el teléfono, Cantidad y Precio de costo quedan lado a lado para que Guardar se vea sin desplazar tanto.
+  const half = cost ? 'field-half' : '';
   const fields = {
-    quantity: field({ label: `Cantidad (${operation.unit})`, control: quantity }),
-    unitCost: cost ? field({ label: 'Precio de costo', control: cost, hint: 'Por unidad, en lempiras.' }) : null,
-    reason: field({ label: isEntry ? 'Motivo de la entrada' : 'Motivo de la salida', control: reason }),
+    quantity: field({ label: `Cantidad (${operation.unit})`, control: quantity, className: half }),
+    unitCost: cost ? field({ label: 'Precio de costo', control: cost, hint: 'Por unidad, en lempiras.', className: half }) : null,
+    reason: field({ label: isEntry ? 'Motivo de la entrada' : 'Motivo de la salida', control: reason, span2: Boolean(cost) }),
     note: field({ label: 'Nota', control: note, span2: true }),
     correctionReason: field({ label: 'Por qué se corrige', control: correctionReason, span2: true }),
   };
   if (!fields.unitCost) delete fields.unitCost;
   const kindText = isEntry ? 'entrada' : 'salida';
+  const lotText = operation.lots === 'Sin lote' ? 'sin lote' : `${operation.lotCount > 1 ? 'lotes' : 'lote'} ${operation.lots}`;
   openModal({
     title: `Corregir ${kindText}: ${operation.productName}`,
     size: 'md',
     submitLabel: 'Guardar corrección',
     body: h(
       'div',
-      { class: 'form-grid' },
+      { class: 'form-grid form-grid-pairs' },
       h(
         'p',
         { class: 'span-2' },
-        `La ${kindText} del ${date(operation.occurredAt)} queda anulada y se registra la corregida con la misma fecha. Las dos se ven en Movimientos.`,
+        `La ${kindText} del ${date(operation.occurredAt)} por ${qty(Math.abs(operation.quantity), operation.unit)}, ${lotText}, queda anulada y se registra la corregida con la misma fecha. Las dos se ven en Movimientos.`,
       ),
       Object.values(fields).map((f) => f.el),
     ),
@@ -546,11 +551,9 @@ export function openCorrectionModal({ operation, onDone }) {
         return showServerError(modal, fields, error);
       }
       refreshCatalog(session.branchId);
-      toast(
-        result.usedExpired
-          ? `Corrección guardada. La salida incluye producto vencido de ${operation.productName}.`
-          : `Corrección guardada: ${qty(q.value, operation.unit)} de ${operation.productName}.`,
-      );
+      if (result.duplicate) toast('La corrección ya estaba guardada.');
+      else if (result.usedExpired) toast(`Corrección guardada. La salida incluye producto vencido de ${operation.productName}.`);
+      else toast(`Corrección guardada: ${qty(q.value, operation.unit)} de ${operation.productName}.`);
       onDone?.();
     },
   });

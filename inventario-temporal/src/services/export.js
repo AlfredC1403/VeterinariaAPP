@@ -54,7 +54,7 @@ export async function operationsCsv(db, filters) {
   const { where, params } = operationFilters(filters);
   const { timeZone } = filters;
   const { rows } = await db.query(
-    `SELECT o.id, o.kind, o.reason, o.note, o.occurred_at, o.created_at, o.voids_operation_id, p.code, p.name, p.unit,
+    `SELECT o.id, o.kind, o.reason, o.note, o.occurred_at, o.created_at, o.voids_operation_id, o.corrects_operation_id, p.code, p.name, p.unit,
             u.full_name, b.lot_code, to_char(b.expires_on, 'YYYY-MM-DD') AS expires_on, m.quantity::text AS quantity, m.unit_cost_cents
        FROM operations o
        JOIN movements m ON m.operation_id = o.id
@@ -81,6 +81,7 @@ export async function operationsCsv(db, filters) {
       'Nota',
       'Operación',
       'Anula a',
+      'Corrige a',
       'Subida al servidor',
     ],
     rows.map((r) => [
@@ -98,6 +99,7 @@ export async function operationsCsv(db, filters) {
       r.note,
       r.id,
       r.voids_operation_id,
+      r.corrects_operation_id,
       formatDateTime(r.created_at, timeZone),
     ]),
   );

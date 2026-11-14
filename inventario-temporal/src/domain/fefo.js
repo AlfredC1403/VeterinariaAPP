@@ -26,3 +26,32 @@ export function allocateOutput(batches, quantity) {
   }
   return { ok: true, allocations };
 }
+
+// Una salida corregida vuelve a tomar de los lotes de la original, hasta lo que sacó de cada uno;
+// solo lo que pasa de la cantidad original se reparte por vencimiento. `previous` viene en positivo.
+export function allocateCorrectedOutput(batches, previous, quantity) {
+  const before = new Map(previous.map((p) => [p.batchId, p.quantity]));
+  const left = batches.map((b) => ({ ...b }));
+  const taken = new Map();
+  let remaining = quantity;
+  for (const batch of sortForOutput(left.filter((b) => before.has(b.id)))) {
+    if (remaining === 0) break;
+    const take = Math.min(before.get(batch.id), Math.max(batch.stock, 0), remaining);
+    if (take <= 0) continue;
+    taken.set(batch.id, take);
+    batch.stock -= take;
+    remaining -= take;
+  }
+  const rest = allocateOutput(left, remaining);
+  const reused = quantity - remaining;
+  if (!rest.ok) return { ok: false, available: rest.available + reused };
+  for (const a of rest.allocations) taken.set(a.batchId, (taken.get(a.batchId) ?? 0) + a.quantity);
+  return {
+    ok: true,
+    allocations: sortForOutput(left.filter((b) => taken.has(b.id))).map((b) => ({
+      batchId: b.id,
+      quantity: taken.get(b.id),
+      expiresOn: b.expiresOn,
+    })),
+  };
+}

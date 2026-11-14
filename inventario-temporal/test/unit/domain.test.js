@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { allocateOutput, sortForOutput } from '../../src/domain/fefo.js';
+import { allocateCorrectedOutput, allocateOutput, sortForOutput } from '../../src/domain/fefo.js';
 import { PERMISSIONS, can, resolveBranch } from '../../src/domain/permissions.js';
 import {
   ValidationError,
@@ -51,6 +51,34 @@ test('allocateOutput ignora lotes sin existencia y rechaza si no alcanza', () =>
   assert.deepEqual(allocateOutput(batches, 1000).allocations, [{ batchId: 'ok', quantity: 1000, expiresOn: '2026-03-01' }]);
   assert.deepEqual(allocateOutput(batches, 1001), { ok: false, available: 1000 });
   assert.deepEqual(allocateOutput([], 1), { ok: false, available: 0 });
+});
+
+test('allocateCorrectedOutput vuelve a los lotes de la original y reparte solo el exceso por vencimiento', () => {
+  const batches = [batch('pronto', '2026-12-01', 3000), batch('a', '2027-01-01', 2250), batch('b', '2027-06-01', 5000)];
+  const previous = [
+    { batchId: 'a', quantity: 2250 },
+    { batchId: 'b', quantity: 1750 },
+  ];
+  const pick = (q) => allocateCorrectedOutput(batches, previous, q).allocations.map((x) => [x.batchId, x.quantity]);
+  assert.deepEqual(pick(4000), [
+    ['a', 2250],
+    ['b', 1750],
+  ]);
+  assert.deepEqual(pick(2500), [
+    ['a', 2250],
+    ['b', 250],
+  ]);
+  assert.deepEqual(pick(5125), [
+    ['pronto', 1125],
+    ['a', 2250],
+    ['b', 1750],
+  ]);
+  // El exceso puede volver a un lote de la original si es el único que queda.
+  assert.deepEqual(allocateCorrectedOutput([batch('a', null, 3000)], [{ batchId: 'a', quantity: 1000 }], 2500).allocations, [
+    { batchId: 'a', quantity: 2500, expiresOn: null },
+  ]);
+  assert.deepEqual(allocateCorrectedOutput(batches, previous, 10251), { ok: false, available: 10250 });
+  assert.equal(batches[1].stock, 2250, 'no cambia los lotes recibidos');
 });
 
 test('allocateOutput toma exactamente toda la existencia', () => {

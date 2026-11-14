@@ -20,7 +20,8 @@ const KIND_OPTIONS = [
 
 function statusText(op) {
   if (op.voided) return h('span', { class: 'chip chip-neutral' }, `${op.correctedById ? 'Corregida' : 'Anulada'} ${date(op.voided.at)}`);
-  if (op.kind === 'void') return h('span', { class: 'small' }, 'Anula una operación anterior');
+  if (op.kind === 'void')
+    return h('span', { class: 'small' }, op.voidsForCorrection ? 'Anulación por corrección' : 'Anula una operación anterior');
   if (op.correctsOperationId) return h('span', { class: 'small' }, 'Corrige un registro anterior');
   return null;
 }
@@ -114,7 +115,7 @@ export function operationsList({
             'div',
             { class: 'cell-actions' },
             statusText(op),
-            op.kind !== 'void' && !op.voided && canCorrect(op)
+            op.kind !== 'void' && !op.voided && op.productActive && canCorrect(op)
               ? h(
                   'button',
                   {

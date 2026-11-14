@@ -125,6 +125,7 @@
   --control-height: 2.75rem;
   --control-height-sm: 2.25rem;
   --textarea-min-height: 5rem;
+  --textarea-short-min-height: 3.5rem;
   --toolbar-field-min: 12rem;
   --toolbar-search-min: 16rem;
   --toolbar-sort-min: 16rem;
@@ -1001,6 +1002,17 @@ main:focus-visible {
   .form-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+  /* Dos campos cortos (cantidad y costo) siguen lado a lado en el teléfono; el resto ocupa todo el ancho. */
+  .form-grid.form-grid-pairs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-3);
+  }
+  .form-grid.form-grid-pairs > * {
+    grid-column: 1 / -1;
+  }
+  .form-grid.form-grid-pairs > .field-half {
+    grid-column: auto;
+  }
 }
 
 .field {
@@ -1039,6 +1051,9 @@ main:focus-visible {
 textarea.input {
   min-height: var(--textarea-min-height);
   resize: vertical;
+}
+textarea.input.input-short {
+  min-height: var(--textarea-short-min-height);
 }
 .input[aria-invalid='true'],
 .select-trigger[aria-invalid='true'] {

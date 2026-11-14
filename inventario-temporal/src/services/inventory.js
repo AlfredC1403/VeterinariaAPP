@@ -1,5 +1,5 @@
 import { HttpError } from '../http/http.js';
-import { allocateOutput } from '../domain/fefo.js';
+import { allocateCorrectedOutput, allocateOutput } from '../domain/fefo.js';
 import { can } from '../domain/permissions.js';
 import {
   ENTRY_REASONS,
@@ -121,8 +121,10 @@ function validateNote(value, fields) {
   return note;
 }
 
+const MISSING_OPERATION_ID = 'Falta el identificador de la operación. Recargar la pantalla y volver a intentar.';
+
 function requireOperationId(id) {
-  if (!isUuid(id)) throw new HttpError(400, 'Falta el identificador de la operación. Recargar la pantalla y volver a intentar.');
+  if (!isUuid(id)) throw new HttpError(400, MISSING_OPERATION_ID);
 }
 
 export async function registerEntry(db, actor, branchId, input, timeZone = DEFAULT_TIME_ZONE) {
@@ -265,7 +267,7 @@ export async function registerOutput(db, actor, branchId, input, today, timeZone
 }
 
 // FOR UPDATE: dos anulaciones o correcciones simultáneas de la misma operación esperan una a la otra.
-async function lockOpenOperation(db, actor, operationId) {
+async function lockOpenOperation(db, actor, operationId, verb = 'anular') {
   const { rows } = await db.query(
     `SELECT o.*, p.name AS product_name, p.unit FROM operations o JOIN products p ON p.id = o.product_id WHERE o.id = $1 FOR UPDATE OF o`,
     [operationId],
@@ -275,7 +277,7 @@ async function lockOpenOperation(db, actor, operationId) {
   if (!original || (!can(actor, 'branches.all') && original.branch_id !== actor.branchId)) {
     throw new HttpError(404, 'La operación no existe.');
   }
-  if (original.kind === 'void') throw new HttpError(400, 'Una anulación no se puede anular.');
+  if (original.kind === 'void') throw new HttpError(400, `Una anulación no se puede ${verb}.`);
   const already = await db.query('SELECT 1 FROM operations WHERE voids_operation_id = $1', [operationId]);
   if (already.rows.length) throw new HttpError(409, 'Esta operación ya estaba anulada.', { code: 'already_voided' });
   return original;
@@ -405,25 +407,40 @@ export async function updateBatch(db, actor, branchId, batchId, input) {
 export async function correctOperation(db, actor, operationId, input, today) {
   if (!isUuid(operationId)) throw new HttpError(404, 'La operación no existe.');
   requireOperationId(input.id);
-  if (!isUuid(input.voidId) || input.voidId.toLowerCase() === input.id.toLowerCase()) requireOperationId(null);
+  if (!isUuid(input.voidId) || input.voidId.toLowerCase() === input.id.toLowerCase()) {
+    throw new HttpError(400, MISSING_OPERATION_ID);
+  }
   await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [input.id]);
-  const retried = await correctionRetry(db, actor, operationId, input.id);
+  const retried = await findOwnCorrection(db, actor, operationId, input);
   if (retried) return retried;
 
-  const original = await lockOpenOperation(db, actor, operationId);
+  const original = await lockOpenOperation(db, actor, operationId, 'corregir');
+  // Ningún rol tiene hoy anular sin registrar entradas y salidas; la guarda queda por si se crea uno.
   if (!can(actor, original.kind === 'entry' ? 'inventory.entry' : 'inventory.output')) {
     throw new HttpError(403, 'Este usuario no tiene permiso para corregir esta operación.');
   }
-  const product = await lockProduct(db, original.product_id, original.branch_id);
+  // Mismo orden de bloqueo que entradas y salidas (producto, luego lotes) para no trabarse con ellas.
+  const { rows: productRows } = await db.query('SELECT id, name, unit, allows_fraction, active FROM products WHERE id = $1 FOR UPDATE', [
+    original.product_id,
+  ]);
+  const product = productRows[0];
+  if (!product.active) {
+    throw new HttpError(409, 'El producto está desactivado. Activarlo en Inventario antes de corregir sus movimientos.', {
+      code: 'product_inactive',
+    });
+  }
   await lockBatches(db, product.id, original.branch_id);
   const movements = (await operationMovements(db, operationId)).rows;
+  const isEntry = original.kind === 'entry';
+  if (isEntry && movements.length !== 1) {
+    throw new HttpError(409, 'Esta entrada no se puede corregir. Anularla y registrarla de nuevo.', { code: 'not_correctable' });
+  }
   const before = {
     quantity: movements.reduce((sum, m) => sum + quantityFromDb(m.quantity), 0),
     unitCostCents: centsFromDb(movements[0]?.unit_cost_cents),
     reason: original.reason,
     note: original.note ?? '',
   };
-  const isEntry = original.kind === 'entry';
 
   const fields = {};
   const qty = parseQuantity(input.quantity, { allowFraction: product.allows_fraction });
@@ -442,14 +459,15 @@ export async function correctOperation(db, actor, operationId, input, today) {
   const newQuantity = isEntry ? qty.value : -qty.value;
   const after = { quantity: newQuantity, unitCostCents: cost.value, reason: input.reason, note };
   if (Object.keys(after).every((key) => after[key] === before[key])) {
-    throw new ValidationError({}, 'No hay cambios para guardar. Cambiar la cantidad, el costo, el motivo o la nota.');
+    const what = isEntry ? 'la cantidad, el costo, el motivo o la nota' : 'la cantidad, el motivo o la nota';
+    throw new ValidationError({}, `No hay cambios para guardar. Cambiar ${what}.`);
   }
   if (isEntry) {
-    // Lo que ya salió del lote se queda: la cantidad corregida tiene que cubrirlo.
-    const used = before.quantity - quantityFromDb(movements[0].batch_stock);
-    if (qty.value < used) {
+    // Lo que ya salió del lote se queda: la existencia del lote no puede quedar negativa.
+    const minimum = before.quantity - quantityFromDb(movements[0].batch_stock);
+    if (qty.value < minimum) {
       throw new ValidationError({
-        quantity: `Ya salieron ${formatQuantityWithUnit(used, product.unit)} de este lote. La cantidad corregida tiene que ser de al menos esa cantidad.`,
+        quantity: `La cantidad corregida tiene que ser de al menos ${formatQuantityWithUnit(minimum, product.unit)}, porque ya salió parte de este lote.`,
       });
     }
   }
@@ -459,7 +477,8 @@ export async function correctOperation(db, actor, operationId, input, today) {
   if (isEntry) {
     allocations = [{ batchId: movements[0].batch_id, quantity: qty.value }];
   } else {
-    const result = allocateOutput(await lockedBatchStock(db, product.id, original.branch_id), qty.value);
+    const previous = movements.map((m) => ({ batchId: m.batch_id, quantity: -quantityFromDb(m.quantity) }));
+    const result = allocateCorrectedOutput(await lockedBatchStock(db, product.id, original.branch_id), previous, qty.value);
     if (!result.ok) {
       throw new ValidationError({
         quantity: `No hay suficiente existencia. Disponible contando esta salida: ${formatQuantityWithUnit(result.available, product.unit)}.`,
@@ -503,10 +522,12 @@ function auditValues({ quantity, unitCostCents, reason, note }) {
   return { quantity: quantityToDb(Math.abs(quantity)), unitCostCents, reason, note };
 }
 
-async function correctionRetry(db, actor, operationId, id) {
-  const { rows } = await db.query('SELECT id, user_id, branch_id, corrects_operation_id FROM operations WHERE id = $1', [id]);
+// Como findOwnOperation: se consulta antes de los permisos, para que un reintento responda que ya quedó guardada.
+export async function findOwnCorrection(db, actor, operationId, input) {
+  if (!isUuid(input?.id)) return null;
+  const { rows } = await db.query('SELECT id, user_id, branch_id, corrects_operation_id FROM operations WHERE id = $1', [input.id]);
   if (!rows[0]) return null;
-  if (rows[0].user_id !== actor.id || rows[0].corrects_operation_id !== operationId.toLowerCase()) {
+  if (rows[0].user_id !== actor.id || rows[0].corrects_operation_id !== String(operationId).toLowerCase()) {
     throw new HttpError(409, 'Esta operación ya se registró. Recargar la pantalla para ver el estado actual.', { code: 'conflict' });
   }
   return { id: rows[0].id, duplicate: true, branchId: rows[0].branch_id };
@@ -558,11 +579,13 @@ export async function listOperations(db, filters, paging) {
   return queryPage(
     db,
     `SELECT o.id, o.kind, o.reason, o.note, o.occurred_at, o.created_at, o.voids_operation_id, o.corrects_operation_id,
-            p.id AS product_id, p.name AS product_name, p.unit, p.allows_fraction, u.full_name AS user_name,
+            p.id AS product_id, p.name AS product_name, p.unit, p.allows_fraction, p.active AS product_active, u.full_name AS user_name,
             (SELECT sum(m.quantity) FROM movements m WHERE m.operation_id = o.id)::text AS quantity,
             (SELECT max(m.unit_cost_cents) FROM movements m WHERE m.operation_id = o.id) AS unit_cost_cents,
             (SELECT string_agg(coalesce(b.lot_code, 'Sin lote') || coalesce(' (' || to_char(b.expires_on, 'YYYY-MM-DD') || ')', ''), ', ')
                FROM movements m JOIN batches b ON b.id = m.batch_id WHERE m.operation_id = o.id) AS lots,
+            (SELECT count(*) FROM movements m WHERE m.operation_id = o.id)::int AS lot_count,
+            EXISTS (SELECT 1 FROM operations fix WHERE fix.corrects_operation_id = o.voids_operation_id) AS voids_for_correction,
             v.id AS voided_by_id, v.reason AS void_reason, v.created_at AS voided_at, vu.full_name AS voided_by_name,
             c.id AS corrected_by_id,
             count(*) OVER () AS total
@@ -588,13 +611,16 @@ export async function listOperations(db, filters, paging) {
       productName: r.product_name,
       unit: r.unit,
       allowsFraction: r.allows_fraction,
+      productActive: r.product_active,
       userName: r.user_name,
       quantity: quantityFromDb(r.quantity),
       unitCostCents: centsFromDb(r.unit_cost_cents),
       lots: r.lots,
+      lotCount: r.lot_count,
       voidsOperationId: r.voids_operation_id,
       voided: r.voided_by_id ? { reason: r.void_reason, at: r.voided_at, by: r.voided_by_name } : null,
       correctsOperationId: r.corrects_operation_id,
+      voidsForCorrection: r.voids_for_correction,
       correctedById: r.corrected_by_id,
     }),
   );

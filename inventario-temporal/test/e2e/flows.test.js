@@ -590,6 +590,7 @@ test('una entrada con la cantidad equivocada se corrige desde Movimientos y la e
   await page.waitForFunction(() => document.querySelectorAll('table tbody tr').length === 1);
   await table.getByRole('button', { name: 'Corregir entrada de Collar reflectivo' }).click();
   const modal = page.getByRole('dialog', { name: 'Corregir entrada: Collar reflectivo' });
+  await modal.getByText('por 40 unidades, sin lote, queda anulada', { exact: false }).waitFor();
   assert.equal(await modal.getByLabel(/Cantidad/).inputValue(), '40');
   await modal.getByLabel(/Cantidad/).fill('4');
   await modal.getByRole('button', { name: 'Guardar corrección' }).click();
@@ -601,8 +602,39 @@ test('una entrada con la cantidad equivocada se corrige desde Movimientos y la e
   await page.waitForFunction(() => document.querySelectorAll('table tbody tr').length === 3);
   await table.getByText(/^Corregida /).waitFor();
   await table.getByText('Corrige un registro anterior').waitFor();
+  await table.getByText('Anulación por corrección').waitFor();
   await table.getByText('Corrección: Se escribió un cero de más').waitFor();
   assert.equal((await api.get(`/api/products/${productId}?branchId=${data.b1}`)).data.stock, 4000);
+
+  // En el teléfono, Cantidad y Precio de costo van lado a lado y nada se sale de la pantalla.
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await table.getByRole('button', { name: 'Corregir entrada de Collar reflectivo' }).click();
+    const small = page.getByRole('dialog', { name: 'Corregir entrada: Collar reflectivo' });
+    const layout = await small.evaluate((dialog) => {
+      const box = (label) => [...dialog.querySelectorAll('.field')].find((f) => f.textContent.includes(label)).getBoundingClientRect();
+      const quantity = box('Cantidad');
+      const cost = box('Precio de costo');
+      return {
+        sideBySide: Math.abs(quantity.top - cost.top) < 1 && quantity.right <= cost.left,
+        fits: document.documentElement.scrollWidth <= window.innerWidth && dialog.scrollWidth <= dialog.clientWidth,
+      };
+    });
+    assert.deepEqual(layout, { sideBySide: true, fits: true }, `a ${width} px`);
+    await small.getByRole('button', { name: 'Cancelar' }).click();
+    await small.waitFor({ state: 'detached' });
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  // Con el producto desactivado ya no se ofrece Corregir.
+  await db.pool.query('UPDATE products SET active = false WHERE id = $1', [productId]);
+  await page.getByLabel('Buscar').fill('reflectivo');
+  await page.waitForFunction(
+    () =>
+      document.querySelectorAll('table tbody tr').length === 3 &&
+      ![...document.querySelectorAll('table tbody button')].some((b) => b.textContent === 'Corregir'),
+  );
+  assert.equal(await table.getByRole('button', { name: /^Corregir/ }).count(), 0);
   assert.deepEqual(errors, []);
   await context.close();
 });

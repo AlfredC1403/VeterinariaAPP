@@ -30,6 +30,7 @@ import { inventoryCsv, operationsCsv } from './services/export.js';
 import { expiringCsv, listExpiringBatches } from './services/expiring.js';
 import {
   correctOperation,
+  findOwnCorrection,
   findOwnOperation,
   listOperations,
   operationUsers,
@@ -240,8 +241,11 @@ function buildRoutes() {
 
   // La corrección necesita conexión: se decide con la existencia actual, así que no pasa por la cola sin conexión.
   r.post('/api/operations/:id/correct', async (ctx) => {
-    const user = requirePermission(ctx, 'inventory.void');
+    const actor = requireUser(ctx);
     const body = await ctx.body();
+    const retried = await findOwnCorrection(ctx.pool, actor, ctx.params.id, body);
+    if (retried) return { body: retried };
+    const user = requirePermission(ctx, 'inventory.void');
     const result = await tx(ctx, (db) => correctOperation(db, user, ctx.params.id, body, today(ctx)));
     return { status: result.duplicate ? 200 : 201, body: result };
   });
