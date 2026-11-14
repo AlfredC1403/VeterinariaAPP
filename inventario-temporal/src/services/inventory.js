@@ -94,7 +94,8 @@ async function operationTime(db, input, timeZone, fields) {
   const recordedAt = validateTime(input.occurredAt, fields);
   const none = { occurredAt: recordedAt, operationDate: null, recordedAt };
   if (!input.operationDate || fields.occurredAt) return none;
-  const base = recordedAt ?? new Date().toISOString();
+  // Con la hora de la base, la misma que toma created_at en esta transacción.
+  const base = recordedAt ?? (await db.query('SELECT now() AS now')).rows[0].now.toISOString();
   const recordedOn = todayLocal(timeZone, new Date(base));
   if (input.operationDate === recordedOn) return none;
   const error = operationDateError(input.operationDate, recordedOn);
@@ -241,7 +242,9 @@ export async function registerOutput(db, actor, branchId, input, today, timeZone
       quantityToDb(-a.quantity),
     ]);
   }
-  const usedExpired = result.allocations.some((a) => a.expiresOn && a.expiresOn < today);
+  // Vencido el día de la operación, no hoy: una salida de antes del vencimiento no lo incluye.
+  const day = time.operationDate ?? today;
+  const usedExpired = result.allocations.some((a) => a.expiresOn && a.expiresOn < day);
   await audit(db, {
     userId: actor.id,
     branchId,

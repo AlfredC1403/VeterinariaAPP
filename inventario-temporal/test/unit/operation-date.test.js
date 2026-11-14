@@ -30,9 +30,13 @@ describe('fecha de la operación', () => {
     assert.match(operationDateError('2026-11-15', '2026-11-14'), /no puede ser posterior a hoy/);
   });
 
-  test('una fecha mal escrita o que no existe pide escribirla bien', () => {
-    for (const value of ['2026-02-30', '14/11/2026', '2026-1-5', 20261114, {}]) {
+  test('una fecha mal escrita pide escribirla bien', () => {
+    for (const value of ['14/11/2026', '2026-1-5', 20261114, {}]) {
       assert.match(operationDateError(value, '2026-11-14'), /aaaa-mm-dd/, String(value));
     }
+  });
+
+  test('una fecha que no existe da el mismo mensaje que el calendario', () => {
+    assert.equal(operationDateError('2026-02-29', '2026-03-01'), 'La fecha 2026-02-29 no existe. Revisar el día y el mes.');
   });
 });

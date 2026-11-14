@@ -34,6 +34,14 @@ export function fromIso(iso) {
   return toIso(date) === iso ? date : null;
 }
 
+// Mensaje para una fecha escrita que no se entiende, o '' si está vacía o es válida.
+export function dateTextError(text) {
+  if (text === '' || fromIso(text)) return '';
+  return /^\d{4}-\d{2}-\d{2}$/.test(text)
+    ? `La fecha ${text} no existe. Revisar el día y el mes.`
+    : 'Escribir la fecha como aaaa-mm-dd o elegirla en el calendario.';
+}
+
 export function addDays(date, days) {
   return new Date(date.getTime() + days * 86_400_000);
 }

@@ -27,9 +27,9 @@ export function classifyFailure(error) {
 }
 
 // Un rechazo por la existencia o por un producto desactivado se puede resolver y reintentar;
-// uno por la hora, la sucursal o un permiso no cambia aunque se vuelva a enviar.
+// uno por la hora, la fecha de la operación, la sucursal o un permiso no cambia aunque se vuelva a enviar.
 export function isRetryable(error) {
-  return error?.status === 422 && !error.fields?.occurredAt;
+  return error?.status === 422 && !error.fields?.occurredAt && !error.fields?.operationDate;
 }
 
 export function failureMessage(error) {

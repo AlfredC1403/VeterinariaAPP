@@ -53,8 +53,8 @@ describe('fecha de la operación', () => {
     assert.equal(res.status, 201, JSON.stringify(res.data));
     const [op] = await operations(`productId=${productId}`);
     assert.equal(localDate(op.occurredAt), day);
-    assert.equal(formatTime(op.occurredAt, zone), formatTime(op.createdAt, zone));
-    assert.ok(Date.now() - new Date(op.createdAt).getTime() < 60_000);
+    // La hora sale de la misma base que created_at: queda exactamente 3 días antes (Honduras no cambia de hora).
+    assert.equal(new Date(op.createdAt) - new Date(op.occurredAt), 3 * DAY);
     assert.equal((await operations(`from=${day}&to=${day}&productId=${productId}`)).length, 1);
     assert.equal((await operations(`from=${todayLocal(zone)}&productId=${productId}`)).length, 0);
     const audit = await auditOf(res.data.id);
@@ -115,6 +115,58 @@ describe('fecha de la operación', () => {
     const ahead = await entry({ productId, occurredAt: recordedAt, operationDate: daysAgo(-1, recordedOn) });
     assert.equal(ahead.status, 422);
     assert.ok(ahead.data.fields.operationDate);
+  });
+
+  test('una salida de antes del vencimiento no cuenta como producto vencido', async () => {
+    const res = await cashier.post('/api/products', {
+      branchId: data.b1,
+      name: `Vacuna ${newId().slice(0, 8)}`,
+      categoryId: data.categoryId,
+      unit: 'dosis',
+      tracksExpiry: true,
+    });
+    const productId = res.data.id;
+    assert.equal((await entry({ productId, quantity: '4', expiresOn: daysAgo(2) })).status, 201);
+    const before = await output({ productId, quantity: '1', operationDate: daysAgo(5) });
+    assert.equal(before.status, 201, JSON.stringify(before.data));
+    assert.equal(before.data.usedExpired, false);
+    assert.equal((await auditOf(before.data.id)).usedExpired, false);
+    const sameDay = await output({ productId, quantity: '1', operationDate: daysAgo(2) });
+    assert.equal(sameDay.data.usedExpired, false);
+    const after = await output({ productId, quantity: '1', operationDate: daysAgo(1) });
+    assert.equal(after.data.usedExpired, true);
+    const now = await output({ productId, quantity: '1' });
+    assert.equal(now.data.usedExpired, true);
+  });
+
+  test('Reportes cuenta la venta y la entrada en el día elegido, con decimales y redondeo', async () => {
+    const owner = client(server.baseUrl);
+    await owner.login('dueno', 'dueno12345');
+    const res = await cashier.post('/api/products', {
+      branchId: data.b1,
+      name: `Alimento ${newId().slice(0, 8)}`,
+      categoryId: data.categoryId,
+      unit: 'libra',
+      allowsFraction: true,
+      tracksExpiry: false,
+      salePrice: '38.75',
+      cost: '20.10',
+    });
+    const productId = res.data.id;
+    assert.equal((await entry({ productId, quantity: '5.5', unitCost: '20.10', operationDate: daysAgo(11) })).status, 201);
+    assert.equal((await output({ productId, quantity: '2.25', operationDate: daysAgo(10) })).status, 201);
+
+    const report = async (day) => (await owner.get(`/api/reports/movements?from=${day}&to=${day}&branchId=${data.b1}`)).data;
+    const entryDay = await report(daysAgo(11));
+    assert.equal(entryDay.byBranch[data.b1].entries, 1);
+    // 5.5 × L 20.10 = L 110.55
+    assert.equal(entryDay.byBranch[data.b1].entryCostCents, 11055);
+    const saleDay = await report(daysAgo(10));
+    assert.equal(saleDay.byBranch[data.b1].outputs.Venta, 1);
+    // 2.25 × L 38.75 = L 87.1875, se redondea a L 87.19
+    assert.equal(saleDay.byBranch[data.b1].saleCents, 8719);
+    assert.deepEqual(saleDay.sales, [{ period: daysAgo(10), saleCents: 8719, sales: 1 }]);
+    assert.equal((await cashier.get(`/api/products/${productId}?branchId=${data.b1}`)).data.stock, 3250);
   });
 
   test('una hora sin conexión inválida se informa sola, sin revisar la fecha', async () => {

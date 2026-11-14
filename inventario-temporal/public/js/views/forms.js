@@ -97,19 +97,22 @@ function pastExpiryNotice(className, saveText) {
 }
 
 // Fecha de la operación: viene con hoy y se cambia cuando la entrada o salida fue otro día.
+// Se revisa al elegirla o al salir del campo, sin esperar a Guardar.
 function operationDateField() {
-  const openedOn = today();
-  const picker = createDatePicker({ label: 'Fecha de la operación', value: openedOn, today });
-  const el = field({
+  const error = () =>
+    picker.error() || operationDateError(picker.value, today()) || (picker.value ? '' : 'Elegir la fecha de la operación.');
+  const picker = createDatePicker({ label: 'Fecha de la operación', value: today(), today, onChange: () => shown.setError(error()) });
+  const shown = field({
     label: 'Fecha de la operación',
     control: picker,
     hint: `Cambiarla solo si fue otro día, hasta ${OPERATION_DATE_MAX_DAYS} días atrás.`,
   });
   return {
-    field: el,
-    error: () => picker.error() || operationDateError(picker.value, today()),
-    // Hoy se manda vacío: el servidor usa la hora en que se registra.
-    value: () => (picker.value && picker.value !== openedOn ? picker.value : null),
+    field: shown,
+    error,
+    // Hoy se manda vacío: el servidor usa la hora en que se registra. Si el modal sigue abierto
+    // después de medianoche, la fecha que muestra el campo ya no es hoy y se manda.
+    value: () => (picker.value === today() ? null : picker.value),
   };
 }
 

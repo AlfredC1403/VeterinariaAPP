@@ -539,10 +539,19 @@ test('una entrada olvidada se registra con el día en que pasó y Movimientos la
   const date = entry.getByRole('textbox', { name: 'Fecha de la operación' });
   assert.equal(await date.inputValue(), todayLocal(TEST_CONFIG.timeZone));
   await entry.getByLabel(/Cantidad/).fill('3');
+  // El error aparece al salir del campo, sin esperar a Guardar.
   await date.fill(daysAgo(40));
-  await entry.getByRole('button', { name: 'Guardar entrada' }).click();
+  await date.press('Tab');
   await entry.getByText(`Elegir una fecha desde ${daysAgo(31)}.`, { exact: false }).waitFor();
+  assert.equal(await date.getAttribute('aria-invalid'), 'true');
+  // Borrada no se guarda con hoy: pide elegirla.
+  await date.fill('');
+  await entry.getByRole('button', { name: 'Guardar entrada' }).click();
+  await entry.getByText('Elegir la fecha de la operación.').waitFor();
+  assert.equal(await entry.isVisible(), true);
   await date.fill(daysAgo(2));
+  await date.press('Tab');
+  await entry.getByText('Elegir la fecha de la operación.').waitFor({ state: 'detached' });
   await entry.getByRole('button', { name: 'Guardar entrada' }).click();
   await entry.waitFor({ state: 'detached' });
 

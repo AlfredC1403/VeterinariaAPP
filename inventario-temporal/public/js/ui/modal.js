@@ -62,7 +62,14 @@ export function openModal({
   );
   const form = h(
     'form',
-    { class: `modal modal-${size}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId, novalidate: true },
+    {
+      class: `modal modal-${size}`,
+      role: 'dialog',
+      'aria-modal': 'true',
+      'aria-labelledby': titleId,
+      novalidate: true,
+      'data-popover-bounds': true,
+    },
     h('div', { class: 'modal-head' }, h('h2', { id: titleId }, title)),
     toasts,
     discard,

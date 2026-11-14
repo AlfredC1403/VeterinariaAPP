@@ -1,4 +1,4 @@
-import { addDays, fromIso, toIso } from './calendar.js';
+import { addDays, dateTextError, fromIso, toIso } from './calendar.js';
 
 // Días hacia atrás que se puede fechar una entrada o salida, contados desde el día en que se registra.
 export const OPERATION_DATE_MAX_DAYS = 31;
@@ -10,7 +10,7 @@ export function earliestOperationDate(recordedOn) {
 // Mensaje de validación de la fecha de la operación, o '' si está vacía (hoy) o es válida.
 export function operationDateError(value, recordedOn) {
   if (!value) return '';
-  if (!fromIso(value)) return 'Escribir la fecha como aaaa-mm-dd o elegirla en el calendario.';
+  if (typeof value !== 'string' || !fromIso(value)) return dateTextError(String(value));
   if (value > recordedOn) return 'La fecha de la operación no puede ser posterior a hoy. Elegir hoy o un día anterior.';
   const earliest = earliestOperationDate(recordedOn);
   if (value < earliest) {

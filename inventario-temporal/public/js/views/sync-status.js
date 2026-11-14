@@ -171,7 +171,16 @@ export function openQueuePanel({ userId, isOffline, syncNow, canDiscardOthers })
       { label: 'Tipo', render: (item) => h('span', { class: 'cell-title' }, KIND_LABELS[item.kind]) },
       { label: 'Producto', className: 'cell-wrap', render: (item) => item.summary.productName },
       { label: 'Cantidad', num: true, render: (item) => qty(item.summary.quantity, item.summary.unit) },
-      { label: 'Registrada', render: (item) => h('span', { class: 'nowrap' }, dateTime(item.recordedAt)) },
+      {
+        label: 'Registrada',
+        render: (item) =>
+          h(
+            'div',
+            {},
+            h('span', { class: 'nowrap' }, dateTime(item.recordedAt)),
+            item.body.operationDate ? h('div', { class: 'muted small nowrap' }, `Fecha de la operación ${item.body.operationDate}`) : null,
+          ),
+      },
       counts.others ? { label: 'Usuario', render: (item) => item.summary.userName } : null,
       { label: 'Estado', render: statusChip },
       counts.failed ? { label: 'Mensaje', className: 'cell-wrap', render: (item) => item.error } : null,

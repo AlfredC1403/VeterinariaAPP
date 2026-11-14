@@ -3,6 +3,7 @@
 ## Versión 0.8.6
 
 - Las entradas y salidas tienen el campo Fecha de la operación. Viene con hoy; si algo se olvidó de registrar, se elige el día en que pasó, hasta 31 días atrás. Movimientos y Reportes lo cuentan en ese día.
+- En los formularios, el calendario de las fechas se abre dentro del formulario y no tapa el título.
 
 ## Versión 0.8.5
 

@@ -221,15 +221,20 @@ export function renderHelp(container) {
         {},
         li('Hacer clic en Registrar salida.'),
         li('Buscar el producto y escribir la cantidad. El formulario muestra cuánto hay.'),
+        li('Elegir el motivo.'),
         li('Si la salida fue otro día, cambiar la fecha de la operación.'),
-        li('Elegir el motivo y hacer clic en Guardar salida.'),
+        li('Hacer clic en Guardar salida.'),
       ),
       p('La salida se descuenta primero del lote que vence antes.'),
+      capture('formulario de salida con la existencia disponible'),
+
       h('h2', {}, 'Registrar algo de otro día'),
       p(
-        `Si una entrada o una salida se olvidó, se registra con la fecha en que pasó, hasta ${OPERATION_DATE_MAX_DAYS} días atrás. Una fecha posterior a hoy no se acepta. En Movimientos y en Reportes cuenta en esa fecha, y la fila muestra también cuándo se subió. La existencia de hoy es la misma con cualquier fecha.`,
+        `Si una entrada o una salida se olvidó, se registra con la fecha en que pasó, hasta ${OPERATION_DATE_MAX_DAYS} días atrás. Una fecha posterior a hoy no se acepta. En Movimientos y en Reportes cuenta en esa fecha, y la fila muestra también cuándo se subió. La existencia de hoy es la misma con cualquier fecha, y una salida se acepta si hay existencia hoy, aunque ese día todavía no la hubiera.`,
       ),
-      capture('formulario de salida con la existencia disponible'),
+      p(
+        `Sin internet, los ${OPERATION_DATE_MAX_DAYS} días se cuentan desde el día en que se registró en este equipo, no desde el día en que se sube. Por eso, al subirse, la fecha puede quedar más atrás que ${OPERATION_DATE_MAX_DAYS} días.`,
+      ),
 
       h('h2', {}, 'Movimientos'),
       p('Lista de entradas, salidas y anulaciones de la sucursal, de la más reciente a la más antigua.'),
@@ -275,6 +280,9 @@ export function renderHelp(container) {
       h('h2', {}, 'Sin internet'),
       p(
         'Las entradas y las salidas se pueden registrar aunque se vaya el internet. Quedan guardadas en este equipo y se suben solas al volver la conexión. El botón de arriba a la derecha dice Sincronizado cuando ya se subió todo.',
+      ),
+      p(
+        'Ese botón abre la lista de lo que falta subir. Si se eligió otra fecha de la operación, la lista la muestra debajo de cuándo se registró.',
       ),
       p('Antes de borrar el historial del navegador, revisar que diga Sincronizado.'),
       capture('botón de sincronización con operaciones pendientes'),
