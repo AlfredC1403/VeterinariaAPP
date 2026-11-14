@@ -2,6 +2,7 @@ import { formatDate, formatDateTime, formatQuantity } from '../../public/js/shar
 import { KIND_LABELS } from '../../public/js/shared/constants.js';
 import { centsFromDb, centsToPlain } from '../../public/js/shared/money.js';
 import { quantityFromDb } from '../../public/js/shared/quantity.js';
+import { operationFilters } from './inventory.js';
 
 // Cantidad sin separador de miles, para que Excel la lea como número.
 export function plainQuantity(milli) {
@@ -49,7 +50,9 @@ export async function inventoryCsv(db, branchId) {
   );
 }
 
-export async function operationsCsv(db, branchId, timeZone) {
+export async function operationsCsv(db, filters) {
+  const { where, params } = operationFilters(filters);
+  const { timeZone } = filters;
   const { rows } = await db.query(
     `SELECT o.id, o.kind, o.reason, o.note, o.occurred_at, o.created_at, o.voids_operation_id, p.code, p.name, p.unit,
             u.full_name, b.lot_code, to_char(b.expires_on, 'YYYY-MM-DD') AS expires_on, m.quantity::text AS quantity, m.unit_cost_cents
@@ -58,9 +61,9 @@ export async function operationsCsv(db, branchId, timeZone) {
        JOIN batches b ON b.id = m.batch_id
        JOIN products p ON p.id = o.product_id
        JOIN users u ON u.id = o.user_id
-      WHERE o.branch_id = $1
+      WHERE ${where}
       ORDER BY o.occurred_at, o.created_at, o.id`,
-    [branchId],
+    params,
   );
   return toCsv(
     [

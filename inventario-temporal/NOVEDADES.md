@@ -1,5 +1,9 @@
 # Novedades
 
+## Versión 0.8.5
+
+- En Movimientos se puede buscar por producto, código o lote, y filtrar por motivo y por usuario. La descarga de movimientos baja solo lo que coincide con los filtros.
+
 ## Versión 0.8.4
 
 - Nueva sección Vencimientos: muestra todos los lotes con existencia de la sucursal ordenados por fecha de vencimiento, con los días que faltan y su valor al costo. Se filtra por período, categoría o búsqueda, y se descarga en un archivo que abre Excel.

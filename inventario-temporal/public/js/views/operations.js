@@ -1,6 +1,6 @@
 import { api } from '../api.js';
 import { h } from '../ui/dom.js';
-import { field } from '../ui/field.js';
+import { field, textInput } from '../ui/field.js';
 import { createSelect } from '../ui/select.js';
 import { createDatePicker } from '../ui/datepicker.js';
 import { pagination } from '../ui/pagination.js';
@@ -25,7 +25,7 @@ function statusText(op) {
 }
 
 // Lista paginada de operaciones. Con `productId` se usa dentro del detalle del producto.
-export function operationsList({ listKey, productId = null, filtersEl = null, getFilters = () => ({}), onChanged }) {
+export function operationsList({ listKey, productId = null, filtersEl = null, getFilters = () => ({}), emptyAction = null, onChanged }) {
   const state = loadListState(listKey, { page: 1, pageSize: DEFAULT_PAGE_SIZE, branchId: null, productId: null });
   if (state.branchId !== session.branchId || state.productId !== productId)
     Object.assign(state, { page: 1, branchId: session.branchId, productId });
@@ -55,7 +55,10 @@ export function operationsList({ listKey, productId = null, filtersEl = null, ge
     if (token !== loadToken) return;
     if (data.total === 0) {
       results.replaceChildren(
-        emptyState(productId ? 'Este producto todavía no tiene movimientos en esta sucursal.' : 'No hay movimientos con estos filtros.'),
+        emptyState(
+          productId ? 'Este producto todavía no tiene movimientos en esta sucursal.' : 'No hay movimientos con estos filtros.',
+          emptyAction?.(),
+        ),
       );
       return;
     }
@@ -123,10 +126,40 @@ export function operationsList({ listKey, productId = null, filtersEl = null, ge
   return { el: h('div', {}, filtersEl, results), load, resetPage: () => update({ page: 1 }) };
 }
 
+// Sin conexión o con un error, el filtro de usuario queda solo con Todos; el resto de la pantalla sigue.
+async function branchUsers() {
+  try {
+    return (await api('/api/operations/users', { query: { branchId: session.branchId } })).items;
+  } catch {
+    return [];
+  }
+}
+
 export async function renderOperations(container) {
-  const filters = loadListState('operations-filters', { kind: null, from: '', to: '' });
+  const filters = loadListState('operations-filters', { kind: null, from: '', to: '', q: '', reason: null, userId: null, branchId: null });
+  if (filters.branchId !== session.branchId) Object.assign(filters, { userId: null, branchId: session.branchId });
   const save = () => saveListState('operations-filters', filters);
+  save();
+  const users = await branchUsers();
   const kind = createSelect({ options: KIND_OPTIONS, value: filters.kind, onChange: (v) => apply({ kind: v }) });
+  const reasons = [...new Set([...session.me.entryReasons, ...session.me.outputReasons])];
+  const reason = createSelect({
+    options: [{ value: null, label: 'Todos' }, ...reasons.map((r) => ({ value: r, label: r }))],
+    value: filters.reason,
+    onChange: (v) => apply({ reason: v }),
+  });
+  const user = createSelect({
+    options: [{ value: null, label: 'Todos' }, ...users.map((u) => ({ value: u.id, label: u.fullName }))],
+    value: filters.userId,
+    onChange: (v) => apply({ userId: v }),
+  });
+  const search = textInput({ value: filters.q, maxlength: 100, placeholder: 'Producto, código o lote' });
+  search.setAttribute('type', 'search');
+  let timer;
+  search.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => apply({ q: search.value }), 300);
+  });
   const from = createDatePicker({ label: 'Desde', value: filters.from, today, onChange: applyDates });
   const to = createDatePicker({ label: 'Hasta', value: filters.to, today, onChange: applyDates });
   const fromField = field({ label: 'Desde', control: from });
@@ -150,19 +183,49 @@ export async function renderOperations(container) {
     apply({ from: from.value, to: to.value });
   }
 
+  function resetFilters() {
+    clearTimeout(timer);
+    search.value = '';
+    for (const select of [kind, reason, user]) select.setValue(null);
+    from.value = '';
+    to.value = '';
+    fromField.setError('');
+    toField.setError('');
+    apply({ kind: null, from: '', to: '', q: '', reason: null, userId: null });
+  }
+  const hasFilters = () => Object.values(current()).some(Boolean);
+
+  const current = () => ({
+    kind: filters.kind,
+    from: filters.from,
+    to: filters.to,
+    q: filters.q,
+    reason: filters.reason,
+    userId: filters.userId,
+  });
   const list = operationsList({
     listKey: 'operations',
-    getFilters: () => ({ kind: filters.kind, from: filters.from, to: filters.to }),
-    filtersEl: h('div', { class: 'toolbar' }, field({ label: 'Tipo', control: kind }).el, fromField.el, toField.el),
+    getFilters: current,
+    emptyAction: () => (hasFilters() ? h('button', { type: 'button', class: 'btn', onclick: resetFilters }, 'Quitar filtros') : null),
+    filtersEl: h(
+      'div',
+      { class: 'toolbar' },
+      field({ label: 'Buscar', control: search, className: 'field-search' }).el,
+      field({ label: 'Tipo', control: kind }).el,
+      field({ label: 'Motivo', control: reason }).el,
+      field({ label: 'Usuario', control: user }).el,
+      fromField.el,
+      toField.el,
+    ),
   });
 
   container.replaceChildren(
     pageHead(
       'Movimientos',
-      'Entradas, salidas y anulaciones de esta sucursal.',
+      'Entradas, salidas y anulaciones de esta sucursal. La descarga de movimientos usa los filtros de abajo.',
       h(
         'button',
-        { type: 'button', class: 'btn', onclick: () => downloadCsv('/api/export/operations.csv', `movimientos-${today()}.csv`) },
+        { type: 'button', class: 'btn', onclick: () => downloadCsv('/api/export/operations.csv', `movimientos-${today()}.csv`, current()) },
         'Descargar movimientos (CSV)',
       ),
       h(

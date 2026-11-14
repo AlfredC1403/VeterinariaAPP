@@ -31,6 +31,7 @@ import { expiringCsv, listExpiringBatches } from './services/expiring.js';
 import {
   findOwnOperation,
   listOperations,
+  operationUsers,
   withCurrentProductId,
   registerEntry,
   registerOutput,
@@ -243,18 +244,27 @@ function buildRoutes() {
     return { body: await tx(ctx, (db) => updateBatch(db, user, branchId, ctx.params.id, body)) };
   });
 
+  const operationQuery = async (ctx, user) => ({
+    branchId: await branchFor(ctx, user, ctx.query.get('branchId')),
+    productId: ctx.query.get('productId'),
+    kind: ctx.query.get('kind'),
+    from: ctx.query.get('from'),
+    to: ctx.query.get('to'),
+    q: ctx.query.get('q') ?? '',
+    reason: ctx.query.get('reason'),
+    userId: ctx.query.get('userId'),
+    timeZone: ctx.config.timeZone,
+  });
+
   r.get('/api/operations', async (ctx) => {
     const user = requirePermission(ctx, 'inventory.view');
+    return { body: await listOperations(ctx.pool, await operationQuery(ctx, user), parsePage(ctx.query)) };
+  });
+
+  r.get('/api/operations/users', async (ctx) => {
+    const user = requirePermission(ctx, 'inventory.view');
     const branchId = await branchFor(ctx, user, ctx.query.get('branchId'));
-    const filters = {
-      branchId,
-      productId: ctx.query.get('productId'),
-      kind: ctx.query.get('kind'),
-      from: ctx.query.get('from'),
-      to: ctx.query.get('to'),
-      timeZone: ctx.config.timeZone,
-    };
-    return { body: await listOperations(ctx.pool, filters, parsePage(ctx.query)) };
+    return { body: { items: await operationUsers(ctx.pool, branchId) } };
   });
 
   const expiringFilters = async (ctx, user) => ({
@@ -285,8 +295,8 @@ function buildRoutes() {
 
   r.get('/api/export/operations.csv', async (ctx) => {
     const user = requirePermission(ctx, 'export.csv');
-    const branchId = await branchFor(ctx, user, ctx.query.get('branchId'));
-    return { csv: { filename: `movimientos-${today(ctx)}.csv`, content: await operationsCsv(ctx.pool, branchId, ctx.config.timeZone) } };
+    const content = await operationsCsv(ctx.pool, await operationQuery(ctx, user));
+    return { csv: { filename: `movimientos-${today(ctx)}.csv`, content } };
   });
 
   // Filtros de los reportes en la URL: branchId y categoryId vacíos cubren todas.
