@@ -1,7 +1,9 @@
 // Dinero en centavos enteros.
 import { withoutThousands } from './number-text.js';
+import { splitScaled } from './scaled.js';
 
-const MONEY_PATTERN = /^(\d{1,12})(?:\.(\d{1,2}))?$/;
+const MAX_WHOLE_DIGITS = 12;
+const MONEY_PATTERN = /^(\d*)(?:\.(\d*))?$/;
 
 export function parseMoney(input, { required = true } = {}) {
   const raw = String(input ?? '')
@@ -10,19 +12,24 @@ export function parseMoney(input, { required = true } = {}) {
   if (raw === '') {
     return required ? { ok: false, error: 'Ingresar el monto.' } : { ok: true, value: null };
   }
+  if (raw.startsWith('-')) return { ok: false, error: 'El monto no puede ser negativo.' };
   const text = withoutThousands(raw);
   if (text === null) return { ok: false, error: 'La coma solo separa miles, por ejemplo 1,250.00. Para los centavos usar punto: 125.50.' };
   const match = MONEY_PATTERN.exec(text);
-  if (!match) {
-    return { ok: false, error: 'El monto tiene que ser un número con hasta 2 decimales, por ejemplo 125.50.' };
+  if (!match || (match[1] === '' && !match[2])) {
+    return { ok: false, error: 'El monto tiene que ser un número, por ejemplo 125.50.' };
   }
-  const cents = Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
-  return { ok: true, value: cents };
+  const [, whole, fraction = ''] = match;
+  if (fraction.length > 2) return { ok: false, error: 'El monto lleva como máximo 2 decimales, por ejemplo 125.50.' };
+  if (whole.replace(/^0+/, '').length > MAX_WHOLE_DIGITS) {
+    return { ok: false, error: 'El monto es demasiado grande. El máximo es L 999,999,999,999.99.' };
+  }
+  return { ok: true, value: Number(whole || 0) * 100 + Number(fraction.padEnd(2, '0')) };
 }
 
 // Monto sin "L" ni separador de miles, para llenar un campo de formulario.
 export function centsToPlain(cents) {
   if (cents === null || cents === undefined) return '';
-  const abs = Math.abs(cents);
-  return `${cents < 0 ? '-' : ''}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
+  const { sign, whole, fraction } = splitScaled(cents, 100, 2);
+  return `${sign}${whole.replaceAll(',', '')}.${fraction}`;
 }

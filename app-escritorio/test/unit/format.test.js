@@ -102,7 +102,7 @@ test('la unidad va en singular solo para 1', () => {
   assert.equal(formatQuantityWithUnit(0, 'frasco'), '0 frascos');
 });
 
-test('centsToPlain da el monto sin L ni miles para el CSV y los formularios', () => {
+test('centsToPlain da el monto sin L ni miles para llenar un formulario', () => {
   assert.equal(centsToPlain(125050), '1250.50');
   assert.equal(centsToPlain(5), '0.05');
   assert.equal(centsToPlain(-150), '-1.50');
@@ -173,4 +173,72 @@ test('fechas cerca de medianoche en Honduras (UTC-6)', () => {
   assert.equal(formatDateTime('2026-11-16T05:59:00Z'), '2026-11-15 23:59');
   assert.equal(formatDateTime('2026-11-16T06:00:00Z'), '2026-11-16 00:00');
   assert.equal(todayLocal(undefined, new Date('2027-01-01T05:59:59Z')), '2026-12-31');
+});
+
+test('los formatos de número dicen Sin dato si falta el valor y no aceptan decimales sueltos', () => {
+  assert.equal(formatQuantity(null), 'Sin dato');
+  assert.equal(formatQuantity(undefined), 'Sin dato');
+  assert.equal(formatCount(undefined), 'Sin dato');
+  assert.equal(formatQuantityWithUnit(null, 'libra'), 'Sin dato');
+  assert.throws(() => formatMoney(12.5), TypeError);
+  assert.throws(() => formatMoney(Number.NaN), TypeError);
+  assert.throws(() => formatMoney(1e22), TypeError);
+  assert.throws(() => formatQuantity(2.5), TypeError);
+  assert.throws(() => centsToPlain(0.5), TypeError);
+  assert.equal(formatMoney(-1), '-L 0.01');
+  assert.equal(formatMoney(0), 'L 0.00');
+});
+
+test('una fecha que no existe o no es fecha da vacío, y una fecha sin hora no muestra hora', () => {
+  assert.equal(formatDate('xyz'), '');
+  assert.equal(formatDate(new Date('x')), '');
+  assert.equal(formatTime('xyz'), '');
+  assert.equal(formatDate('2026-02-30'), '');
+  assert.equal(formatDate('2026-13-45'), '');
+  assert.equal(formatDate('2028-02-29'), '2028-02-29');
+  assert.equal(formatTime('2026-11-15'), '');
+  assert.equal(formatDateTime('2026-11-15'), '2026-11-15');
+  assert.equal(formatDateTime('xyz'), '');
+});
+
+test('plurales de unidades en mayúsculas, abreviadas, de una sílaba o con espacios de más', () => {
+  assert.equal(formatQuantityWithUnit(2000, 'mes'), '2 meses');
+  assert.equal(formatQuantityWithUnit(2000, 'país'), '2 países');
+  assert.equal(formatQuantityWithUnit(2000, 'atún'), '2 atunes');
+  assert.equal(formatQuantityWithUnit(2000, 'UNIDAD'), '2 UNIDADES');
+  assert.equal(formatQuantityWithUnit(2000, 'KIT'), '2 KITS');
+  assert.equal(formatQuantityWithUnit(2000, 'gal'), '2 gal');
+  assert.equal(formatQuantityWithUnit(2000, 'und'), '2 und');
+  assert.equal(formatQuantityWithUnit(2000, 'und.'), '2 und.');
+  assert.equal(formatQuantityWithUnit(2000, 'pza'), '2 pza');
+  assert.equal(formatQuantityWithUnit(2000, ' libra '), '2 libras');
+  assert.equal(formatQuantityWithUnit(2000, 'frasco  de 100 ml'), '2 frascos de 100 ml');
+  assert.equal(formatQuantityWithUnit(2000, ''), '2');
+});
+
+test('montos: negativos, números a medias, máximo y mensajes que dicen cómo corregir', () => {
+  assert.deepEqual(parseMoney('-5'), { ok: false, error: 'El monto no puede ser negativo.' });
+  assert.deepEqual(parseMoney('5.'), { ok: true, value: 500 });
+  assert.deepEqual(parseMoney('.5'), { ok: true, value: 50 });
+  assert.deepEqual(parseMoney('1,250.'), { ok: true, value: 125000 });
+  assert.equal(parseMoney('.').ok, false);
+  assert.equal(parseMoney('L').error, 'Ingresar el monto.');
+  assert.equal(parseMoney(null).error, 'Ingresar el monto.');
+  assert.match(parseMoney('9999999999999').error, /demasiado grande/);
+  assert.deepEqual(parseMoney('000000000000001'), { ok: true, value: 100 });
+  assert.match(parseMoney('1.255').error, /máximo 2 decimales/);
+  assert.match(parseMoney('abc').error, /tiene que ser un número/);
+});
+
+test('cantidades: negativos, números a medias, máximo y productos por unidad', () => {
+  assert.equal(parseQuantity('-1').error, 'La cantidad tiene que ser mayor que 0.');
+  assert.equal(parseQuantity('-1', { allowZero: true }).error, 'La cantidad no puede ser negativa.');
+  assert.deepEqual(parseQuantity('5.'), { ok: true, value: 5000 });
+  assert.deepEqual(parseQuantity('.5'), { ok: true, value: 500 });
+  assert.deepEqual(parseQuantity('99999999999.999'), { ok: true, value: 99999999999999 });
+  assert.match(parseQuantity('999999999999').error, /demasiado grande/);
+  assert.match(parseQuantity('1.2345').error, /máximo 3 decimales/);
+  assert.match(parseQuantity('1,5', { allowFraction: false }).error, /por unidad/);
+  assert.deepEqual(parseQuantity('3.000', { allowFraction: false }), { ok: true, value: 3000 });
+  assert.equal(parseQuantity('abc', { allowFraction: false }).error, 'La cantidad tiene que ser un número entero.');
 });
