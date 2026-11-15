@@ -7,9 +7,12 @@ import { _electron as electron } from 'playwright';
 
 export const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
+// La carpeta de datos va dentro de una carpeta propia de la prueba, que también guarda la carpeta de copias de al lado.
 export function tempDataDir(t) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vetcastro-e2e-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vetcastro-e2e-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const dir = path.join(root, 'datos');
+  fs.mkdirSync(dir);
   return dir;
 }
 

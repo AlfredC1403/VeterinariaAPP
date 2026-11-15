@@ -45,7 +45,10 @@ export const HELP_PAGES = [
       'Hasta que se elige un modo, la aplicación usa el claro o el oscuro según cómo esté Windows.',
     ],
     fields: [],
-    messages: [],
+    messages: [
+      'La copia de la base que se hace antes de actualizar salió dañada, así que no se actualizó nada: aparece al abrir el programa después de instalar una versión nueva, y el programa se cierra. No volver a abrirlo para vender y avisar al administrador, que revisa la base antes de seguir.',
+      'No se pudo guardar la copia de la base que se hace antes de actualizar, así que no se cambió nada: aparece al abrir el programa después de instalar una versión nueva, y el programa se cierra. Liberar espacio en el disco, por ejemplo vaciando la papelera, y volver a abrir el programa. Si sale el mismo aviso, avisar al administrador.',
+    ],
   },
 ];
 

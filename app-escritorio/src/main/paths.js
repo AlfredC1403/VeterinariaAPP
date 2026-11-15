@@ -17,3 +17,10 @@ export function resolveDataDir({ env = process.env, userDataDir }) {
 export function databasePath(dataDir) {
   return path.join(dataDir, DATABASE_FILE);
 }
+
+// Las copias van junto a la carpeta de datos, no dentro: quien borre o reemplace la carpeta de datos no se lleva la copia.
+// Con VETCASTRO_DATA_DIR la carpeta lleva el nombre de la de datos, para no tocar las copias de la base real.
+export function backupDir(dataDir, env = process.env) {
+  const name = hasDataDirOverride(env) ? `copias-${path.basename(dataDir)}` : 'copias';
+  return path.join(path.dirname(dataDir), name);
+}

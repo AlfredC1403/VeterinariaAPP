@@ -3,8 +3,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, dialog, ipcMain, Menu, protocol, session } from 'electron';
 import { openDatabase } from './db/database.js';
-import { migrate } from './db/migrate.js';
-import { databasePath, hasDataDirOverride, resolveDataDir } from './paths.js';
+import { migrate, readMigrations } from './db/migrate.js';
+import { backupDir, databasePath, hasDataDirOverride, resolveDataDir } from './paths.js';
+import { backupBeforeMigrating, preUpdateFailure, scheduleDailyBackups } from './backup.js';
 import { createApi } from './api.js';
 import { createErrorLog, UNEXPECTED_MESSAGE } from './errors.js';
 import { APP_ORIGIN, APP_SCHEME, CONTENT_SECURITY_POLICY, contentType, isAllowedRequest, resolveAppFile } from './security.js';
@@ -65,6 +66,7 @@ function lockDownSession() {
 
 function start() {
   let mainWindow;
+  let backups = null;
 
   app.on('second-instance', () => {
     if (!mainWindow) return;
@@ -72,11 +74,24 @@ function start() {
     mainWindow.focus();
   });
 
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
     try {
       db = openDatabase(databasePath(dataDir));
-      migrate(db);
+      const migrations = readMigrations();
+      try {
+        await backupBeforeMigrating({ db, dir: backupDir(dataDir), migrations });
+      } catch (error) {
+        // Sin copia no se actualiza la base: la migración queda para el próximo arranque.
+        const failure = preUpdateFailure(error);
+        logError({ source: 'main', screen: failure.screen, error });
+        db.close();
+        db = null;
+        dialog.showErrorBox(TITLE, failure.message);
+        app.exit(1);
+        return;
+      }
+      migrate(db, migrations);
     } catch (error) {
       db?.close();
       db = null;
@@ -101,6 +116,8 @@ function start() {
       return api.call(name, args, { screen: screenOf(event.sender) });
     });
 
+    backups = scheduleDailyBackups({ db, dir: backupDir(dataDir), logError });
+
     mainWindow = createMainWindow({ title: TITLE });
     mainWindow.on('closed', () => (mainWindow = null));
     const allowReload = createReloadLimit({ max: 3, windowMs: 60_000 });
@@ -121,5 +138,8 @@ function start() {
   });
 
   app.on('window-all-closed', () => app.quit());
-  app.on('will-quit', () => db?.close());
+  app.on('will-quit', () => {
+    backups?.stop();
+    db?.close();
+  });
 }

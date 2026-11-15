@@ -1,0 +1,55 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import Database from 'better-sqlite3';
+import { openDatabase } from '../../src/main/db/database.js';
+import { migrate, readMigrations } from '../../src/main/db/migrate.js';
+import { errorLog, launchApp, tempDataDir, waitForHash } from './helpers.js';
+
+async function waitForFile(file) {
+  for (let i = 0; i < 100 && !fs.existsSync(file); i += 1) await new Promise((resolve) => setTimeout(resolve, 100));
+  return fs.existsSync(file);
+}
+
+function count(file, sql) {
+  const db = new Database(file, { readonly: true });
+  try {
+    return db.prepare(sql).pluck().get();
+  } finally {
+    db.close();
+  }
+}
+
+test('al abrir la app aparece la copia diaria en la carpeta de copias y la app sigue respondiendo', async (t) => {
+  const dataDir = tempDataDir(t);
+  const copy = path.join(path.dirname(dataDir), 'copias-datos', 'copia-diaria.db');
+  const { app, page } = await launchApp(dataDir);
+  try {
+    assert.ok(await waitForFile(copy), 'copia creada');
+    await page.getByRole('button', { name: 'Ayuda' }).click();
+    await waitForHash(page, '#/ayuda/inicio');
+  } finally {
+    await app.close();
+  }
+  assert.deepEqual(fs.readdirSync(path.dirname(copy)), ['copia-diaria.db']);
+  assert.equal(count(copy, 'SELECT count(*) FROM schema_migrations'), readMigrations().length);
+  assert.deepEqual(errorLog(dataDir), []);
+});
+
+test('antes de aplicar migraciones nuevas guarda una copia de la base como estaba', async (t) => {
+  const dataDir = tempDataDir(t);
+  const db = openDatabase(path.join(dataDir, 'veterinaria.db'));
+  migrate(db, readMigrations().slice(0, 1));
+  db.close();
+
+  const { app, page } = await launchApp(dataDir);
+  try {
+    await page.getByRole('button', { name: 'Modo oscuro' }).click();
+  } finally {
+    await app.close();
+  }
+  const copy = path.join(path.dirname(dataDir), 'copias-datos', 'antes-de-actualizar.db');
+  assert.equal(count(copy, 'SELECT count(*) FROM schema_migrations'), 1);
+  assert.equal(count(path.join(dataDir, 'veterinaria.db'), 'SELECT count(*) FROM schema_migrations'), readMigrations().length);
+});

@@ -27,6 +27,13 @@ function checksum(sql) {
   return crypto.createHash('sha256').update(sql.replace(/\r\n/g, '\n')).digest('hex');
 }
 
+// Cuántas migraciones tiene la base y cuáles faltan, sin crear ni cambiar nada.
+export function migrationStatus(db, migrations = readMigrations()) {
+  const hasTable = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'").get();
+  const applied = new Set(hasTable ? db.prepare('SELECT version FROM schema_migrations').pluck().all() : []);
+  return { applied: applied.size, pending: migrations.filter((m) => !applied.has(m.version)).map((m) => m.name) };
+}
+
 // Aplica cada migración pendiente en su propia transacción. Una migración ya aplicada no se edita (RD-38):
 // si su contenido cambió, no se arranca, para no dejar la base distinta de lo que dice el repositorio.
 export function migrate(db, migrations = readMigrations()) {

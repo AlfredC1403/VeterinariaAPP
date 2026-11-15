@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { databasePath, hasDataDirOverride, resolveDataDir } from '../../src/main/paths.js';
+import { backupDir, databasePath, hasDataDirOverride, resolveDataDir } from '../../src/main/paths.js';
 
 test('la carpeta de datos va dentro de la carpeta del usuario, no junto al programa', () => {
   assert.equal(resolveDataDir({ env: {}, userDataDir: '/u/app' }), path.join('/u/app', 'datos'));
@@ -24,4 +24,15 @@ test('solo una VETCASTRO_DATA_DIR con texto cuenta como carpeta propia', () => {
   assert.equal(hasDataDirOverride({ VETCASTRO_DATA_DIR: '/x' }), true);
   assert.equal(hasDataDirOverride({ VETCASTRO_DATA_DIR: ' ' }), false);
   assert.equal(hasDataDirOverride({}), false);
+});
+
+test('las copias van en una carpeta junto a la de datos, no dentro', () => {
+  assert.equal(backupDir(path.join('/u', 'app', 'datos'), {}), path.join('/u', 'app', 'copias'));
+});
+
+test('con VETCASTRO_DATA_DIR las copias van en una carpeta propia y no tocan las de la base real', () => {
+  const env = { VETCASTRO_DATA_DIR: '/u/app/prueba' };
+  assert.equal(backupDir(path.join('/u', 'app', 'prueba'), env), path.join('/u', 'app', 'copias-prueba'));
+  // Aunque la carpeta de datos de prueba se llame igual que la real, sus copias no caen en copias.
+  assert.equal(backupDir(path.join('/u', 'app', 'datos'), env), path.join('/u', 'app', 'copias-datos'));
 });
