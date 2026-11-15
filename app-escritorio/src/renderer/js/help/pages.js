@@ -46,6 +46,12 @@ export const HELP_PAGES = [
     ],
     fields: [],
     messages: [
+      'Algo falló en esta pantalla. Se puede seguir trabajando; si se repite, avisar al administrador: aparece abajo cuando algo no salió bien. Cerrar el aviso y seguir; lo ya guardado no se pierde.',
+      'No se pudo abrir esta pantalla: Intentar de nuevo la vuelve a cargar y Volver a Inicio regresa al principio. Si se repite, avisar al administrador.',
+      'No se pudo cargar la información: aparece en lugar de una lista. Intentar de nuevo la vuelve a pedir; si se repite, avisar al administrador.',
+      'No se pudo completar la acción. Lo que ya estaba guardado no se perdió: volver a intentar y, si se repite, avisar al administrador.',
+      'No se pudo abrir la base de datos de la sucursal: aparece al abrir el programa, que se cierra. Volver a abrirlo; si sigue igual, avisar al administrador.',
+      'La pantalla se cerró varias veces seguidas: el programa se cierra, sin perder lo guardado. Volver a abrirlo; si sigue igual, avisar al administrador.',
       'La copia de la base que se hace antes de actualizar salió dañada, así que no se actualizó nada: aparece al abrir el programa después de instalar una versión nueva, y el programa se cierra. No volver a abrirlo para vender y avisar al administrador, que revisa la base antes de seguir.',
       'No se pudo guardar la copia de la base que se hace antes de actualizar, así que no se cambió nada: aparece al abrir el programa después de instalar una versión nueva, y el programa se cierra. Liberar espacio en el disco, por ejemplo vaciando la papelera, y volver a abrir el programa. Si sale el mismo aviso, avisar al administrador.',
     ],

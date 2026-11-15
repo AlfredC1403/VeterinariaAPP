@@ -8,7 +8,7 @@ export const FALLBACK_LOG = 'errores.log';
 export class UserError extends Error {}
 
 export const UNEXPECTED_MESSAGE =
-  'No se pudo completar la acción. Lo que ya estaba guardado no se perdió. Intentar de nuevo y, si se repite, avisar a soporte técnico.';
+  'No se pudo completar la acción. Lo que ya estaba guardado no se perdió. Intentar de nuevo y, si se repite, avisar al administrador.';
 
 function clip(text) {
   if (text === null || text === undefined) return null;
