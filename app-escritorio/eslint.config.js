@@ -9,7 +9,7 @@ export default [
     languageOptions: { globals: { ...globals.node } },
   },
   {
-    files: ['src/preload/**/*.cjs'],
+    files: ['src/preload/**/*.cjs', 'scripts/**/*.cjs'],
     languageOptions: { sourceType: 'commonjs', globals: { ...globals.node } },
   },
   {

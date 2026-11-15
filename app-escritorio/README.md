@@ -34,28 +34,32 @@ npm start
 
 ## Comandos disponibles
 
-| Comando                 | Qué hace                                                                            |
-| ----------------------- | ----------------------------------------------------------------------------------- |
-| `npm start`             | Abre la aplicación                                                                  |
-| `npm run lint`          | Revisa el código con ESLint y el formato con Prettier                               |
-| `npm run format`        | Corrige el formato con Prettier                                                     |
-| `npm test`              | Pruebas unitarias y de integración                                                  |
-| `npm run coverage`      | Pruebas con cobertura; falla si baja del 80 %                                       |
-| `npm run test:e2e`      | Pruebas de punta a punta. En Linux: `xvfb-run -a npm run test:e2e`                  |
-| `npm run dist`          | Instalador para Windows x64. Solo en Windows                                        |
-| `npm run dist:dir`      | Programa empaquetado sin instalador, para el sistema en uso                         |
-| `npm run test:packaged` | Prueba de humo del programa empaquetado. Antes, `npm run dist` o `npm run dist:dir` |
+| Comando            | Qué hace                                                           |
+| ------------------ | ------------------------------------------------------------------ |
+| `npm start`        | Abre la aplicación                                                 |
+| `npm run lint`     | Revisa el código con ESLint y el formato con Prettier              |
+| `npm run format`   | Corrige el formato con Prettier                                    |
+| `npm test`         | Pruebas unitarias y de integración                                 |
+| `npm run coverage` | Pruebas con cobertura; falla si baja del 80 %                      |
+| `npm run test:e2e` | Pruebas de punta a punta. En Linux: `xvfb-run -a npm run test:e2e` |
 
 ## Instalador de prueba
 
-Instalador mínimo para probar la app en Windows. Ejecuta en Windows:
+Para armar el instalador mínimo de Windows y probar el programa sin instalarlo, ejecuta en Windows:
 
 ```powershell
 npm run dist
 npm run test:packaged
 ```
 
-El instalador queda en `dist\veterinaria-castro-<versión>-instalador.exe` y el programa sin instalar en `dist\win-unpacked`. La primera vez, `electron-builder` descarga las herramientas de NSIS. El instalador no está firmado: Windows SmartScreen muestra un aviso, que se acepta con **Más información** y **Ejecutar de todas formas**. En Linux no se arma el instalador. `npm run dist:dir` deja el programa en `dist/linux-unpacked`, y la prueba de humo corre con `xvfb-run -a npm run test:packaged`.
+El instalador queda en `dist\veterinaria-castro-<versión>-instalador.exe` y el programa sin instalar en `dist\win-unpacked`. La primera vez, `electron-builder` descarga las herramientas de NSIS. El instalador no está firmado, así que Windows SmartScreen muestra un aviso, que se acepta con **Más información** y **Ejecutar de todas formas**.
+
+En Linux no se arma el instalador. Para armar el programa en `dist/linux-unpacked` y probarlo, ejecuta:
+
+```bash
+npm run dist:dir
+xvfb-run -a npm run test:packaged
+```
 
 ## Estructura
 
@@ -69,7 +73,7 @@ test/            pruebas unitarias, de integración, de punta a punta y del prog
 
 Cada cambio a la base va en una migración nueva. Una migración ya aplicada no se edita: la app no abre si su contenido cambió.
 
-La app guarda copias de la base en la carpeta `copias`, junto a la carpeta de datos (con `VETCASTRO_DATA_DIR=C:\prueba\datos`, en `C:\prueba\copias-datos`):
+La app guarda copias de la base en la carpeta `copias`, junto a la carpeta de datos. Con `VETCASTRO_DATA_DIR`, la carpeta se llama `copias-<nombre de la carpeta de datos>`; con `C:\prueba\datos`, es `C:\prueba\copias-datos`:
 
 | Archivo                  | Cuándo se crea                                                           |
 | ------------------------ | ------------------------------------------------------------------------ |

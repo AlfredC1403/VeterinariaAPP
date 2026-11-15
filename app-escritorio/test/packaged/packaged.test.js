@@ -12,7 +12,8 @@ const DEFAULT_EXE = {
 
 function packagedExe() {
   const exe = process.env.VETCASTRO_APP_EXE?.trim() || DEFAULT_EXE[process.platform];
-  if (!exe || !fs.existsSync(exe)) {
+  if (!exe) throw new Error(`No hay ejecutable por defecto en ${process.platform}. Indicar su ruta en VETCASTRO_APP_EXE.`);
+  if (!fs.existsSync(exe)) {
     throw new Error(
       `No está el programa empaquetado (${exe}). Construirlo con npm run dist o npm run dist:dir, o indicar su ruta en VETCASTRO_APP_EXE.`,
     );
@@ -27,6 +28,11 @@ async function waitForFile(file) {
 
 test('el programa empaquetado abre, guarda, conserva los datos al volver a abrir y hace la copia diaria', async (t) => {
   const executablePath = packagedExe();
+  assert.equal(
+    fs.existsSync(path.join(path.dirname(executablePath), 'resources', 'default_app.asar')),
+    false,
+    'sin la app de ejemplo de Electron',
+  );
   const dataDir = tempDataDir(t);
   const copy = path.join(path.dirname(dataDir), 'copias-datos', 'copia-diaria.db');
 
@@ -34,8 +40,14 @@ test('el programa empaquetado abre, guarda, conserva los datos al volver a abrir
   let theme;
   try {
     assert.equal(await app.evaluate(({ app }) => app.isPackaged), true);
-    // La app corre desde app.asar y SQLite desde su binario fuera de él.
     assert.match(await app.evaluate(({ app }) => app.getAppPath()), /app\.asar$/);
+    // En app.asar solo entra el programa: ni pruebas ni documentos.
+    const inAsar = await app.evaluate(({ app }) => process.getBuiltinModule('node:fs').readdirSync(app.getAppPath()).sort());
+    assert.deepEqual(inAsar, ['node_modules', 'package.json', 'src']);
+    // El binario de SQLite se carga desde app.asar.unpacked: desde dentro de app.asar no se puede.
+    const sqlite = await app.evaluate(() => process.report.getReport().sharedObjects.filter((file) => /better-sqlite3/.test(file)));
+    assert.equal(sqlite.length, 1, `binario de SQLite cargado: ${sqlite.join(', ')}`);
+    assert.match(sqlite[0], /app\.asar\.unpacked[\\/]node_modules[\\/]better-sqlite3[\\/]prebuilds[\\/]/);
     assert.equal(await page.locator('main h1').textContent(), 'Inicio');
     await page.evaluate(() => document.fonts.ready);
     assert.ok(await page.evaluate(() => [...document.fonts].some((f) => f.family.includes('Nunito') && f.status === 'loaded')));

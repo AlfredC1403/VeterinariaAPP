@@ -5,6 +5,7 @@ directories:
   output: dist
 # Usa el Electron ya instalado por npm: la misma versión de las pruebas y sin otra descarga.
 electronDist: node_modules/electron/dist
+afterPack: scripts/after-pack.cjs
 # better-sqlite3 trae sus binarios N-API precompilados: no hay nada que compilar.
 npmRebuild: false
 publish: null
