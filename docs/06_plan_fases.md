@@ -320,7 +320,7 @@ Incluye:
 - Anular una venta con motivo: devuelve al lote de origen.
 - Devoluciones parciales con motivo: vuelven al inventario y se restan de la caja del día.
 
-Pruebas integrales: venta completa sin tocar el mouse; venta con producto, fracción y servicio con precio cambiado; pago mixto con cambio; descuento sobre el total con redondeo al centavo y suma de líneas que cuadra; doble Enter en cobrar crea una sola venta; matar el proceso a mitad del guardado y comprobar que no queda nada a medias; anulación y devolución parcial con inventario y caja correctos.
+Pruebas integrales: venta completa sin tocar el mouse; un producto desactivado no aparece al buscar para vender; venta con producto, fracción y servicio con precio cambiado; pago mixto con cambio; descuento sobre el total con redondeo al centavo y suma de líneas que cuadra; doble Enter en cobrar crea una sola venta; matar el proceso a mitad del guardado y comprobar que no queda nada a medias; anulación y devolución parcial con inventario y caja correctos.
 
 Ayudas: "Vender", "Cobrar y pago mixto", "Descuentos", "Ventas del día", "Anular una venta", "Devoluciones", "Atajos de teclado". Guías: hacer una venta, registrar una devolución.
 
@@ -479,7 +479,7 @@ Incluye:
 - Una exportación por sucursal desde el superadmin de la web temporal: categorías, unidades, productos con su precio y costo, lotes con vencimiento y existencia actual.
 - Una importación desde el superadmin de la app. Cada lote entra como un movimiento de "Inventario inicial" a nombre de Soporte técnico, igual que un ajuste. No se traen ventas ni movimientos viejos.
 - Antes de guardar, la importación muestra un resumen y valida todo; si algo falla, no guarda nada.
-- Se entrega en una versión nueva del instalador, que actualiza las sucursales con el procedimiento de la Fase 12, con sus novedades (RD-42).
+- Va en la versión del instalador que se instala en la puesta en marcha (sección 7). Como la herramienta es del superadmin, no agrega nada a las novedades del cliente.
 
 Pruebas integrales: exportar de una base de la web temporal con datos de prueba de las tres sucursales e importar en tres apps; la existencia y el valor del inventario de cada producto coinciden al centavo y a la milésima con los de la web temporal; un archivo dañado o de otra sucursal no guarda nada; importar dos veces el mismo archivo no duplica; cortar el proceso a mitad de la importación no deja nada guardado; el cajero y el administrador no pueden ejecutarla, ni por pantalla ni llamando directo a la capa de datos; la actualización desde la versión 1.0 con la base de la prueba de carga conserva los datos.
 
@@ -487,7 +487,7 @@ Ayudas: ninguna. La migración la hace Moises.
 
 ## 7. Puesta en marcha y modo pruebas (sección 5 de la propuesta)
 
-No es una fase de desarrollo, pero depende de él. Empieza al cerrar la Fase 15, con la app terminada y la migración probada. Con la migración al final, empieza unas 2 semanas más tarde que en la versión 3 del plan, que la ponía al cerrar la Fase 13.
+No es una fase de desarrollo, pero depende de él. Empieza al cerrar la Fase 15, con la app terminada y la migración probada. Con la migración al final, empieza unas 1.5 semanas más tarde que en la versión 3 del plan, que la ponía al cerrar la Fase 13.
 
 1. Instalar en las 3 sucursales en **modo pruebas**, migrar el inventario de la web temporal con la herramienta de la Fase 15, configurar el respaldo y comprobar la primera subida desde el script de revisión.
 2. Capacitar al personal.
