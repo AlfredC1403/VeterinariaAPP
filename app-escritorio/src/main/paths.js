@@ -17,3 +17,8 @@ export function resolveDataDir({ env = process.env, userDataDir }) {
 export function databasePath(dataDir) {
   return path.join(dataDir, DATABASE_FILE);
 }
+
+// Las copias van junto a la carpeta de datos, no dentro: quien borre o reemplace la carpeta de datos no se lleva la copia.
+export function backupDir(dataDir) {
+  return path.join(path.dirname(dataDir), 'copias');
+}

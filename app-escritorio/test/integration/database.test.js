@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { openDatabase } from '../../src/main/db/database.js';
-import { migrate, readMigrations } from '../../src/main/db/migrate.js';
+import { migrate, migrationStatus, readMigrations } from '../../src/main/db/migrate.js';
 import { getSettings, setTheme } from '../../src/main/settings.js';
 import { createApi } from '../../src/main/api.js';
 
@@ -143,4 +143,14 @@ test('un archivo .sql mal nombrado detiene el arranque en vez de saltarse', (t) 
   fs.writeFileSync(path.join(dir, '001_a.sql'), '');
   fs.writeFileSync(path.join(dir, '002_AddStock.sql'), '');
   assert.throws(() => readMigrations(dir), /Nombre de migración no válido: 002_AddStock\.sql/);
+});
+
+test('el estado de las migraciones dice cuántas tiene la base y cuáles faltan, sin crear nada', (t) => {
+  const dir = tempDir(t);
+  const db = openTemp(t, path.join(dir, 'v.db'));
+  const migrations = writeMigrations(path.join(dir, 'm'), { '001_a.sql': 'CREATE TABLE a (x INTEGER) STRICT;', '002_b.sql': 'SELECT 1;' });
+  assert.deepEqual(migrationStatus(db, migrations), { applied: 0, pending: ['001_a.sql', '002_b.sql'] });
+  assert.equal(db.prepare("SELECT count(*) FROM sqlite_master WHERE name = 'schema_migrations'").pluck().get(), 0);
+  migrate(db, migrations.slice(0, 1));
+  assert.deepEqual(migrationStatus(db, migrations), { applied: 1, pending: ['002_b.sql'] });
 });

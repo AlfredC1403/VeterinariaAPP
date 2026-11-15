@@ -52,3 +52,12 @@ test/            pruebas unitarias, de integración y de punta a punta
 ```
 
 Cada cambio a la base va en una migración nueva. Una migración ya aplicada no se edita: la app no abre si su contenido cambió.
+
+La app guarda copias de la base en la carpeta `copias`, junto a la carpeta de datos (con `VETCASTRO_DATA_DIR=C:\prueba\datos`, en `C:\prueba\copias`):
+
+| Archivo                  | Cuándo se crea                                                           |
+| ------------------------ | ------------------------------------------------------------------------ |
+| `copia-diaria.db`        | Al abrir la app y cada hora, si todavía no hay copia del día en Honduras |
+| `antes-de-actualizar.db` | Al abrir una versión con migraciones nuevas, antes de aplicarlas         |
+
+Cada copia nueva se comprueba con `integrity_check` antes de reemplazar a la anterior. Si la comprobación falla, la anterior queda igual y el error va a `error_log`.
