@@ -1,0 +1,31 @@
+# Instalador mínimo para las pruebas en Windows (Fase 1). El instalador final, con actualización, es la Fase 12.
+appId: hn.veterinariacastro.escritorio
+productName: Veterinaria Castro
+directories:
+  output: dist
+# Usa el Electron ya instalado por npm: la misma versión de las pruebas y sin otra descarga.
+electronDist: node_modules/electron/dist
+afterPack: scripts/after-pack.cjs
+# better-sqlite3 trae sus binarios N-API precompilados: no hay nada que compilar.
+npmRebuild: false
+publish: null
+files:
+  - package.json
+  - src/**/*
+  # Fuera el código fuente de SQLite y los binarios de otros sistemas: solo se usa el binario ya compilado.
+  - '!node_modules/better-sqlite3/{deps,src}/**'
+  - '!node_modules/better-sqlite3/binding.gyp'
+  - '!node_modules/better-sqlite3/prebuilds/**'
+  - node_modules/better-sqlite3/prebuilds/${platform}-${arch}.node
+  - '!node_modules/node-addon-api/**'
+# Un .node no se puede cargar desde dentro de app.asar.
+asarUnpack:
+  - '**/*.node'
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+nsis:
+  artifactName: veterinaria-castro-${version}-instalador.${ext}
+linux:
+  target: dir

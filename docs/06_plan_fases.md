@@ -232,6 +232,8 @@ Ayudas: ninguna todavía. Se define la estructura del manual: una página por pa
 
 ### Fase 1. Base de la aplicación de escritorio (2 semanas)
 
+**Estado:** terminada. La prueba integral corre en el CI de Windows y de Linux, y una prueba de humo abre el programa empaquetado sin instalarlo. La prueba con la app instalada en una computadora de sucursal queda para la Fase 13.
+
 **Objetivo:** una app que abre, guarda en SQLite y tiene todas las piezas comunes que usarán las demás pantallas.
 
 Incluye:

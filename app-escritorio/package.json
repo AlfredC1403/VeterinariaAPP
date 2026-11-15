@@ -17,6 +17,9 @@
     "test:unit": "node --test \"test/unit/**/*.test.js\"",
     "test:integration": "node --test --test-concurrency=1 \"test/integration/**/*.test.js\"",
     "test:e2e": "node --test --test-concurrency=1 \"test/e2e/**/*.test.js\"",
+    "test:packaged": "node --test --test-concurrency=1 \"test/packaged/**/*.test.js\"",
+    "dist": "electron-builder --win --x64 --publish never",
+    "dist:dir": "electron-builder --dir --publish never",
     "coverage": "node --test --test-concurrency=1 --experimental-test-coverage --test-coverage-include=\"src/main/**\" --test-coverage-include=\"src/renderer/js/shared/**\" --test-coverage-exclude=\"src/main/main.js\" --test-coverage-exclude=\"src/main/window.js\" --test-coverage-lines=80 \"test/unit/**/*.test.js\" \"test/integration/**/*.test.js\""
   },
   "dependencies": {
@@ -25,6 +28,7 @@
   "devDependencies": {
     "@eslint/js": "9.39.1",
     "electron": "45.3.2",
+    "electron-builder": "26.18.1",
     "eslint": "9.39.1",
     "globals": "16.5.0",
     "playwright": "1.63.0",

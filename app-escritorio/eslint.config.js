@@ -9,7 +9,7 @@ export default [
     languageOptions: { globals: { ...globals.node } },
   },
   {
-    files: ['src/preload/**/*.cjs'],
+    files: ['src/preload/**/*.cjs', 'scripts/**/*.cjs'],
     languageOptions: { sourceType: 'commonjs', globals: { ...globals.node } },
   },
   {
@@ -17,7 +17,7 @@ export default [
     languageOptions: { globals: { ...globals.browser } },
   },
   {
-    files: ['test/e2e/**/*.js'],
+    files: ['test/e2e/**/*.js', 'test/packaged/**/*.js'],
     languageOptions: { globals: { ...globals.browser, ...globals.node } },
   },
   {
