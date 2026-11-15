@@ -1,0 +1,62 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const MIGRATIONS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'migrations');
+
+const FILE_PATTERN = /^(\d{3})_[a-z0-9_]+\.sql$/;
+
+export function readMigrations(dir = MIGRATIONS_DIR) {
+  const migrations = [];
+  for (const name of fs.readdirSync(dir).sort()) {
+    const match = FILE_PATTERN.exec(name);
+    if (!match) continue;
+    const sql = fs.readFileSync(path.join(dir, name), 'utf8');
+    migrations.push({ version: Number(match[1]), name, sql, checksum: checksum(sql) });
+  }
+  migrations.forEach((m, i) => {
+    if (m.version !== i + 1) throw new Error(`Migración fuera de orden: ${m.name} debería ser la número ${i + 1}`);
+  });
+  return migrations;
+}
+
+function checksum(sql) {
+  return crypto.createHash('sha256').update(sql.replace(/\r\n/g, '\n')).digest('hex');
+}
+
+// Aplica cada migración pendiente en su propia transacción. Una migración ya aplicada no se edita (RD-38):
+// si su contenido cambió, no se arranca, para no dejar la base distinta de lo que dice el repositorio.
+export function migrate(db, migrations = readMigrations()) {
+  db.exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
+    version INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    checksum TEXT NOT NULL,
+    applied_at TEXT NOT NULL
+  ) STRICT`);
+  const applied = new Map(
+    db
+      .prepare('SELECT version, name, checksum FROM schema_migrations')
+      .all()
+      .map((row) => [row.version, row]),
+  );
+  const latest = migrations.length;
+  for (const version of applied.keys()) {
+    if (version > latest) throw new Error(`La base tiene la migración ${version}, más nueva que este programa (${latest})`);
+  }
+  const insert = db.prepare('INSERT INTO schema_migrations (version, name, checksum, applied_at) VALUES (?, ?, ?, ?)');
+  const done = [];
+  for (const migration of migrations) {
+    const previous = applied.get(migration.version);
+    if (previous) {
+      if (previous.checksum !== migration.checksum) throw new Error(`La migración ${migration.name} cambió después de aplicarse`);
+      continue;
+    }
+    db.transaction(() => {
+      db.exec(migration.sql);
+      insert.run(migration.version, migration.name, migration.checksum, new Date().toISOString());
+    })();
+    done.push(migration.name);
+  }
+  return done;
+}
