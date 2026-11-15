@@ -17,11 +17,12 @@ export function tempDataDir(t) {
 }
 
 // Abre la app con una carpeta de datos propia de la prueba y devuelve la app y su ventana.
-export async function launchApp(dataDir) {
+// Con executablePath abre el programa empaquetado en lugar del código fuente.
+export async function launchApp(dataDir, { executablePath } = {}) {
   const env = { ...process.env, VETCASTRO_DATA_DIR: dataDir };
   delete env.NODE_OPTIONS;
   delete env.ELECTRON_RUN_AS_NODE;
-  const app = await electron.launch({ args: [APP_DIR], env });
+  const app = await electron.launch(executablePath ? { executablePath, args: [], env } : { args: [APP_DIR], env });
   const page = await app.firstWindow();
   await page.waitForSelector('main h1');
   return { app, page };

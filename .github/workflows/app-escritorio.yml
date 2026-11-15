@@ -29,6 +29,9 @@ jobs:
       - run: npm run lint
       - run: npm run coverage
       - run: xvfb-run -a npm run test:e2e
+      # En Linux no se arma el instalador, solo el programa empaquetado, para probar que abre desde app.asar.
+      - run: npm run dist:dir
+      - run: xvfb-run -a npm run test:packaged
 
   windows:
     runs-on: windows-latest
@@ -47,3 +50,12 @@ jobs:
       - run: node node_modules/electron/install.js
       - run: npm test
       - run: npm run test:e2e
+      # Arma el instalador y, de paso, dist/win-unpacked, que la prueba de humo abre sin instalar.
+      - run: npm run dist
+      - run: npm run test:packaged
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instalador-windows
+          path: app-escritorio/dist/veterinaria-castro-*-instalador.exe
+          if-no-files-found: error
+          retention-days: 7
