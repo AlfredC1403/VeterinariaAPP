@@ -8,10 +8,23 @@ import { migrate, readMigrations } from '../../src/main/db/migrate.js';
 import { getSettings, setTheme } from '../../src/main/settings.js';
 import { createApi } from '../../src/main/api.js';
 
+const openByTest = new Map();
+
+// Las bases de la prueba se cierran antes de borrar la carpeta: Windows no borra un archivo abierto.
 function tempDir(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vetcastro-db-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.after(() => {
+    for (const db of openByTest.get(t) ?? []) if (db.open) db.close();
+    openByTest.delete(t);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
   return dir;
+}
+
+function openTemp(t, file) {
+  const db = openDatabase(file);
+  openByTest.set(t, [...(openByTest.get(t) ?? []), db]);
+  return db;
 }
 
 function writeMigrations(dir, files) {
@@ -22,8 +35,7 @@ function writeMigrations(dir, files) {
 
 test('abre la base en WAL con synchronous=FULL y llaves foráneas, creando la carpeta', (t) => {
   const file = path.join(tempDir(t), 'sub', 'carpeta', 'v.db');
-  const db = openDatabase(file);
-  t.after(() => db.close());
+  const db = openTemp(t, file);
   assert.equal(db.pragma('journal_mode', { simple: true }), 'wal');
   assert.equal(db.pragma('synchronous', { simple: true }), 2);
   assert.equal(db.pragma('foreign_keys', { simple: true }), 1);
@@ -31,8 +43,7 @@ test('abre la base en WAL con synchronous=FULL y llaves foráneas, creando la ca
 });
 
 test('las migraciones del repositorio se aplican una vez y dejan la configuración de la sucursal', (t) => {
-  const db = openDatabase(path.join(tempDir(t), 'v.db'));
-  t.after(() => db.close());
+  const db = openTemp(t, path.join(tempDir(t), 'v.db'));
   const first = migrate(db);
   assert.ok(first.length >= 1);
   assert.deepEqual(migrate(db), []);
@@ -41,8 +52,7 @@ test('las migraciones del repositorio se aplican una vez y dejan la configuraci�
 
 test('una migración que falla no deja nada a medias y la siguiente vez se intenta de nuevo', (t) => {
   const dir = tempDir(t);
-  const db = openDatabase(path.join(dir, 'v.db'));
-  t.after(() => db.close());
+  const db = openTemp(t, path.join(dir, 'v.db'));
   const bad = writeMigrations(path.join(dir, 'm'), {
     '001_a.sql': 'CREATE TABLE a (x INTEGER) STRICT;',
     '002_b.sql': 'CREATE TABLE b (x INTEGER) STRICT; INSERT INTO no_existe VALUES (1);',
@@ -58,8 +68,7 @@ test('una migración que falla no deja nada a medias y la siguiente vez se inten
 
 test('no arranca si una migración aplicada cambió (RD-38) o si la base es de una versión más nueva', (t) => {
   const dir = tempDir(t);
-  const db = openDatabase(path.join(dir, 'v.db'));
-  t.after(() => db.close());
+  const db = openTemp(t, path.join(dir, 'v.db'));
   migrate(db, writeMigrations(path.join(dir, 'm1'), { '001_a.sql': 'CREATE TABLE a (x INTEGER)\nSTRICT;' }));
   assert.throws(
     () => migrate(db, writeMigrations(path.join(dir, 'm2'), { '001_a.sql': 'CREATE TABLE a (x INTEGER, y INTEGER) STRICT;' })),
@@ -83,8 +92,7 @@ test('los archivos de migración van numerados sin huecos', (t) => {
 });
 
 test('el tema se guarda, cuenta el cambio y rechaza valores que no existen', (t) => {
-  const db = openDatabase(path.join(tempDir(t), 'v.db'));
-  t.after(() => db.close());
+  const db = openTemp(t, path.join(tempDir(t), 'v.db'));
   migrate(db);
   assert.deepEqual(setTheme(db, 'dark'), { branchName: null, theme: 'dark' });
   setTheme(db, 'light');
@@ -96,8 +104,7 @@ test('el tema se guarda, cuenta el cambio y rechaza valores que no existen', (t)
 });
 
 test('la capa de datos solo responde a funciones conocidas y deja en el log lo que falla', (t) => {
-  const db = openDatabase(path.join(tempDir(t), 'v.db'));
-  t.after(() => db.close());
+  const db = openTemp(t, path.join(tempDir(t), 'v.db'));
   migrate(db);
   const logged = [];
   const api = createApi({ db, version: '0.1.0', logError: (entry) => logged.push(entry) });
@@ -116,8 +123,7 @@ test('la capa de datos solo responde a funciones conocidas y deja en el log lo q
 });
 
 test('los errores de la pantalla llegan al log aunque vengan con datos raros', (t) => {
-  const db = openDatabase(path.join(tempDir(t), 'v.db'));
-  t.after(() => db.close());
+  const db = openTemp(t, path.join(tempDir(t), 'v.db'));
   migrate(db);
   const logged = [];
   const api = createApi({ db, version: '0.1.0', logError: (entry) => logged.push(entry) });
