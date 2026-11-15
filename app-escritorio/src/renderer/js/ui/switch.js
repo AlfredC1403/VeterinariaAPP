@@ -1,4 +1,4 @@
-import { h } from './dom.js';
+import { h, ignoreEnter } from './dom.js';
 
 // Interruptor propio (RD-20) para lo que se activa o desactiva al momento, sin botón Guardar. Dice Sí o No además
 // de mover la perilla, para no depender del color.
@@ -18,6 +18,7 @@ export function createSwitch({ label, checked = false, onChange } = {}) {
     state.textContent = value ? 'Sí' : 'No';
   };
   set(value);
+  button.addEventListener('keydown', ignoreEnter);
   button.addEventListener('click', () => {
     set(!value);
     button.dispatchEvent(new Event('input', { bubbles: true }));

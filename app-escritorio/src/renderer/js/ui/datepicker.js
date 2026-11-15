@@ -5,10 +5,12 @@ import {
   MONTHS,
   addMonths,
   addYears,
+  clampDate,
   cleanPastedDate,
   dateTextError,
   dayKeyTarget,
   fromIso,
+  inRange,
   monthKeyTarget,
   monthTitle,
   toIso,
@@ -17,9 +19,8 @@ import { todayLocal } from '../shared/format.js';
 
 const DOW = ['lu', 'ma', 'mi', 'ju', 'vi', 'sá', 'do'];
 
-// Selector de fecha propio (RD-20) en formato aaaa-mm-dd (RD-25): se escribe o se elige en el calendario, que se abre
-// con el icono de la derecha o con Alt+Flecha abajo. `today` da la fecha local de la sucursal; se pide en cada uso
-// para que sirva después de medianoche. Un clic en el texto no abre el calendario: movería el foco y cortaría lo escrito.
+// Selector de fecha propio (RD-20) en formato aaaa-mm-dd (RD-25). `today` se pide en cada uso para que sirva después de
+// medianoche. Un clic en el texto no abre el calendario: movería el foco y cortaría lo escrito.
 export function createDatePicker({ id = uid('date'), value = '', today = () => todayLocal(), onChange, ariaLabel, label } = {}) {
   const popupId = `${id}-calendar`;
   const input = h('input', {
@@ -145,7 +146,7 @@ export function createDatePicker({ id = uid('date'), value = '', today = () => t
   }
 
   function move(date) {
-    focusDate = date;
+    focusDate = clampDate(date);
     render();
     focusCurrent();
   }
@@ -162,7 +163,8 @@ export function createDatePicker({ id = uid('date'), value = '', today = () => t
 
   // Con el teclado se marca el popup para que el día con foco muestre el anillo aunque el navegador no lo marque.
   function openPopup({ keyboard = false } = {}) {
-    focusDate = fromIso(input.value.trim()) ?? fromIso(today()) ?? new Date();
+    const typed = fromIso(input.value.trim());
+    focusDate = typed && inRange(typed) ? typed : clampDate(fromIso(today()) ?? new Date());
     view = 'days';
     open = true;
     if (keyboard) popup.dataset.keyboard = 'true';

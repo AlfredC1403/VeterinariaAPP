@@ -1,7 +1,7 @@
 import { h } from './dom.js';
 
-// Estados de una pantalla o lista (RD-23). El de "sin conexión" no hace falta: nada depende de internet (excepción
-// registrada en docs/excepciones.md).
+// Estados de una pantalla o lista (RD-23).
+// Excepción a RD-23: no hay estado "sin conexión" porque nada en las pantallas depende de internet.
 
 export function loadingState(text = 'Cargando...') {
   return h('div', { class: 'state', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), h('p', {}, text));

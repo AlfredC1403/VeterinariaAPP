@@ -1,14 +1,7 @@
 import { normalizeText } from './text.js';
 
 function pageText(page) {
-  return [
-    page.title,
-    page.purpose,
-    ...(page.steps ?? []),
-    ...(page.fields ?? []),
-    ...(page.messages ?? []),
-    ...(page.shortcuts ?? []),
-  ].join(' ');
+  return [page.title, page.purpose, ...(page.steps ?? []), ...(page.fields ?? []), ...(page.messages ?? [])].join(' ');
 }
 
 // Páginas que tienen todas las palabras buscadas, en cualquier orden. Las que las tienen en el título van primero.

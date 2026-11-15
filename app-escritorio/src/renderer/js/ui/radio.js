@@ -1,4 +1,4 @@
-import { h, uid } from './dom.js';
+import { h, ignoreEnter, uid } from './dom.js';
 import { rovingIndex } from '../shared/keyboard.js';
 
 // Grupo de opciones propio (RD-20). Tab entra al grupo en la opción elegida y las flechas eligen la siguiente o la
@@ -43,6 +43,7 @@ export function createRadioGroup({ label, options, value = null, onChange } = {}
   buttons.forEach((button, i) => {
     button.addEventListener('click', () => select(i));
     button.addEventListener('keydown', (event) => {
+      ignoreEnter(event);
       const target = rovingIndex(i, buttons.length, event.key);
       if (target === null) return;
       event.preventDefault();

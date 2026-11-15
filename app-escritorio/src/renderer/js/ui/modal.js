@@ -1,18 +1,24 @@
 import { h, uid } from './dom.js';
 import { moveToastsInto, moveToastsOut } from './toast.js';
+import { ApiError } from '../api.js';
+import { reportError } from '../errors.js';
 
 const SIZES = ['sm', 'md', 'lg'];
-const FOCUSABLE =
-  'button:not([disabled]), [href], input:not([disabled]):not([hidden]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const CANDIDATES = 'button, [href], input, textarea, [tabindex]';
 const DANGER_CONFIRM = 'Esta acción no se puede deshacer.';
+const SUBMIT_FAILED = 'No se pudo completar. Intentar de nuevo; si se repite, avisar a soporte técnico.';
+
+// Lo que Tab recorre: los radios no elegidos, los días del calendario y las acciones de un menú tienen tabindex -1.
+function tabbable(container) {
+  return [...container.querySelectorAll(CANDIDATES)].filter(
+    (el) => !el.disabled && !el.hidden && el.tabIndex >= 0 && el.offsetParent !== null,
+  );
+}
 
 let current = null;
 
-// Modal con tamaño según su contenido (RD-16): sm informativo, confirmación o hasta 2 campos; md de 3 a 6; lg más de 6,
-// tablas o varias secciones. Cumple RD-17: con datos escritos no se cierra con clic afuera, Esc o Cancelar piden
-// confirmar, no se abre uno encima de otro (devuelve null) y la acción principal va a la derecha.
-// Con danger el botón va en rojo y, antes de ejecutar, pide confirmar con confirmText.
-// onSubmit recibe el modal; si devuelve false el modal queda abierto (por ejemplo, para mostrar un error).
+// Modal de RD-16 y RD-17. size: sm (informativo o hasta 2 campos), md (3 a 6) o lg (más, tablas o secciones).
+// danger: botón rojo que pide confirmar con confirmText. Si onSubmit devuelve false, el modal queda abierto.
 export function openModal({
   title,
   size,
@@ -48,7 +54,7 @@ export function openModal({
       h('button', { type: 'button', class: 'btn btn-small btn-danger', onclick: () => close() }, 'Descartar cambios'),
     ),
   );
-  const goBack = h('button', { type: 'button', class: 'btn btn-small', onclick: () => hideBar(confirmBar) }, 'Volver');
+  const goBack = h('button', { type: 'button', class: 'btn btn-small', onclick: () => !busy && hideBar(confirmBar) }, 'Volver');
   const confirmSubmit = h('button', { type: 'button', class: 'btn btn-small btn-danger', onclick: () => runSubmit() }, submitLabel);
   const confirmBar = h(
     'div',
@@ -64,20 +70,20 @@ export function openModal({
       'aria-modal': 'true',
       'aria-labelledby': titleId,
       novalidate: true,
-      'data-popover-bounds': true,
     },
     h('div', { class: 'modal-head' }, h('h2', { id: titleId }, title)),
     toasts,
     discard,
     confirmBar,
-    h('div', { class: 'modal-body' }, formError, body),
+    // Solo el cuerpo se desplaza: título, avisos y botones quedan a la vista. Los desplegables no salen de él.
+    h('div', { class: 'modal-body', 'data-popover-bounds': true }, formError, body),
     h('div', { class: 'modal-foot' }, cancel, submit),
   );
   const backdrop = h('div', { class: 'modal-backdrop' }, form);
 
   // Sin campos, el foco va a la acción principal; si borra o anula, a Cancelar, para que un Enter no la ejecute.
   function focusFirst() {
-    (form.querySelector(`.modal-body :is(${FOCUSABLE})`) ?? (danger ? cancel : submit) ?? cancel).focus();
+    (tabbable(form.querySelector('.modal-body'))[0] ?? (danger ? cancel : submit) ?? cancel).focus();
   }
 
   function hideBar(bar) {
@@ -110,9 +116,11 @@ export function openModal({
   function onKeys(event) {
     if (event.key === 'Escape') {
       event.preventDefault();
-      requestClose();
+      // Con la confirmación de la acción roja a la vista, Esc solo la quita.
+      if (!confirmBar.hidden && !busy) hideBar(confirmBar);
+      else requestClose();
     } else if (event.key === 'Tab') {
-      const items = [...form.querySelectorAll(FOCUSABLE)].filter((el) => el.offsetParent !== null);
+      const items = tabbable(form);
       if (!items.length) return;
       const first = items[0];
       const last = items[items.length - 1];
@@ -131,13 +139,13 @@ export function openModal({
 
   function setBusy(value) {
     busy = value;
-    // Desactivado mientras guarda: un doble clic no guarda dos veces (RD-30).
-    for (const button of [submit, confirmSubmit]) {
+    // Mientras guarda no responde a otro clic (RD-30). aria-disabled y no disabled: así el foco no se pierde.
+    for (const button of [submit, confirmSubmit, cancel]) {
       if (!button) continue;
-      button.disabled = value;
-      button.textContent = value ? busyLabel : submitLabel;
+      if (value) button.setAttribute('aria-disabled', 'true');
+      else button.removeAttribute('aria-disabled');
     }
-    cancel.disabled = value;
+    for (const button of [submit, confirmSubmit]) if (button) button.textContent = value ? busyLabel : submitLabel;
   }
 
   async function runSubmit() {
@@ -147,10 +155,17 @@ export function openModal({
     let keepOpen = true;
     try {
       keepOpen = (await onSubmit(api)) === false;
+    } catch (error) {
+      // Un ApiError ya trae el texto para la persona; lo demás va al log (RD-22, RD-35).
+      if (error instanceof ApiError) api.setFormError(error.message);
+      else {
+        reportError(error);
+        api.setFormError(SUBMIT_FAILED);
+      }
     } finally {
       if (current === api) setBusy(false);
     }
-    confirmBar.hidden = true;
+    if (!confirmBar.hidden) hideBar(confirmBar);
     if (!keepOpen) close();
   }
 

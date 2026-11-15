@@ -105,6 +105,7 @@ test('el botón Ayuda y F1 abren la página de la pantalla, Volver regresa y el 
     assert.ok((await results.count()) >= 2);
     await search.fill('MODO OSCURO');
     assert.deepEqual(await results.allTextContents(), ['Inicio']);
+    // Una palabra que ninguna página puede tener: frases comunes ya aparecen en los mensajes de la ayuda.
     await search.fill('qwerty');
     assert.equal(await results.count(), 0);
     assert.match(await page.getByRole('status').first().textContent(), /Ninguna página menciona esa búsqueda/);

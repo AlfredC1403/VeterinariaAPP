@@ -2,9 +2,8 @@ import { h, uid } from './dom.js';
 import { createPopover } from './popover.js';
 import { isPrintableKey, rovingIndex, typeaheadIndex } from '../shared/keyboard.js';
 
-// Botón con menú de acciones (RD-20, RD-21). Enter, Espacio o Flecha abajo lo abren en la primera acción y Flecha
-// arriba en la última; las flechas recorren, una letra salta a la acción que empieza con ella y Esc cierra.
-// items: [{ label, onSelect, danger? }]. Una acción danger va en rojo; la confirmación la pide onSelect.
+// Botón con menú de acciones (RD-20, RD-21). items: [{ label, onSelect, danger? }]. Una acción danger va en rojo
+// con el triángulo; la confirmación la pide su onSelect.
 export function createMenu({ label, items, className = 'btn' }) {
   const id = uid('menu');
   const trigger = h(
@@ -32,6 +31,8 @@ export function createMenu({ label, items, className = 'btn' }) {
   let open = false;
 
   function openMenu(index) {
+    // Sin acciones no hay lista que mostrar ni que cerrar.
+    if (!buttons.length) return;
     if (!open) {
       open = true;
       trigger.setAttribute('aria-expanded', 'true');
@@ -52,7 +53,7 @@ export function createMenu({ label, items, className = 'btn' }) {
   trigger.addEventListener('click', (event) => {
     if (open) close();
     else if (event.detail === 0) openMenu(0);
-    else {
+    else if (buttons.length) {
       openMenu(-1);
       list.focus();
     }

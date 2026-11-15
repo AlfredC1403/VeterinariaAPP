@@ -5,10 +5,10 @@ import { reportError } from '../errors.js';
 
 // Desde esta cantidad de opciones la lista trae un campo para filtrar; con menos, escribir salta a la opción.
 const FILTER_THRESHOLD = 7;
+const NO_MATCH = 'Ninguna opción coincide. Probar con otra palabra.';
 
-// Select propio con teclado (RD-20, RD-21): Enter, Espacio o las flechas lo abren, las flechas recorren, escribir
-// filtra y Esc lo cierra. options: [{ value, label, detail? }]. Con `search` (función async que recibe lo escrito y
-// devuelve opciones) es un combobox que busca, por ejemplo productos en la base.
+// Select propio con teclado (RD-20, RD-21). options: [{ value, label, detail? }]. Con `search` (async, recibe lo
+// escrito y devuelve opciones) es un combobox que busca, por ejemplo productos en la base.
 export function createSelect({
   id = uid('select'),
   options = [],
@@ -100,8 +100,7 @@ export function createSelect({
         ),
       ),
     );
-    if (!visible.length)
-      list.append(h('li', { class: 'select-empty', role: 'presentation' }, 'Ninguna opción coincide. Probar con otra palabra.'));
+    if (!visible.length) list.append(h('li', { class: 'select-empty', role: 'presentation' }, NO_MATCH));
     const selectedIndex = visible.findIndex((o) => o.value === current?.value);
     setActive(visible.length ? Math.max(selectedIndex, 0) : -1);
   }
@@ -110,7 +109,7 @@ export function createSelect({
     const query = filter.value.trim();
     if (!search) {
       visible = filterOptions(items, query);
-      renderList();
+      renderList(items.length ? null : 'No hay opciones para elegir.');
       return;
     }
     // Solo cuenta la respuesta de lo último escrito: una búsqueda lenta anterior no pisa la nueva.
@@ -120,13 +119,22 @@ export function createSelect({
       const found = await search(query);
       if (token !== searchToken) return;
       visible = found;
-      renderList(found.length ? null : query ? 'Ninguna opción coincide. Probar con otra palabra.' : 'Escribir para buscar.');
+      renderList(found.length ? null : query ? NO_MATCH : 'Escribir para buscar.');
       if (open) popover.place();
     } catch (error) {
       if (token !== searchToken) return;
       reportError(error);
       renderList('No se pudo buscar. Escribir de nuevo para reintentar.');
     }
+  }
+
+  function jumpTo(char) {
+    const index = typeaheadIndex(
+      visible.map((o) => o.label),
+      activeIndex,
+      char,
+    );
+    if (index >= 0) setActive(index);
   }
 
   function openPopup(initialText = '') {
@@ -190,9 +198,14 @@ export function createSelect({
       if (['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
         event.preventDefault();
         openPopup();
-      } else if (isPrintableKey(event) && usesFilter()) {
+      } else if (isPrintableKey(event)) {
+        // Con filtro, la letra queda escrita en él; sin filtro, la lista abre en la opción que empieza con ella.
         event.preventDefault();
-        openPopup(event.key);
+        if (usesFilter()) openPopup(event.key);
+        else {
+          openPopup();
+          jumpTo(event.key);
+        }
       }
       return;
     }
@@ -201,12 +214,7 @@ export function createSelect({
       event.preventDefault();
       if (visible[activeIndex]) choose(visible[activeIndex]);
     } else if (isPrintableKey(event)) {
-      const index = typeaheadIndex(
-        visible.map((o) => o.label),
-        activeIndex,
-        event.key,
-      );
-      if (index >= 0) setActive(index);
+      jumpTo(event.key);
     }
   });
   trigger.addEventListener('click', () => (open ? closePopup() : openPopup()));

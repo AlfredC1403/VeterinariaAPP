@@ -37,6 +37,20 @@ beforeEach(async () => {
   });
 });
 
+// Contraste WCAG entre dos colores rgb(r, g, b).
+function contrast(a, b) {
+  const luminance = (rgb) => {
+    const [r, g, bl] = rgb
+      .match(/\d+/g)
+      .map(Number)
+      .map((c) => c / 255)
+      .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
 const activeText = () => page.evaluate(() => document.activeElement?.textContent?.trim());
 const events = () => page.evaluate(() => window.__events);
 
@@ -440,8 +454,14 @@ test('modal que anula: botón rojo que pide confirmar antes de ejecutar, y se de
   await submit.click();
   await confirm.getByRole('button', { name: 'Anular venta' }).click();
   assert.deepEqual(await events(), ['anulada']);
-  assert.equal(await confirm.getByRole('button', { name: 'Anulando...' }).isDisabled(), true);
-  assert.equal(await dialog.getByRole('button', { name: 'Cancelar' }).isDisabled(), true);
+  // Mientras procesa no responde, pero el foco sigue en el botón y no cae al fondo de la página.
+  assert.equal(await confirm.getByRole('button', { name: 'Anulando...' }).getAttribute('aria-disabled'), 'true');
+  assert.equal(await dialog.getByRole('button', { name: 'Cancelar' }).getAttribute('aria-disabled'), 'true');
+  assert.equal(await activeText(), 'Anulando...');
+  await confirm.getByRole('button', { name: 'Anulando...' }).click({ force: true });
+  await page.keyboard.press('Escape');
+  assert.deepEqual(await events(), ['anulada']);
+  assert.equal(await dialog.isVisible(), true);
   await page.evaluate(() => window.__release());
   await page.locator('.modal').waitFor({ state: 'detached' });
 });
@@ -578,6 +598,260 @@ test('estados de pantalla: cargando, vacío con su acción y error con qué hace
   assert.deepEqual(await events(), ['llenar', 'reintentar']);
 });
 
+test('paginación: el foco sigue en el control usado aunque la pantalla la redibuje, y una página que ya no existe se corrige', async () => {
+  await page.evaluate(async () => {
+    const { pagination } = await import('app://local/js/ui/pagination.js');
+    const stage = document.getElementById('stage');
+    window.__total = 30;
+    const render = (state) => {
+      window.__events.push(state);
+      stage.replaceChildren(pagination({ total: window.__total, ...state, onChange: render }));
+    };
+    window.__render = render;
+    stage.replaceChildren(pagination({ total: 30, page: 1, pageSize: 10, onChange: render }));
+  });
+  const nav = page.getByRole('navigation', { name: 'Paginación' });
+  await nav.getByRole('button', { name: 'Siguiente' }).focus();
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.activeElement?.textContent === 'Siguiente');
+  // En la última página Siguiente queda desactivado y el foco pasa a Anterior.
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.activeElement?.textContent === 'Anterior');
+  assert.match(await nav.textContent(), /Página 3 de 3/);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.activeElement?.textContent === 'Anterior');
+  const size = nav.getByRole('combobox', { name: 'Registros por página' });
+  await size.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Registros por página');
+  assert.equal(await size.textContent(), '50');
+  // Pedir la página 5 de una lista que ahora tiene 2 avisa a la pantalla la página que sí se muestra.
+  await page.evaluate(() => {
+    window.__events = [];
+    window.__total = 15;
+    window.__render({ page: 5, pageSize: 10 });
+  });
+  await page.waitForFunction(() => window.__events.length === 2);
+  assert.deepEqual(await events(), [
+    { page: 5, pageSize: 10 },
+    { page: 2, pageSize: 10 },
+  ]);
+  assert.match(await nav.textContent(), /11 a 15 de 15/);
+});
+
+test('select con pocas opciones: una letra con la lista cerrada la abre en esa opción; sin opciones lo dice', async () => {
+  const trigger = await mountSelect(3);
+  await trigger.focus();
+  await page.keyboard.press('t');
+  assert.equal(await trigger.getAttribute('aria-expanded'), 'true');
+  assert.equal(await page.locator('.select-option.active').textContent(), 'Tarjeta');
+  await page.keyboard.press('Enter');
+  assert.equal(await trigger.textContent(), 'Tarjeta');
+  await page.evaluate(() => window.__select.setOptions([]));
+  await page.keyboard.press('Enter');
+  assert.equal(await page.locator('.select-empty').textContent(), 'No hay opciones para elegir.');
+  await page.keyboard.press('Escape');
+});
+
+test('menú sin acciones no se abre, y Esc no deja nada colgado', async () => {
+  await page.evaluate(async () => {
+    const { createMenu } = await import('app://local/js/ui/menu.js');
+    document.getElementById('stage').append(createMenu({ label: 'Acciones', items: [] }).el);
+  });
+  const trigger = page.getByRole('button', { name: 'Acciones' });
+  await trigger.click();
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Escape');
+  assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
+  assert.equal(await page.locator('.menu-popup:not([hidden])').count(), 0);
+});
+
+test('menú: la acción que anula lleva el triángulo además del rojo', async () => {
+  await page.evaluate(async () => {
+    const { createMenu } = await import('app://local/js/ui/menu.js');
+    document
+      .getElementById('stage')
+      .append(createMenu({ label: 'Acciones', items: [{ label: 'Anular', danger: true, onSelect() {} }] }).el);
+  });
+  await page.getByRole('button', { name: 'Acciones' }).click();
+  const mask = await page.getByRole('menuitem', { name: 'Anular' }).evaluate((el) => getComputedStyle(el, '::before').maskImage);
+  assert.match(mask, /^url\(/);
+  await page.keyboard.press('Escape');
+});
+
+test('selector de fecha: el calendario no pasa de 2100 ni baja de 1900, y una fecha afuera da el rango', async () => {
+  await page.evaluate(async () => {
+    const { createDatePicker } = await import('app://local/js/ui/datepicker.js');
+    const picker = createDatePicker({ ariaLabel: 'Fecha', value: '2100-12-20', today: () => '2026-11-15' });
+    window.__picker = picker;
+    document.getElementById('stage').append(picker.el);
+  });
+  const input = page.getByRole('textbox', { name: 'Fecha' });
+  await input.focus();
+  await page.keyboard.press('Alt+ArrowDown');
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('Shift+PageDown');
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.iso), '2100-12-31');
+  assert.equal(await page.locator('.datepicker-title').textContent(), 'Elegir otro mes: diciembre 2100');
+  await page.keyboard.press('Escape');
+  await input.fill('2101-01-01');
+  assert.equal(await page.evaluate(() => window.__picker.error()), 'La fecha tiene que estar entre 1900-01-01 y 2100-12-31.');
+  // Con una fecha fuera de rango escrita, el calendario abre en hoy.
+  await page.keyboard.press('Alt+ArrowDown');
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.iso), '2026-11-15');
+  await page.keyboard.press('Escape');
+  await input.fill('1900-01-01');
+  await page.keyboard.press('Alt+ArrowDown');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('PageUp');
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.iso), '1900-01-01');
+  await page.keyboard.press('Escape');
+});
+
+test('casilla, interruptor y radio no cambian con Enter, como los del navegador', async () => {
+  await page.evaluate(async () => {
+    const { createCheckbox } = await import('app://local/js/ui/checkbox.js');
+    const { createSwitch } = await import('app://local/js/ui/switch.js');
+    const { createRadioGroup } = await import('app://local/js/ui/radio.js');
+    document.getElementById('stage').append(
+      createCheckbox({ label: 'Vende por libra' }).el,
+      createSwitch({ label: 'Imprimir ticket' }).el,
+      createRadioGroup({
+        label: 'Tipo',
+        options: [
+          { value: 1, label: 'Contado' },
+          { value: 2, label: 'Crédito' },
+        ],
+      }).el,
+    );
+  });
+  for (const [role, name] of [
+    ['checkbox', 'Vende por libra'],
+    ['switch', /Imprimir ticket/],
+    ['radio', 'Contado'],
+  ]) {
+    const control = page.getByRole(role, { name });
+    await control.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await control.getAttribute('aria-checked'), 'false', role);
+    await page.keyboard.press(' ');
+    assert.equal(await control.getAttribute('aria-checked'), 'true', role);
+  }
+});
+
+test('tooltip: si la pantalla cambia con el tooltip a la vista, el Esc siguiente llega a su destino', async () => {
+  await page.evaluate(async () => {
+    const { withTooltip } = await import('app://local/js/ui/tooltip.js');
+    const { h } = await import('app://local/js/ui/dom.js');
+    document.getElementById('stage').append(withTooltip(h('button', { type: 'button', class: 'btn' }, 'Reimprimir'), 'Imprime otra copia'));
+  });
+  await page.getByRole('button', { name: 'Reimprimir' }).hover();
+  await page.getByRole('tooltip').waitFor();
+  await page.evaluate(() => {
+    document.getElementById('stage').replaceChildren();
+    document.addEventListener('keydown', (event) => event.key === 'Escape' && window.__events.push('esc'), { once: true });
+  });
+  await page.keyboard.press('Escape');
+  assert.deepEqual(await events(), ['esc']);
+});
+
+test('modal: el foco empieza en la opción elegida y Tab salta los radios no elegidos', async () => {
+  await page.evaluate(async () => {
+    const { openModal } = await import('app://local/js/ui/modal.js');
+    const { createRadioGroup } = await import('app://local/js/ui/radio.js');
+    const group = createRadioGroup({
+      label: 'Tipo de venta',
+      value: 'credit',
+      options: [
+        { value: 'cash', label: 'Contado' },
+        { value: 'credit', label: 'Crédito' },
+        { value: 'mixed', label: 'Mixto' },
+      ],
+    });
+    openModal({ title: 'Tipo', size: 'sm', body: group.el, onSubmit: () => {} });
+  });
+  assert.equal(await activeText(), 'Crédito');
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await activeText(), 'Guardar');
+  await page.keyboard.press('Tab');
+  assert.equal(await activeText(), 'Crédito');
+  await page.keyboard.press('Tab');
+  assert.equal(await activeText(), 'Cancelar');
+  await page.keyboard.press('Escape');
+});
+
+test('modal grande: el título y la confirmación quedan a la vista y solo el cuerpo se desplaza', async () => {
+  await page.evaluate(async () => {
+    const { openModal } = await import('app://local/js/ui/modal.js');
+    const { h } = await import('app://local/js/ui/dom.js');
+    const rows = Array.from({ length: 60 }, (_, i) => h('p', {}, `Línea ${i + 1}`));
+    openModal({ title: 'Detalle de la venta', size: 'lg', danger: true, submitLabel: 'Anular venta', body: rows, onSubmit: () => {} });
+  });
+  const dialog = page.getByRole('dialog', { name: 'Detalle de la venta' });
+  assert.match(await dialog.getAttribute('class'), /modal-lg/);
+  const layout = await page.evaluate(() => {
+    const body = document.querySelector('.modal-body');
+    body.scrollTop = body.scrollHeight;
+    const box = (sel) => document.querySelector(sel).getBoundingClientRect();
+    return {
+      scrolls: body.scrollTop > 0,
+      backdropScrolls: document.querySelector('.modal-backdrop').scrollTop,
+      headTop: box('.modal-head').top,
+      footBottom: box('.modal-foot').bottom,
+      viewport: window.innerHeight,
+    };
+  });
+  assert.ok(layout.scrolls, 'el cuerpo se desplaza');
+  assert.equal(layout.backdropScrolls, 0);
+  assert.ok(layout.headTop >= 0 && layout.footBottom <= layout.viewport, JSON.stringify(layout));
+  await dialog.getByRole('button', { name: 'Anular venta' }).click();
+  const bar = dialog.getByRole('alert').filter({ hasText: 'Esta acción no se puede deshacer.' });
+  assert.ok((await bar.boundingBox()).y >= 0);
+  // Esc quita solo la confirmación; el modal sigue abierto.
+  await page.keyboard.press('Escape');
+  assert.equal(await bar.isVisible(), false);
+  assert.equal(await dialog.isVisible(), true);
+  await page.keyboard.press('Escape');
+  assert.equal(await dialog.isVisible(), false);
+});
+
+test('modal: si guardar falla, queda abierto con un mensaje de qué hacer y el detalle va al log', async () => {
+  await page.evaluate(async () => {
+    const { openModal } = await import('app://local/js/ui/modal.js');
+    const { ApiError } = await import('app://local/js/api.js');
+    const { h } = await import('app://local/js/ui/dom.js');
+    let attempt = 0;
+    openModal({
+      title: 'Producto nuevo',
+      size: 'sm',
+      body: h('input', { class: 'input', type: 'text', 'aria-label': 'Nombre' }),
+      onSubmit: () => {
+        attempt += 1;
+        if (attempt === 1) throw new TypeError('fallo interno de prueba');
+        throw new ApiError('Ya existe un producto con ese código.');
+      },
+    });
+  });
+  const dialog = page.getByRole('dialog', { name: 'Producto nuevo' });
+  await page.keyboard.press('Enter');
+  const message = dialog.locator('.form-error');
+  await message.waitFor();
+  assert.equal(await message.textContent(), 'No se pudo completar. Intentar de nuevo; si se repite, avisar a soporte técnico.');
+  assert.doesNotMatch(await dialog.textContent(), /TypeError|fallo interno/);
+  assert.equal(await dialog.getByRole('button', { name: 'Guardar' }).getAttribute('aria-disabled'), null);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.querySelector('.form-error').textContent === 'Ya existe un producto con ese código.');
+  for (let i = 0; i < 50 && !errorLog(dataDir).some((row) => /fallo interno de prueba/.test(row.message)); i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  assert.ok(errorLog(dataDir).some((row) => /fallo interno de prueba/.test(row.message)));
+  await page.keyboard.press('Escape');
+  assert.equal(await dialog.isVisible(), false);
+});
+
 test('las barras de desplazamiento usan los colores de la app en los dos temas, y nada falló en la ventana', async () => {
   const colors = () =>
     page.evaluate(() => {
@@ -596,10 +870,16 @@ test('las barras de desplazamiento usan los colores de la app en los dos temas, 
     await page.evaluate((theme) => (document.documentElement.dataset.theme = theme), theme);
     const { used, thumb, track } = await colors();
     assert.equal(used, `${toRgb(thumb)} ${toRgb(track)}`, theme);
+    // El indicador se distingue de su riel (contraste de lo que no es texto, 3:1), también en el menú rojo.
+    const pairs = [used, await page.evaluate(() => getComputedStyle(document.querySelector('.sidebar')).scrollbarColor)];
+    for (const pair of pairs) {
+      const [a, b] = pair.match(/rgb\([^)]+\)/g);
+      assert.ok(contrast(a, b) >= 3, `${theme}: ${pair} da ${contrast(a, b).toFixed(2)}:1`);
+    }
   }
   assert.deepEqual(pageErrors, []);
   assert.deepEqual(
-    errorLog(dataDir).filter((row) => !/base ocupada/.test(row.message)),
+    errorLog(dataDir).filter((row) => !/base ocupada|fallo interno de prueba/.test(row.message)),
     [],
   );
 });

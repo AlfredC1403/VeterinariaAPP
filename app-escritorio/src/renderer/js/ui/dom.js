@@ -21,6 +21,12 @@ function append(el, children) {
   return el;
 }
 
+// Casillas, interruptores y radios propios son botones: sin esto Enter también los marcaría, y el control del
+// navegador solo responde a Espacio.
+export function ignoreEnter(event) {
+  if (event.key === 'Enter') event.preventDefault();
+}
+
 let idCounter = 0;
 // Id único para unir etiquetas, mensajes y listas con su control (for, aria-controls, aria-describedby).
 export function uid(prefix = 'id') {

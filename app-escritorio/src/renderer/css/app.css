@@ -144,7 +144,7 @@ h3 {
   overflow-y: auto;
   background: var(--color-brand);
   color: var(--color-on-brand);
-  scrollbar-color: var(--color-brand-light) var(--color-brand);
+  scrollbar-color: var(--color-on-brand-muted) var(--color-brand);
 }
 .sidebar :focus-visible {
   outline-color: var(--color-focus-on-brand);
@@ -548,7 +548,7 @@ main:focus-visible {
   border-left: var(--caret-size) solid transparent;
   border-right: var(--caret-size) solid transparent;
   border-top: var(--caret-height) solid currentColor;
-  opacity: 0.8;
+  opacity: var(--caret-opacity);
 }
 .select-popup,
 .menu-popup {
@@ -632,8 +632,21 @@ main:focus-visible {
   outline-offset: calc(-1 * var(--focus-width));
 }
 .menu-item-danger {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   color: var(--color-danger);
   font-weight: var(--font-weight-semibold);
+}
+/* El mismo triángulo de .btn-danger: el rojo no es la única señal de que la acción anula. */
+.menu-item-danger::before {
+  content: '';
+  width: var(--icon-size);
+  height: var(--icon-size);
+  flex: none;
+  background: currentColor;
+  -webkit-mask: var(--icon-warning) center / contain no-repeat;
+  mask: var(--icon-warning) center / contain no-repeat;
 }
 
 .checkbox,
@@ -1040,6 +1053,7 @@ tbody tr:hover {
 }
 .modal {
   width: 100%;
+  max-height: var(--modal-max-height);
   background: var(--color-surface);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-raised);
@@ -1055,6 +1069,10 @@ tbody tr:hover {
 .modal-lg {
   max-width: var(--modal-lg);
 }
+/* Título, avisos y botones no se encogen: lo que no entra se desplaza en el cuerpo. */
+.modal > :not(.modal-body) {
+  flex: none;
+}
 .modal-head {
   padding: var(--space-4) var(--space-5);
   border-bottom: var(--border-width) solid var(--color-border);
@@ -1065,6 +1083,9 @@ tbody tr:hover {
   overflow-wrap: anywhere;
 }
 .modal-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: var(--space-4);

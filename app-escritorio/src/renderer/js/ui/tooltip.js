@@ -11,6 +11,11 @@ export function withTooltip(target, text) {
   target.setAttribute('aria-describedby', [target.getAttribute('aria-describedby'), id].filter(Boolean).join(' '));
 
   function onEscape(event) {
+    // Si la pantalla cambió con el tooltip a la vista, la escucha se quita y la tecla sigue su camino.
+    if (!wrap.isConnected) {
+      hide();
+      return;
+    }
     if (event.key !== 'Escape') return;
     // Si el tooltip estaba a la vista, el Esc solo lo oculta y no cierra el modal de atrás.
     event.stopPropagation();

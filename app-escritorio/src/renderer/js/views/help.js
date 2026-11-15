@@ -38,7 +38,6 @@ export function renderHelpPage(main, { key, backHref }) {
       section('Pasos', page.steps, 'ol'),
       section('Campos obligatorios', page.fields),
       section('Mensajes que pueden aparecer', page.messages),
-      section('Atajos de teclado', page.shortcuts),
     ),
   );
 }

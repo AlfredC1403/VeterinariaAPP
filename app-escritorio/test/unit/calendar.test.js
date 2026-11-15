@@ -4,6 +4,8 @@ import {
   addDays,
   addMonths,
   addYears,
+  clampDate,
+  inRange,
   cleanPastedDate,
   dateTextError,
   dayKeyTarget,
@@ -83,4 +85,18 @@ test('cleanPastedDate quita los espacios de los extremos', () => {
   assert.equal(cleanPastedDate('  2026-11-10 \n'), '2026-11-10');
   assert.equal(cleanPastedDate('2026-11-10'), '2026-11-10');
   assert.equal(cleanPastedDate(undefined), '');
+});
+
+test('el calendario acepta de 1900 a 2100: lo de afuera se lleva al borde y escrito da un mensaje con el rango', () => {
+  assert.equal(inRange(d('1900-01-01')), true);
+  assert.equal(inRange(d('2100-12-31')), true);
+  assert.equal(inRange(d('1899-12-31')), false);
+  assert.equal(inRange(d('2101-01-01')), false);
+  assert.equal(iso(clampDate(addYears(d('2100-06-15'), 7900))), '2100-12-31');
+  assert.equal(iso(clampDate(d('1899-12-31'))), '1900-01-01');
+  assert.equal(iso(clampDate(d('2026-11-15'))), '2026-11-15');
+  assert.equal(iso(clampDate(dayKeyTarget(d('2100-12-31'), { key: 'ArrowRight' }))), '2100-12-31');
+  assert.equal(dateTextError('2101-01-01'), 'La fecha tiene que estar entre 1900-01-01 y 2100-12-31.');
+  assert.equal(dateTextError('1899-12-31'), 'La fecha tiene que estar entre 1900-01-01 y 2100-12-31.');
+  assert.equal(dateTextError('9999-12-31'), 'La fecha tiene que estar entre 1900-01-01 y 2100-12-31.');
 });

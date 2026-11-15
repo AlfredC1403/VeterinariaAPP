@@ -77,7 +77,8 @@
   --color-chart-bar: var(--color-brand);
   --color-chart-bar-active: var(--color-brand-light);
   --color-chart-grid: var(--color-border);
-  --color-scrollbar: #cfc0b3;
+  /* Indicador 3.4:1 sobre su riel, como pide el contraste de lo que no es texto. */
+  --color-scrollbar: var(--color-border-strong);
   --color-scrollbar-track: #f7f1ea;
 
   /* Huellas de la marca como marca de agua del fondo; a 2.5 % no cambia el contraste del texto. */
@@ -131,6 +132,9 @@
   --summary-col-min: 12rem;
   --caret-size: 5px;
   --caret-height: 6px;
+  --caret-opacity: 0.8;
+  /* Alto máximo del modal: lo que no entra se desplaza dentro del cuerpo. */
+  --modal-max-height: calc(100vh - 2 * var(--space-6));
   --radio-size: 1.375rem;
   --radio-dot-size: 0.625rem;
   --switch-width: 2.75rem;
@@ -379,7 +383,8 @@
   --color-chart-bar: var(--color-primary);
   --color-chart-bar-active: var(--color-primary-hover);
   --color-overlay: rgb(0 0 0 / 60%);
-  --color-scrollbar: #4a423c;
+  /* Indicador 3.8:1 sobre el riel. */
+  --color-scrollbar: var(--color-border-strong);
   --color-scrollbar-track: var(--color-paper);
   /* Las huellas del fondo no se ven sobre negro: en oscuro el fondo va liso. */
   --pattern-paw: none;

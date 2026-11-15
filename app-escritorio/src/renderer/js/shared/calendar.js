@@ -34,9 +34,29 @@ export function fromIso(iso) {
   return toIso(date) === iso ? date : null;
 }
 
-// Mensaje para una fecha escrita que no se entiende, o '' si está vacía o es válida.
+// Años que acepta el calendario: más allá el título pasaría a "enero 10000" y ninguna fecha del negocio cae ahí.
+export const MIN_YEAR = 1900;
+export const MAX_YEAR = 2100;
+const MIN_DATE = `${MIN_YEAR}-01-01`;
+const MAX_DATE = `${MAX_YEAR}-12-31`;
+
+export function inRange(date) {
+  const year = date.getUTCFullYear();
+  return year >= MIN_YEAR && year <= MAX_YEAR;
+}
+
+// La fecha llevada al primer o último día permitido.
+export function clampDate(date) {
+  if (date.getUTCFullYear() < MIN_YEAR) return new Date(Date.UTC(MIN_YEAR, 0, 1));
+  if (date.getUTCFullYear() > MAX_YEAR) return new Date(Date.UTC(MAX_YEAR, 11, 31));
+  return date;
+}
+
+// Mensaje para una fecha escrita que no se entiende o no se acepta, o '' si está vacía o es válida.
 export function dateTextError(text) {
-  if (text === '' || fromIso(text)) return '';
+  if (text === '') return '';
+  const date = fromIso(text);
+  if (date) return inRange(date) ? '' : `La fecha tiene que estar entre ${MIN_DATE} y ${MAX_DATE}.`;
   return /^\d{4}-\d{2}-\d{2}$/.test(text)
     ? `La fecha ${text} no existe. Revisar el día y el mes.`
     : 'Escribir la fecha como aaaa-mm-dd o elegirla en el calendario.';

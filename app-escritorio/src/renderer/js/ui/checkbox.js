@@ -1,4 +1,4 @@
-import { h } from './dom.js';
+import { h, ignoreEnter } from './dom.js';
 
 // Casilla propia (RD-20): botón con role=checkbox, se marca con clic o Espacio.
 export function createCheckbox({ label, checked = false, onChange } = {}) {
@@ -13,6 +13,7 @@ export function createCheckbox({ label, checked = false, onChange } = {}) {
     value = next;
     button.setAttribute('aria-checked', String(value));
   };
+  button.addEventListener('keydown', ignoreEnter);
   button.addEventListener('click', () => {
     set(!value);
     button.dispatchEvent(new Event('input', { bubbles: true }));
