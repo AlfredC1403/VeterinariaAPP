@@ -9,6 +9,7 @@ import { createApi } from './api.js';
 import { createErrorLog, UNEXPECTED_MESSAGE } from './errors.js';
 import { APP_ORIGIN, APP_SCHEME, CONTENT_SECURITY_POLICY, contentType, isAllowedRequest, resolveAppFile } from './security.js';
 import { createMainWindow } from './window.js';
+import { createReloadLimit } from './reload-limit.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const RENDERER_DIR = path.join(here, '..', 'renderer');
@@ -102,10 +103,20 @@ function start() {
 
     mainWindow = createMainWindow({ title: TITLE });
     mainWindow.on('closed', () => (mainWindow = null));
+    const allowReload = createReloadLimit({ max: 3, windowMs: 60_000 });
     // Si la pantalla se cae, se vuelve a cargar sola: lo guardado está en la base (RD-35).
     mainWindow.webContents.on('render-process-gone', (_event, details) => {
       logError({ source: 'main', screen: 'ventana', error: new Error(`La pantalla se cerró: ${details.reason}`) });
-      if (details.reason !== 'clean-exit') mainWindow?.reload();
+      if (details.reason === 'clean-exit') return;
+      if (allowReload()) {
+        mainWindow?.reload();
+        return;
+      }
+      dialog.showErrorBox(
+        TITLE,
+        'La pantalla se cerró varias veces seguidas. Lo que ya estaba guardado no se perdió. Volver a abrir el programa; si sigue igual, llamar a soporte técnico.',
+      );
+      app.quit();
     });
   });
 
