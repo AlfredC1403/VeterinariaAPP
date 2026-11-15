@@ -45,7 +45,8 @@ function pluralWord(word) {
   if (plural.endsWith('es') && plural.length === lower.length + 2) {
     plural = plural.replace(/[áéóú](?=[^aeiouáéíóú]*es$)/, (vowel) => WITHOUT_ACCENT[vowel]);
   }
-  return word === word.toUpperCase() ? plural.toUpperCase() : plural;
+  if (word === word.toUpperCase()) return plural.toUpperCase();
+  return word[0] === word[0].toUpperCase() ? plural[0].toUpperCase() + plural.slice(1) : plural;
 }
 
 // "1 libra", "2.5 libras", "3 unidades", "2 dosis", "4 galones", "2 frascos de 100 ml".
@@ -96,6 +97,7 @@ function dateOnly(value) {
 }
 
 function instant(value) {
+  if (!(value instanceof Date) && typeof value !== 'string' && typeof value !== 'number') return null;
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : date;
 }

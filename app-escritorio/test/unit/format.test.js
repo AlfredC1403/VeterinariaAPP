@@ -199,6 +199,16 @@ test('una fecha que no existe o no es fecha da vacío, y una fecha sin hora no m
   assert.equal(formatTime('2026-11-15'), '');
   assert.equal(formatDateTime('2026-11-15'), '2026-11-15');
   assert.equal(formatDateTime('xyz'), '');
+  assert.equal(formatDate(true), '');
+  assert.equal(formatDate({}), '');
+});
+
+test('plurales: la mayúscula inicial se conserva y las tildes se ajustan', () => {
+  assert.equal(formatQuantityWithUnit(2000, 'Libra'), '2 Libras');
+  assert.equal(formatQuantityWithUnit(2000, 'Galón'), '2 Galones');
+  assert.equal(formatQuantityWithUnit(2000, 'Frasco de 100 ml'), '2 Frascos de 100 ml');
+  assert.equal(formatQuantityWithUnit(2000, 'lápiz'), '2 lápices');
+  assert.equal(formatQuantityWithUnit(2000, 'francés'), '2 franceses');
 });
 
 test('plurales de unidades en mayúsculas, abreviadas, de una sílaba o con espacios de más', () => {
