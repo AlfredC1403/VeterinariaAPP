@@ -8,7 +8,11 @@ import { DEFAULT_TIME_ZONE, formatDate } from '../renderer/js/shared/format.js';
 export const DAILY_FILE = 'copia-diaria.db';
 export const PRE_UPDATE_FILE = 'antes-de-actualizar.db';
 const HOUR = 60 * 60 * 1000;
-const TEMP_SUFFIXES = ['', '-journal', '-wal', '-shm'];
+const SIDECAR_SUFFIXES = ['-journal', '-wal', '-shm'];
+const RENAME_RETRY_CODES = new Set(['EPERM', 'EBUSY', 'EACCES']);
+
+// La copia salió dañada: casi siempre quiere decir que la base de origen tiene un problema.
+export class DamagedCopyError extends Error {}
 
 // Abre la copia, la deja sin archivos -wal ni -shm y la revisa entera. Devuelve el problema encontrado, o null.
 export function checkCopy(file, expectedMigrations) {
@@ -38,8 +42,26 @@ export function checkCopyInWorker(file, expectedMigrations) {
   });
 }
 
+function removeSidecars(file) {
+  for (const suffix of SIDECAR_SUFFIXES) fs.rmSync(`${file}${suffix}`, { force: true });
+}
+
 function removeTemp(temp) {
-  for (const suffix of TEMP_SUFFIXES) fs.rmSync(`${temp}${suffix}`, { force: true });
+  fs.rmSync(temp, { force: true });
+  removeSidecars(temp);
+}
+
+// En Windows, el antivirus o el indexador pueden tener la copia anterior abierta unos instantes.
+export async function renameWithRetry(from, to, { rename = fs.renameSync, platform = process.platform, attempts = 3, waitMs = 200 } = {}) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      rename(from, to);
+      return;
+    } catch (error) {
+      if (platform !== 'win32' || attempt >= attempts || !RENAME_RETRY_CODES.has(error.code)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+    }
+  }
 }
 
 function fsyncPath(target, flags) {
@@ -53,7 +75,7 @@ function fsyncPath(target, flags) {
 
 // Escribe la copia en un temporal, la comprueba y solo entonces reemplaza la anterior.
 // Si algo falla, la copia anterior queda como estaba y no queda ningún temporal.
-export async function writeCheckedCopy({ db, file, now = new Date(), check = checkCopyInWorker }) {
+export async function writeCheckedCopy({ db, file, now = new Date(), check = checkCopyInWorker, rename }) {
   const dir = path.dirname(file);
   const temp = `${file}.tmp`;
   fs.mkdirSync(dir, { recursive: true });
@@ -62,16 +84,18 @@ export async function writeCheckedCopy({ db, file, now = new Date(), check = che
   try {
     await db.backup(temp);
     const problem = await check(temp, migrations);
-    if (problem) throw new Error(`La copia nueva no pasó la comprobación y se descartó: ${problem}`);
+    if (problem) throw new DamagedCopyError(`La copia nueva no pasó la comprobación y se descartó: ${problem}`);
     // La fecha del archivo es la de la copia: con ella se sabe si ya hay copia de hoy.
     fs.utimesSync(temp, now, now);
     fsyncPath(temp, 'r+');
-    fs.renameSync(temp, file);
+    // Un -wal o -shm que quedó de la copia anterior se mezclaría con la nueva al abrirla.
+    removeSidecars(file);
+    await renameWithRetry(temp, file, { rename });
   } catch (error) {
     removeTemp(temp);
     throw error;
   }
-  // Windows no deja abrir una carpeta para fsync; allí el cambio de nombre ya queda en disco al volver.
+  // Windows no permite fsync de una carpeta.
   if (process.platform !== 'win32') fsyncPath(dir, 'r');
 }
 
@@ -101,16 +125,46 @@ export async function backupBeforeMigrating({ db, dir, migrations = readMigratio
   return true;
 }
 
+export const PRE_UPDATE_DAMAGED_MESSAGE =
+  'La copia de la base que se hace antes de actualizar salió dañada, así que no se actualizó nada. La base de esta computadora puede tener un problema. Avisar al administrador antes de seguir usando el programa.';
+export const PRE_UPDATE_WRITE_MESSAGE =
+  'No se pudo guardar la copia de la base que se hace antes de actualizar, así que no se cambió nada. Puede faltar espacio en el disco o la carpeta de copias puede estar bloqueada. Liberar espacio y volver a abrir el programa; si sale el mismo aviso, avisar al administrador.';
+
+// Qué decirle a la persona y qué anotar en el log cuando falla la copia antes de actualizar.
+export function preUpdateFailure(error) {
+  if (error instanceof DamagedCopyError) return { screen: 'copia antes de actualizar: copia dañada', message: PRE_UPDATE_DAMAGED_MESSAGE };
+  return { screen: 'copia antes de actualizar: no se pudo escribir', message: PRE_UPDATE_WRITE_MESSAGE };
+}
+
 // Copia al arrancar y luego revisa cada hora si cambió el día. Un fallo va al log y la app sigue (RD-35).
-export function scheduleDailyBackups({ db, dir, logError, now = () => new Date(), intervalMs = HOUR, check }) {
+// El mismo error se anota una vez por día local, no cada hora, hasta que una copia salga bien.
+export function scheduleDailyBackups({
+  db,
+  dir,
+  logError,
+  now = () => new Date(),
+  intervalMs = HOUR,
+  check,
+  timeZone = DEFAULT_TIME_ZONE,
+}) {
   let running = null;
   let stopped = false;
+  let lastLogged = null;
 
   function run() {
     if (stopped) return Promise.resolve(false);
-    running ??= createDailyBackup({ db, dir, now: now(), check })
+    const at = now();
+    running ??= createDailyBackup({ db, dir, now: at, check, timeZone })
+      .then((created) => {
+        lastLogged = null;
+        return created;
+      })
       .catch((error) => {
-        if (!stopped) logError({ source: 'main', screen: 'copia diaria', error });
+        const key = `${formatDate(at, timeZone)} ${error?.message}`;
+        if (!stopped && key !== lastLogged) {
+          lastLogged = key;
+          logError({ source: 'main', screen: 'copia diaria', error });
+        }
         return false;
       })
       .finally(() => (running = null));
@@ -122,10 +176,12 @@ export function scheduleDailyBackups({ db, dir, logError, now = () => new Date()
   timer.unref?.();
   return {
     run,
+    // Devuelve la copia en curso, para esperarla antes de cerrar la base.
     stop() {
       stopped = true;
       clearTimeout(first);
       clearInterval(timer);
+      return running ?? Promise.resolve(false);
     },
   };
 }

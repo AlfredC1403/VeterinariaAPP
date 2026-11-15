@@ -5,7 +5,7 @@ import { app, dialog, ipcMain, Menu, protocol, session } from 'electron';
 import { openDatabase } from './db/database.js';
 import { migrate, readMigrations } from './db/migrate.js';
 import { backupDir, databasePath, hasDataDirOverride, resolveDataDir } from './paths.js';
-import { backupBeforeMigrating, scheduleDailyBackups } from './backup.js';
+import { backupBeforeMigrating, preUpdateFailure, scheduleDailyBackups } from './backup.js';
 import { createApi } from './api.js';
 import { createErrorLog, UNEXPECTED_MESSAGE } from './errors.js';
 import { APP_ORIGIN, APP_SCHEME, CONTENT_SECURITY_POLICY, contentType, isAllowedRequest, resolveAppFile } from './security.js';
@@ -83,13 +83,11 @@ function start() {
         await backupBeforeMigrating({ db, dir: backupDir(dataDir), migrations });
       } catch (error) {
         // Sin copia no se actualiza la base: la migración queda para el próximo arranque.
-        logError({ source: 'main', screen: 'copia antes de actualizar', error });
+        const failure = preUpdateFailure(error);
+        logError({ source: 'main', screen: failure.screen, error });
         db.close();
         db = null;
-        dialog.showErrorBox(
-          TITLE,
-          'No se pudo guardar una copia de la base antes de actualizarla, así que no se cambió nada. Revisar que el disco tenga espacio libre y volver a abrir el programa; si sigue igual, llamar a soporte técnico.',
-        );
+        dialog.showErrorBox(TITLE, failure.message);
         app.exit(1);
         return;
       }

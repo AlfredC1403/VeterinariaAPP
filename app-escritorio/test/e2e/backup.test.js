@@ -23,7 +23,7 @@ function count(file, sql) {
 
 test('al abrir la app aparece la copia diaria en la carpeta de copias y la app sigue respondiendo', async (t) => {
   const dataDir = tempDataDir(t);
-  const copy = path.join(path.dirname(dataDir), 'copias', 'copia-diaria.db');
+  const copy = path.join(path.dirname(dataDir), 'copias-datos', 'copia-diaria.db');
   const { app, page } = await launchApp(dataDir);
   try {
     assert.ok(await waitForFile(copy), 'copia creada');
@@ -49,7 +49,7 @@ test('antes de aplicar migraciones nuevas guarda una copia de la base como estab
   } finally {
     await app.close();
   }
-  const copy = path.join(path.dirname(dataDir), 'copias', 'antes-de-actualizar.db');
+  const copy = path.join(path.dirname(dataDir), 'copias-datos', 'antes-de-actualizar.db');
   assert.equal(count(copy, 'SELECT count(*) FROM schema_migrations'), 1);
   assert.equal(count(path.join(dataDir, 'veterinaria.db'), 'SELECT count(*) FROM schema_migrations'), readMigrations().length);
 });
