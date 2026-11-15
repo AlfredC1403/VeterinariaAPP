@@ -206,6 +206,11 @@ export function openModal({
   return api;
 }
 
+// Al cerrarse la sesión, el modal abierto se cierra sin preguntar: lo escrito y no guardado se descarta.
+export function closeOpenModal() {
+  current?.close();
+}
+
 // Pregunta de sí o no, en lugar de confirm() (RD-20). Devuelve una promesa con true si se eligió la acción.
 // Con danger el botón va en rojo; este modal ya es la confirmación, así que no pide otra.
 export function confirmDialog({ title, message, confirmLabel, danger = false }) {

@@ -1,5 +1,12 @@
 # Novedades
 
+## Versión 0.2.0
+
+- Cada persona entra con su usuario y su clave. El cajero y el administrador eligen una clave propia la primera vez que entran.
+- Después de 5 intentos con la clave equivocada, el usuario queda bloqueado 15 minutos.
+- Si la aplicación no se usa durante 15 minutos, la sesión se cierra sola sin perder lo guardado. Al entrar de nuevo, vuelve a la pantalla en la que se estaba.
+- Arriba a la derecha está el nombre de quien entró, con las opciones Cambiar la clave y Cerrar sesión.
+
 ## Versión 0.1.0
 
 - Primera versión de la aplicación de escritorio. Abre en la computadora de la sucursal, guarda los datos en ella y funciona sin internet. Las letras, el logo y la ayuda vienen con la aplicación.

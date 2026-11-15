@@ -1136,3 +1136,69 @@ tbody tr:hover {
   max-width: none;
   box-shadow: none;
 }
+
+/* Inicio de sesión, cambio de clave obligatorio y preparación: la tarjeta de la web temporal, aprobada por Moises. */
+.login {
+  min-height: 100vh;
+  max-width: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+}
+.login-card {
+  width: 100%;
+  max-width: var(--login-max);
+  overflow: hidden;
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-raised);
+}
+.login-card-wide {
+  max-width: var(--login-wide-max);
+}
+.login-brand {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-5) var(--space-4) var(--space-4);
+  background: var(--color-logo-tile);
+  border-bottom: var(--brand-rule-width) solid var(--color-brand);
+}
+.login-brand .brand {
+  display: block;
+  width: var(--logo-width-login);
+  max-width: 100%;
+}
+.login-body {
+  padding: var(--space-5);
+}
+.login-body > * + * {
+  margin-top: var(--space-4);
+}
+/* En pantallas bajas (portátil con escala de Windows al 125 %) el logo se achica para que el botón quede a la vista. */
+@media (max-height: 44rem) {
+  .login-brand {
+    padding: var(--space-3) var(--space-4);
+  }
+  .login-brand .brand {
+    width: var(--logo-width-login-compact);
+  }
+}
+.login h1 {
+  color: var(--color-brand-text);
+  font-size: var(--font-size-xl);
+}
+.login-help {
+  font-size: var(--font-size-sm);
+}
+.stack > * + * {
+  margin-top: var(--space-4);
+}
+
+.topbar-user {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: var(--font-weight-semibold);
+}

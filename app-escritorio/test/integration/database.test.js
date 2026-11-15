@@ -7,6 +7,7 @@ import { openDatabase } from '../../src/main/db/database.js';
 import { migrate, migrationStatus, readMigrations } from '../../src/main/db/migrate.js';
 import { getSettings, setTheme } from '../../src/main/settings.js';
 import { createApi } from '../../src/main/api.js';
+import { createSessions } from '../../src/main/auth/sessions.js';
 
 const openByTest = new Map();
 
@@ -107,7 +108,7 @@ test('la capa de datos solo responde a funciones conocidas y deja en el log lo q
   const db = openTemp(t, path.join(tempDir(t), 'v.db'));
   migrate(db);
   const logged = [];
-  const api = createApi({ db, version: '0.1.0', logError: (entry) => logged.push(entry) });
+  const api = createApi({ db, version: '0.1.0', logError: (entry) => logged.push(entry), sessions: createSessions({ db }) });
   assert.deepEqual(api.call('app.info'), { ok: true, value: { version: '0.1.0' } });
   assert.equal(api.call('settings.setTheme', { theme: 'dark' }).value.theme, 'dark');
   assert.equal(api.call('settings.get').value.theme, 'dark');
@@ -126,15 +127,20 @@ test('los errores de la pantalla llegan al log aunque vengan con datos raros', (
   const db = openTemp(t, path.join(tempDir(t), 'v.db'));
   migrate(db);
   const logged = [];
-  const api = createApi({ db, version: '0.1.0', logError: (entry) => logged.push(entry) });
+  const api = createApi({ db, version: '0.1.0', logError: (entry) => logged.push(entry), sessions: createSessions({ db }) });
   assert.deepEqual(api.call('errors.report', { screen: '#/inicio', message: 'x is undefined', stack: 'at main.js:1' }), {
     ok: true,
     value: null,
   });
   api.call('errors.report', { screen: 5, message: { a: 1 } });
   api.call('errors.report');
-  assert.deepEqual(logged[0], { source: 'renderer', screen: '#/inicio', error: { message: 'x is undefined', stack: 'at main.js:1' } });
-  assert.deepEqual(logged[1], { source: 'renderer', screen: null, error: { message: 'Error sin mensaje', stack: null } });
+  assert.deepEqual(logged[0], {
+    source: 'renderer',
+    screen: '#/inicio',
+    userId: null,
+    error: { message: 'x is undefined', stack: 'at main.js:1' },
+  });
+  assert.deepEqual(logged[1], { source: 'renderer', screen: null, userId: null, error: { message: 'Error sin mensaje', stack: null } });
   assert.equal(logged[2].error.message, 'Error sin mensaje');
 });
 

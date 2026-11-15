@@ -43,9 +43,10 @@ test('antes de aplicar migraciones nuevas guarda una copia de la base como estab
   migrate(db, readMigrations().slice(0, 1));
   db.close();
 
-  const { app, page } = await launchApp(dataDir);
+  // Sin usuarios todavía, la app abre en la preparación de la computadora.
+  const { app, page } = await launchApp(dataDir, { prepare: false });
   try {
-    await page.getByRole('button', { name: 'Modo oscuro' }).click();
+    assert.equal(await page.locator('main h1').textContent(), 'Preparar esta computadora');
   } finally {
     await app.close();
   }

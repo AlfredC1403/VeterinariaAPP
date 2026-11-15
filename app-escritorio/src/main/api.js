@@ -1,31 +1,50 @@
 import { getSettings, setTheme } from './settings.js';
 import { toResponse } from './errors.js';
+import { runSetup, setupNeeded } from './auth/sessions.js';
 
 function text(value) {
   return typeof value === 'string' ? value : null;
 }
 
-// Funciones que la pantalla puede pedir al proceso principal. Cada una valida sus datos (RD-32).
-export function createApi({ db, version, logError }) {
+// access dice quién puede pedir cada función, y la capa de datos lo revisa antes de correrla (RD-32):
+// 'public' sin sesión, 'session' con sesión aunque falte cambiar la clave, o el nombre de un permiso.
+export function createApi({ db, version, logError, sessions }) {
   const handlers = {
-    'app.info': () => ({ version }),
-    'settings.get': () => getSettings(db),
-    'settings.setTheme': (args) => setTheme(db, args?.theme),
+    'app.info': { access: 'public', run: () => ({ version }) },
+    'settings.get': { access: 'public', run: () => getSettings(db) },
+    // El tema es de la computadora y se elige también en la pantalla de inicio de sesión.
+    'settings.setTheme': { access: 'public', run: (args) => setTheme(db, args?.theme) },
     // Errores de la pantalla: el detalle va al log y la pantalla muestra un mensaje simple (RD-35).
-    'errors.report': (args) => {
-      const error = { message: text(args?.message) ?? 'Error sin mensaje', stack: text(args?.stack) };
-      logError({ source: 'renderer', screen: text(args?.screen), error });
-      return null;
+    'errors.report': {
+      access: 'public',
+      run: (args) => {
+        const error = { message: text(args?.message) ?? 'Error sin mensaje', stack: text(args?.stack) };
+        logError({ source: 'renderer', screen: text(args?.screen), userId: sessions.currentUserId(), error });
+        return null;
+      },
     },
+    'setup.status': { access: 'public', run: () => ({ needed: setupNeeded(db) }) },
+    'setup.run': { access: 'public', run: (args) => runSetup(db, args) },
+    'session.status': { access: 'public', run: () => sessions.status() },
+    'session.login': { access: 'public', run: (args) => sessions.login(args) },
+    'session.logout': { access: 'public', run: () => sessions.logout() },
+    'session.touch': { access: 'public', run: () => sessions.touch() },
+    'session.changePassword': { access: 'session', run: (args) => sessions.changePassword(args) },
   };
+
   return {
+    names: () => Object.keys(handlers),
+    accessOf: (name) => handlers[name]?.access ?? null,
     call(name, args, { screen = null } = {}) {
       return toResponse(
         () => {
           if (!Object.hasOwn(handlers, name)) throw new TypeError(`Función desconocida: ${String(name)}`);
-          return handlers[name](args);
+          const { access, run } = handlers[name];
+          if (access === 'session') sessions.authorize({ allowPendingPassword: true });
+          else if (access !== 'public') sessions.authorize({ permission: access });
+          return run(args);
         },
-        { logError, screen },
+        { logError, screen, userId: sessions.currentUserId() },
       );
     },
   };

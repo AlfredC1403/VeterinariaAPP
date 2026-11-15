@@ -7,6 +7,7 @@ import { migrate, readMigrations } from './db/migrate.js';
 import { backupDir, databasePath, hasDataDirOverride, resolveDataDir } from './paths.js';
 import { backupBeforeMigrating, preUpdateFailure, scheduleDailyBackups } from './backup.js';
 import { createApi } from './api.js';
+import { createSessions, idleMinutesFrom } from './auth/sessions.js';
 import { createErrorLog, UNEXPECTED_MESSAGE } from './errors.js';
 import { APP_ORIGIN, APP_SCHEME, CONTENT_SECURITY_POLICY, contentType, isAllowedRequest, resolveAppFile } from './security.js';
 import { createMainWindow } from './window.js';
@@ -106,7 +107,7 @@ function start() {
 
     lockDownSession();
 
-    const api = createApi({ db, version: app.getVersion(), logError });
+    const api = createApi({ db, version: app.getVersion(), logError, sessions: createSessions({ db, idleMinutes: idleMinutesFrom() }) });
     ipcMain.handle('api', (event, name, args) => {
       // Solo responde a las pantallas de la propia app.
       if (!event.senderFrame?.url?.startsWith(`${APP_ORIGIN}/`)) {

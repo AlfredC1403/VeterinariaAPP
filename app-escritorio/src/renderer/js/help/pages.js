@@ -56,6 +56,41 @@ export const HELP_PAGES = [
       '"No se pudo guardar la copia de la base que se hace antes de actualizar, así que no se cambió nada." Aparece al abrir el programa después de instalar una versión nueva, y el programa se cierra. Liberar espacio en el disco, por ejemplo vaciando la papelera, y volver a abrir el programa. Si sale el mismo aviso, avisar al administrador.',
     ],
   },
+  {
+    key: 'iniciar-sesion',
+    title: 'Iniciar sesión',
+    purpose:
+      'Cada persona entra con su propio usuario y su clave. Lo que se registra queda a nombre de quien inició la sesión. El cajero vende, cobra, registra mercadería y cierra caja; el administrador además maneja los usuarios, la configuración de la sucursal y la auditoría.',
+    capture: 'Pantalla de inicio de sesión con los campos Usuario y Clave',
+    steps: [
+      'Escribir el usuario y la clave, y presionar Enter o hacer clic en Entrar. Las mayúsculas del usuario no importan; las de la clave sí.',
+      'La primera vez, o después de que el administrador restablece la clave, la aplicación pide elegir una clave propia: escribir la clave con la que se entró, luego la clave nueva dos veces, y hacer clic en Guardar clave.',
+      'Para cambiar la clave en otro momento, hacer clic en el nombre de la persona, arriba a la derecha, y elegir Cambiar la clave.',
+      'Para salir, hacer clic en el nombre de la persona, arriba a la derecha, y elegir Cerrar sesión. Así nadie más registra nada a su nombre.',
+      'Si la aplicación no se usa durante 15 minutos, la sesión se cierra sola. Lo que ya estaba guardado no se pierde; lo escrito en una ventana sin guardar sí se descarta. Al entrar de nuevo, la aplicación vuelve a la pantalla en la que se estaba.',
+      'Después de 5 intentos con la clave equivocada, el usuario queda bloqueado 15 minutos. El administrador puede desbloquearlo antes restableciendo su clave en Usuarios.',
+    ],
+    fields: [
+      'Usuario y Clave, para entrar.',
+      'Clave actual, Clave nueva y Repetir la clave nueva, para cambiarla. La clave nueva tiene al menos 8 caracteres y es distinta de la actual.',
+    ],
+    messages: [
+      '"Ingresar el usuario." o "Ingresar la clave." Falta escribir uno de los dos.',
+      '"Usuario o clave incorrectos." Revisar el usuario y la clave, y que la tecla Bloq Mayús no esté activa. También aparece si el usuario está desactivado: en ese caso, avisar al administrador.',
+      '"Usuario bloqueado por varios intentos fallidos." Esperar a la hora que dice el aviso, o pedir al administrador que restablezca la clave.',
+      '"La sesión se cerró por falta de uso." La aplicación no se usó durante 15 minutos. Lo guardado no se perdió: entrar de nuevo para seguir.',
+      '"Iniciar sesión para seguir." La sesión ya no estaba abierta, por ejemplo porque el administrador desactivó el usuario. Entrar de nuevo; si no se puede, avisar al administrador.',
+      '"Cambiar la clave antes de seguir." Hay que elegir una clave propia antes de usar la aplicación.',
+      '"Este usuario no tiene permiso para esta acción." El cajero no maneja usuarios, configuración ni auditoría. Si hace falta, avisar al administrador.',
+      '"Ingresar la clave actual." o "Ingresar la clave nueva." Falta escribir una de las claves.',
+      '"La clave tiene que tener al menos 8 caracteres." Elegir una clave más larga.',
+      '"La clave admite hasta 128 caracteres." Elegir una clave más corta.',
+      '"La clave nueva tiene que ser distinta de la actual." Elegir otra clave.',
+      '"Las dos claves nuevas no coinciden." Escribir la clave nueva igual en los dos campos.',
+      '"La clave actual no es correcta." Escribir la clave con la que se entró.',
+      '"Clave cambiada." La clave nueva ya quedó guardada. Usarla la próxima vez que se entre.',
+    ],
+  },
 ];
 
 export function helpPage(key) {
