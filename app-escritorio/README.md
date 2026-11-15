@@ -36,7 +36,6 @@ npm start
 
 | Comando            | Qué hace                                                           |
 | ------------------ | ------------------------------------------------------------------ |
-| `npm start`        | Abre la aplicación                                                 |
 | `npm run lint`     | Revisa el código con ESLint y el formato con Prettier              |
 | `npm run format`   | Corrige el formato con Prettier                                    |
 | `npm test`         | Pruebas unitarias y de integración                                 |
@@ -65,19 +64,17 @@ xvfb-run -a npm run test:packaged
 
 ```text
 src/main/        proceso principal: ventana, base de datos y funciones que pide la pantalla
-src/main/db/     apertura de la base y migraciones numeradas (migrations/NNN_nombre.sql)
+src/main/db/     apertura de la base y migraciones (migrations/NNN_nombre.sql). La app no abre si se edita una ya aplicada
 src/preload/     puente entre la pantalla y el proceso principal
 src/renderer/    pantalla: HTML, CSS (tokens.css tiene todos los colores y medidas), JavaScript, fuentes e imágenes
 test/            pruebas unitarias, de integración, de punta a punta y del programa empaquetado
 ```
 
-Cada cambio a la base va en una migración nueva. Una migración ya aplicada no se edita: la app no abre si su contenido cambió.
-
-La app guarda copias de la base en la carpeta `copias`, junto a la carpeta de datos. Con `VETCASTRO_DATA_DIR`, la carpeta se llama `copias-<nombre de la carpeta de datos>`; con `C:\prueba\datos`, es `C:\prueba\copias-datos`:
+La app guarda copias de la base en la carpeta `copias`, junto a la carpeta de datos. Con `VETCASTRO_DATA_DIR`, la carpeta se llama `copias-<nombre de la carpeta de datos>`. Por ejemplo, con `C:\prueba\datos` las copias van a `C:\prueba\copias-datos`:
 
 | Archivo                  | Cuándo se crea                                                           |
 | ------------------------ | ------------------------------------------------------------------------ |
 | `copia-diaria.db`        | Al abrir la app y cada hora, si todavía no hay copia del día en Honduras |
 | `antes-de-actualizar.db` | Al abrir una versión con migraciones nuevas, antes de aplicarlas         |
 
-Cada copia nueva se comprueba con `integrity_check` antes de reemplazar a la anterior. Si la comprobación falla, la anterior queda igual y el error va a `error_log`, una vez por día. La fecha de modificación de `copia-diaria.db` es la fecha de la copia: con ella la app sabe si ya hay copia del día.
+Cada copia nueva se comprueba con `integrity_check` antes de reemplazar a la anterior. Si la comprobación falla, la anterior queda igual y el error va a `error_log`, una vez por día. La app usa la fecha de modificación de `copia-diaria.db` para saber si ya hay copia del día.
