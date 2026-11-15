@@ -195,7 +195,7 @@ Se registran en la Fase 0 (RD-03, RD-04):
 
 ## 6. Fases
 
-Las estimaciones son gruesas, para una persona con agentes, y suman unas 23.5 semanas, cerca del límite de 5 meses de la propuesta. Se afinan al cerrar cada fase.
+Las estimaciones son gruesas, para una persona con agentes, y suman unas 23.5 semanas, algo por encima del límite de 5 meses de la propuesta. Se afinan al cerrar cada fase.
 
 | Fase | Nombre | Semanas |
 |---|---|---|
@@ -283,7 +283,7 @@ Incluye:
 - Desactivar un producto sin perder su historial. Auditoría de creación y cambios de precio, costo y stock mínimo.
 - Sin importación desde Excel. El inventario de la web temporal se migra al final, en la Fase 15 (decisión 13).
 
-Pruebas integrales: crear, cambiar y desactivar productos, servicios, categorías y unidades, con la auditoría de cada cambio; un producto desactivado conserva su historial y no aparece al vender; 500 productos con búsqueda por nombre y código en menos de medio segundo.
+Pruebas integrales: crear, cambiar y desactivar productos, servicios, categorías y unidades, con la auditoría de creación y de cambios de precio, costo y stock mínimo; un producto desactivado conserva su historial y deja de aparecer en la búsqueda de productos activos (la Fase 5 comprueba que no aparece al vender); 500 productos con búsqueda por nombre y código en menos de medio segundo.
 
 Ayudas: "Productos", "Unidades y fracciones", "Servicios", "Categorías y unidades".
 
@@ -446,7 +446,7 @@ Ayudas: ninguna para el cliente; la instalación la hace Moises. Solo la guía t
 | Larga duración | La app abierta 12 horas con ventas automáticas cada pocos segundos. | Sin crecimiento de memoria sostenido ni lentitud al final. |
 | Respaldo y red | 50 y 100 días sin internet, red intermitente, cortes durante la subida, token vencido, cuenta llena, internet lento (256 Kbps). | Nada perdido en la nube; restauración idéntica; la venta nunca espera; nada visible en pantalla. |
 | Sin internet nunca | Una instalación que jamás se conecta, durante un mes simulado de uso. | Todo funciona y se ve igual; ningún error en pantalla. |
-| Cortes de luz | Matar el proceso en 50 puntos distintos de venta, abono, cierre, copia diaria, paquete de respaldo y migración. | La base siempre abre, pasa `integrity_check` y no tiene operaciones a medias. |
+| Cortes de luz | Matar el proceso en 50 puntos distintos de venta, abono, cierre, copia diaria, paquete de respaldo y migración de la base al actualizar. | La base siempre abre, pasa `integrity_check` y no tiene operaciones a medias. |
 | Reloj | Fecha de la computadora adelantada, atrasada y cambio de hora manual. | Las alertas y el cierre usan la fecha local; los registros quedan ordenados por su hora UTC. |
 | Dinero y cantidades | Miles de combinaciones aleatorias de precios, fracciones, descuentos y pagos mixtos. | Los totales cuadran al centavo y las cantidades a la milésima en todas. |
 | Instalador | Repetir la batería de la Fase 12 con la versión candidata. | Todo en verde. |
@@ -473,20 +473,21 @@ Pruebas integrales: una prueba que falla si queda alguna marca `[Captura pendien
 
 ### Fase 15. Migración desde la web temporal (1 semana)
 
-**Objetivo:** que cada sucursal arranque con el inventario que lleva en la web temporal el día de la instalación. Va al final, con la app ya terminada, para que el inventario migrado sea el del momento de pasar a la app y no uno de meses antes (decisión 13).
+**Objetivo:** que cada sucursal arranque con el inventario que lleva en la web temporal el día de la instalación. Va al final, con la app ya terminada (decisión 13).
 
 Incluye:
 - Una exportación por sucursal desde el superadmin de la web temporal: categorías, unidades, productos con su precio y costo, lotes con vencimiento y existencia actual.
 - Una importación desde el superadmin de la app. Cada lote entra como un movimiento de "Inventario inicial" a nombre de Soporte técnico, igual que un ajuste. No se traen ventas ni movimientos viejos.
 - Antes de guardar, la importación muestra un resumen y valida todo; si algo falla, no guarda nada.
+- Se entrega en una versión nueva del instalador, que actualiza las sucursales con el procedimiento de la Fase 12, con sus novedades (RD-42).
 
-Pruebas integrales: exportar de una base de la web temporal con datos de prueba de las tres sucursales e importar en tres apps; la existencia y el valor del inventario de cada producto coinciden al centavo y a la milésima con los de la web temporal; un archivo dañado o de otra sucursal no guarda nada; importar dos veces el mismo archivo no duplica.
+Pruebas integrales: exportar de una base de la web temporal con datos de prueba de las tres sucursales e importar en tres apps; la existencia y el valor del inventario de cada producto coinciden al centavo y a la milésima con los de la web temporal; un archivo dañado o de otra sucursal no guarda nada; importar dos veces el mismo archivo no duplica; cortar el proceso a mitad de la importación no deja nada guardado; el cajero y el administrador no pueden ejecutarla, ni por pantalla ni llamando directo a la capa de datos; la actualización desde la versión 1.0 con la base de la prueba de carga conserva los datos.
 
 Ayudas: ninguna. La migración la hace Moises.
 
 ## 7. Puesta en marcha y modo pruebas (sección 5 de la propuesta)
 
-No es una fase de desarrollo, pero depende de él. Empieza al cerrar la Fase 15, con la app terminada y la migración probada.
+No es una fase de desarrollo, pero depende de él. Empieza al cerrar la Fase 15, con la app terminada y la migración probada. Con la migración al final, empieza unas 2 semanas más tarde que en la versión 3 del plan, que la ponía al cerrar la Fase 13.
 
 1. Instalar en las 3 sucursales en **modo pruebas**, migrar el inventario de la web temporal con la herramienta de la Fase 15, configurar el respaldo y comprobar la primera subida desde el script de revisión.
 2. Capacitar al personal.
