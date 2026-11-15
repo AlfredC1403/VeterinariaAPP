@@ -1,12 +1,15 @@
 import path from 'node:path';
 
-export const DATABASE_FILE = 'veterinaria.db';
+const DATABASE_FILE = 'veterinaria.db';
+
+// VETCASTRO_DATA_DIR cambia la carpeta de datos. La usan las pruebas, y sirve a soporte para abrir una copia de la base.
+export function hasDataDirOverride(env = process.env) {
+  return Boolean(env.VETCASTRO_DATA_DIR?.trim());
+}
 
 // Los datos van fuera de la carpeta del programa, para que actualizar o reinstalar nunca los toque.
-// VETCASTRO_DATA_DIR solo la usan las pruebas, para trabajar en una carpeta temporal.
 export function resolveDataDir({ env = process.env, userDataDir }) {
-  const override = env.VETCASTRO_DATA_DIR?.trim();
-  if (override) return path.resolve(override);
+  if (hasDataDirOverride(env)) return path.resolve(env.VETCASTRO_DATA_DIR.trim());
   if (!userDataDir) throw new Error('Falta la carpeta de datos del usuario');
   return path.join(userDataDir, 'datos');
 }

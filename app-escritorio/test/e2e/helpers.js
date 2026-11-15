@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import Database from 'better-sqlite3';
 import { _electron as electron } from 'playwright';
 
 export const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -25,4 +26,28 @@ export async function launchApp(dataDir) {
 
 export function waitForHash(page, hash) {
   return page.waitForFunction((expected) => location.hash === expected, hash, { timeout: 5000 });
+}
+
+// Espera a que la pantalla ya esté dibujada, no solo a que cambie la dirección.
+export async function waitForScreen(page, hash, title) {
+  await waitForHash(page, hash);
+  await page.waitForFunction((expected) => document.querySelector('main h1')?.textContent === expected, title, { timeout: 5000 });
+}
+
+export function errorLog(dataDir) {
+  const db = new Database(path.join(dataDir, 'veterinaria.db'), { readonly: true });
+  try {
+    return db.prepare('SELECT screen, source, message, detail FROM error_log ORDER BY id').all();
+  } finally {
+    db.close();
+  }
+}
+
+export async function waitForLog(dataDir, count) {
+  for (let i = 0; i < 50; i += 1) {
+    const rows = errorLog(dataDir);
+    if (rows.length >= count) return rows;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  return errorLog(dataDir);
 }

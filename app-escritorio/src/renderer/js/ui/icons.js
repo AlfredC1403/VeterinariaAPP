@@ -15,11 +15,11 @@ const ICONS = {
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 // Siempre decorativo: el texto junto al icono es el que dice qué es.
-export function icon(name, className = 'icon') {
+export function icon(name) {
   const [viewBox, d] = ICONS[name];
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', viewBox);
-  svg.setAttribute('class', className);
+  svg.setAttribute('class', 'icon');
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('focusable', 'false');
   const path = document.createElementNS(SVG_NS, 'path');

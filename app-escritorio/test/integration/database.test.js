@@ -95,15 +95,46 @@ test('el tema se guarda, cuenta el cambio y rechaza valores que no existen', (t)
   assert.throws(() => db.prepare("INSERT INTO branch_settings (id, updated_at) VALUES (2, 'x')").run(), /CHECK/);
 });
 
-test('la capa de datos solo responde a funciones conocidas', (t) => {
+test('la capa de datos solo responde a funciones conocidas y deja en el log lo que falla', (t) => {
   const db = openDatabase(path.join(tempDir(t), 'v.db'));
   t.after(() => db.close());
   migrate(db);
-  const api = createApi({ db, version: '0.1.0' });
-  assert.deepEqual(api.call('app.info'), { version: '0.1.0' });
-  assert.deepEqual(api.call('settings.setTheme', { theme: 'dark' }).theme, 'dark');
-  assert.equal(api.call('settings.get').theme, 'dark');
-  assert.throws(() => api.call('constructor'), /Función desconocida/);
-  assert.throws(() => api.call('__proto__'), /Función desconocida/);
-  assert.throws(() => api.call('settings.setTheme'), TypeError);
+  const logged = [];
+  const api = createApi({ db, version: '0.1.0', logError: (entry) => logged.push(entry) });
+  assert.deepEqual(api.call('app.info'), { ok: true, value: { version: '0.1.0' } });
+  assert.equal(api.call('settings.setTheme', { theme: 'dark' }).value.theme, 'dark');
+  assert.equal(api.call('settings.get').value.theme, 'dark');
+  for (const name of ['constructor', '__proto__', 'toString']) {
+    assert.equal(api.call(name).ok, false, name);
+  }
+  const bad = api.call('settings.setTheme', { theme: 'rosado' }, { screen: '#/inicio' });
+  assert.equal(bad.ok, false);
+  assert.doesNotMatch(bad.message, /TypeError|Tema no válido/);
+  assert.equal(logged.length, 4);
+  assert.equal(logged[3].screen, '#/inicio');
+  assert.match(logged[0].error.message, /Función desconocida/);
+});
+
+test('los errores de la pantalla llegan al log aunque vengan con datos raros', (t) => {
+  const db = openDatabase(path.join(tempDir(t), 'v.db'));
+  t.after(() => db.close());
+  migrate(db);
+  const logged = [];
+  const api = createApi({ db, version: '0.1.0', logError: (entry) => logged.push(entry) });
+  assert.deepEqual(api.call('errors.report', { screen: '#/inicio', message: 'x is undefined', stack: 'at main.js:1' }), {
+    ok: true,
+    value: null,
+  });
+  api.call('errors.report', { screen: 5, message: { a: 1 } });
+  api.call('errors.report');
+  assert.deepEqual(logged[0], { source: 'renderer', screen: '#/inicio', error: { message: 'x is undefined', stack: 'at main.js:1' } });
+  assert.deepEqual(logged[1], { source: 'renderer', screen: null, error: { message: 'Error sin mensaje', stack: null } });
+  assert.equal(logged[2].error.message, 'Error sin mensaje');
+});
+
+test('un archivo .sql mal nombrado detiene el arranque en vez de saltarse', (t) => {
+  const dir = tempDir(t);
+  fs.writeFileSync(path.join(dir, '001_a.sql'), '');
+  fs.writeFileSync(path.join(dir, '002_AddStock.sql'), '');
+  assert.throws(() => readMigrations(dir), /Nombre de migración no válido: 002_AddStock\.sql/);
 });

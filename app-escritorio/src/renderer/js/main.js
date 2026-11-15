@@ -3,6 +3,9 @@ import { brandMark } from './ui/brand.js';
 import { icon } from './ui/icons.js';
 import { renderHome } from './views/home.js';
 import { renderHelpIndex, renderHelpPage } from './views/help.js';
+import { renderScreenError } from './views/screen-error.js';
+import { call } from './api.js';
+import { installErrorHandlers, reportError, showError } from './errors.js';
 
 const NAV = [{ key: 'inicio', href: '#/inicio', icon: 'home', label: 'Inicio' }];
 const FOOT_NAV = [{ key: 'ayuda', href: '#/ayuda', icon: 'help', label: 'Ayuda' }];
@@ -17,8 +20,7 @@ const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 const app = document.getElementById('app');
 let settings = { branchName: null, theme: null };
 let main;
-let currentRoute;
-// Última pantalla fuera de la ayuda, para que Volver regrese a ella.
+// Última pantalla que no es una página de ayuda (puede ser el índice), para que Volver regrese a ella.
 let backHref = '#/inicio';
 
 // Sin tema elegido, la app sigue el de Windows.
@@ -33,12 +35,21 @@ function applyTheme() {
 }
 
 async function toggleTheme() {
-  settings = await window.api.call('settings.setTheme', { theme: effectiveTheme() === 'dark' ? 'light' : 'dark' });
-  applyTheme();
+  try {
+    settings = await call('settings.setTheme', { theme: effectiveTheme() === 'dark' ? 'light' : 'dark' });
+    applyTheme();
+  } catch (error) {
+    showError(error);
+  }
 }
 
+function findRoute(hash) {
+  return ROUTES.find((r) => r.pattern.test(hash)) ?? null;
+}
+
+// Se calcula con la dirección del momento: un F1 justo después de cambiar de pantalla abre la ayuda correcta.
 function openScreenHelp() {
-  location.hash = `#/ayuda/${currentRoute?.help ?? 'ayuda'}`;
+  location.hash = `#/ayuda/${findRoute(location.hash || '#/inicio')?.help ?? 'ayuda'}`;
 }
 
 const navLink = (item) => h('a', { href: item.href, dataset: { nav: item.key } }, icon(item.icon), h('span', {}, item.label));
@@ -76,32 +87,58 @@ function renderShell() {
       ),
     ),
   );
-  const skip = h('a', { class: 'skip-link', href: '#main', onclick: (event) => (event.preventDefault(), main.focus()) }, 'Ir al contenido');
+  const skip = h(
+    'a',
+    {
+      class: 'skip-link',
+      href: '#main',
+      onclick: (event) => {
+        event.preventDefault();
+        main.focus();
+      },
+    },
+    'Ir al contenido',
+  );
   app.replaceChildren(skip, h('div', { class: 'shell' }, sidebar, h('div', { class: 'workspace' }, topbar, main)));
 }
 
-function route() {
-  const hash = location.hash || '#/inicio';
-  const match = ROUTES.find((r) => r.pattern.test(hash));
+function route({ focus = false } = {}) {
+  // La pantalla queda siempre en la dirección: el log de errores la toma de ahí.
+  if (!location.hash) history.replaceState(null, '', '#/inicio');
+  const hash = location.hash;
+  const match = findRoute(hash);
   if (!match) {
     location.replace('#/inicio');
     return;
   }
-  if (match.nav !== 'ayuda') backHref = hash;
-  currentRoute = match;
+  if (!hash.startsWith('#/ayuda/')) backHref = hash;
   app.querySelectorAll('[data-nav]').forEach((a) => {
     if (a.dataset.nav === match.nav) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
-  match.render(main, match.pattern.exec(hash).slice(1));
+  // Excepción a RD-23: las pantallas no tienen estado "sin conexión" porque nada en ellas depende de internet.
+  try {
+    match.render(main, match.pattern.exec(hash).slice(1));
+  } catch (error) {
+    reportError(error);
+    renderScreenError(main, { retry: () => route({ focus: true }) });
+  }
   window.scrollTo(0, 0);
+  // Al cambiar de pantalla el foco pasa al contenido nuevo, para el teclado y el lector de pantalla.
+  if (focus) main.focus({ preventScroll: true });
 }
 
-settings = await window.api.call('settings.get');
+installErrorHandlers();
+try {
+  settings = await call('settings.get');
+} catch (error) {
+  // Sin la configuración la app abre igual, con el tema de Windows.
+  showError(error);
+}
 applyTheme();
 darkQuery.addEventListener('change', applyTheme);
 renderShell();
-window.addEventListener('hashchange', route);
+window.addEventListener('hashchange', () => route({ focus: true }));
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'F1') return;
   event.preventDefault();

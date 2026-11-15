@@ -24,7 +24,12 @@ export function renderHelpPage(main, { key, backHref }) {
     return;
   }
   main.replaceChildren(
-    h('div', { class: 'page-head' }, h('h1', {}, page.title), h('a', { class: 'btn', href: backHref ?? '#/ayuda' }, 'Volver')),
+    h(
+      'div',
+      { class: 'page-head' },
+      h('h1', {}, `Ayuda: ${page.title}`),
+      h('button', { type: 'button', class: 'btn', onclick: () => (location.hash = backHref ?? '#/ayuda') }, 'Volver'),
+    ),
     h(
       'article',
       { class: 'panel help' },
@@ -41,7 +46,7 @@ export function renderHelpIndex(main) {
   const list = h('ul', { class: 'help-index', id: 'help-results' });
   const empty = h('p', { class: 'muted', role: 'status' });
   const input = h('input', {
-    type: 'search',
+    type: 'text',
     id: 'help-search',
     class: 'input',
     autocomplete: 'off',

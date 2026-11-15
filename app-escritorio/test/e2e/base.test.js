@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { launchApp, tempDataDir, waitForHash } from './helpers.js';
+import { errorLog, launchApp, tempDataDir, waitForLog, waitForScreen } from './helpers.js';
 
 test('abre, guarda en SQLite y conserva los datos al cerrar y volver a abrir', async (t) => {
   const dataDir = tempDataDir(t);
@@ -26,14 +26,15 @@ test('abre, guarda en SQLite y conserva los datos al cerrar y volver a abrir', a
     const pressed = await page.getByRole('button', { name: 'Modo oscuro' }).getAttribute('aria-pressed');
     assert.equal(pressed, String(theme === 'dark'));
     const settings = await page.evaluate(() => window.api.call('settings.get'));
-    assert.equal(settings.theme, theme);
+    assert.equal(settings.value.theme, theme);
   } finally {
     await app.close();
   }
 });
 
 test('no intenta ninguna conexión fuera de la app y las fuentes y el logo se ven sin internet', async (t) => {
-  const { app, page } = await launchApp(tempDataDir(t));
+  const dataDir = tempDataDir(t);
+  const { app, page } = await launchApp(dataDir);
   try {
     await page.evaluate(() => document.fonts.ready);
     const loaded = await page.evaluate(() => [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family));
@@ -55,7 +56,12 @@ test('no intenta ninguna conexión fuera de la app y las fuentes y el logo se ve
         }),
     );
     assert.equal(violation, 'https://example.com/x.png');
-    assert.deepEqual(await app.evaluate(() => globalThis.blockedRequests), []);
+    assert.deepEqual(errorLog(dataDir), []);
+    // Lo que pase la política de contenido lo corta el proceso principal y queda en el log.
+    await app.evaluate(({ session }) => session.defaultSession.fetch('https://example.com/directo').catch(() => null));
+    const rows = await waitForLog(dataDir, 1);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].message, 'Petición bloqueada: https://example.com/directo');
   } finally {
     await app.close();
   }
@@ -66,8 +72,8 @@ test('la pantalla no tiene acceso a Node ni puede pedir funciones que no existen
   try {
     assert.equal(await page.evaluate(() => typeof require), 'undefined');
     assert.equal(await page.evaluate(() => typeof process), 'undefined');
-    await assert.rejects(page.evaluate(() => window.api.call('fs.readFile', '/etc/passwd')));
-    await assert.rejects(page.evaluate(() => window.api.call('settings.setTheme', { theme: 'rosado' })));
+    assert.equal((await page.evaluate(() => window.api.call('fs.readFile', '/etc/passwd'))).ok, false);
+    assert.equal((await page.evaluate(() => window.api.call('settings.setTheme', { theme: 'rosado' }))).ok, false);
   } finally {
     await app.close();
   }
@@ -77,33 +83,78 @@ test('el botón Ayuda y F1 abren la página de la pantalla, Volver regresa y el 
   const { app, page } = await launchApp(tempDataDir(t));
   try {
     await page.getByRole('button', { name: 'Ayuda' }).click();
-    await waitForHash(page, '#/ayuda/inicio');
-    assert.equal(await page.locator('main h1').textContent(), 'Inicio');
+    await waitForScreen(page, '#/ayuda/inicio', 'Ayuda: Inicio');
     assert.match(await page.locator('.capture-mark').textContent(), /^\[Captura pendiente: /);
-    await page.getByRole('link', { name: 'Volver' }).click();
-    await waitForHash(page, '#/inicio');
+    // El foco pasa al contenido nuevo.
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'main');
+    await page.getByRole('button', { name: 'Volver' }).click();
+    await waitForScreen(page, '#/inicio', 'Inicio');
 
     await page.keyboard.press('F1');
-    await waitForHash(page, '#/ayuda/inicio');
+    await waitForScreen(page, '#/ayuda/inicio', 'Ayuda: Inicio');
+    // Volver también responde a Espacio.
+    await page.getByRole('button', { name: 'Volver' }).focus();
+    await page.keyboard.press('Space');
+    await waitForScreen(page, '#/inicio', 'Inicio');
 
     await page.getByRole('navigation', { name: 'Ayuda' }).getByRole('link', { name: 'Ayuda' }).click();
-    await waitForHash(page, '#/ayuda');
+    await waitForScreen(page, '#/ayuda', 'Ayuda');
+    const search = page.getByLabel('Buscar en la ayuda');
+    assert.equal(await search.getAttribute('type'), 'text');
     const results = page.locator('#help-results li');
     assert.ok((await results.count()) >= 2);
-    await page.getByLabel('Buscar en la ayuda').fill('MODO OSCURO');
+    await search.fill('MODO OSCURO');
     assert.deepEqual(await results.allTextContents(), ['Inicio']);
-    await page.getByLabel('Buscar en la ayuda').fill('palabra que no existe');
+    await search.fill('palabra que no existe');
     assert.equal(await results.count(), 0);
-    assert.match(await page.getByRole('status').textContent(), /Ninguna página menciona esa búsqueda/);
-    await page.getByLabel('Buscar en la ayuda').fill('');
+    assert.match(await page.getByRole('status').first().textContent(), /Ninguna página menciona esa búsqueda/);
+    await search.fill('');
     await page.getByRole('link', { name: 'Cómo abrir la ayuda' }).click();
-    await waitForHash(page, '#/ayuda/ayuda');
-    // Desde la ayuda, F1 sigue en la ayuda.
+    await waitForScreen(page, '#/ayuda/ayuda', 'Ayuda: Cómo abrir la ayuda');
+    // Desde la ayuda, F1 sigue en la ayuda, y Volver regresa al índice de donde se vino.
     await page.keyboard.press('F1');
-    await waitForHash(page, '#/ayuda/ayuda');
-    // Una página que no existe vuelve al índice.
+    await waitForScreen(page, '#/ayuda/ayuda', 'Ayuda: Cómo abrir la ayuda');
+    await page.getByRole('button', { name: 'Volver' }).click();
+    await waitForScreen(page, '#/ayuda', 'Ayuda');
+    // Una página que no existe vuelve al índice, y una ruta desconocida a Inicio.
     await page.evaluate(() => (location.hash = '#/ayuda/no-existe'));
-    await waitForHash(page, '#/ayuda');
+    await waitForScreen(page, '#/ayuda', 'Ayuda');
+    await page.evaluate(() => (location.hash = '#/xyz'));
+    await waitForScreen(page, '#/inicio', 'Inicio');
+  } finally {
+    await app.close();
+  }
+});
+
+test('F1 justo después de cambiar de pantalla abre la ayuda de la pantalla nueva', async (t) => {
+  const { app, page } = await launchApp(tempDataDir(t));
+  try {
+    for (let i = 0; i < 10; i += 1) {
+      await page.evaluate(() => (location.hash = '#/ayuda'));
+      await page.evaluate(() => {
+        location.hash = '#/inicio';
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'F1', bubbles: true }));
+      });
+      await waitForScreen(page, '#/ayuda/inicio', 'Ayuda: Inicio');
+    }
+  } finally {
+    await app.close();
+  }
+});
+
+test('el botón Modo oscuro se ve marcado mientras el modo oscuro está activo', async (t) => {
+  const { app, page } = await launchApp(tempDataDir(t));
+  try {
+    const toggle = page.getByRole('button', { name: 'Modo oscuro' });
+    if ((await toggle.getAttribute('aria-pressed')) === 'true') await toggle.click();
+    const off = await toggle.evaluate((el) => getComputedStyle(el).backgroundColor);
+    await toggle.click();
+    await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+    assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+    const surface = await page.evaluate(() => getComputedStyle(document.querySelector('.topbar')).backgroundColor);
+    const on = await toggle.evaluate((el) => getComputedStyle(el).backgroundColor);
+    assert.notEqual(on, off);
+    assert.notEqual(on, surface);
   } finally {
     await app.close();
   }

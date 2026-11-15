@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { databasePath, resolveDataDir } from '../../src/main/paths.js';
+import { databasePath, hasDataDirOverride, resolveDataDir } from '../../src/main/paths.js';
 
 test('la carpeta de datos va dentro de la carpeta del usuario, no junto al programa', () => {
   assert.equal(resolveDataDir({ env: {}, userDataDir: '/u/app' }), path.join('/u/app', 'datos'));
@@ -18,4 +18,10 @@ test('sin carpeta del usuario no adivina una ruta', () => {
 
 test('la base es un solo archivo en la carpeta de datos', () => {
   assert.equal(databasePath('/d'), path.join('/d', 'veterinaria.db'));
+});
+
+test('solo una VETCASTRO_DATA_DIR con texto cuenta como carpeta propia', () => {
+  assert.equal(hasDataDirOverride({ VETCASTRO_DATA_DIR: '/x' }), true);
+  assert.equal(hasDataDirOverride({ VETCASTRO_DATA_DIR: ' ' }), false);
+  assert.equal(hasDataDirOverride({}), false);
 });

@@ -58,8 +58,9 @@ test('cada página del manual tiene el formato de docs/08_estructura_manual.md y
     assert.doesNotMatch(text, /superadmin|soporte|nube|drive|onedrive|respaldo en línea|sincroniz/i, page.key);
     assert.doesNotMatch(text, /—/, page.key);
     // Textos impersonales, sin tú ni usted (RD-22).
-    assert.doesNotMatch(text, /\b(usted|tú|tu|tus|puedes|debes|haz|toca)\b/i, page.key);
+    assert.doesNotMatch(text, /(?<!\p{L})(usted|tú|tu|tus|puedes|debes|haz|toca)(?!\p{L})/iu, page.key);
   }
+  assert.match('Si tú quieres', /(?<!\p{L})(tú)(?!\p{L})/iu);
   assert.equal(helpPage('inicio').title, 'Inicio');
   assert.equal(helpPage('no-existe'), null);
 });

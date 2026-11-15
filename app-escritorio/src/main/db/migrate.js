@@ -3,15 +3,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const MIGRATIONS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'migrations');
+const MIGRATIONS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'migrations');
 
 const FILE_PATTERN = /^(\d{3})_[a-z0-9_]+\.sql$/;
 
 export function readMigrations(dir = MIGRATIONS_DIR) {
   const migrations = [];
   for (const name of fs.readdirSync(dir).sort()) {
+    if (!name.toLowerCase().endsWith('.sql')) continue;
     const match = FILE_PATTERN.exec(name);
-    if (!match) continue;
+    // Un .sql mal nombrado se saltaría sin aviso y nunca se aplicaría.
+    if (!match) throw new Error(`Nombre de migración no válido: ${name}. Usar NNN_nombre.sql, en minúsculas`);
     const sql = fs.readFileSync(path.join(dir, name), 'utf8');
     migrations.push({ version: Number(match[1]), name, sql, checksum: checksum(sql) });
   }
