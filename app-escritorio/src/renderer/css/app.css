@@ -468,3 +468,650 @@ main:focus-visible {
   justify-content: flex-end;
   gap: var(--space-2);
 }
+
+/* Controles propios (RD-20). Todos son botones o campos de texto, así que heredan el anillo de foco de :focus-visible. */
+
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--control-height);
+  height: var(--control-height);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.field-label {
+  font-weight: var(--font-weight-semibold);
+  font-size: var(--font-size-sm);
+}
+.field-hint {
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-muted);
+}
+/* El mensaje dice qué corregir; el borde rojo solo lo refuerza. */
+.field-error {
+  font-size: var(--font-size-sm);
+  color: var(--color-danger);
+  font-weight: var(--font-weight-semibold);
+}
+.field-error:empty {
+  display: none;
+}
+.input[aria-invalid='true'],
+.select-trigger[aria-invalid='true'] {
+  border-color: var(--color-danger);
+  box-shadow: inset 0 0 0 calc(var(--invalid-ring-width) - var(--border-width)) var(--color-danger);
+}
+
+.select,
+.menu {
+  position: relative;
+  min-width: 0;
+}
+.menu {
+  display: inline-block;
+}
+.select-trigger {
+  width: 100%;
+  min-height: var(--control-height);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  font: inherit;
+  text-align: left;
+  color: var(--color-ink);
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.select-trigger .select-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.select-trigger .select-placeholder {
+  color: var(--color-ink-muted);
+}
+.select-caret {
+  flex: none;
+  width: 0;
+  height: 0;
+  border-left: var(--caret-size) solid transparent;
+  border-right: var(--caret-size) solid transparent;
+  border-top: var(--caret-height) solid currentColor;
+  opacity: 0.8;
+}
+.select-popup,
+.menu-popup {
+  position: absolute;
+  z-index: var(--z-popover);
+  top: calc(100% + var(--space-1));
+  left: 0;
+  min-width: var(--popover-min-width);
+  scroll-margin: var(--popover-viewport-gap);
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-raised);
+  padding: var(--space-2);
+}
+.select-popup {
+  right: 0;
+}
+.select-popup[data-side='top'],
+.menu-popup[data-side='top'],
+.datepicker-popup[data-side='top'] {
+  top: auto;
+  bottom: calc(100% + var(--space-1));
+}
+.select-filter {
+  margin-bottom: var(--space-2);
+}
+.select-list,
+.menu-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: var(--popover-max-height);
+  overflow-y: auto;
+}
+.select-option {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.select-option[aria-selected='true'] {
+  font-weight: var(--font-weight-semibold);
+}
+/* La opción activa se marca con fondo y contorno: con las flechas el foco sigue en el campo. */
+.select-option.active {
+  background: var(--color-primary-soft);
+  outline: var(--active-outline-width) solid var(--color-primary);
+  outline-offset: calc(-1 * var(--active-outline-width));
+}
+.select-option .option-detail {
+  display: block;
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-muted);
+}
+.select-empty {
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-ink-muted);
+}
+.menu-list:focus {
+  outline: none;
+}
+.menu-item {
+  display: block;
+  width: 100%;
+  min-height: var(--control-height-sm);
+  padding: var(--space-2) var(--space-3);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  color: var(--color-ink);
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.menu-item:hover,
+.menu-item:focus {
+  background: var(--color-primary-soft);
+}
+.menu-item:focus-visible {
+  outline-offset: calc(-1 * var(--focus-width));
+}
+.menu-item-danger {
+  color: var(--color-danger);
+  font-weight: var(--font-weight-semibold);
+}
+
+.checkbox,
+.radio,
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--control-height);
+  padding: 0;
+  font: inherit;
+  color: var(--color-ink);
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  text-align: left;
+}
+.checkbox-box {
+  flex: none;
+  width: var(--checkbox-size);
+  height: var(--checkbox-size);
+  border: var(--border-width-strong) solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.checkbox[aria-checked='true'] .checkbox-box {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+}
+.checkbox[aria-checked='true'] .checkbox-box::after {
+  content: '';
+  width: var(--checkmark-width);
+  height: var(--checkmark-height);
+  border: solid var(--color-on-primary);
+  border-width: 0 var(--checkmark-stroke) var(--checkmark-stroke) 0;
+  transform: translateY(var(--checkmark-nudge)) rotate(45deg);
+}
+
+.radio-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-5);
+}
+.radio-group-label {
+  flex-basis: 100%;
+  font-weight: var(--font-weight-semibold);
+  font-size: var(--font-size-sm);
+}
+.radio-mark {
+  flex: none;
+  width: var(--radio-size);
+  height: var(--radio-size);
+  border: var(--border-width-strong) solid var(--color-border-strong);
+  border-radius: var(--radius-round);
+  background: var(--color-surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.radio[aria-checked='true'] .radio-mark {
+  border-color: var(--color-primary);
+}
+.radio[aria-checked='true'] .radio-mark::after {
+  content: '';
+  width: var(--radio-dot-size);
+  height: var(--radio-dot-size);
+  border-radius: var(--radius-round);
+  background: var(--color-primary);
+}
+
+.switch-track {
+  flex: none;
+  position: relative;
+  width: var(--switch-width);
+  height: var(--switch-height);
+  border-radius: var(--radius-pill);
+  background: var(--color-border-strong);
+}
+.switch-thumb {
+  position: absolute;
+  top: var(--switch-thumb-inset);
+  left: var(--switch-thumb-inset);
+  width: var(--switch-thumb-size);
+  height: var(--switch-thumb-size);
+  border-radius: var(--radius-round);
+  background: var(--color-surface);
+}
+.switch[aria-checked='true'] .switch-track {
+  background: var(--color-primary);
+}
+.switch[aria-checked='true'] .switch-thumb {
+  left: auto;
+  right: var(--switch-thumb-inset);
+  background: var(--color-on-primary);
+}
+.switch-state {
+  min-width: var(--space-5);
+  font-weight: var(--font-weight-semibold);
+}
+@media (forced-colors: active) {
+  .switch-track {
+    border: var(--border-width) solid CanvasText;
+  }
+  .switch-thumb {
+    background: CanvasText;
+  }
+}
+
+.tooltip-wrap {
+  position: relative;
+  display: inline-flex;
+}
+/* El relleno de arriba es transparente: une el botón con el texto para que el mouse pueda pasar de uno al otro. */
+.tooltip {
+  position: absolute;
+  z-index: var(--z-tooltip);
+  top: 100%;
+  left: 0;
+  padding-top: var(--space-1);
+  scroll-margin: var(--popover-viewport-gap);
+}
+.tooltip-box {
+  display: block;
+  width: max-content;
+  max-width: var(--tooltip-max);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--toast-bg);
+  color: var(--toast-ink);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  box-shadow: var(--shadow-raised);
+}
+
+/* Selector de fecha: un solo campo con el botón del calendario adentro, a la derecha. */
+
+.datepicker {
+  position: relative;
+  min-width: 0;
+}
+.datepicker-control {
+  display: flex;
+  align-items: stretch;
+  min-height: var(--control-height);
+  background: var(--color-surface);
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 var(--border-width) var(--color-border-strong);
+}
+.datepicker-control:focus-within {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: var(--focus-offset);
+}
+.datepicker-control.invalid {
+  box-shadow: inset 0 0 0 var(--invalid-ring-width) var(--color-danger);
+}
+/* El modo de alto contraste de Windows quita las sombras: ahí el borde va como borde. */
+@media (forced-colors: active) {
+  .datepicker-control {
+    border: var(--border-width) solid CanvasText;
+  }
+}
+.datepicker-input {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-2) 0 var(--space-2) var(--space-3);
+  font: inherit;
+  color: var(--color-ink);
+  background: none;
+  border: none;
+}
+/* El anillo de foco lo dibuja .datepicker-control alrededor de todo el campo. */
+.datepicker-input:focus {
+  outline: none;
+}
+.datepicker-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-height);
+  padding: 0;
+  color: var(--color-ink-muted);
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.datepicker-toggle:hover {
+  color: var(--color-ink);
+}
+.datepicker-toggle[aria-expanded='true'] {
+  color: var(--color-primary);
+}
+.datepicker-toggle:focus-visible {
+  outline: var(--active-outline-width) solid var(--color-focus);
+  outline-offset: var(--datepicker-toggle-focus-inset);
+}
+.datepicker-popup {
+  position: absolute;
+  z-index: var(--z-popover);
+  top: calc(100% + var(--space-1));
+  left: 0;
+  width: var(--datepicker-width);
+  scroll-margin: var(--popover-viewport-gap);
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-raised);
+  padding: var(--space-3);
+}
+.datepicker-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+}
+.datepicker-nav {
+  color: var(--color-primary);
+  border-radius: var(--radius-sm);
+}
+.datepicker-nav:hover {
+  background: var(--color-primary-soft);
+}
+.datepicker-title {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--control-height);
+  padding: 0 var(--space-2);
+  font: inherit;
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+  color: var(--color-ink);
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.datepicker-title:hover {
+  background: var(--color-surface-sunken);
+}
+.datepicker-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: var(--gap-hairline);
+  text-align: center;
+}
+.datepicker-months {
+  display: grid;
+  grid-template-columns: repeat(var(--datepicker-month-columns), 1fr);
+  gap: var(--space-1);
+}
+.datepicker-days .dow {
+  font-size: var(--font-size-xs);
+  color: var(--color-ink-muted);
+  padding: var(--space-1) 0;
+}
+.datepicker-day,
+.datepicker-month {
+  font: inherit;
+  font-size: var(--font-size-sm);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-ink);
+  cursor: pointer;
+}
+.datepicker-day {
+  min-height: var(--control-height-sm);
+}
+.datepicker-month {
+  min-height: var(--control-height);
+}
+.datepicker-day:hover,
+.datepicker-month:hover {
+  background: var(--color-surface-sunken);
+}
+.datepicker-day[aria-current='date'] {
+  font-weight: var(--font-weight-bold);
+  text-decoration: underline;
+}
+.datepicker-day[aria-pressed='true'],
+.datepicker-month[aria-pressed='true'] {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+/* Abierto con el teclado: Chrome no siempre marca :focus-visible en el día que recibe el foco. */
+.datepicker-popup[data-keyboard] button:focus {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: var(--focus-offset);
+}
+.datepicker-foot {
+  display: flex;
+  justify-content: space-between;
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+/* Tabla: crece hasta un alto fijo y se desplaza adentro, con el encabezado siempre a la vista (RD-19). */
+
+.table-wrap {
+  overflow: auto;
+  max-height: var(--table-max-height);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+th,
+td {
+  padding: var(--space-3) var(--space-4);
+  overflow-wrap: break-word;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--color-panel);
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+  white-space: nowrap;
+  border-bottom-color: var(--color-border-strong);
+}
+tbody tr:hover {
+  background: var(--color-row-hover);
+}
+
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+.pagination-pages,
+.pagination-size {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.pagination-size .select {
+  width: var(--page-size-width);
+}
+
+/* Estados de pantalla (RD-23). */
+
+.state {
+  padding: var(--space-6) var(--space-4);
+  text-align: center;
+}
+.state > * + * {
+  margin-top: var(--space-3);
+}
+.state-error {
+  color: var(--color-danger);
+}
+.spinner {
+  display: inline-block;
+  width: var(--spinner-size);
+  height: var(--spinner-size);
+  border: var(--spinner-stroke) solid var(--color-border);
+  border-top-color: var(--color-primary);
+  border-radius: var(--radius-round);
+  animation: spin var(--duration-spin) linear infinite;
+  vertical-align: middle;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: var(--duration-spin-reduced);
+  }
+}
+
+/* Modal (RD-16, RD-17). */
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  background: var(--color-overlay);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: var(--space-6) var(--space-4);
+  overflow-y: auto;
+}
+.modal {
+  width: 100%;
+  background: var(--color-surface);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-raised);
+  display: flex;
+  flex-direction: column;
+}
+.modal-sm {
+  max-width: var(--modal-sm);
+}
+.modal-md {
+  max-width: var(--modal-md);
+}
+.modal-lg {
+  max-width: var(--modal-lg);
+}
+.modal-head {
+  padding: var(--space-4) var(--space-5);
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+.modal-head h2 {
+  color: var(--color-brand-text);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5);
+}
+.modal-body p {
+  overflow-wrap: anywhere;
+}
+/* Cancelar primero y la acción principal al final: queda a la derecha (RD-17). */
+.modal-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-5);
+  border-top: var(--border-width) solid var(--color-border);
+  background: var(--color-paper);
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+}
+.modal-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-5);
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+  font-weight: var(--font-weight-semibold);
+}
+.form-error {
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+  font-weight: var(--font-weight-semibold);
+}
+.modal-toasts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-5) 0;
+}
+.modal-toasts:empty {
+  display: none;
+}
+.modal-toasts .toast {
+  max-width: none;
+  box-shadow: none;
+}

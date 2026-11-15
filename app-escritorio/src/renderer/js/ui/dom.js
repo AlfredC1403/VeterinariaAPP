@@ -20,3 +20,10 @@ function append(el, children) {
   }
   return el;
 }
+
+let idCounter = 0;
+// Id único para unir etiquetas, mensajes y listas con su control (for, aria-controls, aria-describedby).
+export function uid(prefix = 'id') {
+  idCounter += 1;
+  return `${prefix}-${idCounter}`;
+}

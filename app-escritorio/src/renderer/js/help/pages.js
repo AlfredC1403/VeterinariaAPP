@@ -13,7 +13,25 @@ export const HELP_PAGES = [
       'En el índice, escribir en Buscar en la ayuda una palabra, por ejemplo "oscuro". La lista deja solo las páginas que la mencionan.',
     ],
     fields: [],
-    messages: ['Ninguna página menciona esa búsqueda. Probar con otra palabra.'],
+    messages: [
+      'Ninguna página menciona esa búsqueda. Probar con otra palabra.',
+      'Ninguna opción coincide. Probar con otra palabra: aparece en una lista desplegable cuando nada coincide con lo escrito.',
+      'Hay cambios sin guardar: aparece al cerrar una ventana con datos escritos. Seguir editando vuelve al formulario; Descartar cambios lo cierra sin guardar.',
+      'Esta acción no se puede deshacer: aparece antes de borrar o anular. Volver deja todo como estaba.',
+      'Escribir la fecha como aaaa-mm-dd o elegirla en el calendario.',
+      'La fecha 2026-02-30 no existe. Revisar el día y el mes: aparece con una fecha que no está en el calendario.',
+    ],
+    // Teclas de los controles que se repiten en todas las pantallas. Los atajos de la venta van en la página de Vender.
+    shortcuts: [
+      'Tab y Shift+Tab pasan al control siguiente o al anterior.',
+      'Lista desplegable: Enter, Espacio o Flecha abajo la abren. Las flechas recorren las opciones, escribir filtra la lista, Enter elige y Esc cierra sin cambiar nada.',
+      'Menú de acciones: Enter o Flecha abajo lo abren. Las flechas recorren las acciones, Enter ejecuta la elegida y Esc cierra.',
+      'Campo de fecha: escribir la fecha como aaaa-mm-dd, o presionar Alt+Flecha abajo para abrir el calendario. Ahí las flechas cambian de día, Re Pág y Av Pág de mes, Shift con Re Pág o Av Pág de año, Enter elige y Esc cierra.',
+      'Casilla e interruptor: Espacio marca o desmarca.',
+      'Grupo de opciones: las flechas eligen la opción siguiente o la anterior.',
+      'Ventana de un formulario: Esc la cierra; si hay datos escritos, antes pregunta si se descartan. Mientras está abierta, Tab no sale de ella.',
+      'Las acciones que borran o anulan van en rojo, con un triángulo, y piden confirmación antes de hacerse.',
+    ],
   },
   {
     key: 'inicio',
