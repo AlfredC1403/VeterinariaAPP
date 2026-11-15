@@ -1,6 +1,6 @@
 # Plan de desarrollo por fases: sistema de ventas e inventario
 
-Versión 3 · 2026-11-13 · Incluye las respuestas de Moises a las decisiones de las versiones 1 y 2.
+Versión 4 · 2026-11-15 · Incluye las respuestas de Moises a las decisiones de las versiones 1 y 2, y la migración desde la web temporal movida al final (decisión 13).
 
 Este plan cubre lo que promete la propuesta final al cliente ([`propuesta/Propuesta_Sistema_Ventas_Inventario_final.pdf`](propuesta/Propuesta_Sistema_Ventas_Inventario_final.pdf), noviembre de 2026), con las respuestas del cuestionario ([`respuestas_cuestionario.md`](respuestas_cuestionario.md)), las reglas de desarrollo ([`05_reglas_desarrollo.md`](05_reglas_desarrollo.md), citadas como RD-xx) y lo que decidió Moises (sección 9).
 
@@ -195,14 +195,14 @@ Se registran en la Fase 0 (RD-03, RD-04):
 
 ## 6. Fases
 
-Las estimaciones son gruesas, para una persona con agentes, y suman unas 23 semanas, cerca del límite de 5 meses de la propuesta. Se afinan al cerrar cada fase.
+Las estimaciones son gruesas, para una persona con agentes, y suman unas 23.5 semanas, algo por encima del límite de 5 meses de la propuesta. Se afinan al cerrar cada fase.
 
 | Fase | Nombre | Semanas |
 |---|---|---|
 | 0 | Bocetos, decisiones y documentos al día | 1 |
 | 1 | Base de la aplicación de escritorio | 2 |
 | 2 | Usuarios, acceso y auditoría | 1 |
-| 3 | Productos, servicios y migración desde la web temporal | 1.5 |
+| 3 | Productos y servicios | 1 |
 | 4 | Inventario, lotes y alertas | 2 |
 | 5 | Ventas | 2.5 |
 | 6 | Ventas a crédito | 1.5 |
@@ -214,6 +214,7 @@ Las estimaciones son gruesas, para una persona con agentes, y suman unas 23 sema
 | 12 | Instalador y actualizaciones | 1.5 |
 | 13 | Pruebas extensas y correcciones | 2 |
 | 14 | Manual completo con capturas | 1 |
+| 15 | Migración desde la web temporal | 1 |
 
 ### Fase 0. Bocetos, decisiones y documentos al día (1 semana)
 
@@ -260,7 +261,7 @@ Incluye:
 - Inicio de sesión con clave con hash (RD-37), bloqueo tras intentos fallidos (se reutiliza la lógica de la web temporal), cierre de sesión por inactividad.
 - Permisos comprobados en la capa de datos, no solo ocultando botones (RD-32), según la sección 4 de la propuesta.
 - **Superadmin oculto**, igual al de la web temporal: no aparece en la lista de usuarios, en reportes ni en la auditoría, y no se menciona en el manual. Sus ingresos no se registran en la auditoría (excepción a RD-33). Su clave la define Moises al instalar.
-- **El superadmin no toca los datos del negocio.** Puede ver todo, pero la capa de datos le rechaza vender, cobrar, abonar, anular, devolver, registrar mercadería, ajustar, abrir o cerrar caja, y crear o cambiar productos, precios, clientes y usuarios. Solo maneja herramientas técnicas: respaldo, modo pruebas, migración inicial desde la web temporal, paso a uso normal y configuración de la sucursal.
+- **El superadmin no toca los datos del negocio.** Puede ver todo, pero la capa de datos le rechaza vender, cobrar, abonar, anular, devolver, registrar mercadería, ajustar, abrir o cerrar caja, y crear o cambiar productos, precios, clientes y usuarios. Solo maneja herramientas técnicas: respaldo, modo pruebas, migración inicial desde la web temporal (Fase 15), paso a uso normal y configuración de la sucursal.
 - Si Moises necesita corregir un dato, lo hace directo en la base, fuera de la app. Esos registros llevan como autor al usuario **Soporte técnico** (`soporte`), que no puede iniciar sesión. Las herramientas técnicas que generan movimientos (migración inicial y paso a uso normal) también los registran a nombre de Soporte técnico.
 - Administración de usuarios: crear, cambiar, desactivar, restablecer clave.
 - Auditoría que no se puede editar ni borrar (RD-33): inicio y cierre de sesión, intentos fallidos, cambios de usuarios. Pantalla de consulta para el administrador, con paginación y filtros.
@@ -271,21 +272,20 @@ Pruebas integrales: el cajero no puede abrir usuarios ni configuración ni por p
 
 Ayudas: "Iniciar sesión", "Usuarios", "Configuración de la sucursal", "Auditoría", con cada mensaje de validación. Ninguna menciona al superadmin.
 
-### Fase 3. Productos, servicios y migración desde la web temporal (1.5 semanas)
+### Fase 3. Productos y servicios (1 semana)
 
-**Objetivo:** el catálogo completo de una sucursal, con el inventario que ya llevan en la web temporal.
+**Objetivo:** el catálogo completo de una sucursal.
 
 Incluye:
 - Categorías y unidades, con cambiar nombre y desactivar, como en la web temporal.
 - Productos: nombre, código, categoría, costo, precio de venta, unidad, si vence, activo. Unidades de venta con fracción (saco y libra, caja y pastilla) y su precio en esta sucursal.
 - Servicios con precio sugerido. Cada sucursal crea los suyos; los servicios de campo solo se cargan en la Principal.
 - Desactivar un producto sin perder su historial. Auditoría de creación y cambios de precio, costo y stock mínimo.
-- **Migración desde la web temporal**: una exportación por sucursal desde el superadmin de la web temporal (categorías, unidades, productos con su precio y costo, lotes con vencimiento y existencia actual) y una importación desde el superadmin de la app. Cada lote entra como un movimiento de "Inventario inicial", igual que un ajuste. No se traen ventas ni movimientos viejos. Antes de guardar, la importación muestra un resumen y valida todo; si algo falla, no guarda nada.
-- Sin importación desde Excel.
+- Sin importación desde Excel. El inventario de la web temporal se migra al final, en la Fase 15 (decisión 13).
 
-Pruebas integrales: exportar de una base de la web temporal con datos de prueba de las tres sucursales e importar en tres apps; la existencia y el valor del inventario de cada producto coinciden al centavo y a la milésima con los de la web temporal; un archivo dañado o de otra sucursal no guarda nada; importar dos veces el mismo archivo no duplica; 500 productos con búsqueda por nombre y código en menos de medio segundo.
+Pruebas integrales: crear, cambiar y desactivar productos, servicios, categorías y unidades, con la auditoría de creación y de cambios de precio, costo y stock mínimo; un producto desactivado conserva su historial y deja de aparecer en la búsqueda de productos activos (la Fase 5 comprueba que no aparece al vender); 500 productos con búsqueda por nombre y código en menos de medio segundo.
 
-Ayudas: "Productos", "Unidades y fracciones", "Servicios", "Categorías y unidades". La migración no tiene página: la hace Moises.
+Ayudas: "Productos", "Unidades y fracciones", "Servicios", "Categorías y unidades".
 
 ### Fase 4. Inventario, lotes y alertas (2 semanas)
 
@@ -320,7 +320,7 @@ Incluye:
 - Anular una venta con motivo: devuelve al lote de origen.
 - Devoluciones parciales con motivo: vuelven al inventario y se restan de la caja del día.
 
-Pruebas integrales: venta completa sin tocar el mouse; venta con producto, fracción y servicio con precio cambiado; pago mixto con cambio; descuento sobre el total con redondeo al centavo y suma de líneas que cuadra; doble Enter en cobrar crea una sola venta; matar el proceso a mitad del guardado y comprobar que no queda nada a medias; anulación y devolución parcial con inventario y caja correctos.
+Pruebas integrales: venta completa sin tocar el mouse; un producto desactivado no aparece al buscar para vender; venta con producto, fracción y servicio con precio cambiado; pago mixto con cambio; descuento sobre el total con redondeo al centavo y suma de líneas que cuadra; doble Enter en cobrar crea una sola venta; matar el proceso a mitad del guardado y comprobar que no queda nada a medias; anulación y devolución parcial con inventario y caja correctos.
 
 Ayudas: "Vender", "Cobrar y pago mixto", "Descuentos", "Ventas del día", "Anular una venta", "Devoluciones", "Atajos de teclado". Guías: hacer una venta, registrar una devolución.
 
@@ -446,7 +446,7 @@ Ayudas: ninguna para el cliente; la instalación la hace Moises. Solo la guía t
 | Larga duración | La app abierta 12 horas con ventas automáticas cada pocos segundos. | Sin crecimiento de memoria sostenido ni lentitud al final. |
 | Respaldo y red | 50 y 100 días sin internet, red intermitente, cortes durante la subida, token vencido, cuenta llena, internet lento (256 Kbps). | Nada perdido en la nube; restauración idéntica; la venta nunca espera; nada visible en pantalla. |
 | Sin internet nunca | Una instalación que jamás se conecta, durante un mes simulado de uso. | Todo funciona y se ve igual; ningún error en pantalla. |
-| Cortes de luz | Matar el proceso en 50 puntos distintos de venta, abono, cierre, copia diaria, paquete de respaldo y migración. | La base siempre abre, pasa `integrity_check` y no tiene operaciones a medias. |
+| Cortes de luz | Matar el proceso en 50 puntos distintos de venta, abono, cierre, copia diaria, paquete de respaldo y migración de la base al actualizar. | La base siempre abre, pasa `integrity_check` y no tiene operaciones a medias. |
 | Reloj | Fecha de la computadora adelantada, atrasada y cambio de hora manual. | Las alertas y el cierre usan la fecha local; los registros quedan ordenados por su hora UTC. |
 | Dinero y cantidades | Miles de combinaciones aleatorias de precios, fracciones, descuentos y pagos mixtos. | Los totales cuadran al centavo y las cantidades a la milésima en todas. |
 | Instalador | Repetir la batería de la Fase 12 con la versión candidata. | Todo en verde. |
@@ -471,11 +471,25 @@ Incluye:
 
 Pruebas integrales: una prueba que falla si queda alguna marca `[Captura pendiente`; otra que comprueba que cada imagen referenciada existe y se ve con la red bloqueada; recorrido del índice completo.
 
+### Fase 15. Migración desde la web temporal (1 semana)
+
+**Objetivo:** que cada sucursal arranque con el inventario que lleva en la web temporal el día de la instalación. Va al final, con la app ya terminada (decisión 13).
+
+Incluye:
+- Una exportación por sucursal desde el superadmin de la web temporal: categorías, unidades, productos con su precio y costo, lotes con vencimiento y existencia actual.
+- Una importación desde el superadmin de la app. Cada lote entra como un movimiento de "Inventario inicial" a nombre de Soporte técnico, igual que un ajuste. No se traen ventas ni movimientos viejos.
+- Antes de guardar, la importación muestra un resumen y valida todo; si algo falla, no guarda nada.
+- Va en la versión del instalador que se instala en la puesta en marcha (sección 7). Como la herramienta es del superadmin, no agrega nada a las novedades del cliente.
+
+Pruebas integrales: exportar de una base de la web temporal con datos de prueba de las tres sucursales e importar en tres apps; la existencia y el valor del inventario de cada producto coinciden al centavo y a la milésima con los de la web temporal; un archivo dañado o de otra sucursal no guarda nada; importar dos veces el mismo archivo no duplica; cortar el proceso a mitad de la importación no deja nada guardado; el cajero y el administrador no pueden ejecutarla, ni por pantalla ni llamando directo a la capa de datos; la actualización desde la versión 1.0 con la base de la prueba de carga conserva los datos.
+
+Ayudas: ninguna. La migración la hace Moises.
+
 ## 7. Puesta en marcha y modo pruebas (sección 5 de la propuesta)
 
-No es una fase de desarrollo, pero depende de él. Puede empezar al cerrar la Fase 13, en paralelo con la Fase 14.
+No es una fase de desarrollo, pero depende de él. Empieza al cerrar la Fase 15, con la app terminada y la migración probada. Con la migración al final, empieza unas 1.5 semanas más tarde que en la versión 3 del plan, que la ponía al cerrar la Fase 13.
 
-1. Instalar en las 3 sucursales en **modo pruebas**, migrar el inventario de la web temporal, configurar el respaldo y comprobar la primera subida desde el script de revisión.
+1. Instalar en las 3 sucursales en **modo pruebas**, migrar el inventario de la web temporal con la herramienta de la Fase 15, configurar el respaldo y comprobar la primera subida desde el script de revisión.
 2. Capacitar al personal.
 3. Usar la app junto al libro hasta que los cierres cuadren varios días seguidos. Todo lo que se registra se conserva. Los errores se corrigen con el mismo ciclo de PR y se entregan con el instalador.
 4. **Paso al uso normal.** Moises decide con Miguel qué se conserva. La opción más probable es conservar solo el inventario. El superadmin tendrá una acción "Pasar a uso normal" con dos variantes:
@@ -516,6 +530,7 @@ El modo pruebas no se ve en pantallas ni en el manual; solo lo ve el superadmin.
 | 10 | Etapa de prueba | Modo pruebas que conserva todo; al pasar al uso normal se decide con Miguel, probablemente conservar solo el inventario (sección 7). |
 | 11 | Firma del instalador | Sin certificado por ahora. Se acepta el aviso de Windows SmartScreen ("Más información" y "Ejecutar de todas formas"); la guía técnica de instalación lo explica paso a paso. |
 | 12 | Reportes del cajero | El cajero ve los 11 reportes de su sucursal, con costo, ganancia y movimientos, igual que el administrador. Lo que solo hace el administrador: usuarios, configuración y reabrir cierres. (2026-11-12) |
+| 13 | Migración desde la web temporal | Se hace al final, con la app ya terminada, en la Fase 15. La Fase 3 queda solo con productos y servicios. (2026-11-15) |
 
 ### Abiertas
 

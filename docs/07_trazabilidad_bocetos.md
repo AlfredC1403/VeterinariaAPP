@@ -68,7 +68,7 @@ Los bocetos se abren con doble clic, sin servidor ni internet. La barra gris de 
 | Ajustes con motivo | Detalle del producto, Ajuste de inventario | Boceto |
 | Consultar las existencias al momento | Inventario | Boceto |
 | Desactivar sin perder historial | Detalle del producto, Desactivar producto; filtro Desactivados en Inventario | Boceto |
-| La carga inicial sale de la web temporal | Fase 3, migración | Fuera del boceto |
+| La carga inicial sale de la web temporal | Fase 15, migración | Fuera del boceto |
 
 ## Alertas (2.5)
 

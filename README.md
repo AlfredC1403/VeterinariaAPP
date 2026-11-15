@@ -26,7 +26,7 @@ Ver [`inventario-temporal/README.md`](inventario-temporal/README.md), la guía d
 
 | Archivo | Para qué |
 |---|---|
-| [`06_plan_fases.md`](docs/06_plan_fases.md) | Plan de desarrollo: decisiones técnicas, modelo de datos, respaldo, las 15 fases con sus pruebas y ayudas, y riesgos. |
+| [`06_plan_fases.md`](docs/06_plan_fases.md) | Plan de desarrollo: decisiones técnicas, modelo de datos, respaldo, las 16 fases con sus pruebas y ayudas, y riesgos. |
 | [`bocetos/designs/`](docs/bocetos/designs/) | Bocetos navegables de la aplicación para que el cliente apruebe las pantallas, uno por diseño propuesto (Actual, Terracota y Verde). Cada archivo se abre con doble clic; el administrador también los ve en la web temporal, en Diseños. Cómo generarlos en [`bocetos/README.md`](docs/bocetos/README.md). |
 | [`07_trazabilidad_bocetos.md`](docs/07_trazabilidad_bocetos.md) | Cada punto "Incluye" de la propuesta y dónde se ve en los bocetos. |
 | [`08_estructura_manual.md`](docs/08_estructura_manual.md) | Partes del manual: una página por pantalla, una guía por tarea diaria y el índice. |
