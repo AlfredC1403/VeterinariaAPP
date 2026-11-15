@@ -60,6 +60,11 @@ test('cada página del manual tiene el formato de docs/08_estructura_manual.md y
     // Textos impersonales, sin tú ni usted (RD-22).
     assert.doesNotMatch(text, /(?<!\p{L})(usted|tú|tu|tus|puedes|debes|haz|toca)(?!\p{L})/iu, page.key);
   }
+  // Las teclas de los controles también se encuentran con el buscador.
+  assert.deepEqual(
+    searchHelp(HELP_PAGES, 'Alt+Flecha calendario').map((p) => p.key),
+    ['ayuda'],
+  );
   assert.match('Si tú quieres', /(?<!\p{L})(tú)(?!\p{L})/iu);
   assert.equal(helpPage('inicio').title, 'Inicio');
   assert.equal(helpPage('no-existe'), null);

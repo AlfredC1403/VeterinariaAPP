@@ -1,6 +1,7 @@
 import { h } from './ui/dom.js';
 import { brandMark } from './ui/brand.js';
 import { icon } from './ui/icons.js';
+import { withTooltip } from './ui/tooltip.js';
 import { renderHome } from './views/home.js';
 import { renderHelpIndex, renderHelpPage } from './views/help.js';
 import { renderScreenError } from './views/screen-error.js';
@@ -78,7 +79,10 @@ function renderShell() {
     h(
       'div',
       { class: 'topbar-tools' },
-      h('button', { type: 'button', class: 'btn', title: 'Ayuda de esta pantalla (F1)', onclick: openScreenHelp }, icon('help'), 'Ayuda'),
+      withTooltip(
+        h('button', { type: 'button', class: 'btn', onclick: openScreenHelp }, icon('help'), 'Ayuda'),
+        'Ayuda de esta pantalla (F1)',
+      ),
       h(
         'button',
         { type: 'button', class: 'btn theme-toggle', 'aria-pressed': String(effectiveTheme() === 'dark'), onclick: toggleTheme },
