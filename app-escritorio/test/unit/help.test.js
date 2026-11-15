@@ -1,0 +1,66 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { normalizeText } from '../../src/renderer/js/shared/text.js';
+import { searchHelp } from '../../src/renderer/js/shared/help-search.js';
+import { HELP_PAGES, helpPage } from '../../src/renderer/js/help/pages.js';
+
+test('compara textos sin mayúsculas ni tildes', () => {
+  assert.equal(normalizeText('VACÚNA Ñandú'), 'vacuna nandu');
+  assert.equal(normalizeText(null), '');
+});
+
+const pages = [
+  { key: 'a', title: 'Cerrar caja', purpose: 'Cuadre del día', steps: ['Contar el efectivo'] },
+  { key: 'b', title: 'Vender', purpose: 'Cobrar una venta', steps: ['Cerrar la venta'], messages: ['La caja de hoy ya se cerró'] },
+];
+
+test('la búsqueda pide todas las palabras, ignora tildes y pone primero las del título', () => {
+  assert.deepEqual(
+    searchHelp(pages, '').map((p) => p.key),
+    ['a', 'b'],
+  );
+  assert.deepEqual(
+    searchHelp(pages, '   ').map((p) => p.key),
+    ['a', 'b'],
+  );
+  assert.deepEqual(
+    searchHelp(pages, 'EFECTIVO').map((p) => p.key),
+    ['a'],
+  );
+  assert.deepEqual(
+    searchHelp(pages, 'cerró caja').map((p) => p.key),
+    ['b'],
+  );
+  assert.deepEqual(
+    searchHelp(pages, 'vender cerrar').map((p) => p.key),
+    ['b'],
+  );
+  assert.deepEqual(
+    searchHelp(pages, 'caja').map((p) => p.key),
+    ['a', 'b'],
+  );
+  assert.deepEqual(
+    searchHelp([...pages].reverse(), 'cerrar').map((p) => p.key),
+    ['a', 'b'],
+  );
+  assert.deepEqual(searchHelp(pages, 'inventario'), []);
+});
+
+test('cada página del manual tiene el formato de docs/08_estructura_manual.md y no menciona lo oculto', () => {
+  const keys = new Set();
+  for (const page of HELP_PAGES) {
+    assert.match(page.key, /^[a-z-]+$/);
+    assert.ok(!keys.has(page.key), `clave repetida: ${page.key}`);
+    keys.add(page.key);
+    assert.ok(page.title && page.purpose && page.capture, page.key);
+    assert.ok(Array.isArray(page.steps) && Array.isArray(page.fields) && Array.isArray(page.messages), page.key);
+    const text = JSON.stringify(page);
+    assert.doesNotMatch(text, /superadmin|soporte|nube|drive|onedrive|respaldo en línea|sincroniz/i, page.key);
+    assert.doesNotMatch(text, /—/, page.key);
+    // Textos impersonales, sin tú ni usted (RD-22).
+    assert.doesNotMatch(text, /(?<!\p{L})(usted|tú|tu|tus|puedes|debes|haz|toca)(?!\p{L})/iu, page.key);
+  }
+  assert.match('Si tú quieres', /(?<!\p{L})(tú)(?!\p{L})/iu);
+  assert.equal(helpPage('inicio').title, 'Inicio');
+  assert.equal(helpPage('no-existe'), null);
+});

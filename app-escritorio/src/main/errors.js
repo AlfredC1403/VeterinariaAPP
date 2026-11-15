@@ -1,0 +1,57 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
+const MAX_TEXT = 4000;
+export const FALLBACK_LOG = 'errores.log';
+
+// Error cuyo mensaje es para la persona que usa la app: explica qué pasó y qué hacer (RD-22).
+export class UserError extends Error {}
+
+export const UNEXPECTED_MESSAGE =
+  'No se pudo completar la acción. Lo que ya estaba guardado no se perdió. Intentar de nuevo y, si se repite, avisar a soporte técnico.';
+
+function clip(text) {
+  if (text === null || text === undefined) return null;
+  const value = String(text);
+  return value.length > MAX_TEXT ? `${value.slice(0, MAX_TEXT)}…` : value;
+}
+
+// Guarda el error en error_log. Sin base, o si no responde, lo agrega a errores.log en la carpeta de datos.
+export function createErrorLog({ getDb, dataDir, now = () => new Date() }) {
+  return function logError({ source, screen = null, userId = null, error }) {
+    const message = clip(error?.message ?? error) || 'Error sin mensaje';
+    const detail = clip(error?.stack ?? null);
+    const occurredAt = now().toISOString();
+    try {
+      const db = getDb();
+      if (!db) throw new Error('La base no está abierta');
+      db.prepare('INSERT INTO error_log (occurred_at, user_id, screen, source, message, detail) VALUES (?, ?, ?, ?, ?, ?)').run(
+        occurredAt,
+        userId,
+        clip(screen),
+        source,
+        message,
+        detail,
+      );
+    } catch (dbError) {
+      const line = JSON.stringify({ occurredAt, source, screen, message, detail, logError: dbError.message });
+      try {
+        fs.mkdirSync(dataDir, { recursive: true });
+        fs.appendFileSync(path.join(dataDir, FALLBACK_LOG), `${line}\n`);
+      } catch {
+        console.error(line);
+      }
+    }
+  };
+}
+
+// Respuesta de la capa de datos a la pantalla: nunca lleva el detalle técnico (RD-22).
+export function toResponse(run, { logError, screen }) {
+  try {
+    return { ok: true, value: run() };
+  } catch (error) {
+    if (error instanceof UserError) return { ok: false, message: error.message };
+    logError({ source: 'main', screen, error });
+    return { ok: false, message: UNEXPECTED_MESSAGE };
+  }
+}

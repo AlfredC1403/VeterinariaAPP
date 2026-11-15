@@ -1,0 +1,470 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html {
+  scrollbar-color: var(--color-scrollbar) var(--color-scrollbar-track);
+}
+
+::-webkit-scrollbar {
+  width: var(--scrollbar-size);
+  height: var(--scrollbar-size);
+}
+::-webkit-scrollbar-track {
+  background: var(--color-scrollbar-track);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-scrollbar);
+  border-radius: var(--radius-md);
+  border: var(--scrollbar-thumb-inset) solid var(--color-scrollbar-track);
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-family);
+  font-size: var(--font-size-md);
+  line-height: var(--line-height);
+  color: var(--color-ink);
+  background: var(--color-paper) var(--pattern-paw);
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  line-height: var(--line-height-tight);
+  font-weight: var(--font-weight-bold);
+}
+h1 {
+  font-size: var(--font-size-xl);
+}
+h2 {
+  font-size: var(--font-size-lg);
+}
+h3 {
+  font-size: var(--font-size-md);
+}
+p {
+  margin: 0;
+}
+
+a {
+  color: var(--color-primary);
+}
+
+:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: var(--focus-offset);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.muted {
+  color: var(--color-ink-muted);
+}
+.small {
+  font-size: var(--font-size-sm);
+}
+.nowrap {
+  white-space: nowrap;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+body {
+  font-variant-numeric: tabular-nums;
+}
+h1,
+h2,
+h3 {
+  font-family: var(--font-family-display);
+  letter-spacing: var(--letter-spacing-tight);
+}
+
+/* Marco: menú lateral rojo con el logo en su placa clara, encabezado blanco y contenido sobre crema con huellas. La
+   ventana nunca baja de 1024 px de ancho, así que el menú siempre está a la vista. */
+
+.skip-link {
+  position: absolute;
+  z-index: var(--z-toast);
+  top: var(--space-2);
+  left: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-brand-text);
+  font-weight: var(--font-weight-bold);
+  transform: translateY(-200%);
+}
+.skip-link:focus {
+  transform: none;
+}
+
+.shell {
+  display: flex;
+  min-height: 100vh;
+}
+.workspace {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.icon {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  flex: none;
+}
+
+.sidebar {
+  position: sticky;
+  top: 0;
+  flex: none;
+  width: var(--sidebar-width);
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+  scrollbar-color: var(--color-brand-light) var(--color-brand);
+}
+.sidebar :focus-visible {
+  outline-color: var(--color-focus-on-brand);
+}
+.sidebar-brand {
+  padding: var(--space-4) var(--space-4) var(--space-5);
+  border-bottom: var(--border-width) solid var(--color-brand-light);
+}
+.brand-link {
+  display: block;
+  border-radius: var(--radius-md);
+}
+/* Placa clara en los dos temas: el logo es negro y rojo oscuro, y sobre el rojo del menú no se leería. */
+.sidebar-brand .brand {
+  display: block;
+  padding: var(--space-3);
+  background: var(--color-logo-tile);
+  border-radius: var(--radius-md);
+}
+.brand-logo {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.nav {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-hairline);
+  padding: var(--space-5) var(--space-4);
+}
+.nav a {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  color: var(--color-on-brand-muted);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+}
+.nav a:hover {
+  background: var(--color-brand-light);
+  color: var(--color-on-brand);
+}
+.nav a[aria-current='page'] {
+  background: var(--color-on-brand);
+  color: var(--color-brand);
+  font-weight: var(--font-weight-bold);
+  box-shadow: var(--shadow-card);
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-topbar);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+  min-height: var(--topbar-height);
+  padding: var(--space-2) var(--space-6);
+  background: var(--color-surface);
+  border-bottom: var(--border-width) solid var(--color-border);
+  box-shadow: var(--shadow-card);
+}
+.topbar-branch {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+/* Un nombre largo sin espacios se corta en dos líneas con puntos suspensivos; el encabezado no crece. */
+.branch-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-brand-text);
+}
+.topbar-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-left: auto;
+}
+
+main {
+  width: 100%;
+  max-width: var(--content-max);
+  padding: var(--space-6) var(--space-6) var(--space-7);
+}
+main:focus {
+  outline: none;
+}
+main:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+}
+.page-head h1 {
+  color: var(--color-brand-text);
+  overflow-wrap: anywhere;
+}
+
+.panel {
+  max-width: var(--form-max);
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  padding: var(--space-5);
+}
+.panel > * + * {
+  margin-top: var(--space-3);
+}
+.panel h2 {
+  color: var(--color-brand-text);
+}
+
+/* Botones */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+  padding: 0 var(--space-4);
+  font: inherit;
+  font-weight: var(--font-weight-bold);
+  border-radius: var(--radius-md);
+  border: var(--border-width) solid var(--color-border-strong);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.btn:hover {
+  background: var(--color-surface-sunken);
+}
+.btn-primary {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-on-primary);
+}
+.btn-primary:hover {
+  background: var(--color-primary-hover);
+}
+.btn-danger {
+  background: var(--color-danger);
+  border-color: var(--color-danger);
+  color: var(--color-on-primary);
+}
+.btn-danger:hover {
+  background: var(--color-danger-hover);
+}
+/* El rojo de anular se parece al de la marca: el triángulo lo distingue sin depender del color. */
+.btn-danger::before {
+  content: '';
+  width: var(--icon-size);
+  height: var(--icon-size);
+  flex: none;
+  background: currentColor;
+  -webkit-mask: var(--icon-warning) center / contain no-repeat;
+  mask: var(--icon-warning) center / contain no-repeat;
+}
+.btn-link {
+  border-color: transparent;
+  background: transparent;
+  color: var(--color-primary);
+  padding: 0 var(--space-2);
+}
+.btn-link:hover {
+  background: var(--color-primary-soft);
+}
+.btn-small {
+  min-height: var(--control-height-sm);
+  padding: 0 var(--space-3);
+  font-size: var(--font-size-sm);
+  border-radius: var(--radius-sm);
+}
+.btn[aria-pressed='true'] {
+  background: var(--color-primary-soft);
+  border-color: var(--color-primary);
+  color: var(--color-brand-text);
+}
+.btn[disabled],
+.btn[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Formularios */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: var(--toolbar-field-wide-min);
+}
+.field label {
+  font-weight: var(--font-weight-semibold);
+  font-size: var(--font-size-sm);
+}
+.input {
+  width: 100%;
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-3);
+  font: inherit;
+  color: var(--color-ink);
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+}
+
+/* Ayuda */
+
+.nav-foot {
+  flex: none;
+  border-top: var(--border-width) solid var(--color-brand-light);
+}
+.help h2 {
+  font-size: var(--font-size-md);
+}
+.help ol,
+.help ul {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-5);
+}
+.help li + li {
+  margin-top: var(--space-1);
+}
+.help-section {
+  margin-top: var(--space-5);
+}
+.help .help-index {
+  margin-top: var(--space-4);
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--toolbar-field-min)), 1fr));
+  gap: var(--space-2);
+  list-style: none;
+}
+.help .help-index li {
+  margin: 0;
+}
+.help-index a {
+  font-weight: var(--font-weight-semibold);
+}
+/* Marca de texto donde irá una captura (RD-13): se ve como un recuadro punteado para que no se confunda con el texto. */
+.capture-mark {
+  padding: var(--space-3);
+  border: var(--border-width-strong) dashed var(--color-line);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-sm);
+}
+
+/* Avisos: abajo a la izquierda, lejos de los botones principales de cada pantalla, que van a la derecha (RD-17). */
+
+.toasts {
+  position: fixed;
+  z-index: var(--z-toast);
+  bottom: var(--space-4);
+  left: calc(var(--sidebar-width) + var(--space-4));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  pointer-events: none;
+}
+.toast {
+  pointer-events: auto;
+  max-width: var(--toast-max);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--toast-bg);
+  color: var(--toast-ink);
+  box-shadow: var(--shadow-raised);
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+}
+.toast-error {
+  background: var(--toast-error-bg);
+}
+.toast button {
+  font: inherit;
+  font-weight: var(--font-weight-bold);
+  color: inherit;
+  background: none;
+  border: none;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0;
+}
+.toast button:focus-visible {
+  outline-color: currentColor;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}

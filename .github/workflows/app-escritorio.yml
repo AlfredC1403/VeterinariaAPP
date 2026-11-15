@@ -1,0 +1,49 @@
+name: App de escritorio
+
+on:
+  pull_request:
+    paths: ['app-escritorio/**', '.github/workflows/app-escritorio.yml']
+  push:
+    branches: [main]
+    paths: ['app-escritorio/**', '.github/workflows/app-escritorio.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app-escritorio
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app-escritorio/package-lock.json
+      # better-sqlite3 trae sus binarios precompilados: sin scripts, npm no intenta compilarlo en Windows.
+      - run: npm ci --ignore-scripts
+      - run: node node_modules/electron/install.js
+      - run: npm run lint
+      - run: npm run coverage
+      - run: xvfb-run -a npm run test:e2e
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: app-escritorio
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app-escritorio/package-lock.json
+      # better-sqlite3 trae sus binarios precompilados: sin scripts, npm no intenta compilarlo en Windows.
+      - run: npm ci --ignore-scripts
+      - run: node node_modules/electron/install.js
+      - run: npm test
+      - run: npm run test:e2e

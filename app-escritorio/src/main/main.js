@@ -1,0 +1,125 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { app, dialog, ipcMain, Menu, protocol, session } from 'electron';
+import { openDatabase } from './db/database.js';
+import { migrate } from './db/migrate.js';
+import { databasePath, hasDataDirOverride, resolveDataDir } from './paths.js';
+import { createApi } from './api.js';
+import { createErrorLog, UNEXPECTED_MESSAGE } from './errors.js';
+import { APP_ORIGIN, APP_SCHEME, CONTENT_SECURITY_POLICY, contentType, isAllowedRequest, resolveAppFile } from './security.js';
+import { createMainWindow } from './window.js';
+import { createReloadLimit } from './reload-limit.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const RENDERER_DIR = path.join(here, '..', 'renderer');
+const TITLE = 'Veterinaria Castro';
+
+protocol.registerSchemesAsPrivileged([{ scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+
+const dataDir = resolveDataDir({ userDataDir: app.getPath('userData') });
+// Con otra carpeta de datos, Electron guarda ahí también lo suyo y el candado de abajo queda por carpeta.
+if (hasDataDirOverride()) app.setPath('userData', path.join(dataDir, 'electron'));
+
+let db = null;
+// Antes de abrir la base, o si deja de responder, los errores van a errores.log en la carpeta de datos.
+const logError = createErrorLog({ getDb: () => db, dataDir });
+process.on('uncaughtException', (error) => logError({ source: 'main', error }));
+process.on('unhandledRejection', (error) => logError({ source: 'main', error }));
+
+// Una sola ventana por carpeta de datos: dos copias abiertas escribirían a la vez en la misma base.
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  start();
+}
+
+// Pantalla en la que estaba la persona, para el log: la parte de la dirección después de #.
+function screenOf(webContents) {
+  try {
+    return new URL(webContents.getURL()).hash || null;
+  } catch {
+    return null;
+  }
+}
+
+function lockDownSession() {
+  session.defaultSession.webRequest.onBeforeRequest((details, callback) => {
+    if (isAllowedRequest(details.url)) return callback({});
+    logError({ source: 'main', screen: 'red', error: new Error(`Petición bloqueada: ${details.url}`) });
+    callback({ cancel: true });
+  });
+  // Cámara, micrófono, notificaciones y demás: la app no los usa.
+  session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
+  session.defaultSession.setPermissionCheckHandler(() => false);
+
+  protocol.handle(APP_SCHEME, async (request) => {
+    const file = resolveAppFile(RENDERER_DIR, request.url);
+    const body = file ? await fs.promises.readFile(file).catch(() => null) : null;
+    if (!body) return new Response('No encontrado', { status: 404 });
+    return new Response(body, {
+      headers: { 'content-type': contentType(file), 'content-security-policy': CONTENT_SECURITY_POLICY },
+    });
+  });
+}
+
+function start() {
+  let mainWindow;
+
+  app.on('second-instance', () => {
+    if (!mainWindow) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.focus();
+  });
+
+  app.whenReady().then(() => {
+    Menu.setApplicationMenu(null);
+    try {
+      db = openDatabase(databasePath(dataDir));
+      migrate(db);
+    } catch (error) {
+      db?.close();
+      db = null;
+      logError({ source: 'main', screen: 'inicio del programa', error });
+      dialog.showErrorBox(
+        TITLE,
+        'No se pudo abrir la base de datos de la sucursal. Cerrar el programa y volver a abrirlo; si sigue igual, llamar a soporte técnico.',
+      );
+      app.exit(1);
+      return;
+    }
+
+    lockDownSession();
+
+    const api = createApi({ db, version: app.getVersion(), logError });
+    ipcMain.handle('api', (event, name, args) => {
+      // Solo responde a las pantallas de la propia app.
+      if (!event.senderFrame?.url?.startsWith(`${APP_ORIGIN}/`)) {
+        logError({ source: 'main', screen: 'ipc', error: new Error(`Pedido rechazado desde ${event.senderFrame?.url}`) });
+        return { ok: false, message: UNEXPECTED_MESSAGE };
+      }
+      return api.call(name, args, { screen: screenOf(event.sender) });
+    });
+
+    mainWindow = createMainWindow({ title: TITLE });
+    mainWindow.on('closed', () => (mainWindow = null));
+    const allowReload = createReloadLimit({ max: 3, windowMs: 60_000 });
+    // Si la pantalla se cae, se vuelve a cargar sola: lo guardado está en la base (RD-35).
+    mainWindow.webContents.on('render-process-gone', (_event, details) => {
+      logError({ source: 'main', screen: 'ventana', error: new Error(`La pantalla se cerró: ${details.reason}`) });
+      if (details.reason === 'clean-exit') return;
+      if (allowReload()) {
+        mainWindow?.reload();
+        return;
+      }
+      dialog.showErrorBox(
+        TITLE,
+        'La pantalla se cerró varias veces seguidas. Lo que ya estaba guardado no se perdió. Volver a abrir el programa; si sigue igual, llamar a soporte técnico.',
+      );
+      app.quit();
+    });
+  });
+
+  app.on('window-all-closed', () => app.quit());
+  app.on('will-quit', () => db?.close());
+}
