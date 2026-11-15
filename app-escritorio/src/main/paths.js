@@ -2,7 +2,7 @@ import path from 'node:path';
 
 const DATABASE_FILE = 'veterinaria.db';
 
-// VETCASTRO_DATA_DIR cambia la carpeta de datos. La usan las pruebas, y sirve a soporte para abrir una copia de la base.
+// VETCASTRO_DATA_DIR cambia la carpeta de datos. La usan las pruebas, y sirve para abrir una copia de la base aparte.
 export function hasDataDirOverride(env = process.env) {
   return Boolean(env.VETCASTRO_DATA_DIR?.trim());
 }

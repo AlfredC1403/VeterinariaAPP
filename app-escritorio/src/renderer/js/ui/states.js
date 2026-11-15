@@ -18,7 +18,7 @@ export function emptyState({ message, action }) {
 
 // Error con qué hacer. El detalle técnico ya fue al log: aquí solo va qué pasó y el botón para reintentar (RD-22).
 export function errorState({
-  message = 'No se pudo cargar la información. Intentar de nuevo; si se repite, avisar a soporte técnico.',
+  message = 'No se pudo cargar la información. Intentar de nuevo; si se repite, avisar al administrador.',
   retry,
 } = {}) {
   return h(

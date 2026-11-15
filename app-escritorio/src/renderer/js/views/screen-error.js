@@ -7,7 +7,7 @@ export function renderScreenError(main, { retry }) {
       'section',
       { class: 'panel', role: 'alert' },
       h('h1', {}, 'No se pudo abrir esta pantalla'),
-      h('p', {}, 'Lo que ya estaba guardado no se perdió. Intentar de nuevo; si se repite, avisar a soporte técnico.'),
+      h('p', {}, 'Lo que ya estaba guardado no se perdió. Intentar de nuevo; si se repite, avisar al administrador.'),
       h(
         'div',
         { class: 'actions' },

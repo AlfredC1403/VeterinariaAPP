@@ -46,8 +46,14 @@ export const HELP_PAGES = [
     ],
     fields: [],
     messages: [
-      'La copia de la base que se hace antes de actualizar salió dañada, así que no se actualizó nada: aparece al abrir el programa después de instalar una versión nueva, y el programa se cierra. No volver a abrirlo para vender y avisar al administrador, que revisa la base antes de seguir.',
-      'No se pudo guardar la copia de la base que se hace antes de actualizar, así que no se cambió nada: aparece al abrir el programa después de instalar una versión nueva, y el programa se cierra. Liberar espacio en el disco, por ejemplo vaciando la papelera, y volver a abrir el programa. Si sale el mismo aviso, avisar al administrador.',
+      '"Algo falló en esta pantalla." Aparece abajo, en cualquier pantalla, cuando algo no salió bien. Lo ya guardado no se pierde: cerrar el aviso y seguir trabajando. Si se repite, avisar al administrador.',
+      '"No se pudo abrir esta pantalla." Aparece en lugar de la pantalla. Lo que ya estaba guardado no se perdió. Intentar de nuevo la vuelve a cargar y Volver a Inicio regresa al principio. Si se repite, avisar al administrador.',
+      '"No se pudo cargar la información." Aparece en lugar de una lista. Intentar de nuevo la vuelve a pedir. Si se repite, avisar al administrador.',
+      '"No se pudo completar la acción." Aparece al guardar o al pedir algo que no se pudo hacer. Lo que ya estaba guardado no se perdió. Intentar de nuevo y, si se repite, avisar al administrador.',
+      '"No se pudo abrir la base de datos de la sucursal." Aparece al abrir el programa, que se cierra. Volver a abrirlo; si sigue igual, avisar al administrador.',
+      '"La pantalla se cerró varias veces seguidas." Aparece en una ventana y el programa se cierra, sin perder lo guardado. Volver a abrirlo; si sigue igual, avisar al administrador.',
+      '"La copia de la base que se hace antes de actualizar salió dañada, así que no se actualizó nada." Aparece al abrir el programa después de instalar una versión nueva, y el programa se cierra. No volver a abrirlo para vender y avisar al administrador, que revisa la base antes de seguir.',
+      '"No se pudo guardar la copia de la base que se hace antes de actualizar, así que no se cambió nada." Aparece al abrir el programa después de instalar una versión nueva, y el programa se cierra. Liberar espacio en el disco, por ejemplo vaciando la papelera, y volver a abrir el programa. Si sale el mismo aviso, avisar al administrador.',
     ],
   },
 ];

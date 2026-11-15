@@ -382,7 +382,7 @@ test('el aviso de la copia antes de actualizar distingue una copia dañada de un
     // La ayuda de Inicio explica cada aviso (RD-11).
     const firstSentence = message.split(', así que')[0];
     assert.ok(
-      helpPage('inicio').messages.some((text) => text.startsWith(firstSentence)),
+      helpPage('inicio').messages.some((text) => text.includes(firstSentence)),
       firstSentence,
     );
   }

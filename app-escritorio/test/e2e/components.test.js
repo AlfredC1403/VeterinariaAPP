@@ -839,7 +839,10 @@ test('modal: si guardar falla, queda abierto con un mensaje de qué hacer y el d
   await page.keyboard.press('Enter');
   const message = dialog.locator('.form-error');
   await message.waitFor();
-  assert.equal(await message.textContent(), 'No se pudo completar. Intentar de nuevo; si se repite, avisar a soporte técnico.');
+  assert.equal(
+    await message.textContent(),
+    'No se pudo completar la acción. Lo que ya estaba guardado no se perdió. Intentar de nuevo y, si se repite, avisar al administrador.',
+  );
   assert.doesNotMatch(await dialog.textContent(), /TypeError|fallo interno/);
   assert.equal(await dialog.getByRole('button', { name: 'Guardar' }).getAttribute('aria-disabled'), null);
   await page.keyboard.press('Enter');

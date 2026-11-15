@@ -98,7 +98,7 @@ function start() {
       logError({ source: 'main', screen: 'inicio del programa', error });
       dialog.showErrorBox(
         TITLE,
-        'No se pudo abrir la base de datos de la sucursal. Cerrar el programa y volver a abrirlo; si sigue igual, llamar a soporte técnico.',
+        'No se pudo abrir la base de datos de la sucursal. Volver a abrir el programa; si sigue igual, avisar al administrador.',
       );
       app.exit(1);
       return;
@@ -131,7 +131,7 @@ function start() {
       }
       dialog.showErrorBox(
         TITLE,
-        'La pantalla se cerró varias veces seguidas. Lo que ya estaba guardado no se perdió. Volver a abrir el programa; si sigue igual, llamar a soporte técnico.',
+        'La pantalla se cerró varias veces seguidas. Lo que ya estaba guardado no se perdió. Volver a abrir el programa; si sigue igual, avisar al administrador.',
       );
       app.quit();
     });

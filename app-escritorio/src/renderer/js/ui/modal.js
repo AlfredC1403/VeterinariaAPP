@@ -6,7 +6,8 @@ import { reportError } from '../errors.js';
 const SIZES = ['sm', 'md', 'lg'];
 const CANDIDATES = 'button, [href], input, textarea, [tabindex]';
 const DANGER_CONFIRM = 'Esta acción no se puede deshacer.';
-const SUBMIT_FAILED = 'No se pudo completar. Intentar de nuevo; si se repite, avisar a soporte técnico.';
+const SUBMIT_FAILED =
+  'No se pudo completar la acción. Lo que ya estaba guardado no se perdió. Intentar de nuevo y, si se repite, avisar al administrador.';
 
 // Lo que Tab recorre: los radios no elegidos, los días del calendario y las acciones de un menú tienen tabindex -1.
 function tabbable(container) {
