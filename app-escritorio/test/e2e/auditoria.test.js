@@ -99,8 +99,9 @@ test('la auditoría avisa cuando algo falla, sin perder el foco ni el filtro gua
     await page.keyboard.press('Enter');
     await rows(page, 1);
     assert.match(await page.getByRole('combobox', { name: 'Persona' }).textContent(), /^Administrador/);
+    // El foco pasa al contenido nuevo un cuadro después de dibujarlo.
+    await page.waitForFunction(() => document.activeElement && document.activeElement !== document.body);
     assert.notEqual(await focused(page), null);
-    assert.notEqual(await page.evaluate(() => document.activeElement === document.body), true);
 
     // Un filtro que la capa de datos rechaza se marca junto al campo, no como un error para reintentar.
     await fakeApiResponses(app, { 'audit.list': { ok: false, message: 'Seleccionar una persona de la lista.', field: 'userId' } });
