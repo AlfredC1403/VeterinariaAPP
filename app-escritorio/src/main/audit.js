@@ -19,6 +19,9 @@ export const AUDIT_ACTIONS = {
   settings_updated: 'Configuración de la sucursal cambiada',
 };
 
+// Lo escrito como usuario que no cumple el formato puede ser una clave: no se guarda en ninguna tabla.
+export const INVALID_USERNAME = '(usuario no válido)';
+
 const json = (value) => (value === null || value === undefined ? null : JSON.stringify(value));
 
 // actor es quien hizo la acción; sin actor (un intento con un nombre que no existe) se guarda el nombre escrito.
@@ -95,19 +98,23 @@ export function listAudit(db, args = {}) {
   const info = pageInfo({ total, page: args.page, pageSize: args.pageSize });
   const rows = db
     .prepare(
-      `SELECT a.*, u.full_name AS user_full_name, target.full_name AS target_full_name
+      `SELECT a.*, u.full_name AS user_full_name, target.id AS target_id, target.full_name AS target_full_name
        ${AUDIT_LIST_SQL} WHERE ${whereSql} ORDER BY a.occurred_at DESC, a.id DESC LIMIT ? OFFSET ?`,
     )
     .all(...params, info.pageSize, info.offset);
+  const hidden = db.prepare("SELECT username FROM users WHERE role = 'superadmin'").pluck().get();
+  // El nombre del superadmin escrito en un intento fallido revelaría que existe: se ve como un usuario no válido.
+  const typed = (username) => (username === hidden ? INVALID_USERNAME : username);
   return {
     rows: rows.map((r) => ({
       id: r.id,
       occurredAt: r.occurred_at,
       userId: r.user_id,
       userName: r.user_full_name,
-      typedUsername: r.user_id === null ? r.username : null,
+      typedUsername: r.user_id === null ? typed(r.username) : null,
       action: r.action,
       actionLabel: AUDIT_ACTIONS[r.action],
+      targetId: r.target_id,
       targetName: r.target_full_name,
       before: parseJson(r.before_value),
       after: parseJson(r.after_value),

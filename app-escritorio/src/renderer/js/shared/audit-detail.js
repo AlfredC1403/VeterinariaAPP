@@ -21,7 +21,7 @@ function show(key, value) {
 export function auditDetail(row) {
   const parts = [];
   if (row.typedUsername) parts.push(`Usuario escrito: ${row.typedUsername}`);
-  if (row.targetName && row.targetName !== row.userName) parts.push(`Afectado: ${row.targetName}`);
+  if (row.targetName && row.targetId !== row.userId) parts.push(`Afectado: ${row.targetName}`);
   const before = row.before ?? {};
   const after = row.after ?? {};
   for (const key of Object.keys(FIELDS)) {
@@ -31,5 +31,6 @@ export function auditDetail(row) {
       parts.push(`${FIELDS[key].label}: de ${show(key, before[key])} a ${show(key, after[key])}`);
     else if (!had && has && row.action.endsWith('_created')) parts.push(`${FIELDS[key].label}: ${show(key, after[key])}`);
   }
-  return parts.join('. ');
+  // Un nombre que ya termina en punto no lleva otro.
+  return parts.reduce((text, part) => (text ? `${text}${text.endsWith('.') ? ' ' : '. '}${part}` : part), '');
 }
