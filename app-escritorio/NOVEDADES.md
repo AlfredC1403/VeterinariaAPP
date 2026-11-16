@@ -6,6 +6,9 @@
 - Después de 5 intentos con la clave equivocada, el usuario queda bloqueado 15 minutos.
 - Si la aplicación no se usa durante 15 minutos, la sesión se cierra sola sin perder lo guardado. Al entrar de nuevo, vuelve a la pantalla en la que se estaba.
 - Arriba a la derecha está el nombre de quien entró, con las opciones Cambiar la clave y Cerrar sesión.
+- Pantalla Usuarios: el administrador crea usuarios para cada persona, les cambia el nombre, el usuario con el que entran o el puesto, los desactiva para que ya no entren y les restablece la clave si la olvidaron o quedaron bloqueados. Lo que registró una persona desactivada se conserva.
+- Pantalla Auditoría: el administrador ve quién hizo cada acción y cuándo, como entrar, salir, los intentos con la clave equivocada y los cambios de usuarios y de la configuración. Se filtra por persona, por acción y por fechas, y los registros no se pueden cambiar ni borrar.
+- Pantalla Configuración de la sucursal: el administrador cambia el nombre de la sucursal, los días antes de vencer para la alerta amarilla y la roja, la cantidad mínima, el fondo fijo de la caja y el ancho del papel del ticket. Por ahora solo el nombre se ve en la aplicación; los demás valores se usarán cuando lleguen los productos, las alertas, la caja y el ticket.
 
 ## Versión 0.1.0
 

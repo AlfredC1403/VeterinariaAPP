@@ -39,10 +39,14 @@ export async function prepareDataDir(dataDir) {
   }
 }
 
-export async function signIn(page, username, password = PASSWORDS[username]) {
+export async function tryLogin(page, username, password) {
   await page.getByLabel('Usuario', { exact: true }).fill(username);
   await page.getByLabel('Clave', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Entrar' }).click();
+}
+
+export async function signIn(page, username, password = PASSWORDS[username]) {
+  await tryLogin(page, username, password);
   await page.waitForFunction(() => !document.querySelector('.login') && document.querySelector('main h1'), null, { timeout: 5000 });
 }
 
@@ -58,6 +62,20 @@ export async function launchApp(dataDir, { executablePath, user = 'administrador
   await page.waitForSelector('main h1');
   if (prepare && user) await signIn(page, user);
   return { app, page };
+}
+
+export const heading = (page, text, timeout = 5000) =>
+  page.waitForFunction((expected) => document.querySelector('main h1')?.textContent === expected, text, { timeout });
+
+// Fila por el usuario exacto: "cajero" también aparece en la columna Puesto de otras filas.
+export const rowOf = (page, username) =>
+  page.locator('tbody tr', { has: page.locator('.user-login', { hasText: new RegExp(`^${username}$`) }) });
+
+// menuName es el nombre del botón de arriba a la derecha, el de quien entró.
+export async function signOut(page, menuName) {
+  await page.getByRole('button', { name: menuName }).click();
+  await page.getByRole('menuitem', { name: 'Cerrar sesión' }).click();
+  await heading(page, 'Iniciar sesión');
 }
 
 export function waitForHash(page, hash) {

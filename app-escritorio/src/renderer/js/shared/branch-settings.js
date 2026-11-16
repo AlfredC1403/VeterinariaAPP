@@ -9,10 +9,13 @@ const WHOLE_FIELDS = {
 };
 export const URGENT_NOT_BEFORE_WARNING = 'Los días de la alerta roja tienen que ser menos que los de la amarilla.';
 
+// Largo del texto de un campo entero: deja escribir decimales o cifras de más para que el aviso diga el rango.
+export const WHOLE_TEXT_MAX = 6;
+
 // Texto de un campo entero a número; NaN si no son solo cifras.
 export function wholeNumber(text) {
   const raw = String(text ?? '').trim();
-  return /^\d{1,6}$/.test(raw) ? Number(raw) : Number.NaN;
+  return raw.length <= WHOLE_TEXT_MAX && /^\d+$/.test(raw) ? Number(raw) : Number.NaN;
 }
 
 // Aviso para un campo entero, o '' si está bien. values trae los demás campos ya convertidos.

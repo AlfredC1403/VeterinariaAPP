@@ -256,18 +256,20 @@ Ayudas: "Cómo abrir la ayuda" y la página del índice.
 
 ### Fase 2. Usuarios, acceso y auditoría (1 semana)
 
+**Estado:** terminada. La prueba integral (`app-escritorio/test/e2e/fase2.test.js`) corre en el CI de Windows y de Linux con las demás pruebas de punta a punta. La prueba con la app instalada en una computadora de sucursal queda para la Fase 13.
+
 **Objetivo:** que cada persona entre con su usuario y que todo quede registrado.
 
 Incluye:
-- Tres usuarios por defecto en cada sucursal: cajero, administrador y superadmin. El instalador o el primer arranque los crea; el cajero y el administrador cambian su clave en el primer ingreso.
-- Inicio de sesión con clave con hash (RD-37), bloqueo tras intentos fallidos (se reutiliza la lógica de la web temporal), cierre de sesión por inactividad.
+- Tres usuarios por defecto en cada sucursal: cajero, administrador y superadmin. El primer arranque abre la pantalla Preparar esta computadora, donde se escriben el nombre de la sucursal, el usuario y la clave del superadmin y las claves iniciales del administrador y del cajero; esos dos cambian su clave en el primer ingreso.
+- Inicio de sesión con clave con hash (RD-37), bloqueo de 15 minutos después de 5 intentos fallidos (se reutiliza la lógica de la web temporal; la clave actual mal escrita al cambiar la clave también cuenta), cierre de sesión tras 15 minutos de inactividad. Restablecer la clave desbloquea al usuario.
 - Permisos comprobados en la capa de datos, no solo ocultando botones (RD-32), según la sección 4 de la propuesta.
 - **Superadmin oculto**, igual al de la web temporal: no aparece en la lista de usuarios, en reportes ni en la auditoría, y no se menciona en el manual. Sus ingresos no se registran en la auditoría (excepción a RD-33). Su clave la define Moises al instalar.
 - **El superadmin no toca los datos del negocio.** Puede ver todo, pero la capa de datos le rechaza vender, cobrar, abonar, anular, devolver, registrar mercadería, ajustar, abrir o cerrar caja, y crear o cambiar productos, precios, clientes y usuarios. Solo maneja herramientas técnicas: respaldo, modo pruebas, migración inicial desde la web temporal (Fase 15), paso a uso normal y configuración de la sucursal.
 - Si Moises necesita corregir un dato, lo hace directo en la base, fuera de la app. Esos registros llevan como autor al usuario **Soporte técnico** (`soporte`), que no puede iniciar sesión. Las herramientas técnicas que generan movimientos (migración inicial y paso a uso normal) también los registran a nombre de Soporte técnico.
 - Administración de usuarios: crear, cambiar, desactivar, restablecer clave.
 - Auditoría que no se puede editar ni borrar (RD-33): inicio y cierre de sesión, intentos fallidos, cambios de usuarios. Pantalla de consulta para el administrador, con paginación y filtros.
-- Configuración de la sucursal: días de alerta, cantidad mínima, fondo fijo, ancho del ticket.
+- Configuración de la sucursal: nombre, días de alerta (90 y 30 al instalar), cantidad mínima, fondo fijo y ancho del ticket (de 58 a 80 mm, 80 al instalar). La cantidad mínima y el fondo fijo empiezan sin definir y se pueden dejar vacíos. La cambian el administrador y el superadmin, y cada cambio queda en la auditoría salvo el del superadmin.
 - Comentario `Excepción a RD-33` junto al código del superadmin que no audita (RD-03), y la ruta real en la columna Archivo de `docs/excepciones.md`.
 
 Pruebas integrales: el cajero no puede abrir usuarios ni configuración ni por pantalla ni llamando directo a la capa de datos; el administrador no ve al superadmin en ninguna lista ni filtro; una sesión del superadmin no deja filas en la auditoría; el superadmin no puede crear, cambiar ni anular ningún dato del negocio, ni por pantalla ni llamando directo a la capa de datos; el usuario Soporte técnico no puede iniciar sesión; bloqueo y desbloqueo; la sesión se cierra por inactividad sin perder lo guardado; un intento de editar la auditoría desde SQL falla.

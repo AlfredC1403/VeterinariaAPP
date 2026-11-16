@@ -55,7 +55,7 @@ test('cada página del manual tiene el formato de docs/08_estructura_manual.md y
     assert.ok(page.title && page.purpose && page.capture, page.key);
     assert.ok(Array.isArray(page.steps) && Array.isArray(page.fields) && Array.isArray(page.messages), page.key);
     const text = JSON.stringify(page);
-    assert.doesNotMatch(text, /superadmin|soporte|nube|drive|onedrive|respaldo en línea|sincroniz/i, page.key);
+    assert.doesNotMatch(text, /superadmin|super admin|soporte|nube|drive|onedrive|respaldo en línea|sincroniz/i, page.key);
     assert.doesNotMatch(text, /—/, page.key);
     // Textos impersonales, sin tú ni usted (RD-22).
     assert.doesNotMatch(text, /(?<!\p{L})(usted|tú|tu|tus|puedes|debes|haz|toca)(?!\p{L})/iu, page.key);
@@ -68,4 +68,12 @@ test('cada página del manual tiene el formato de docs/08_estructura_manual.md y
   assert.match('Si tú quieres', /(?<!\p{L})(tú)(?!\p{L})/iu);
   assert.equal(helpPage('inicio').title, 'Inicio');
   assert.equal(helpPage('no-existe'), null);
+});
+
+test('la Fase 2 tiene sus cuatro páginas de ayuda, con mensajes', () => {
+  for (const title of ['Iniciar sesión', 'Usuarios', 'Configuración de la sucursal', 'Auditoría']) {
+    const page = HELP_PAGES.find((p) => p.title === title);
+    assert.ok(page, title);
+    assert.ok(page.messages.length > 0, title);
+  }
 });
