@@ -1339,6 +1339,10 @@ tbody tr:hover {
     flex-wrap: nowrap;
   }
 }
+/* En Categorías y unidades, con poco ancho los botones bajan de línea antes que ensanchar la tabla. */
+.catalog-list .row-actions {
+  min-width: 0;
+}
 /* Cuatro filtros: con la ventana mínima van dos y dos, para que ninguno quede solo en otra línea; desde 80rem, todos. */
 .filters-labeled {
   display: grid;
