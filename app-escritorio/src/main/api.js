@@ -75,11 +75,11 @@ export function createApi({ db, version, logError, sessions, now = () => new Dat
     'products.setActive': { access: 'products.manage', run: (args, user) => setProductActive(db, user, args, clock) },
     'saleUnits.create': { access: 'products.manage', run: (args, user) => createSaleUnit(db, user, args, clock) },
     'saleUnits.update': { access: 'products.manage', run: (args, user) => updateSaleUnit(db, user, args, clock) },
+    'saleUnits.setActive': { access: 'products.manage', run: (args, user) => setSaleUnitActive(db, user, args, clock) },
     'services.list': { access: 'business.view', run: (args) => listServices(db, args) },
     'services.create': { access: 'products.manage', run: (args, user) => createService(db, user, args, clock) },
     'services.update': { access: 'products.manage', run: (args, user) => updateService(db, user, args, clock) },
     'services.setActive': { access: 'products.manage', run: (args, user) => setServiceActive(db, user, args, clock) },
-    'saleUnits.setActive': { access: 'products.manage', run: (args, user) => setSaleUnitActive(db, user, args, clock) },
   };
 
   return {

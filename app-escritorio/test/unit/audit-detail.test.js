@@ -188,3 +188,15 @@ test('en productos dice cuál fue y qué datos cambiaron, en el formato de la pa
     'Producto: Concentrado para cerdo. Unidad de venta: Saco. Equivale a: 1,500',
   );
 });
+
+test('en un servicio, el precio se nombra Precio sugerido, como en su pantalla', () => {
+  const service = (extra) => row({ entity: 'service', targetName: 'Consulta general', ...extra });
+  assert.equal(
+    auditDetail(service({ action: 'service_updated', before: { priceCents: 25000 }, after: { priceCents: 27550 } })),
+    'Servicio: Consulta general. Precio sugerido: de L 250.00 a L 275.50',
+  );
+  assert.equal(
+    auditDetail(service({ action: 'service_created', after: { code: 'SRV-1', name: 'Consulta general', priceCents: 25000 } })),
+    'Servicio: Consulta general. Nombre: Consulta general. Código: SRV-1. Precio sugerido: L 250.00',
+  );
+});

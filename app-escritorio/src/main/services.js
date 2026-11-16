@@ -1,7 +1,8 @@
 import { UserError } from './errors.js';
 import { recordAudit } from './audit.js';
-import { checkId, flag, likePattern, money, rejectDuplicateCode, SEARCH_MAX, STATUSES, textField } from './items.js';
-import { pageInfo, validPageSize } from '../renderer/js/shared/pagination.js';
+import { checkId, flag, itemFilter, ITEM_ORDER, money, rejectDuplicateCode, textField } from './items.js';
+import { pageOf } from './list-page.js';
+import { pageInfo } from '../renderer/js/shared/pagination.js';
 import { codeProblem, itemKey, nameProblem, ZERO_PRICE } from '../renderer/js/shared/items.js';
 
 const SERVICE_MISSING = 'No se encontró el servicio. Volver a cargar la lista de servicios.';
@@ -13,8 +14,6 @@ const fromRow = (row) => ({
   priceCents: row.price_cents,
   active: row.active === 1,
 });
-
-const LIST_ORDER = 'active DESC, name_key, id';
 
 const snapshot = (s) => ({ code: s.code, name: s.name, priceCents: s.priceCents });
 
@@ -35,40 +34,22 @@ function checkService(db, args, exceptId = null) {
 }
 
 // Lista de servicios con búsqueda por nombre o código, filtro por estado y paginación (RD-18). Con showId devuelve
-// la página donde está ese servicio, para mostrar el recién creado.
+// la página donde está ese servicio, si los filtros lo dejan ver. anyService dice si hay alguno, aunque no se muestre.
 export function listServices(db, args = {}) {
-  const status = STATUSES.includes(args.status) ? args.status : 'active';
-  const search = typeof args.search === 'string' ? args.search.trim().slice(0, SEARCH_MAX) : '';
-  const where = ["kind = 'service'"];
-  const params = [];
-  if (status !== 'all') {
-    where.push('active = ?');
-    params.push(status === 'active' ? 1 : 0);
-  }
-  if (search) {
-    where.push("(name_key LIKE ? ESCAPE '\\' OR code_key LIKE ? ESCAPE '\\')");
-    params.push(likePattern(search), likePattern(search));
-  }
+  const { where, params } = itemFilter('service', args);
   const whereSql = where.join(' AND ');
   const total = db
-    .prepare(`SELECT count(*) FROM items WHERE ${whereSql}`)
+    .prepare(`SELECT count(*) FROM items i WHERE ${whereSql}`)
     .pluck()
     .get(...params);
-  const position = Number.isSafeInteger(args.showId)
-    ? db
-        .prepare(
-          `SELECT position FROM (SELECT id, row_number() OVER (ORDER BY ${LIST_ORDER}) - 1 AS position FROM items WHERE ${whereSql})
-           WHERE id = ?`,
-        )
-        .pluck()
-        .get(...params, args.showId)
-    : undefined;
-  const page = position === undefined ? args.page : Math.floor(position / validPageSize(args.pageSize)) + 1;
+  const page =
+    pageOf(db, { from: 'items i', where: whereSql, params, order: ITEM_ORDER, id: args.showId, pageSize: args.pageSize }) ?? args.page;
   const info = pageInfo({ total, page, pageSize: args.pageSize });
   const rows = db
-    .prepare(`SELECT * FROM items WHERE ${whereSql} ORDER BY ${LIST_ORDER} LIMIT ? OFFSET ?`)
+    .prepare(`SELECT i.* FROM items i WHERE ${whereSql} ORDER BY ${ITEM_ORDER} LIMIT ? OFFSET ?`)
     .all(...params, info.pageSize, info.offset);
-  return { rows: rows.map(fromRow), total: info.total, page: info.page, pageSize: info.pageSize };
+  const anyService = total > 0 || Boolean(db.prepare("SELECT 1 FROM items WHERE kind = 'service' LIMIT 1").get());
+  return { rows: rows.map(fromRow), total: info.total, page: info.page, pageSize: info.pageSize, anyService };
 }
 
 export function createService(db, actor, args = {}, { now = () => new Date() } = {}) {

@@ -124,3 +124,15 @@ test('isPrintableKey distingue una letra de un atajo', () => {
   assert.equal(isPrintableKey({ key: 'a', metaKey: true }), false);
   assert.equal(isPrintableKey({ key: 'Enter' }), false);
 });
+
+test('Mostrar ofrece Activos, Desactivados y Todos, los mismos estados que acepta la capa de datos', async () => {
+  const { STATUS_OPTIONS } = await import('../../src/renderer/js/ui/list-filters.js');
+  assert.deepEqual(
+    STATUS_OPTIONS.map((o) => [o.value, o.label]),
+    [
+      ['active', 'Activos'],
+      ['inactive', 'Desactivados'],
+      ['all', 'Todos'],
+    ],
+  );
+});

@@ -161,12 +161,16 @@ function catalogPanel(config, { manage }) {
   }
 
   function actions(entry) {
-    return rowActions(entry.id, [
-      rowButton('Cambiar nombre', entry.name, (el) => rename(entry, el)),
-      entry.active
-        ? rowButton('Desactivar', entry.name, (el) => toggle(entry, el), { danger: true })
-        : rowButton('Activar', entry.name, (el) => toggle(entry, el)),
-    ]);
+    return rowActions(
+      entry.id,
+      [
+        rowButton('Cambiar nombre', entry.name, (el) => rename(entry, el)),
+        entry.active
+          ? rowButton('Desactivar', entry.name, (el) => toggle(entry, el), { danger: true })
+          : rowButton('Activar', entry.name, (el) => toggle(entry, el)),
+      ],
+      { compact: true },
+    );
   }
 
   function draw(data) {

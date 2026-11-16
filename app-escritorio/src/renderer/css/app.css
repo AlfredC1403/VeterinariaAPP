@@ -89,6 +89,10 @@ a {
   text-align: right;
   white-space: nowrap;
 }
+/* Encabezado de dos palabras que puede ir en dos líneas, para que su columna no ensanche la tabla. */
+thead th.head-wrap {
+  white-space: normal;
+}
 
 body {
   font-variant-numeric: tabular-nums;
@@ -1339,8 +1343,8 @@ tbody tr:hover {
     flex-wrap: nowrap;
   }
 }
-/* En Categorías y unidades, con poco ancho los botones bajan de línea antes que ensanchar la tabla. */
-.catalog-list .row-actions {
+/* Filas de dos botones (catálogos y servicios): con poco ancho bajan de línea antes que ensanchar la tabla. */
+.row-actions-compact {
   min-width: 0;
 }
 /* Cuatro filtros: con la ventana mínima van dos y dos, para que ninguno quede solo en otra línea; desde 80rem, todos. */
@@ -1380,6 +1384,10 @@ tbody tr:hover {
 /* Un nombre sin espacios parte la línea en vez de ensanchar la tabla. */
 .cell-name {
   min-width: var(--cell-wrap-min);
+  overflow-wrap: anywhere;
+}
+/* Un código largo se parte solo cuando la tabla no cabe; con espacio va en una línea. */
+.cell-code {
   overflow-wrap: anywhere;
 }
 

@@ -171,7 +171,7 @@ test('lista: busca por nombre o código sin tildes, escapa % y _, pagina y va a 
   assert.equal(ok(c.call('services.list', { search: 's-1' })).total, 10);
   const first = ok(c.call('services.list', { pageSize: 10 }));
   assert.deepEqual([first.total, first.rows.length, first.page], [31, 10, 1]);
-  const last = ok(c.call('services.create', { code: 'Z-1', name: 'Vacunación a domicilio', priceCents: 50000 }));
+  const last = ok(c.call('services.create', { code: 'Z-1', name: 'Visita a domicilio', priceCents: 50000 }));
   assert.equal(ok(c.call('services.list', { pageSize: 10, showId: last.id })).page, 4);
   assert.equal(ok(c.call('services.list', { pageSize: 10, page: 2, showId: 99999 })).page, 2);
   const tooBig = ok(c.call('services.list', { page: 99, pageSize: 25 }));
@@ -194,4 +194,62 @@ test('el superadmin consulta servicios pero no los crea ni los cambia (RD-32)', 
     assert.deepEqual([response.ok, response.message], [false, FORBIDDEN], name);
   }
   assert.equal(auditRows(c.db).length, count);
+});
+
+test('la lista y Desactivar de servicios no tocan productos (kind), y con Todos los activos van primero', async (t) => {
+  const c = await ready(t);
+  const categoria = ok(c.call('categories.create', { name: 'Medicinas' }));
+  const unidad = ok(c.call('units.create', { name: 'pastilla' }));
+  const product = ok(
+    c.call('products.create', {
+      code: 'CON-1',
+      name: 'Consulta en pastillas',
+      categoryId: categoria.id,
+      unitId: unidad.id,
+      allowsFraction: false,
+      tracksExpiry: false,
+      costCents: 0,
+      priceCents: 100,
+    }),
+  );
+  const empty = ok(c.call('services.list', { status: 'all', search: 'consulta' }));
+  assert.deepEqual([empty.total, empty.rows, empty.anyService], [0, [], false], 'un producto no cuenta como servicio');
+  assert.equal(ok(c.call('services.list', { status: 'all', showId: product.id, page: 1 })).page, 1);
+
+  const count = auditRows(c.db).length;
+  const response = c.call('services.setActive', { id: product.id, active: false });
+  assert.deepEqual([response.ok, response.message], [false, 'No se encontró el servicio. Volver a cargar la lista de servicios.']);
+  assert.equal(ok(c.call('products.get', { id: product.id })).active, true, 'el producto sigue activo');
+  assert.equal(auditRows(c.db).length, count);
+
+  const zeta = ok(c.call('services.create', { ...consulta, code: 'Z', name: 'Zeta' }));
+  const alfa = ok(c.call('services.create', { ...consulta, code: 'A', name: 'Alfa' }));
+  ok(c.call('services.create', { ...consulta, code: 'M', name: 'Media' }));
+  ok(c.call('services.setActive', { id: alfa.id, active: false }));
+  const all = ok(c.call('services.list', { status: 'all' }));
+  assert.deepEqual(
+    all.rows.map((r) => r.name),
+    ['Media', 'Zeta', 'Alfa'],
+    'activos por nombre y después los desactivados',
+  );
+  assert.equal(
+    all.rows.find((r) => r.id === product.id),
+    undefined,
+  );
+  // Sin activos que mostrar, la lista avisa que sí hay servicios, desactivados.
+  ok(c.call('services.setActive', { id: zeta.id, active: false }));
+  ok(c.call('services.setActive', { id: all.rows[0].id, active: false }));
+  const none = ok(c.call('services.list', {}));
+  assert.deepEqual([none.total, none.anyService], [0, true]);
+});
+
+test('con showId y los filtros puestos, la lista va a la página del servicio solo si los filtros lo dejan ver', async (t) => {
+  const c = await ready(t);
+  for (let i = 1; i <= 12; i += 1)
+    ok(c.call('services.create', { code: `B-${i}`, name: `Baño ${String(i).padStart(2, '0')}`, priceCents: 100 }));
+  const corte = ok(c.call('services.create', { code: 'C-1', name: 'Corte', priceCents: 100 }));
+  assert.equal(ok(c.call('services.list', { pageSize: 10, page: 1, showId: corte.id })).page, 2);
+  const searched = ok(c.call('services.list', { pageSize: 10, page: 2, search: 'baño', showId: corte.id }));
+  assert.deepEqual([searched.page, searched.total], [2, 12], 'con la búsqueda no aparece: se queda en la página');
+  assert.equal(ok(c.call('services.list', { pageSize: 10, page: 1, status: 'inactive', showId: corte.id })).page, 1);
 });

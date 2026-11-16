@@ -17,7 +17,8 @@ const FIELDS = {
   costCents: { label: 'Costo', show: formatMoney },
   // La unidad del producto viene en el mismo registro: "100 libras".
   factorMilli: { label: 'Equivale a', show: (v, values) => formatQuantityWithUnit(v, values.productUnitName) },
-  priceCents: { label: 'Precio', show: formatMoney },
+  // El de un servicio se llama Precio sugerido, como en su pantalla.
+  priceCents: { label: 'Precio', labels: { service: 'Precio sugerido' }, show: formatMoney },
   username: { label: 'Usuario' },
   role: { label: 'Puesto', show: (v) => ROLE_LABELS[v] ?? v },
   active: { label: 'Activo', show: yesNo },
@@ -32,6 +33,8 @@ const FIELDS = {
 };
 
 const TARGET_LABELS = { category: 'Categoría', unit: 'Unidad', product: 'Producto', service: 'Servicio' };
+
+const labelOf = (key, entity) => FIELDS[key].labels?.[entity] ?? FIELDS[key].label;
 
 // empty: cómo se lee un valor vacío; los valores de la configuración dicen lo mismo que su pantalla.
 // values es el resto del registro, para un dato que se lee junto a otro.
@@ -54,9 +57,9 @@ export function auditDetail(row) {
     const had = Object.hasOwn(before, key);
     const has = Object.hasOwn(after, key);
     if (had && has && before[key] !== after[key])
-      parts.push(`${FIELDS[key].label}: de ${show(key, before[key], before)} a ${show(key, after[key], after)}`);
+      parts.push(`${labelOf(key, row.entity)}: de ${show(key, before[key], before)} a ${show(key, after[key], after)}`);
     else if (has && (FIELDS[key].always || (!had && row.action.endsWith('_created')))) {
-      parts.push(`${FIELDS[key].label}: ${show(key, after[key], after)}`);
+      parts.push(`${labelOf(key, row.entity)}: ${show(key, after[key], after)}`);
     }
   }
   // Un nombre que ya termina en punto no lleva otro.

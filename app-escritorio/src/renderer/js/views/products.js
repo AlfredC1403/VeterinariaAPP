@@ -1,4 +1,5 @@
 import { h } from '../ui/dom.js';
+import { STATUS_OPTIONS, textInput } from '../ui/list-filters.js';
 import { createSelect } from '../ui/select.js';
 import { createCheckbox } from '../ui/checkbox.js';
 import { openModal } from '../ui/modal.js';
@@ -33,11 +34,6 @@ import {
 
 const LIST_KEY = 'productos';
 const SEARCH_DELAY_MS = 250;
-const STATUS_OPTIONS = [
-  { value: 'active', label: 'Activos' },
-  { value: 'inactive', label: 'Desactivados' },
-  { value: 'all', label: 'Todos' },
-];
 const ALL_CATEGORIES = 'all';
 
 const priceFor = (cents, unitName) => `${formatMoney(cents)} por ${unitName}`;
@@ -45,10 +41,6 @@ const saleUnitPrice = (s) => `${formatMoney(s.priceCents)} por ${s.name.toLowerC
 const moneyText = (cents) => centsToPlain(cents);
 // Una categoría o unidad desactivada se sigue mostrando donde ya está, con la nota.
 const catalogLabel = (name, active) => (active ? name : `${name} (desactivada)`);
-
-function input(attrs) {
-  return h('input', { class: 'input', type: 'text', autocomplete: 'off', ...attrs });
-}
 
 // Una casilla que el formulario lee como cualquier campo: value es verdadero o falso.
 function checkboxControl(label, checked) {
@@ -76,14 +68,14 @@ function productDefs(options, product = null) {
     {
       name: 'code',
       label: 'Código',
-      input: input({ maxlength: ITEM_CODE_MAX + 10, spellcheck: 'false', value: product?.code ?? '' }),
+      input: textInput({ maxlength: ITEM_CODE_MAX + 10, spellcheck: 'false', value: product?.code ?? '' }),
       hint: 'Con este código se busca al vender. No se repite.',
       check: codeProblem,
     },
     {
       name: 'name',
       label: 'Nombre',
-      input: input({ maxlength: ITEM_NAME_MAX + 10, value: product?.name ?? '' }),
+      input: textInput({ maxlength: ITEM_NAME_MAX + 10, value: product?.name ?? '' }),
       hint: 'Como aparece al vender, por ejemplo Meloxicam 15 mg.',
       check: nameProblem,
     },
@@ -108,14 +100,14 @@ function productDefs(options, product = null) {
     {
       name: 'costCents',
       label: 'Costo por unidad (L)',
-      input: input({ inputmode: 'decimal', maxlength: 18, value: product ? moneyText(product.costCents) : '' }),
+      input: textInput({ inputmode: 'decimal', maxlength: 18, value: product ? moneyText(product.costCents) : '' }),
       hint: 'Lo que cuesta cada unidad al comprarla. Puede ser 0.',
       check: (v) => moneyTextProblem(v, { empty: 'Ingresar el costo. Puede ser 0.' }),
     },
     {
       name: 'priceCents',
       label: 'Precio de venta por unidad (L)',
-      input: input({ inputmode: 'decimal', maxlength: 18, value: product ? moneyText(product.priceCents) : '' }),
+      input: textInput({ inputmode: 'decimal', maxlength: 18, value: product ? moneyText(product.priceCents) : '' }),
       hint: 'En esta sucursal. Para vender por saco o caja, agregar una unidad de venta en el producto.',
       check: (v) => moneyTextProblem(v, { empty: 'Ingresar el precio.', zero: ZERO_PRICE }),
     },
@@ -204,7 +196,7 @@ export function renderProducts(main, { user }) {
   let state = listMemory.restore(LIST_KEY);
   let token = 0;
   let timer = null;
-  const search = input({
+  const search = textInput({
     maxlength: ITEM_NAME_MAX,
     value: state.search,
     'aria-label': 'Buscar por nombre o código',
@@ -373,14 +365,14 @@ function saleUnitDefs(product, unit = null) {
     {
       name: 'name',
       label: 'Nombre',
-      input: input({ maxlength: SALE_UNIT_NAME_MAX + 10, value: unit?.name ?? '' }),
+      input: textInput({ maxlength: SALE_UNIT_NAME_MAX + 10, value: unit?.name ?? '' }),
       hint: 'Como se dice al vender, por ejemplo Saco de 100 libras o Caja de 30 pastillas.',
       check: saleUnitNameProblem,
     },
     {
       name: 'factor',
       label: `Equivale a, en ${plural}`,
-      input: input({ inputmode: 'decimal', maxlength: 18, value: unit ? quantityToPlain(unit.factorMilli) : '' }),
+      input: textInput({ inputmode: 'decimal', maxlength: 18, value: unit ? quantityToPlain(unit.factorMilli) : '' }),
       hint: product.allowsFraction ? `Cuántas ${plural} trae. Admite hasta 3 decimales.` : `Cuántas ${plural} trae, en número entero.`,
       check: (v) => {
         const parsed = parseQuantity(v, { allowFraction: product.allowsFraction });
@@ -391,7 +383,7 @@ function saleUnitDefs(product, unit = null) {
     {
       name: 'priceCents',
       label: 'Precio (L)',
-      input: input({ inputmode: 'decimal', maxlength: 18, value: unit ? moneyText(unit.priceCents) : '' }),
+      input: textInput({ inputmode: 'decimal', maxlength: 18, value: unit ? moneyText(unit.priceCents) : '' }),
       hint: 'En esta sucursal.',
       check: (v) => moneyTextProblem(v, { empty: 'Ingresar el precio.', zero: ZERO_PRICE }),
     },

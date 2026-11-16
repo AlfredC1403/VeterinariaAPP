@@ -1,6 +1,6 @@
 import { UserError } from './errors.js';
 import { recordAudit } from './audit.js';
-import { LIST_ORDER } from './catalog.js';
+import { CATALOG_ORDER } from './catalog.js';
 import { pageInfo } from '../renderer/js/shared/pagination.js';
 import { MAX_MONEY_CENTS, MONEY_NEGATIVE, MONEY_TOO_LARGE } from '../renderer/js/shared/money.js';
 import { MAX_QUANTITY_MILLI, QUANTITY_NOT_POSITIVE, QUANTITY_SCALE, QUANTITY_TOO_LARGE } from '../renderer/js/shared/quantity.js';
@@ -22,8 +22,10 @@ import {
 
 const PRODUCT_MISSING = 'No se encontró el producto. Volver a la lista de productos.';
 const SALE_UNIT_MISSING = 'No se encontró la unidad de venta. Volver a abrir el producto.';
-export const STATUSES = ['active', 'inactive', 'all'];
-export const SEARCH_MAX = 80;
+const STATUSES = ['active', 'inactive', 'all'];
+const SEARCH_MAX = 80;
+// Productos y servicios: activos primero y por nombre. La tabla items va con el alias i en las consultas de listas.
+export const ITEM_ORDER = 'i.active DESC, i.name_key, i.id';
 const LIKE_ESCAPE = /[\\%_]/g;
 const FRACTION_FACTOR = 'Este producto no se vende con fracción: la equivalencia tiene que ser un número entero.';
 
@@ -159,8 +161,26 @@ export function rejectDuplicateCode(db, code, exceptId) {
   if (other) throw new UserError(other.active ? DUPLICATE_CODE : DUPLICATE_CODE_INACTIVE, { field: 'code' });
 }
 
-export function likePattern(text) {
+function likePattern(text) {
   return `%${itemKey(text).replace(LIKE_ESCAPE, (c) => `\\${c}`)}%`;
+}
+
+// Condiciones de la lista de productos o de servicios: el tipo, el estado (por defecto, los activos) y la búsqueda
+// por nombre o código. Devuelve las condiciones para unir con AND y sus valores, en orden.
+export function itemFilter(kind, { status, search }) {
+  const where = ['i.kind = ?'];
+  const params = [kind];
+  const shown = STATUSES.includes(status) ? status : 'active';
+  if (shown !== 'all') {
+    where.push('i.active = ?');
+    params.push(shown === 'active' ? 1 : 0);
+  }
+  const text = typeof search === 'string' ? search.trim().slice(0, SEARCH_MAX) : '';
+  if (text) {
+    where.push("(i.name_key LIKE ? ESCAPE '\\' OR i.code_key LIKE ? ESCAPE '\\')");
+    params.push(likePattern(text), likePattern(text));
+  }
+  return { where, params };
 }
 
 function activeSaleUnits(db, ids) {
@@ -178,22 +198,11 @@ function activeSaleUnits(db, ids) {
 
 // Lista de productos con búsqueda por nombre o código, filtro por categoría y estado, y paginación (RD-18).
 export function listProducts(db, args = {}) {
-  const status = STATUSES.includes(args.status) ? args.status : 'active';
-  const search = typeof args.search === 'string' ? args.search.trim().slice(0, SEARCH_MAX) : '';
-  const where = ["i.kind = 'product'"];
-  const params = [];
-  if (status !== 'all') {
-    where.push('i.active = ?');
-    params.push(status === 'active' ? 1 : 0);
-  }
+  const { where, params } = itemFilter('product', args);
   if (args.categoryId !== undefined && args.categoryId !== null) {
     if (!Number.isSafeInteger(args.categoryId)) throw new UserError('Seleccionar una categoría de la lista.', { field: 'categoryId' });
     where.push('i.category_id = ?');
     params.push(args.categoryId);
-  }
-  if (search) {
-    where.push("(i.name_key LIKE ? ESCAPE '\\' OR i.code_key LIKE ? ESCAPE '\\')");
-    params.push(likePattern(search), likePattern(search));
   }
   const whereSql = where.join(' AND ');
   const total = db
@@ -202,7 +211,7 @@ export function listProducts(db, args = {}) {
     .get(...params);
   const info = pageInfo({ total, page: args.page, pageSize: args.pageSize });
   const rows = db
-    .prepare(`${PRODUCT_SQL} WHERE ${whereSql} ORDER BY i.active DESC, i.name_key, i.id LIMIT ? OFFSET ?`)
+    .prepare(`${PRODUCT_SQL} WHERE ${whereSql} ORDER BY ${ITEM_ORDER} LIMIT ? OFFSET ?`)
     .all(...params, info.pageSize, info.offset)
     .map(productFromRow);
   const units = activeSaleUnits(
@@ -231,7 +240,7 @@ export function getProduct(db, args = {}) {
 export function productOptions(db, args = {}) {
   const options = (table, keep, all = false) =>
     db
-      .prepare(`SELECT id, name, active FROM ${table} WHERE active = 1 OR id = ? OR ? ORDER BY ${LIST_ORDER}`)
+      .prepare(`SELECT id, name, active FROM ${table} WHERE active = 1 OR id = ? OR ? ORDER BY ${CATALOG_ORDER}`)
       .all(Number.isSafeInteger(keep) ? keep : null, all ? 1 : 0)
       .map((r) => ({ id: r.id, name: r.name, active: r.active === 1 }));
   return { categories: options('categories', args.categoryId, args.allCategories === true), units: options('units', args.unitId) };

@@ -1,4 +1,5 @@
 import { h } from '../ui/dom.js';
+import { STATUS_OPTIONS, textInput } from '../ui/list-filters.js';
 import { createSelect } from '../ui/select.js';
 import { openFormModal } from '../ui/form.js';
 import { pagination } from '../ui/pagination.js';
@@ -15,40 +16,31 @@ import { cleanText, codeProblem, ITEM_CODE_MAX, ITEM_NAME_MAX, moneyTextProblem,
 
 const LIST_KEY = 'servicios';
 const SEARCH_DELAY_MS = 250;
-const STATUS_OPTIONS = [
-  { value: 'active', label: 'Activos' },
-  { value: 'inactive', label: 'Desactivados' },
-  { value: 'all', label: 'Todos' },
-];
 // Los espacios de más no cuentan y se quitan al guardar: el campo deja escribir un poco más que el máximo.
 const TYPING_MARGIN = 10;
 const PRICE_EMPTY = 'Ingresar el precio sugerido.';
-
-function input(attrs) {
-  return h('input', { class: 'input', type: 'text', autocomplete: 'off', ...attrs });
-}
 
 function serviceDefs(service = null) {
   return [
     {
       name: 'code',
       label: 'Código',
-      input: input({ maxlength: ITEM_CODE_MAX + TYPING_MARGIN, spellcheck: 'false', value: service?.code ?? '' }),
+      input: textInput({ maxlength: ITEM_CODE_MAX + TYPING_MARGIN, spellcheck: 'false', value: service?.code ?? '' }),
       hint: 'Con este código se busca al cobrar. No se repite, tampoco con un producto.',
       check: codeProblem,
     },
     {
       name: 'name',
       label: 'Nombre',
-      input: input({ maxlength: ITEM_NAME_MAX + TYPING_MARGIN, value: service?.name ?? '' }),
+      input: textInput({ maxlength: ITEM_NAME_MAX + TYPING_MARGIN, value: service?.name ?? '' }),
       hint: 'Como aparece al cobrar, por ejemplo Consulta general o Baño y corte.',
       check: nameProblem,
     },
     {
       name: 'priceCents',
       label: 'Precio sugerido (L)',
-      input: input({ inputmode: 'decimal', maxlength: 18, value: service ? centsToPlain(service.priceCents) : '' }),
-      hint: 'En esta sucursal. Al cobrar se puede cambiar.',
+      input: textInput({ inputmode: 'decimal', maxlength: 18, value: service ? centsToPlain(service.priceCents) : '' }),
+      hint: 'En esta sucursal. Es el precio que aparecerá al cobrar; en la venta se podrá cambiar.',
       check: (v) => moneyTextProblem(v, { empty: PRICE_EMPTY, zero: ZERO_PRICE }),
     },
   ];
@@ -77,7 +69,7 @@ export function renderServices(main, { user }) {
   let token = 0;
   let timer = null;
   const title = h('h1', { tabindex: '-1' }, 'Servicios');
-  const search = input({
+  const search = textInput({
     maxlength: ITEM_NAME_MAX,
     value: state.search,
     'aria-label': 'Buscar por nombre o código',
@@ -96,7 +88,7 @@ export function renderServices(main, { user }) {
     listMemory.save(LIST_KEY, state);
   }
 
-  // showId: después de crear, la lista va a la página donde quedó el servicio nuevo.
+  // showId: después de crear o cambiar, la lista va a la página donde quedó el servicio, si los filtros lo dejan ver.
   async function reload(patch = {}, { showId = null } = {}) {
     clearTimeout(timer);
     save(patch);
@@ -117,14 +109,20 @@ export function renderServices(main, { user }) {
       if (mine !== token) return;
       if (!(error instanceof ApiError)) reportError(error);
       results.replaceChildren(errorState({ retry: () => reload() }));
+      restoreRowFocus(results, title);
     }
   }
-
-  const filtered = () => Boolean(state.search) || state.filters.status !== 'active';
 
   function clearFilters() {
     search.value = '';
     status.setValue('active');
+  }
+
+  // El botón Quitar filtros desaparece con la lista nueva: el foco va a la búsqueda y no se pierde en la página.
+  function clearFiltersAndFocus() {
+    clearFilters();
+    search.focus();
+    reload({ page: 1 });
   }
 
   function edit(service, button) {
@@ -134,7 +132,7 @@ export function renderServices(main, { user }) {
         if (!saved) return;
         toast('Servicio guardado.');
         keepRowFocus(button);
-        reload();
+        reload({}, { showId: saved.id });
       },
     });
   }
@@ -170,25 +168,7 @@ export function renderServices(main, { user }) {
 
   function draw(data) {
     if (data.total === 0) {
-      results.replaceChildren(
-        emptyState(
-          filtered()
-            ? {
-                message: 'Ningún servicio coincide con la búsqueda o el filtro. Probar con otra palabra.',
-                action: {
-                  label: 'Quitar filtros',
-                  onClick: () => {
-                    clearFilters();
-                    reload({ page: 1 });
-                  },
-                },
-              }
-            : {
-                message: manage ? 'Todavía no hay servicios. Crear el primero con Nuevo servicio.' : 'Todavía no hay servicios.',
-                action: manage ? { label: 'Nuevo servicio', onClick: newService } : null,
-              },
-        ),
-      );
+      results.replaceChildren(emptyState(emptyContent(data.anyService)));
       restoreRowFocus(results, title);
       return;
     }
@@ -207,7 +187,7 @@ export function renderServices(main, { user }) {
             h(
               'tr',
               {},
-              headers.map((t) => h('th', { scope: 'col', class: t === 'Precio sugerido' ? 'num' : null }, t)),
+              headers.map((t) => h('th', { scope: 'col', class: t === 'Precio sugerido' ? 'num head-wrap' : null }, t)),
             ),
           ),
           h(
@@ -217,7 +197,7 @@ export function renderServices(main, { user }) {
               h(
                 'tr',
                 {},
-                h('td', { class: 'nowrap' }, s.code),
+                h('td', { class: 'cell-code' }, s.code),
                 h('td', { class: 'cell-name' }, s.name),
                 h('td', { class: 'num' }, formatMoney(s.priceCents)),
                 h('td', {}, s.active ? 'Activo' : 'Desactivado'),
@@ -225,12 +205,16 @@ export function renderServices(main, { user }) {
                   ? h(
                       'td',
                       {},
-                      rowActions(s.id, [
-                        rowButton('Cambiar', s.name, (el) => edit(s, el)),
-                        s.active
-                          ? rowButton('Desactivar', s.name, (el) => toggle(s, el), { danger: true })
-                          : rowButton('Activar', s.name, (el) => toggle(s, el)),
-                      ]),
+                      rowActions(
+                        s.id,
+                        [
+                          rowButton('Cambiar', s.name, (el) => edit(s, el)),
+                          s.active
+                            ? rowButton('Desactivar', s.name, (el) => toggle(s, el), { danger: true })
+                            : rowButton('Activar', s.name, (el) => toggle(s, el)),
+                        ],
+                        { compact: true },
+                      ),
                     )
                   : null,
               ),
@@ -241,6 +225,28 @@ export function renderServices(main, { user }) {
       pagination({ total: data.total, page: data.page, pageSize: data.pageSize, onChange: (next) => reload(next) }),
     );
     restoreRowFocus(results, title);
+  }
+
+  // Con Activos y sin búsqueda, la lista vacía distingue si no hay ningún servicio o si todos están desactivados.
+  function emptyContent(anyService) {
+    const { search: text, filters } = state;
+    const create = manage ? { label: 'Nuevo servicio', onClick: newService } : null;
+    const clear = { label: 'Quitar filtros', onClick: clearFiltersAndFocus };
+    if (!anyService) {
+      return {
+        message: manage ? 'Todavía no hay servicios. Crear el primero con Nuevo servicio.' : 'Todavía no hay servicios.',
+        action: create,
+      };
+    }
+    if (text) {
+      const message =
+        filters.status === 'all'
+          ? 'Ningún servicio coincide con la búsqueda. Probar con otra palabra.'
+          : 'Ningún servicio coincide con la búsqueda. Probar con otra palabra o mostrar Todos.';
+      return { message, action: clear };
+    }
+    if (filters.status === 'inactive') return { message: 'No hay servicios desactivados.', action: clear };
+    return { message: 'No hay servicios activos. Para ver los desactivados, elegir Desactivados en Mostrar.', action: create };
   }
 
   search.addEventListener('input', () => {
