@@ -14,6 +14,7 @@ import { renderSetup } from './views/setup.js';
 import { renderUsers } from './views/users.js';
 import { renderAudit } from './views/audit.js';
 import { renderSettings } from './views/settings.js';
+import { renderCatalogs } from './views/catalogs.js';
 import { call, handleSessionClosed } from './api.js';
 import { can } from './shared/permissions.js';
 import { listMemory } from './shared/pagination.js';
@@ -25,6 +26,14 @@ import { installErrorHandlers, reportError, showError } from './errors.js';
 // group: sección del menú bajo la que va la entrada.
 const NAV = [
   { key: 'inicio', group: 'General', href: '#/inicio', icon: 'home', label: 'Inicio' },
+  {
+    key: 'catalogos',
+    group: 'Catálogo',
+    href: '#/categorias-y-unidades',
+    icon: 'tag',
+    label: 'Categorías y unidades',
+    permission: 'business.view',
+  },
   { key: 'usuarios', group: 'Administración', href: '#/usuarios', icon: 'users', label: 'Usuarios', permission: 'users.view' },
   { key: 'auditoria', group: 'Administración', href: '#/auditoria', icon: 'audit', label: 'Auditoría', permission: 'audit.view' },
   {
@@ -46,6 +55,13 @@ const ROUTES = [
     help: 'usuarios',
     permission: 'users.view',
     render: (main) => renderUsers(main, { user, onOwnDataChanged: refreshSession }),
+  },
+  {
+    pattern: /^#\/categorias-y-unidades$/,
+    nav: 'catalogos',
+    help: 'categorias-y-unidades',
+    permission: 'business.view',
+    render: (main) => renderCatalogs(main, { user }),
   },
   { pattern: /^#\/auditoria$/, nav: 'auditoria', help: 'auditoria', permission: 'audit.view', render: renderAudit },
   {

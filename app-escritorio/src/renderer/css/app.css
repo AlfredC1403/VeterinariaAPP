@@ -1349,3 +1349,28 @@ tbody tr:hover {
 .filters-labeled .select {
   width: 100%;
 }
+
+/* Categorías y unidades */
+
+/* Una tabla debajo de la otra: lado a lado, los botones de cada fila no caben. */
+.catalog-list .panel {
+  max-width: none;
+}
+.catalog-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+.catalog-add .field {
+  flex: 1 1 var(--catalog-col-min);
+}
+/* El botón se alinea con el campo, no con su etiqueta. */
+.catalog-add-action {
+  padding-top: var(--catalog-add-offset);
+}
+/* Un nombre sin espacios parte la línea en vez de ensanchar la tabla. */
+.cell-name {
+  min-width: var(--cell-wrap-min);
+  overflow-wrap: anywhere;
+}

@@ -2,6 +2,7 @@ import { getBranchSettings, getSettings, setTheme, updateBranchSettings } from '
 import { auditFilterOptions, listAudit } from './audit.js';
 import { toResponse } from './errors.js';
 import { runSetup, setupNeeded } from './auth/sessions.js';
+import { createCatalogEntry, listCatalog, renameCatalogEntry, setCatalogEntryActive } from './catalog.js';
 import { createUser, listUsers, resetPassword, setUserActive, updateUser } from './users.js';
 
 function text(value) {
@@ -12,6 +13,13 @@ function text(value) {
 // 'public' sin sesión, 'session' con sesión aunque falte cambiar la clave, o el nombre de un permiso.
 export function createApi({ db, version, logError, sessions, now = () => new Date() }) {
   const clock = { now };
+  // Categorías y unidades: todos las consultan; el cajero y el administrador las cambian (RD-32).
+  const catalogHandlers = (kind, plural) => ({
+    [`${plural}.list`]: { access: 'business.view', run: (args) => listCatalog(db, kind, args) },
+    [`${plural}.create`]: { access: 'products.manage', run: (args, user) => createCatalogEntry(db, kind, user, args, clock) },
+    [`${plural}.rename`]: { access: 'products.manage', run: (args, user) => renameCatalogEntry(db, kind, user, args, clock) },
+    [`${plural}.setActive`]: { access: 'products.manage', run: (args, user) => setCatalogEntryActive(db, kind, user, args, clock) },
+  });
   const handlers = {
     'app.info': { access: 'public', run: () => ({ version }) },
     'settings.get': { access: 'public', run: () => getSettings(db) },
@@ -45,6 +53,8 @@ export function createApi({ db, version, logError, sessions, now = () => new Dat
       access: 'users.manage',
       run: (args, user, recheck) => resetPassword(db, user, args, { ...clock, recheck }),
     },
+    ...catalogHandlers('category', 'categories'),
+    ...catalogHandlers('unit', 'units'),
   };
 
   return {

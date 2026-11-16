@@ -100,3 +100,22 @@ test('un nombre que termina en punto no deja dos puntos seguidos', () => {
   assert.equal(detail, 'Afectado: Luis Jr. Nombre: de Luis a Luis Jr. Puesto: de Cajero a Administrador');
   assert.doesNotMatch(detail, /\.\./);
 });
+
+test('en categorías y unidades dice cuál fue, aunque la persona tenga el mismo número', () => {
+  assert.equal(
+    auditDetail(
+      row({
+        action: 'category_updated',
+        entity: 'category',
+        targetName: 'Medicinas',
+        before: { name: 'Medicina' },
+        after: { name: 'Medicinas' },
+      }),
+    ),
+    'Categoría: Medicinas. Nombre: de Medicina a Medicinas',
+  );
+  assert.equal(
+    auditDetail(row({ action: 'unit_created', entity: 'unit', userId: 1, targetName: 'libra', after: { name: 'libra', active: true } })),
+    'Unidad: libra. Nombre: libra. Activo: sí',
+  );
+});

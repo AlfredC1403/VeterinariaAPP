@@ -17,6 +17,14 @@ export const AUDIT_ACTIONS = {
   user_activated: 'Usuario activado',
   password_reset: 'Clave restablecida',
   settings_updated: 'Configuración de la sucursal cambiada',
+  category_created: 'Categoría creada',
+  category_updated: 'Categoría cambiada',
+  category_deactivated: 'Categoría desactivada',
+  category_activated: 'Categoría activada',
+  unit_created: 'Unidad creada',
+  unit_updated: 'Unidad cambiada',
+  unit_deactivated: 'Unidad desactivada',
+  unit_activated: 'Unidad activada',
 };
 
 // Lo escrito como usuario que no cumple el formato puede ser una clave: no se guarda en ninguna tabla.
@@ -52,7 +60,9 @@ export function recordAudit(
 const AUDIT_LIST_SQL = `
   FROM audit_log a
   LEFT JOIN users u ON u.id = a.user_id
-  LEFT JOIN users target ON a.entity = 'user' AND target.id = CAST(a.entity_id AS INTEGER)`;
+  LEFT JOIN users target ON a.entity = 'user' AND target.id = CAST(a.entity_id AS INTEGER)
+  LEFT JOIN categories category ON a.entity = 'category' AND category.id = CAST(a.entity_id AS INTEGER)
+  LEFT JOIN units unit ON a.entity = 'unit' AND unit.id = CAST(a.entity_id AS INTEGER)`;
 
 function parseJson(text) {
   if (text === null) return null;
@@ -98,7 +108,8 @@ export function listAudit(db, args = {}) {
   const info = pageInfo({ total, page: args.page, pageSize: args.pageSize });
   const rows = db
     .prepare(
-      `SELECT a.*, u.full_name AS user_full_name, target.id AS target_id, target.full_name AS target_full_name
+      `SELECT a.*, u.full_name AS user_full_name, target.id AS target_id,
+         coalesce(target.full_name, category.name, unit.name) AS target_full_name
        ${AUDIT_LIST_SQL} WHERE ${whereSql} ORDER BY a.occurred_at DESC, a.id DESC LIMIT ? OFFSET ?`,
     )
     .all(...params, info.pageSize, info.offset);
@@ -114,6 +125,7 @@ export function listAudit(db, args = {}) {
       typedUsername: r.user_id === null ? typed(r.username) : null,
       action: r.action,
       actionLabel: AUDIT_ACTIONS[r.action],
+      entity: r.entity,
       targetId: r.target_id,
       targetName: r.target_full_name,
       before: parseJson(r.before_value),

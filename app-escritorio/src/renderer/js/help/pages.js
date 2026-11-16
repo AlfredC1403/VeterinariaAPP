@@ -40,7 +40,7 @@ export const HELP_PAGES = [
       'Es la primera pantalla al abrir la aplicación. Por ahora solo dice que la base está lista; el resumen del día llega con el inventario.',
     capture: 'Pantalla de Inicio con el menú de la izquierda y el encabezado',
     steps: [
-      'Usar el menú de la izquierda para ir a cada sección. Las secciones van agrupadas: General para el trabajo del día y Administración para usuarios, auditoría y configuración. La sección abierta queda marcada en rojo con una raya a la izquierda.',
+      'Usar el menú de la izquierda para ir a cada sección. Las secciones van agrupadas: General para el trabajo del día, Catálogo para lo que se vende y Administración para usuarios, auditoría y configuración. La sección abierta queda marcada en rojo con una raya a la izquierda.',
       'El nombre de la sucursal está en la franja de arriba, junto al menú, dentro de un recuadro con el ícono de una tienda. Si el nombre es largo, ocupa dos líneas.',
       'Hacer clic en Modo oscuro, el botón de la luna arriba a la derecha, para cambiar a colores oscuros. El botón queda marcado mientras el modo oscuro está activo. Otro clic vuelve a los colores claros. La computadora recuerda la elección al cerrar y volver a abrir.',
       'Hasta que se elige un modo, la aplicación usa el claro o el oscuro según cómo esté Windows.',
@@ -55,6 +55,34 @@ export const HELP_PAGES = [
       '"La pantalla se cerró varias veces seguidas." Aparece en una ventana y el programa se cierra, sin perder lo guardado. Volver a abrirlo; si sigue igual, avisar al administrador.',
       '"La copia de la base que se hace antes de actualizar salió dañada, así que no se actualizó nada." Aparece al abrir el programa después de instalar una versión nueva, y el programa se cierra. No volver a abrirlo para vender y avisar al administrador, que revisa la base antes de seguir.',
       '"No se pudo guardar la copia de la base que se hace antes de actualizar, así que no se cambió nada." Aparece al abrir el programa después de instalar una versión nueva, y el programa se cierra. Liberar espacio en el disco, por ejemplo vaciando la papelera, y volver a abrir el programa. Si sale el mismo aviso, avisar al administrador.',
+    ],
+  },
+  {
+    key: 'categorias-y-unidades',
+    title: 'Categorías y unidades',
+    purpose:
+      'Las listas que se eligen al crear un producto: la categoría que lo agrupa (Medicinas, Alimento) y la unidad en que se cuenta su existencia (libra, pastilla, frasco). El cajero y el administrador las agregan, les cambian el nombre y las desactivan. Nada se borra.',
+    capture: 'Pantalla de Categorías y unidades con las dos listas',
+    steps: [
+      'Hacer clic en Categorías y unidades, en el grupo Catálogo del menú de la izquierda. Arriba está la lista de categorías y debajo la de unidades. Las activas van primero, por nombre.',
+      'Para agregar una categoría, escribir el nombre en Nueva categoría y presionar Enter o hacer clic en Agregar categoría. Para una unidad, lo mismo en Nueva unidad. La lista pasa a la página donde quedó la nueva.',
+      'Las unidades se escriben en singular, por ejemplo libra, pastilla o frasco de 100 ml, y se guardan en minúscula. Así la aplicación muestra "1 libra" o "2.5 libras".',
+      'Para corregir un nombre, hacer clic en Cambiar nombre, en su fila, escribir el nombre nuevo y hacer clic en Guardar. Los productos que la tienen muestran el nombre nuevo.',
+      'Para que una categoría o una unidad ya no se elija en productos nuevos, hacer clic en Desactivar, en su fila, y confirmar. Los productos que ya la tienen la conservan. Para volver a usarla, hacer clic en Activar.',
+      'No se repiten nombres: "Galón" y "galon" cuentan como la misma unidad, porque no se distinguen mayúsculas ni tildes. La ñ sí cuenta como otra letra: "año" y "ano" son nombres distintos.',
+      'Cada cambio queda en la auditoría con quién lo hizo y cuándo.',
+    ],
+    fields: ['Nueva categoría, Nueva unidad y Nombre: hasta 60 caracteres.'],
+    messages: [
+      '"Ingresar el nombre de la categoría." o "Ingresar el nombre de la unidad." Falta escribir el nombre.',
+      '"El nombre admite hasta 60 caracteres." Acortar el nombre.',
+      '"Ya existe una categoría con ese nombre. Elegirla en la lista al crear el producto." o lo mismo para una unidad. No hace falta agregarla otra vez.',
+      '"Ya existe una categoría desactivada con ese nombre. Activarla en la lista de categorías." o lo mismo para una unidad. Buscarla en la lista y hacer clic en Activar.',
+      '"Ya existe otra categoría con ese nombre. Escribir un nombre distinto." o lo mismo para una unidad. Aparece al cambiar el nombre.',
+      '"No se encontró la categoría. Volver a cargar la lista." o lo mismo para una unidad. La lista estaba desactualizada. Ir a Inicio y volver a Categorías y unidades.',
+      '"Este usuario no tiene permiso para esta acción." Solo el cajero y el administrador cambian estas listas. Si hace falta un cambio, avisar al administrador.',
+      '"Todavía no hay categorías." o "Todavía no hay unidades." Agregar la primera con el campo de arriba.',
+      '"Categoría agregada.", "Unidad agregada.", "Nombre cambiado.", "Categoría desactivada.", "Unidad desactivada.", "Categoría activada." y "Unidad activada." confirman que el cambio quedó guardado.',
     ],
   },
   {
@@ -103,7 +131,7 @@ export const HELP_PAGES = [
     key: 'auditoria',
     title: 'Auditoría',
     purpose:
-      'Registro de quién hizo cada acción y cuándo: inicios y cierres de sesión, intentos fallidos, cambios de clave, cambios de usuarios y de la configuración de la sucursal. Los registros no se pueden cambiar ni borrar. La ve el administrador.',
+      'Registro de quién hizo cada acción y cuándo: inicios y cierres de sesión, intentos fallidos, cambios de clave, cambios de usuarios, de la configuración de la sucursal y de las categorías y unidades. Los registros no se pueden cambiar ni borrar. La ve el administrador.',
     capture: 'Pantalla de Auditoría con los filtros arriba y la lista de registros',
     steps: [
       'Hacer clic en Auditoría, en el menú de la izquierda. La lista empieza por lo más reciente.',
