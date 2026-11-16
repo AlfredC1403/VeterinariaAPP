@@ -1374,3 +1374,29 @@ tbody tr:hover {
   min-width: var(--cell-wrap-min);
   overflow-wrap: anywhere;
 }
+
+/* Productos */
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+.back-link {
+  display: inline-block;
+  margin-bottom: var(--space-3);
+}
+.panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.wide-panels .panel {
+  max-width: none;
+}
+.wide-panels .panel + .panel {
+  margin-top: var(--space-4);
+}

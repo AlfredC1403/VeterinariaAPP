@@ -7,6 +7,7 @@ import { toast } from '../ui/toast.js';
 import { ApiError, call } from '../api.js';
 import { reportError, showError } from '../errors.js';
 import { listMemory } from '../shared/pagination.js';
+import { formatCount } from '../shared/format.js';
 import { can } from '../shared/permissions.js';
 import { CATALOG_NAME_MAX, CATALOGS, catalogNameProblem, cleanCatalogName } from '../shared/catalog.js';
 
@@ -175,7 +176,7 @@ function catalogPanel(config, { manage }) {
       restoreRowFocus(results, heading);
       return;
     }
-    const headers = ['Nombre', 'Estado', manage ? 'Acciones' : null].filter(Boolean);
+    const headers = ['Nombre', 'Productos', 'Estado', manage ? 'Acciones' : null].filter(Boolean);
     results.replaceChildren(
       h(
         'div',
@@ -201,6 +202,7 @@ function catalogPanel(config, { manage }) {
                 'tr',
                 {},
                 h('td', { class: 'cell-name' }, entry.name),
+                h('td', { class: 'num' }, formatCount(entry.products)),
                 h('td', {}, entry.active ? 'Activa' : 'Desactivada'),
                 manage ? h('td', {}, actions(entry)) : null,
               ),

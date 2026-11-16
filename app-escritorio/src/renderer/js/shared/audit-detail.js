@@ -5,8 +5,18 @@ const yesNo = (v) => (v ? 'sí' : 'no');
 
 // Nombre y forma de mostrar cada dato que guarda la auditoría en valor anterior y nuevo.
 const FIELDS = {
+  // Siempre se nombra la unidad de venta, aunque no haya cambiado: dice a cuál se refiere el resto.
+  saleUnitName: { label: 'Unidad de venta', always: true },
   fullName: { label: 'Nombre' },
   name: { label: 'Nombre' },
+  code: { label: 'Código' },
+  categoryName: { label: 'Categoría' },
+  unitName: { label: 'Unidad' },
+  allowsFraction: { label: 'Se vende con fracción', show: yesNo },
+  tracksExpiry: { label: 'Lleva vencimiento', show: yesNo },
+  costCents: { label: 'Costo', show: formatMoney },
+  factorMilli: { label: 'Equivale a', show: formatQuantity },
+  priceCents: { label: 'Precio', show: formatMoney },
   username: { label: 'Usuario' },
   role: { label: 'Puesto', show: (v) => ROLE_LABELS[v] ?? v },
   active: { label: 'Activo', show: yesNo },
@@ -20,7 +30,7 @@ const FIELDS = {
   ticketWidthMm: { label: 'Ancho del ticket', show: formatMillimeters },
 };
 
-const TARGET_LABELS = { category: 'Categoría', unit: 'Unidad' };
+const TARGET_LABELS = { category: 'Categoría', unit: 'Unidad', product: 'Producto', service: 'Servicio' };
 
 // empty: cómo se lee un valor vacío; los valores de la configuración dicen lo mismo que su pantalla.
 function show(key, value) {
@@ -43,7 +53,9 @@ export function auditDetail(row) {
     const has = Object.hasOwn(after, key);
     if (had && has && before[key] !== after[key])
       parts.push(`${FIELDS[key].label}: de ${show(key, before[key])} a ${show(key, after[key])}`);
-    else if (!had && has && row.action.endsWith('_created')) parts.push(`${FIELDS[key].label}: ${show(key, after[key])}`);
+    else if (has && (FIELDS[key].always || (!had && row.action.endsWith('_created')))) {
+      parts.push(`${FIELDS[key].label}: ${show(key, after[key])}`);
+    }
   }
   // Un nombre que ya termina en punto no lleva otro.
   return parts.reduce((text, part) => (text ? `${text}${text.endsWith('.') ? ' ' : '. '}${part}` : part), '');
