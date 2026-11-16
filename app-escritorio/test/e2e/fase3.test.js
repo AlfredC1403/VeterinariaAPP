@@ -43,22 +43,38 @@ test('Fase 3: crear, cambiar y desactivar categorías, unidades, productos y ser
       await categories.getByLabel('Nueva categoría').press('Enter');
       await categories.locator('tbody tr', { hasText: name }).waitFor();
     }
-    await units.getByLabel('Nueva unidad').fill('lb');
-    await units.getByLabel('Nueva unidad').press('Enter');
-    await units.locator('tbody td', { hasText: /^lb$/ }).waitFor();
-    await units.getByRole('button', { name: 'Cambiar nombre: lb' }).click();
-    const rename = page.getByRole('dialog', { name: 'Cambiar nombre' });
-    await rename.getByLabel('Nombre').fill('libra');
-    await rename.getByLabel('Nombre').press('Enter');
-    await page.locator('.toast', { hasText: 'Nombre cambiado.' }).waitFor();
-    await categories.getByRole('button', { name: 'Desactivar: Juguetes' }).click();
-    await page.getByRole('dialog', { name: 'Desactivar categoría' }).getByRole('button', { name: 'Desactivar' }).click();
-    await page.locator('.toast', { hasText: 'Categoría desactivada.' }).waitFor();
+    for (const name of ['lb', 'caja']) {
+      await units.getByLabel('Nueva unidad').fill(name);
+      await units.getByLabel('Nueva unidad').press('Enter');
+      await units.locator('tbody td', { hasText: new RegExp(`^${name}$`) }).waitFor();
+    }
+    for (const [list, from, to] of [
+      [units, 'lb', 'libra'],
+      [categories, 'Alimento', 'Alimentos'],
+    ]) {
+      await list.getByRole('button', { name: `Cambiar nombre: ${from}` }).click();
+      const rename = page.getByRole('dialog', { name: 'Cambiar nombre' });
+      await rename.getByLabel('Nombre').fill(to);
+      await rename.getByLabel('Nombre').press('Enter');
+      await page.locator('.toast', { hasText: 'Nombre cambiado.' }).last().waitFor();
+      await list.locator('tbody td', { hasText: new RegExp(`^${to}$`) }).waitFor();
+    }
+    for (const [list, name, noun] of [
+      [categories, 'Juguetes', 'Categoría'],
+      [units, 'caja', 'Unidad'],
+    ]) {
+      await list.getByRole('button', { name: `Desactivar: ${name}` }).click();
+      await page
+        .getByRole('dialog', { name: `Desactivar ${noun.toLowerCase()}` })
+        .getByRole('button', { name: 'Desactivar' })
+        .click();
+      await page.locator('.toast', { hasText: `${noun} desactivada.` }).waitFor();
+    }
 
     const options = await api(page, 'products.options', {});
     assert.deepEqual(
       options.categories.map((c) => c.name),
-      ['Alimento'],
+      ['Alimentos'],
     );
     assert.deepEqual(
       options.units.map((u) => u.name),
@@ -72,8 +88,22 @@ test('Fase 3: crear, cambiar y desactivar categorías, unidades, productos y ser
       ],
     );
     assert.deepEqual(
+      (await auditOf(page, 'category', 'Alimentos')).map((r) => [r.action, r.before, r.after]),
+      [
+        ['category_created', null, { name: 'Alimento', active: true }],
+        ['category_updated', { name: 'Alimento', active: true }, { name: 'Alimentos', active: true }],
+      ],
+    );
+    assert.deepEqual(
       (await auditOf(page, 'category', 'Juguetes')).map((r) => r.action),
       ['category_created', 'category_deactivated'],
+    );
+    assert.deepEqual(
+      (await auditOf(page, 'unit', 'caja')).map((r) => [r.action, r.before, r.after]),
+      [
+        ['unit_created', null, { name: 'caja', active: true }],
+        ['unit_deactivated', { name: 'caja', active: true }, { name: 'caja', active: false }],
+      ],
     );
 
     // Producto con saco: el costo y los precios llevan decimales, y cada cambio queda con el valor anterior y el nuevo.
@@ -108,10 +138,6 @@ test('Fase 3: crear, cambiar y desactivar categorías, unidades, productos y ser
     assert.equal((await api(page, 'services.list', { search: 'srv-001', status: 'inactive' })).total, 1);
 
     // La cantidad mínima no es de cada producto: es una sola para la sucursal, en Configuración, y también se audita.
-    assert.equal(
-      Object.keys(product).some((key) => /min/i.test(key)),
-      false,
-    );
     const settings = await api(page, 'settings.branch', {});
     await api(page, 'settings.update', { ...settings, minQuantityMilli: 5500 });
 
@@ -161,7 +187,7 @@ test('Fase 3: crear, cambiar y desactivar categorías, unidades, productos y ser
         after: {
           code: 'ALI-001',
           name: 'Concentrado para cerdo',
-          categoryName: 'Alimento',
+          categoryName: 'Alimentos',
           unitName: 'libra',
           allowsFraction: true,
           tracksExpiry: false,
@@ -213,6 +239,17 @@ test('Fase 3: crear, cambiar y desactivar categorías, unidades, productos y ser
     await app.close();
   }
   assert.deepEqual(errorLog(dataDir), []);
+  // Los productos no tienen una columna de mínimo propia.
+  const db = new Database(path.join(dataDir, 'veterinaria.db'), { readonly: true });
+  try {
+    const columns = db.prepare('PRAGMA table_info(items)').all();
+    assert.deepEqual(
+      columns.filter((c) => /min/i.test(c.name)),
+      [],
+    );
+  } finally {
+    db.close();
+  }
 });
 
 const NAMES = ['Concentrado', 'Vacuna', 'Champú', 'Collar', 'Desparasitante'];
@@ -257,8 +294,6 @@ test('Fase 3: con 500 productos, la búsqueda por nombre y por código responde 
   seedCatalog(dataDir, 500);
   const { app, page } = await launchApp(dataDir);
   try {
-    // La primera llamada prepara las consultas; se mide desde la segunda, como la usaría la pantalla.
-    await api(page, 'products.list', { search: 'calentar' });
     const searches = [
       ['nombre', 'vacuna', 100],
       ['nombre sin tilde', 'champu', 100],
