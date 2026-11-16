@@ -255,14 +255,10 @@ export function renderUsers(main, { user: current, onOwnDataChanged }) {
   }
 
   async function toggleActive(user, active, button) {
-    // Un doble clic no manda dos pedidos ni muestra dos avisos (RD-30).
+    // Un doble clic manda un solo pedido (RD-30): tras guardar, el botón sigue inactivo hasta redibujar la lista.
     if (button.getAttribute('aria-disabled')) return;
     button.setAttribute('aria-disabled', 'true');
-    try {
-      await setActive(user, active);
-    } finally {
-      button.removeAttribute('aria-disabled');
-    }
+    if (!(await setActive(user, active))) button.removeAttribute('aria-disabled');
   }
 
   async function setActive(user, active) {
@@ -273,15 +269,17 @@ export function renderUsers(main, { user: current, onOwnDataChanged }) {
         confirmLabel: 'Desactivar',
         danger: true,
       });
-      if (!ok) return;
+      if (!ok) return false;
     }
     try {
       await call('users.setActive', { id: user.id, active });
-      toast(active ? 'Usuario activado.' : 'Usuario desactivado.');
-      reload();
     } catch (error) {
       showError(error);
+      return false;
     }
+    toast(active ? 'Usuario activado.' : 'Usuario desactivado.');
+    reload();
+    return true;
   }
 
   search.addEventListener('input', () => {
