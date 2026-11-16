@@ -22,6 +22,27 @@ Ningún archivo fuera de los `tokens.css` lleva un color escrito directo (RD-15)
 
 `src/designs/<id>/frame.css` usa las clases del marco de los bocetos (`nav-group`, `nav-badge`, `bell`, `collapse-button`, `new-sale`, `user-card`, `brand-text`) y va encima de `src/styles/frame.css`. Esas clases las crea `renderShell` en `src/main.js`.
 
+## Diseño elegido
+
+El cliente eligió Terracota con los colores del diseño Actual (decisión 14 de [`../06_plan_fases.md`](../06_plan_fases.md)). La app de escritorio ya lo tiene desde la versión 0.2.1: su `app-escritorio/src/renderer/css/tokens.css` es la referencia, no los archivos de este directorio.
+
+| Qué                                                  | De dónde sale                                                                       |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Colores, en claro y en oscuro                        | Actual: la web temporal, `src/styles/tokens.css` y `src/designs/current/tokens.css` |
+| Letras, tamaños, radios, sombras y medidas del marco | Terracota: `src/designs/terracotta/fonts.css` y `src/designs/terracotta/tokens.css` |
+| Menú, encabezado, títulos, tablas, botones y modales | Terracota: `src/designs/terracotta/frame.css`, con los colores de Actual            |
+| Recuadro Vendido hoy de Inicio                       | Actual: `.stat-tile.is-hero` de `src/styles/home.css` y los tokens `--stat-hero-*`  |
+| Fondo                                                | Terracota: liso, sin las huellas del diseño Actual                                  |
+
+Al portar una pantalla de `src/screens/` a la app:
+
+1. Copia sus estilos de `src/styles/screens.css` o `src/styles/home.css`, y encima las reglas de esa pantalla que tenga `src/designs/terracotta/frame.css`.
+2. No copies los valores de color de `src/designs/terracotta/tokens.css`: los colores ya están en el `tokens.css` de la app.
+3. En Inicio, los recuadros del día van blancos con borde, como en Terracota, salvo Vendido hoy. Copia la regla `.dash-top .stat-tile` de `src/designs/terracotta/frame.css` como `.dash-top .stat-tile:not(.is-hero)`, y no copies `.dash-top .stat-tile.is-hero` ni `.stat-tile.is-hero .tile-icon`: Vendido hoy queda rojo en degradado, con el aro al fondo, como en `src/styles/home.css`.
+4. Revisa la pantalla en claro y en oscuro a 1024 y 1440 px de ancho y mide el contraste de los textos (4.5:1 o más).
+
+La prueba `app-escritorio/test/e2e/diseno.test.js` comprueba el marco y que los tokens del recuadro Vendido hoy siguen siendo los del diseño Actual.
+
 ## Pasar el diseño elegido a la web temporal
 
 El diseño Actual es el de la web temporal: en claro no hay que cambiar nada. Para Terracota (`terracotta`) o Verde (`green`), elige uno de los dos caminos.

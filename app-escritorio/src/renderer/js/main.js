@@ -17,15 +17,24 @@ import { renderSettings } from './views/settings.js';
 import { call, handleSessionClosed } from './api.js';
 import { can } from './shared/permissions.js';
 import { listMemory } from './shared/pagination.js';
+import { groupNav } from './shared/nav.js';
 import { SESSION_EXPIRED } from './shared/messages.js';
 import { installErrorHandlers, reportError, showError } from './errors.js';
 
 // permission: la entrada del menú y la pantalla solo existen para quien la tiene (la capa de datos lo vuelve a revisar).
+// group: sección del menú bajo la que va la entrada.
 const NAV = [
-  { key: 'inicio', href: '#/inicio', icon: 'home', label: 'Inicio' },
-  { key: 'usuarios', href: '#/usuarios', icon: 'users', label: 'Usuarios', permission: 'users.view' },
-  { key: 'auditoria', href: '#/auditoria', icon: 'audit', label: 'Auditoría', permission: 'audit.view' },
-  { key: 'configuracion', href: '#/configuracion', icon: 'settings', label: 'Configuración', permission: 'settings.manage' },
+  { key: 'inicio', group: 'General', href: '#/inicio', icon: 'home', label: 'Inicio' },
+  { key: 'usuarios', group: 'Administración', href: '#/usuarios', icon: 'users', label: 'Usuarios', permission: 'users.view' },
+  { key: 'auditoria', group: 'Administración', href: '#/auditoria', icon: 'audit', label: 'Auditoría', permission: 'audit.view' },
+  {
+    key: 'configuracion',
+    group: 'Administración',
+    href: '#/configuracion',
+    icon: 'settings',
+    label: 'Configuración',
+    permission: 'settings.manage',
+  },
 ];
 const FOOT_NAV = [{ key: 'ayuda', href: '#/ayuda', icon: 'help', label: 'Ayuda' }];
 // help: página de ayuda que abre el botón Ayuda (o F1) desde esa pantalla.
@@ -177,6 +186,7 @@ const branchLabel = (branchName) =>
   h(
     'div',
     { class: 'topbar-branch' },
+    h('span', { class: 'topbar-label', 'aria-hidden': 'true' }, icon('branch')),
     h('span', { class: 'visually-hidden' }, 'Sucursal:'),
     h('span', { class: 'branch-name' }, branchName),
   );
@@ -203,9 +213,28 @@ function renderShell() {
   const sidebar = h(
     'div',
     { class: 'sidebar' },
-    h('div', { class: 'sidebar-brand' }, h('a', { href: '#/inicio', class: 'brand-link' }, brandMark())),
-    h('nav', { class: 'nav', 'aria-label': 'Secciones' }, NAV.filter(allowed).map(navLink)),
-    h('nav', { class: 'nav nav-foot', 'aria-label': 'Ayuda' }, FOOT_NAV.map(navLink)),
+    h(
+      'div',
+      { class: 'sidebar-brand' },
+      h(
+        'a',
+        { href: '#/inicio', class: 'brand-link' },
+        brandMark(),
+        // El alt del logo ya dice el nombre: el lector de pantalla no lo repite.
+        h(
+          'span',
+          { class: 'brand-text' },
+          h('span', { class: 'brand-title', 'aria-hidden': 'true' }, 'Veterinaria Castro'),
+          h('span', { class: 'brand-sub' }, 'Clínica & Farmacia'),
+        ),
+      ),
+    ),
+    h(
+      'nav',
+      { class: 'nav', 'aria-label': 'Secciones' },
+      groupNav(NAV.filter(allowed)).flatMap((group) => [h('p', { class: 'nav-group' }, group.name), ...group.items.map(navLink)]),
+    ),
+    h('div', { class: 'sidebar-foot' }, h('nav', { class: 'nav', 'aria-label': 'Ayuda' }, FOOT_NAV.map(navLink))),
   );
   const userMenu = createMenu({
     label: user.fullName,
@@ -223,14 +252,22 @@ function renderShell() {
       'div',
       { class: 'topbar-tools' },
       withTooltip(
-        h('button', { type: 'button', class: 'btn', onclick: openScreenHelp }, icon('help'), 'Ayuda'),
+        h('button', { type: 'button', class: 'btn icon-only', 'aria-label': 'Ayuda', onclick: openScreenHelp }, icon('help')),
         'Ayuda de esta pantalla (F1)',
       ),
-      h(
-        'button',
-        { type: 'button', class: 'btn theme-toggle', 'aria-pressed': String(effectiveTheme() === 'dark'), onclick: toggleTheme },
-        icon('moon'),
-        'Modo oscuro',
+      withTooltip(
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'btn icon-only theme-toggle',
+            'aria-label': 'Modo oscuro',
+            'aria-pressed': String(effectiveTheme() === 'dark'),
+            onclick: toggleTheme,
+          },
+          icon('moon'),
+        ),
+        'Cambiar entre colores claros y oscuros',
       ),
       h('div', { class: 'topbar-user' }, h('span', { class: 'visually-hidden' }, 'Usuario:'), userMenu.el),
     ),

@@ -1,6 +1,6 @@
 # Plan de desarrollo por fases: sistema de ventas e inventario
 
-Versión 4 · 2026-11-15 · Incluye las respuestas de Moises a las decisiones de las versiones 1 y 2, y la migración desde la web temporal movida al final (decisión 13).
+Versión 5 · 2026-11-16 · Incluye las respuestas de Moises a las decisiones de las versiones 1 y 2, la migración desde la web temporal movida al final (decisión 13) y el diseño que eligió el cliente (decisión 14).
 
 Este plan cubre lo que promete la propuesta final al cliente ([`propuesta/Propuesta_Sistema_Ventas_Inventario_final.pdf`](propuesta/Propuesta_Sistema_Ventas_Inventario_final.pdf), noviembre de 2026), con las respuestas del cuestionario ([`respuestas_cuestionario.md`](respuestas_cuestionario.md)), las reglas de desarrollo ([`05_reglas_desarrollo.md`](05_reglas_desarrollo.md), citadas como RD-xx) y lo que decidió Moises (sección 9).
 
@@ -239,7 +239,7 @@ Ayudas: ninguna todavía. Se define la estructura del manual: una página por pa
 Incluye:
 - Proyecto Electron en `app-escritorio/`, lint y formato (RD-39), CI en Linux para unitarias e integración y en Windows para punta a punta.
 - Base SQLite (WAL, `synchronous=FULL`) en la carpeta de datos, separada de la carpeta del programa, con migraciones versionadas.
-- Todo local: fuentes del diseño elegido, logo, iconos e imágenes empaquetados. Mientras el cliente no elija diseño, la app usa el diseño Actual (Nunito). Política de seguridad del contenido que impide cargar cualquier recurso de internet.
+- Todo local: fuentes del diseño elegido, logo, iconos e imágenes empaquetados. La app empezó con el diseño Actual (Nunito) y en la versión 0.2.1 pasó al que eligió el cliente (decisión 14), con Inter y Plus Jakarta Sans. Política de seguridad del contenido que impide cargar cualquier recurso de internet.
 - Tokens de diseño en un solo archivo (RD-15), tomados del diseño elegido de los bocetos (`docs/bocetos/src/styles/tokens.css` y `docs/bocetos/src/designs/<id>/`, pasos en [`bocetos/aplicar-diseno.md`](bocetos/aplicar-diseno.md)), que reemplaza el estilo de la web temporal a pedido de Moises: tipografía, colores claros y oscuros, y medidas.
 - Librería de componentes propios con uso por teclado (RD-20, RD-21): select, combobox, menú, selector de fecha, checkbox, radio, interruptor, tooltip, aviso breve, modal en tres tamaños con sus reglas de cierre (RD-16, RD-17), paginación 10/25/50 con encabezado fijo (RD-18, RD-19), barras de desplazamiento con los colores de la app. Se portan de `inventario-temporal/public/js/ui/` donde ya existen.
 - Estados de pantalla: cargando, vacío con acción, error con qué hacer (RD-23). El estado "sin conexión" no aplica: la app no depende de internet.
@@ -535,6 +535,7 @@ El modo pruebas no se ve en pantallas ni en el manual; solo lo ve el superadmin.
 | 11 | Firma del instalador | Sin certificado por ahora. Se acepta el aviso de Windows SmartScreen ("Más información" y "Ejecutar de todas formas"); la guía técnica de instalación lo explica paso a paso. |
 | 12 | Reportes del cajero | El cajero ve los 11 reportes de su sucursal, con costo, ganancia y movimientos, igual que el administrador. Lo que solo hace el administrador: usuarios, configuración y reabrir cierres. (2026-11-12) |
 | 13 | Migración desde la web temporal | Se hace al final, con la app ya terminada, en la Fase 15. La Fase 3 queda solo con productos y servicios. (2026-11-15) |
+| 14 | Diseño de la app | El cliente eligió el diseño Terracota de los bocetos (marco, letras Inter y Plus Jakarta Sans, radios y medidas) con los colores del diseño Actual, en modo claro y en modo oscuro. Del diseño Actual solo se conserva, además de los colores, el recuadro Vendido hoy de Inicio: rojo de la marca en degradado de arriba abajo, con el aro decorativo al fondo y el texto claro. Se aplicó en la app en la versión 0.2.1; los pasos para portar las pantallas siguientes están en [`bocetos/aplicar-diseno.md`](bocetos/aplicar-diseno.md), sección Diseño elegido. (2026-11-16) |
 
 ### Abiertas
 

@@ -31,7 +31,7 @@ body {
   font-size: var(--font-size-md);
   line-height: var(--line-height);
   color: var(--color-ink);
-  background: var(--color-paper) var(--pattern-paw);
+  background: var(--color-paper);
 }
 
 h1,
@@ -100,8 +100,9 @@ h3 {
   letter-spacing: var(--letter-spacing-tight);
 }
 
-/* Marco: menú lateral rojo con el logo en su placa clara, encabezado blanco y contenido sobre crema con huellas. La
-   ventana nunca baja de 1024 px de ancho, así que el menú siempre está a la vista. */
+/* Marco del diseño Terracota: menú blanco con secciones, encabezado blanco con la sucursal en una cápsula y tarjetas
+   blancas con borde fino. El rojo de la marca queda para la pantalla actual y la acción principal. La ventana nunca baja
+   de 1024 px de ancho, así que el menú siempre está a la vista. */
 
 .skip-link {
   position: absolute;
@@ -145,63 +146,125 @@ h3 {
   display: flex;
   flex-direction: column;
   overflow-y: auto;
-  background: var(--color-brand);
-  color: var(--color-on-brand);
-  scrollbar-color: var(--color-on-brand-muted) var(--color-brand);
-}
-.sidebar :focus-visible {
-  outline-color: var(--color-focus-on-brand);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  border-right: var(--border-width) solid var(--color-border);
+  scrollbar-color: var(--color-scrollbar) var(--color-surface);
 }
 .sidebar-brand {
-  padding: var(--space-4) var(--space-4) var(--space-5);
-  border-bottom: var(--border-width) solid var(--color-brand-light);
+  display: flex;
+  align-items: center;
+  min-height: var(--topbar-height);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: var(--border-width) solid var(--color-border);
 }
+/* Logo y nombre de la clínica en una fila. */
 .brand-link {
-  display: block;
-  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  border-radius: var(--radius-sm);
+  color: var(--color-ink);
+  text-decoration: none;
 }
-/* Placa clara en los dos temas: el logo es negro y rojo oscuro, y sobre el rojo del menú no se leería. */
+/* El logo es negro y rojo oscuro: va en una placa clara con borde fino en los dos temas. */
 .sidebar-brand .brand {
-  display: block;
-  padding: var(--space-3);
-  background: var(--color-logo-tile);
+  display: grid;
+  place-items: center;
+  flex: none;
+  height: calc(var(--topbar-height) - var(--space-4));
+  padding: var(--space-1) var(--space-2);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-md);
+  background: var(--color-logo-tile);
 }
 .brand-logo {
   display: block;
-  width: 100%;
-  height: auto;
+  width: auto;
+  height: 100%;
+}
+.brand-text {
+  display: var(--brand-text-display);
+  flex-direction: column;
+  min-width: 0;
+}
+.brand-title {
+  font-family: var(--font-family-display);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-black);
+  line-height: var(--line-height-tight);
+  letter-spacing: var(--letter-spacing-tight);
+}
+.brand-sub {
+  color: var(--color-brand-text);
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--letter-spacing-label);
+  text-transform: uppercase;
 }
 
 .nav {
-  flex: 1;
   display: flex;
   flex-direction: column;
   gap: var(--gap-hairline);
-  padding: var(--space-5) var(--space-4);
+  padding: var(--space-1) var(--space-3) var(--space-3);
+}
+/* Nombre de cada grupo del menú. Las mayúsculas pequeñas lo separan de las entradas sin otro color. */
+.nav-group {
+  margin: 0;
+  padding: var(--space-4) var(--space-3) var(--space-2);
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: var(--letter-spacing-label);
+  text-transform: uppercase;
 }
 .nav a {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-3);
   min-height: var(--control-height);
-  padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius-md);
-  color: var(--color-on-brand-muted);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink-muted);
   font-weight: var(--font-weight-semibold);
   text-decoration: none;
 }
 .nav a:hover {
-  background: var(--color-brand-light);
-  color: var(--color-on-brand);
+  background: var(--color-surface-sunken);
+  color: var(--color-ink);
 }
 .nav a[aria-current='page'] {
-  background: var(--color-on-brand);
-  color: var(--color-brand);
-  font-weight: var(--font-weight-bold);
-  box-shadow: var(--shadow-card);
+  background: var(--color-primary-soft);
+  color: var(--color-brand-text);
+}
+/* La pantalla actual lleva una raya a la izquierda además del color, para no depender solo del rojo. */
+.nav a[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  left: calc(-1 * var(--space-3));
+  top: var(--space-2);
+  bottom: var(--space-2);
+  width: var(--nav-indicator-width);
+  border-radius: 0 var(--nav-indicator-radius) var(--nav-indicator-radius) 0;
+  background: currentColor;
+}
+/* Ayuda queda siempre a la vista al pie del menú; si el menú no cabe, se desplaza lo de arriba. */
+.sidebar-foot {
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  padding: var(--space-3);
+  border-top: var(--border-width) solid var(--color-border);
+  background: inherit;
+}
+.sidebar-foot .nav {
+  padding: 0;
 }
 
+/* Encabezado: una franja blanca del alto de la placa del logo, con la sucursal en una cápsula con borde. */
 .topbar {
   position: sticky;
   top: 0;
@@ -210,35 +273,51 @@ h3 {
   align-items: center;
   gap: var(--space-3) var(--space-5);
   min-height: var(--topbar-height);
-  padding: var(--space-2) var(--space-6);
+  padding: var(--space-2) var(--space-5);
   background: var(--color-surface);
   border-bottom: var(--border-width) solid var(--color-border);
-  box-shadow: var(--shadow-card);
 }
 .topbar-branch {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  min-height: var(--control-height);
+  padding: var(--gap-hairline) var(--space-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-panel);
 }
-/* Un nombre largo sin espacios se corta en dos líneas con puntos suspensivos; el encabezado no crece. */
+.topbar-label {
+  display: flex;
+  color: var(--color-ink-muted);
+}
+/* Un nombre largo baja a una segunda línea, que cabe en el alto del encabezado; si no alcanza, se corta con puntos
+   suspensivos. */
 .branch-name {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
   overflow: hidden;
+  line-height: var(--line-height-tight);
   overflow-wrap: anywhere;
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-bold);
-  color: var(--color-brand-text);
+  font-weight: var(--font-weight-semibold);
 }
 .topbar-tools {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   margin-left: auto;
+}
+.topbar-tools .btn {
+  padding: 0 var(--space-3);
+}
+/* Ayuda y Modo oscuro quedan solo con su ícono; el nombre sigue en su aria-label y el tooltip dice qué hacen. */
+.topbar-tools .icon-only {
+  width: var(--control-height);
+  padding: 0;
 }
 
 main {
@@ -263,7 +342,8 @@ main:focus-visible {
   margin-bottom: var(--space-5);
 }
 .page-head h1 {
-  color: var(--color-brand-text);
+  font-size: var(--font-size-display);
+  font-weight: var(--font-weight-black);
   overflow-wrap: anywhere;
 }
 
@@ -271,7 +351,7 @@ main:focus-visible {
   max-width: var(--form-max);
   background: var(--color-surface);
   border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-card);
   padding: var(--space-5);
 }
@@ -279,7 +359,8 @@ main:focus-visible {
   margin-top: var(--space-3);
 }
 .panel h2 {
-  color: var(--color-brand-text);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-black);
 }
 /* Pares etiqueta y valor, como los datos de la configuración. */
 .facts {
@@ -309,8 +390,8 @@ main:focus-visible {
   min-height: var(--control-height);
   padding: 0 var(--space-4);
   font: inherit;
-  font-weight: var(--font-weight-bold);
-  border-radius: var(--radius-md);
+  font-weight: var(--font-weight-semibold);
+  border-radius: var(--radius-sm);
   border: var(--border-width) solid var(--color-border-strong);
   background: var(--color-surface);
   color: var(--color-ink);
@@ -325,6 +406,7 @@ main:focus-visible {
   background: var(--color-primary);
   border-color: var(--color-primary);
   color: var(--color-on-primary);
+  box-shadow: var(--btn-primary-shadow);
 }
 .btn-primary:hover {
   background: var(--color-primary-hover);
@@ -399,10 +481,6 @@ main:focus-visible {
 
 /* Ayuda */
 
-.nav-foot {
-  flex: none;
-  border-top: var(--border-width) solid var(--color-brand-light);
-}
 .help h2 {
   font-size: var(--font-size-md);
 }
@@ -580,7 +658,7 @@ main:focus-visible {
   scroll-margin: var(--popover-viewport-gap);
   background: var(--color-surface);
   border: var(--border-width) solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-raised);
   padding: var(--space-2);
 }
@@ -878,7 +956,7 @@ main:focus-visible {
   scroll-margin: var(--popover-viewport-gap);
   background: var(--color-surface);
   border: var(--border-width) solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-raised);
   padding: var(--space-3);
 }
@@ -976,9 +1054,8 @@ main:focus-visible {
   overflow: auto;
   max-height: var(--table-max-height);
   border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--color-surface);
-  box-shadow: var(--shadow-card);
 }
 table {
   width: 100%;
@@ -998,8 +1075,10 @@ thead th {
   z-index: 1;
   background: var(--color-panel);
   color: var(--color-ink-muted);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-label);
   font-weight: var(--font-weight-bold);
+  letter-spacing: var(--letter-spacing-label);
+  text-transform: uppercase;
   white-space: nowrap;
   border-bottom-color: var(--color-border-strong);
 }
@@ -1075,7 +1154,7 @@ tbody tr:hover {
   width: 100%;
   max-height: var(--modal-max-height);
   background: var(--color-surface);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-raised);
   display: flex;
   flex-direction: column;
@@ -1098,7 +1177,6 @@ tbody tr:hover {
   border-bottom: var(--border-width) solid var(--color-border);
 }
 .modal-head h2 {
-  color: var(--color-brand-text);
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -1206,7 +1284,6 @@ tbody tr:hover {
   }
 }
 .login h1 {
-  color: var(--color-brand-text);
   font-size: var(--font-size-xl);
 }
 .login-help {

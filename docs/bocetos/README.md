@@ -8,6 +8,8 @@ Bocetos navegables de la aplicación final para que el cliente apruebe las panta
 | Terracota                      | `designs/bocetos-terracota.html` |
 | Verde                          | `designs/bocetos-verde.html`     |
 
+El cliente eligió Terracota con los colores de Actual y el recuadro Vendido hoy de Actual (decisión 14 de [`../06_plan_fases.md`](../06_plan_fases.md)). Cómo se combinan está en [`aplicar-diseno.md`](aplicar-diseno.md), sección Diseño elegido.
+
 La barra de arriba cambia entre cajero y administrador. El botón Modo oscuro cambia entre los colores claros y los oscuros. El administrador de la web temporal ve los tres en la sección Diseños.
 
 ## Stack
