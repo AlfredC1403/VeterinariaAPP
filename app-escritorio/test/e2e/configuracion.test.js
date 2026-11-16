@@ -40,6 +40,25 @@ test('el administrador cambia la configuración, con avisos junto a cada campo, 
     assert.equal((await dialog.locator('.field-error').allTextContents()).filter(Boolean).length, 3);
     assert.equal(await dialog.getByLabel('Fondo fijo de la caja (L)').getAttribute('aria-invalid'), null);
 
+    // Un decimal entra completo y avisa; antes el largo del campo lo cortaba a un entero que se guardaba.
+    for (const [label, text] of [
+      ['Ancho del ticket (mm)', '70.5'],
+      ['Alerta amarilla, días antes de vencer', '100.5'],
+    ]) {
+      const input = dialog.getByLabel(label);
+      await input.fill('');
+      await input.pressSequentially(text);
+      assert.equal(await input.inputValue(), text, label);
+    }
+    await dialog.getByRole('button', { name: 'Guardar' }).click();
+    for (const message of [
+      'El ancho del ticket tiene que ser un número entero de 58 a 80.',
+      'Los días de la alerta amarilla tienen que ser un número entero de 1 a 365.',
+    ]) {
+      await dialog.locator('.field-error', { hasText: message }).waitFor();
+    }
+
+    await dialog.getByLabel('Alerta amarilla, días antes de vencer').fill('90');
     await dialog.getByLabel('Nombre de la sucursal').fill('Sucursal Centro');
     await dialog.getByLabel('Alerta roja, días antes de vencer').fill('15');
     await dialog.getByLabel('Cantidad mínima').fill('2.5');

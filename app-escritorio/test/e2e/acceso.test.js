@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import Database from 'better-sqlite3';
-import { auditLog, errorLog, launchApp, PASSWORDS, prepareDataDir, signIn, tempDataDir } from './helpers.js';
+import { auditLog, errorLog, heading, launchApp, PASSWORDS, prepareDataDir, signIn, signOut, tempDataDir } from './helpers.js';
 
 const fieldError = (page, label) =>
   page.getByLabel(label, { exact: true }).evaluate((input) => input.closest('.field').querySelector('.field-error').textContent);
@@ -45,9 +45,7 @@ test('primer arranque: preparar la computadora, entrar con la clave inicial y ca
     await page.waitForFunction(() => document.querySelector('main h1')?.textContent === 'Inicio');
     assert.equal(await page.locator('.branch-name').textContent(), 'Principal');
 
-    await page.getByRole('button', { name: 'Cajero' }).click();
-    await page.getByRole('menuitem', { name: 'Cerrar sesión' }).click();
-    await page.waitForFunction(() => document.querySelector('main h1')?.textContent === 'Iniciar sesión');
+    await signOut(page, 'Cajero');
     await signIn(page, 'cajero', 'mi-clave-propia');
     assert.equal(await page.locator('main h1').textContent(), 'Inicio');
   } finally {
@@ -114,9 +112,7 @@ test('la sesión se cierra por inactividad, vuelve a la misma pantalla y el supe
     assert.match(await page.locator('.login .form-error').textContent(), /La sesión se cerró por falta de uso/);
     await signIn(page, 'moises');
     assert.equal(await page.locator('main h1').textContent(), 'Ayuda');
-    await page.getByRole('button', { name: 'Superadmin' }).click();
-    await page.getByRole('menuitem', { name: 'Cerrar sesión' }).click();
-    await page.waitForFunction(() => document.querySelector('main h1')?.textContent === 'Iniciar sesión');
+    await signOut(page, 'Superadmin');
     assert.equal(auditLog(dataDir).length, before);
 
     await signIn(page, 'cajero');
@@ -153,9 +149,6 @@ test('cambiar la clave desde el menú del usuario, con validación junto a cada 
   }
   assert.ok(auditLog(dataDir).some((r) => r.action === 'password_changed' && r.username === 'cajero'));
 });
-
-const heading = (page, text, timeout = 5000) =>
-  page.waitForFunction((expected) => document.querySelector('main h1')?.textContent === expected, text, { timeout });
 
 test('si otra ventana ya preparó la computadora, la preparación pasa al inicio de sesión', async (t) => {
   const dataDir = tempDataDir(t);

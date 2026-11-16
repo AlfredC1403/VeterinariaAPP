@@ -7,13 +7,13 @@ import { reportError } from '../errors.js';
 import { formatDays, formatMillimeters, formatMoney, formatQuantity, NO_DATA, NOT_SET } from '../shared/format.js';
 import { centsToPlain, parseMoney } from '../shared/money.js';
 import { parseQuantity } from '../shared/quantity.js';
-import { BRANCH_NAME_MAX, wholeFieldProblem, wholeNumber } from '../shared/branch-settings.js';
+import { BRANCH_NAME_MAX, WHOLE_TEXT_MAX, wholeFieldProblem, wholeNumber } from '../shared/branch-settings.js';
 
 const days = (n) => `${formatDays(n)} antes de vencer`;
 const quantityText = (milli) => (milli === null ? '' : formatQuantity(milli).replaceAll(',', ''));
 
-function wholeInput(value, max) {
-  return h('input', { class: 'input', inputmode: 'numeric', maxlength: String(max).length, value: String(value) });
+function wholeInput(value) {
+  return h('input', { class: 'input', inputmode: 'numeric', maxlength: WHOLE_TEXT_MAX, value: String(value) });
 }
 
 function settingsDefs(s) {
@@ -30,14 +30,14 @@ function settingsDefs(s) {
     {
       name: 'expiryWarningDays',
       label: 'Alerta amarilla, días antes de vencer',
-      input: wholeInput(s.expiryWarningDays, 365),
+      input: wholeInput(s.expiryWarningDays),
       hint: 'De 1 a 365.',
       check: whole('expiryWarningDays'),
     },
     {
       name: 'expiryUrgentDays',
       label: 'Alerta roja, días antes de vencer',
-      input: wholeInput(s.expiryUrgentDays, 365),
+      input: wholeInput(s.expiryUrgentDays),
       hint: 'Menos días que la alerta amarilla.',
       check: whole('expiryUrgentDays'),
     },
@@ -58,7 +58,7 @@ function settingsDefs(s) {
     {
       name: 'ticketWidthMm',
       label: 'Ancho del ticket (mm)',
-      input: wholeInput(s.ticketWidthMm, 80),
+      input: wholeInput(s.ticketWidthMm),
       hint: 'El ancho del papel de la impresora, de 58 a 80.',
       check: whole('ticketWidthMm'),
     },

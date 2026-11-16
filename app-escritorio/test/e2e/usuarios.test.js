@@ -1,10 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { auditLog, errorLog, launchApp, signIn, tempDataDir, waitForScreen } from './helpers.js';
+import { auditLog, errorLog, launchApp, rowOf, signIn, signOut, tempDataDir, waitForScreen } from './helpers.js';
 
 const title = (page, text) => page.waitForFunction((t) => document.querySelector('main h1')?.textContent === t, text);
-// Fila por el usuario exacto: "cajero" también aparece en la columna Puesto de otras filas.
-const rowOf = (page, username) => page.locator('tbody tr', { has: page.locator('.user-login', { hasText: new RegExp(`^${username}$`) }) });
 const usernames = (page) => page.locator('tbody .user-login').allTextContents();
 
 async function chooseOption(page, dialog, label, option) {
@@ -198,9 +196,7 @@ test('la lista conserva página, búsqueda y filtro al volver de la ayuda', asyn
     assert.equal(await page.getByLabel('Buscar por nombre o usuario').inputValue(), 'persona');
 
     // Quien entra después de cerrar la sesión empieza sin la búsqueda ni la página de la persona anterior.
-    await page.getByRole('button', { name: 'Administrador' }).click();
-    await page.getByRole('menuitem', { name: 'Cerrar sesión' }).click();
-    await title(page, 'Iniciar sesión');
+    await signOut(page, 'Administrador');
     await signIn(page, 'administrador');
     await page.getByRole('link', { name: 'Usuarios' }).click();
     await page.locator('tbody tr', { hasText: 'administrador' }).waitFor();
@@ -226,9 +222,7 @@ test('el cajero no ve Usuarios ni la abre por dirección o llamando a la capa de
       assert.equal(response.code, 'forbidden', name);
     }
 
-    await page.getByRole('button', { name: 'Cajero' }).click();
-    await page.getByRole('menuitem', { name: 'Cerrar sesión' }).click();
-    await title(page, 'Iniciar sesión');
+    await signOut(page, 'Cajero');
     await signIn(page, 'moises');
     await page.getByRole('link', { name: 'Usuarios' }).click();
     await page.locator('tbody tr').first().waitFor();

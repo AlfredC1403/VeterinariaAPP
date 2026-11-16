@@ -2,23 +2,19 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import Database from 'better-sqlite3';
-import { auditLog, errorLog, launchApp, PASSWORDS, signIn, tempDataDir, waitForScreen } from './helpers.js';
-
-const heading = (page, text, timeout = 5000) =>
-  page.waitForFunction((expected) => document.querySelector('main h1')?.textContent === expected, text, { timeout });
-const rowOf = (page, username) => page.locator('tbody tr', { has: page.locator('.user-login', { hasText: new RegExp(`^${username}$`) }) });
-
-async function signOut(page, menuName) {
-  await page.getByRole('button', { name: menuName }).click();
-  await page.getByRole('menuitem', { name: 'Cerrar sesión' }).click();
-  await heading(page, 'Iniciar sesión');
-}
-
-async function tryLogin(page, username, password) {
-  await page.getByLabel('Usuario', { exact: true }).fill(username);
-  await page.getByLabel('Clave', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Entrar' }).click();
-}
+import {
+  auditLog,
+  errorLog,
+  heading,
+  launchApp,
+  PASSWORDS,
+  rowOf,
+  signIn,
+  signOut,
+  tempDataDir,
+  tryLogin,
+  waitForScreen,
+} from './helpers.js';
 
 // Entrar oculta el aviso anterior al enviar; el aviso que vuelve a aparecer es la respuesta de este intento.
 async function failedLogin(page, username, password) {
@@ -26,9 +22,15 @@ async function failedLogin(page, username, password) {
   return page.locator('.login .form-error:not([hidden])').textContent();
 }
 
-// Pide cada función a la capa de datos como lo haría la pantalla y devuelve el código de cada respuesta.
-const callCodes = (page, calls) =>
-  page.evaluate((list) => Promise.all(list.map(([name, args]) => window.api.call(name, args).then((r) => (r.ok ? 'ok' : r.code)))), calls);
+// Pide cada función a la capa de datos como lo haría la pantalla y devuelve el código de cada respuesta, por nombre.
+async function callCodes(page, calls) {
+  const codes = await page.evaluate(
+    (list) => Promise.all(list.map(([name, args]) => window.api.call(name, args).then((r) => (r.ok ? 'ok' : r.code)))),
+    calls,
+  );
+  return calls.map(([name], i) => [name, codes[i]]);
+}
+const allForbidden = (calls) => calls.map(([name]) => [name, 'forbidden']);
 
 const USER_WRITES = [
   ['users.create', { fullName: 'Ana López', username: 'ana', role: 'cajero', password: 'clave-ana-1' }],
@@ -48,26 +50,32 @@ test('Fase 2: el cajero no abre lo del administrador y el superadmin no cambia d
       await page.evaluate((h) => (location.hash = h), hash);
       await waitForScreen(page, '#/inicio', 'Inicio');
     }
-    const cashier = await callCodes(page, [
+    const cashierCalls = [
       ['users.list', {}],
       ...USER_WRITES,
       ['settings.branch', {}],
       ['settings.update', { branchName: 'Otra' }],
       ['audit.list', {}],
       ['audit.options', {}],
-    ]);
-    assert.deepEqual(new Set(cashier), new Set(['forbidden']));
+    ];
+    assert.deepEqual(await callCodes(page, cashierCalls), allForbidden(cashierCalls));
     await signOut(page, 'Cajero');
 
     const before = auditLog(dataDir).length;
     await signIn(page, 'moises');
-    assert.deepEqual(await callCodes(page, USER_WRITES), ['forbidden', 'forbidden', 'forbidden', 'forbidden']);
+    assert.deepEqual(await callCodes(page, USER_WRITES), allForbidden(USER_WRITES));
+    // Tampoco por pantalla: Usuarios se abre solo para consultar.
+    await page.getByRole('link', { name: 'Usuarios' }).click();
+    await waitForScreen(page, '#/usuarios', 'Usuarios');
+    await rowOf(page, 'cajero').waitFor();
+    assert.equal(await page.getByRole('button', { name: /Nuevo usuario|Cambiar datos|Restablecer clave|Desactivar/ }).count(), 0);
     // La configuración de la sucursal sí es una herramienta del superadmin.
     const saved = await page.evaluate(async () => {
       const current = (await window.api.call('settings.branch')).value;
       return window.api.call('settings.update', { ...current, ticketWidthMm: 58 });
     });
     assert.equal(saved.ok, true, saved.message);
+    assert.equal(saved.value.ticketWidthMm, 58);
     const audit = await page.evaluate(() => window.api.call('audit.list', { pageSize: 50 }));
     assert.equal(audit.ok, true);
     assert.doesNotMatch(JSON.stringify(audit.value), /moises|superadmin/i);
@@ -84,6 +92,8 @@ test('Fase 2: bloqueo y desbloqueo, Soporte técnico no entra, el administrador 
   const { app, page } = await launchApp(dataDir, { user: null });
   try {
     assert.equal(await failedLogin(page, 'soporte', 'soporte'), 'Usuario o clave incorrectos.');
+    // Un intento con el usuario del superadmin, para comprobar abajo que la auditoría no lo nombra.
+    assert.equal(await failedLogin(page, 'moises', 'equivocada'), 'Usuario o clave incorrectos.');
     for (let i = 1; i <= 4; i += 1) assert.equal(await failedLogin(page, 'cajero', `equivocada-${i}`), 'Usuario o clave incorrectos.');
     assert.match(await failedLogin(page, 'cajero', 'equivocada-5'), /^Usuario bloqueado por varios intentos fallidos/);
     // Bloqueado, ni la clave correcta entra.
@@ -119,10 +129,12 @@ test('Fase 2: bloqueo y desbloqueo, Soporte técnico no entra, el administrador 
     await page.getByRole('link', { name: 'Auditoría' }).click();
     await waitForScreen(page, '#/auditoria', 'Auditoría');
     await page.locator('tbody tr').first().waitFor();
-    assert.doesNotMatch(await page.locator('tbody').textContent(), /moises|Superadmin/);
+    const auditText = await page.locator('tbody').textContent();
+    assert.match(auditText, /\(usuario no válido\)/);
+    assert.doesNotMatch(auditText, /moises|superadmin/i);
     await page.getByRole('combobox', { name: 'Persona' }).click();
     await page.getByRole('option').first().waitFor();
-    assert.doesNotMatch((await page.getByRole('option').allTextContents()).join(' '), /moises|Superadmin/);
+    assert.doesNotMatch((await page.getByRole('option').allTextContents()).join(' '), /moises|superadmin/i);
     await page.keyboard.press('Escape');
     await signOut(page, 'Administrador');
 
@@ -132,7 +144,7 @@ test('Fase 2: bloqueo y desbloqueo, Soporte técnico no entra, el administrador 
     await app.close();
   }
   const actions = auditLog(dataDir).map((r) => r.action);
-  assert.equal(actions.filter((a) => a === 'login_failed').length, 6);
+  assert.equal(actions.filter((a) => a === 'login_failed').length, 7);
   for (const action of ['user_locked', 'login_locked', 'password_reset']) assert.ok(actions.includes(action), action);
 
   const db = new Database(path.join(dataDir, 'veterinaria.db'));
@@ -161,11 +173,12 @@ test('Fase 2: la sesión se cierra por inactividad sin perder lo guardado', asyn
     await heading(page, 'Iniciar sesión', 20000);
     assert.match(await page.locator('.login .form-error').textContent(), /La sesión se cerró por falta de uso/);
     await signIn(page, 'administrador');
-    assert.equal(await page.locator('main h1').textContent(), 'Configuración de la sucursal');
+    await waitForScreen(page, '#/configuracion', 'Configuración de la sucursal');
     assert.equal(await page.locator('.branch-name').textContent(), 'Sucursal Norte');
   } finally {
     await app.close();
   }
   const actions = auditLog(dataDir).map((r) => r.action);
   assert.deepEqual(actions.slice(-4), ['login', 'settings_updated', 'session_expired', 'login']);
+  assert.deepEqual(errorLog(dataDir), []);
 });
