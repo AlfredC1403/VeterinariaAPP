@@ -106,6 +106,40 @@ export const HELP_PAGES = [
     ],
   },
   {
+    key: 'servicios',
+    title: 'Servicios',
+    purpose:
+      'Lista de los servicios que ofrece esta sucursal, como consultas, vacunaciones o baños, con su precio sugerido. Cada sucursal crea los suyos. Los servicios de campo, que se hacen fuera de la clínica, solo se cargan en la sucursal Principal. El cajero y el administrador los crean, los cambian y los desactivan. Nada se borra.',
+    capture: 'Pantalla de Servicios con la búsqueda y la lista',
+    steps: [
+      'Hacer clic en Servicios, en el grupo Catálogo del menú de la izquierda. La lista muestra los activos, por nombre.',
+      'Para buscar, escribir parte del nombre o del código. No importan las mayúsculas ni las tildes. En Mostrar se eligen Desactivados o Todos.',
+      'Para crear un servicio, hacer clic en Nuevo servicio, escribir el código, el nombre y el precio sugerido, y hacer clic en Crear servicio. La lista quita la búsqueda y pasa a la página donde quedó el nuevo.',
+      'El precio sugerido es el que aparece al cobrar. Al cobrar se puede cambiar para esa venta, y el sugerido queda igual.',
+      'Para corregir un servicio, hacer clic en Cambiar, en su fila, y luego en Guardar. Si no se cambió nada, Guardar cierra la ventana sin guardar.',
+      'Para dejar de ofrecer un servicio, hacer clic en Desactivar, en su fila, y confirmar. Para volver a ofrecerlo, en Mostrar elegir Desactivados y hacer clic en Activar.',
+      'Cada servicio creado y cada cambio de código, nombre o precio sugerido queda en la auditoría con el valor anterior y el nuevo.',
+    ],
+    fields: [
+      'Código: hasta 20 caracteres. No se repite entre productos y servicios, aunque cambien mayúsculas o tildes.',
+      'Nombre: hasta 80 caracteres.',
+      'Precio sugerido (L): mayor que 0, con hasta 2 decimales.',
+    ],
+    messages: [
+      '"Ingresar el código." o "El código admite hasta 20 caracteres." Escribir un código más corto.',
+      '"Ya hay un producto o servicio con ese código. Escribir otro." Cada código es de un solo producto o servicio.',
+      '"Ya hay un producto o servicio desactivado con ese código." Buscarlo en Mostrar: Desactivados y activarlo, o escribir otro código.',
+      '"Ingresar el nombre." o "El nombre admite hasta 80 caracteres." Corregir el nombre.',
+      '"Ingresar el precio sugerido." o "El precio tiene que ser mayor que 0." Escribir el precio.',
+      '"El monto no puede ser negativo.", "El monto tiene que ser un número, por ejemplo 125.50." o "El monto lleva como máximo 2 decimales, por ejemplo 125.50." Corregir el monto.',
+      '"No se encontró el servicio. Volver a cargar la lista de servicios." Ir a Inicio y volver a Servicios.',
+      '"Este usuario no tiene permiso para esta acción." Solo el cajero y el administrador cambian servicios. Si hace falta un cambio, avisar al administrador.',
+      '"Ningún servicio coincide con la búsqueda o el filtro." Probar con otra palabra o hacer clic en Quitar filtros.',
+      '"Todavía no hay servicios." Crear el primero con Nuevo servicio.',
+      '"Servicio creado.", "Servicio guardado.", "Servicio desactivado." y "Servicio activado." confirman que el cambio quedó guardado.',
+    ],
+  },
+  {
     key: 'unidades-y-fracciones',
     title: 'Unidades y fracciones',
     purpose:
@@ -217,7 +251,7 @@ export const HELP_PAGES = [
     key: 'auditoria',
     title: 'Auditoría',
     purpose:
-      'Registro de quién hizo cada acción y cuándo: inicios y cierres de sesión, intentos fallidos, cambios de clave, cambios de usuarios, de la configuración de la sucursal, de las categorías y unidades y de los productos, con sus precios y costos. Los registros no se pueden cambiar ni borrar. La ve el administrador.',
+      'Registro de quién hizo cada acción y cuándo: inicios y cierres de sesión, intentos fallidos, cambios de clave, cambios de usuarios, de la configuración de la sucursal, de las categorías y unidades, de los productos y de los servicios, con sus precios y costos. Los registros no se pueden cambiar ni borrar. La ve el administrador.',
     capture: 'Pantalla de Auditoría con los filtros arriba y la lista de registros',
     steps: [
       'Hacer clic en Auditoría, en el menú de la izquierda. La lista empieza por lo más reciente.',

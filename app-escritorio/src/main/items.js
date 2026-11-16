@@ -22,8 +22,8 @@ import {
 
 const PRODUCT_MISSING = 'No se encontró el producto. Volver a la lista de productos.';
 const SALE_UNIT_MISSING = 'No se encontró la unidad de venta. Volver a abrir el producto.';
-const STATUSES = ['active', 'inactive', 'all'];
-const SEARCH_MAX = 80;
+export const STATUSES = ['active', 'inactive', 'all'];
+export const SEARCH_MAX = 80;
 const LIKE_ESCAPE = /[\\%_]/g;
 const FRACTION_FACTOR = 'Este producto no se vende con fracción: la equivalencia tiene que ser un número entero.';
 
@@ -81,7 +81,7 @@ const saleUnitSnapshot = (s, productUnitName) => ({
 
 const ALWAYS_AUDITED = ['saleUnitName', 'productUnitName'];
 
-function checkId(value, message, code = null) {
+export function checkId(value, message, code = null) {
   if (!Number.isSafeInteger(value) || value < 1) throw new UserError(message, { code });
   return value;
 }
@@ -99,14 +99,14 @@ function findSaleUnit(db, id) {
   return saleUnitFromRow(row);
 }
 
-function textField(value, problemOf, field) {
+export function textField(value, problemOf, field) {
   const problem = problemOf(value);
   if (problem) throw new UserError(problem, { field });
   return cleanText(value);
 }
 
 // La pantalla manda centavos enteros: otra cosa es un error del programa, como en flag().
-function money(value, field, { empty, zero = null }) {
+export function money(value, field, { empty, zero = null }) {
   if (value === null || value === undefined) throw new UserError(empty, { field });
   if (!Number.isSafeInteger(value)) throw new TypeError(`${field} tiene que ser un entero de centavos`);
   if (value < 0) throw new UserError(MONEY_NEGATIVE, { field });
@@ -115,7 +115,7 @@ function money(value, field, { empty, zero = null }) {
   return value;
 }
 
-function flag(value, name) {
+export function flag(value, name) {
   if (typeof value !== 'boolean') throw new TypeError(`${name} tiene que ser verdadero o falso`);
   return value;
 }
@@ -154,12 +154,12 @@ function checkProduct(db, args, current = null) {
   return values;
 }
 
-function rejectDuplicateCode(db, code, exceptId) {
+export function rejectDuplicateCode(db, code, exceptId) {
   const other = db.prepare('SELECT active FROM items WHERE code_key = ? AND id IS NOT ?').get(itemKey(code), exceptId);
   if (other) throw new UserError(other.active ? DUPLICATE_CODE : DUPLICATE_CODE_INACTIVE, { field: 'code' });
 }
 
-function likePattern(text) {
+export function likePattern(text) {
   return `%${itemKey(text).replace(LIKE_ESCAPE, (c) => `\\${c}`)}%`;
 }
 
