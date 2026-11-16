@@ -119,3 +119,72 @@ test('en categorías y unidades dice cuál fue, aunque la persona tenga el mismo
     'Unidad: libra. Nombre: libra. Activo: sí',
   );
 });
+
+test('en productos dice cuál fue y qué datos cambiaron, en el formato de la pantalla', () => {
+  const product = (extra) => row({ entity: 'product', targetName: 'Concentrado para cerdo', ...extra });
+  assert.equal(
+    auditDetail(
+      product({
+        action: 'product_created',
+        after: {
+          code: 'ALI-001',
+          name: 'Concentrado para cerdo',
+          categoryName: 'Alimento',
+          unitName: 'libra',
+          allowsFraction: true,
+          tracksExpiry: false,
+          costCents: 850,
+          priceCents: 1100,
+        },
+      }),
+    ),
+    'Producto: Concentrado para cerdo. Nombre: Concentrado para cerdo. Código: ALI-001. Categoría: Alimento. Unidad: libra. ' +
+      'Se vende con fracción: sí. Lleva vencimiento: no. Costo: L 8.50. Precio: L 11.00',
+  );
+  assert.equal(
+    auditDetail(
+      product({
+        action: 'product_updated',
+        before: { allowsFraction: false, tracksExpiry: true, costCents: 850 },
+        after: { allowsFraction: true, tracksExpiry: false, costCents: 875 },
+      }),
+    ),
+    'Producto: Concentrado para cerdo. Se vende con fracción: de no a sí. Lleva vencimiento: de sí a no. Costo: de L 8.50 a L 8.75',
+  );
+  // Solo cambió el precio: el nombre de la unidad de venta va igual, para saber cuál fue, y la unidad del producto no se lista.
+  assert.equal(
+    auditDetail(
+      product({
+        action: 'sale_unit_updated',
+        before: { saleUnitName: 'Saco', priceCents: 95000, productUnitName: 'libra' },
+        after: { saleUnitName: 'Saco', priceCents: 98000, productUnitName: 'libra' },
+      }),
+    ),
+    'Producto: Concentrado para cerdo. Unidad de venta: Saco. Precio: de L 950.00 a L 980.00',
+  );
+  assert.equal(
+    auditDetail(
+      product({
+        action: 'sale_unit_updated',
+        before: { saleUnitName: 'Saco', factorMilli: 100000, productUnitName: 'libra' },
+        after: { saleUnitName: 'Saco grande', factorMilli: 100500, productUnitName: 'libra' },
+      }),
+    ),
+    'Producto: Concentrado para cerdo. Unidad de venta: de Saco a Saco grande. Equivale a: de 100 libras a 100.5 libras',
+  );
+  assert.equal(
+    auditDetail(
+      product({
+        action: 'sale_unit_deactivated',
+        before: { saleUnitName: 'Saco', active: true },
+        after: { saleUnitName: 'Saco', active: false },
+      }),
+    ),
+    'Producto: Concentrado para cerdo. Unidad de venta: Saco. Activo: de sí a no',
+  );
+  // Un registro sin la unidad del producto muestra la equivalencia sola.
+  assert.equal(
+    auditDetail(product({ action: 'sale_unit_created', after: { saleUnitName: 'Saco', factorMilli: 1500000 } })),
+    'Producto: Concentrado para cerdo. Unidad de venta: Saco. Equivale a: 1,500',
+  );
+});

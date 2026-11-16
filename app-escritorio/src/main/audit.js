@@ -25,6 +25,14 @@ export const AUDIT_ACTIONS = {
   unit_updated: 'Unidad cambiada',
   unit_deactivated: 'Unidad desactivada',
   unit_activated: 'Unidad activada',
+  product_created: 'Producto creado',
+  product_updated: 'Producto cambiado',
+  product_deactivated: 'Producto desactivado',
+  product_activated: 'Producto activado',
+  sale_unit_created: 'Unidad de venta agregada',
+  sale_unit_updated: 'Unidad de venta cambiada',
+  sale_unit_deactivated: 'Unidad de venta desactivada',
+  sale_unit_activated: 'Unidad de venta activada',
 };
 
 // Lo escrito como usuario que no cumple el formato puede ser una clave: no se guarda en ninguna tabla.
@@ -62,7 +70,8 @@ const AUDIT_LIST_SQL = `
   LEFT JOIN users u ON u.id = a.user_id
   LEFT JOIN users target ON a.entity = 'user' AND target.id = CAST(a.entity_id AS INTEGER)
   LEFT JOIN categories category ON a.entity = 'category' AND category.id = CAST(a.entity_id AS INTEGER)
-  LEFT JOIN units unit ON a.entity = 'unit' AND unit.id = CAST(a.entity_id AS INTEGER)`;
+  LEFT JOIN units unit ON a.entity = 'unit' AND unit.id = CAST(a.entity_id AS INTEGER)
+  LEFT JOIN items item ON a.entity IN ('product', 'service') AND item.id = CAST(a.entity_id AS INTEGER)`;
 
 function parseJson(text) {
   if (text === null) return null;
@@ -109,7 +118,7 @@ export function listAudit(db, args = {}) {
   const rows = db
     .prepare(
       `SELECT a.*, u.full_name AS user_full_name, target.id AS target_id,
-         coalesce(target.full_name, category.name, unit.name) AS target_full_name
+         coalesce(target.full_name, category.name, unit.name, item.name) AS target_full_name
        ${AUDIT_LIST_SQL} WHERE ${whereSql} ORDER BY a.occurred_at DESC, a.id DESC LIMIT ? OFFSET ?`,
     )
     .all(...params, info.pageSize, info.offset);

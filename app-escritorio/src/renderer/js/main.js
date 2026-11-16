@@ -15,6 +15,7 @@ import { renderUsers } from './views/users.js';
 import { renderAudit } from './views/audit.js';
 import { renderSettings } from './views/settings.js';
 import { renderCatalogs } from './views/catalogs.js';
+import { renderProduct, renderProducts } from './views/products.js';
 import { call, handleSessionClosed } from './api.js';
 import { can } from './shared/permissions.js';
 import { listMemory } from './shared/pagination.js';
@@ -26,6 +27,7 @@ import { installErrorHandlers, reportError, showError } from './errors.js';
 // group: sección del menú bajo la que va la entrada.
 const NAV = [
   { key: 'inicio', group: 'General', href: '#/inicio', icon: 'home', label: 'Inicio' },
+  { key: 'productos', group: 'Catálogo', href: '#/productos', icon: 'box', label: 'Productos', permission: 'business.view' },
   {
     key: 'catalogos',
     group: 'Catálogo',
@@ -55,6 +57,20 @@ const ROUTES = [
     help: 'usuarios',
     permission: 'users.view',
     render: (main) => renderUsers(main, { user, onOwnDataChanged: refreshSession }),
+  },
+  {
+    pattern: /^#\/productos$/,
+    nav: 'productos',
+    help: 'productos',
+    permission: 'business.view',
+    render: (main) => renderProducts(main, { user }),
+  },
+  {
+    pattern: /^#\/productos\/(\d+)$/,
+    nav: 'productos',
+    help: 'unidades-y-fracciones',
+    permission: 'business.view',
+    render: (main, [id]) => renderProduct(main, { user, id: Number(id) }),
   },
   {
     pattern: /^#\/categorias-y-unidades$/,

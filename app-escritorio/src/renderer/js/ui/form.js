@@ -29,8 +29,12 @@ export function passwordPairDefs({
 
 // Campos de un formulario con su validación junto al campo (RD-22). defs: [{ name, label, input, hint?, control?,
 // check(value, values) -> mensaje o '' }]. control es el componente propio (como un select) si el campo no es un input.
+// plain: el control ya trae su texto (una casilla) y va sin etiqueta aparte; su aviso va debajo.
 export function formFields(defs) {
-  const items = defs.map((d) => ({ ...d, ui: field({ label: d.label, control: d.control ?? d.input, hint: d.hint }) }));
+  const items = defs.map((d) => ({
+    ...d,
+    ui: d.plain ? plainField(d.control, d.hint) : field({ label: d.label, control: d.control ?? d.input, hint: d.hint }),
+  }));
   const valueOf = (item) => (item.control ? item.control.value : item.input.value);
   const focus = (item) => (item.control ?? item.input).focus();
   return {
@@ -60,15 +64,26 @@ export function formFields(defs) {
   };
 }
 
+function plainField(control, hint) {
+  const error = h('p', { class: 'field-error', 'aria-live': 'polite' });
+  return {
+    el: h('div', { class: 'field' }, control.el, hint ? h('p', { class: 'field-hint' }, hint) : null, error),
+    setError: (message) => {
+      error.textContent = message ?? '';
+    },
+  };
+}
+
 // Modal con campos: valida en la pantalla, y lo que rechaza la capa de datos aparece junto al campo (RD-22, RD-32).
 // send recibe los valores y lo que devuelve pasa a done, que corre al cerrar el modal.
-export function openFormModal({ title, size, defs, submitLabel, intro = null, send, done }) {
+// grid pone los campos en dos columnas, para los modales grandes.
+export function openFormModal({ title, size, defs, submitLabel, intro = null, grid = false, send, done }) {
   const fields = formFields(defs);
   openModal({
     title,
     size,
     submitLabel,
-    body: h('div', { class: 'stack' }, intro ? h('p', {}, intro) : null, fields.els),
+    body: h('div', { class: 'stack' }, intro ? h('p', {}, intro) : null, grid ? h('div', { class: 'form-grid' }, fields.els) : fields.els),
     onSubmit: async () => {
       if (!fields.validate()) return false;
       let result;

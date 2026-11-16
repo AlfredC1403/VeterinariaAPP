@@ -5,8 +5,8 @@ import { catalogKey, catalogNameProblem, cleanCatalogName, duplicateMessage } fr
 
 // Tabla y textos de cada catálogo. Los nombres de tabla son fijos: nunca llegan de la pantalla al SQL.
 const KINDS = {
-  category: { table: 'categories', missing: 'No se encontró la categoría. Volver a cargar la lista.' },
-  unit: { table: 'units', missing: 'No se encontró la unidad. Volver a cargar la lista.' },
+  category: { table: 'categories', column: 'category_id', missing: 'No se encontró la categoría. Volver a cargar la lista.' },
+  unit: { table: 'units', column: 'unit_id', missing: 'No se encontró la unidad. Volver a cargar la lista.' },
 };
 
 const fromRow = (row) => ({ id: row.id, name: row.name, active: row.active === 1 });
@@ -33,7 +33,7 @@ function rejectSimilar(db, kind, name, exceptId = null) {
 
 // Activas primero y por nombre. name_key guarda la ñ tal cual, que en bytes va después de la z; para ordenar se
 // cambia por una n seguida de un carácter mayor que cualquier letra, y así queda entre la n y la o.
-const LIST_ORDER = "active DESC, replace(name_key, 'ñ', 'n' || char(127)), id";
+export const LIST_ORDER = "active DESC, replace(name_key, 'ñ', 'n' || char(127)), id";
 
 // Lugar de ese registro en la lista, desde 0; null si no existe.
 function positionOf(db, table, id) {
@@ -42,16 +42,26 @@ function positionOf(db, table, id) {
   return db.prepare(sql).pluck().get(id) ?? null;
 }
 
-// Lista para administrar, con paginación (RD-18). Con showId devuelve la página donde está ese registro, para
-// mostrar el recién agregado.
+// Lista para administrar, con paginación (RD-18) y cuántos productos activos usan cada registro.
+// Con showId devuelve la página donde está ese registro, para mostrar el recién agregado.
 export function listCatalog(db, kind, args = {}) {
-  const { table } = KINDS[kind];
+  const { table, column } = KINDS[kind];
   const total = db.prepare(`SELECT count(*) FROM ${table}`).pluck().get();
   const position = positionOf(db, table, args.showId);
   const page = position === null ? args.page : Math.floor(position / validPageSize(args.pageSize)) + 1;
   const info = pageInfo({ total, page, pageSize: args.pageSize });
-  const rows = db.prepare(`SELECT * FROM ${table} ORDER BY ${LIST_ORDER} LIMIT ? OFFSET ?`).all(info.pageSize, info.offset);
-  return { rows: rows.map(fromRow), total: info.total, page: info.page, pageSize: info.pageSize };
+  const rows = db
+    .prepare(
+      `SELECT t.*, (SELECT count(*) FROM items i WHERE i.${column} = t.id AND i.active = 1) AS products
+       FROM ${table} t ORDER BY ${LIST_ORDER} LIMIT ? OFFSET ?`,
+    )
+    .all(info.pageSize, info.offset);
+  return {
+    rows: rows.map((row) => ({ ...fromRow(row), products: row.products })),
+    total: info.total,
+    page: info.page,
+    pageSize: info.pageSize,
+  };
 }
 
 export function createCatalogEntry(db, kind, actor, args = {}, { now = () => new Date() } = {}) {

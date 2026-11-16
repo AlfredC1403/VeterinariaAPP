@@ -3,6 +3,17 @@ import { auditFilterOptions, listAudit } from './audit.js';
 import { toResponse } from './errors.js';
 import { runSetup, setupNeeded } from './auth/sessions.js';
 import { createCatalogEntry, listCatalog, renameCatalogEntry, setCatalogEntryActive } from './catalog.js';
+import {
+  createProduct,
+  createSaleUnit,
+  getProduct,
+  listProducts,
+  productOptions,
+  setProductActive,
+  setSaleUnitActive,
+  updateProduct,
+  updateSaleUnit,
+} from './items.js';
 import { createUser, listUsers, resetPassword, setUserActive, updateUser } from './users.js';
 
 function text(value) {
@@ -55,6 +66,15 @@ export function createApi({ db, version, logError, sessions, now = () => new Dat
     },
     ...catalogHandlers('category', 'categories'),
     ...catalogHandlers('unit', 'units'),
+    'products.list': { access: 'business.view', run: (args) => listProducts(db, args) },
+    'products.get': { access: 'business.view', run: (args) => getProduct(db, args) },
+    'products.options': { access: 'business.view', run: (args) => productOptions(db, args) },
+    'products.create': { access: 'products.manage', run: (args, user) => createProduct(db, user, args, clock) },
+    'products.update': { access: 'products.manage', run: (args, user) => updateProduct(db, user, args, clock) },
+    'products.setActive': { access: 'products.manage', run: (args, user) => setProductActive(db, user, args, clock) },
+    'saleUnits.create': { access: 'products.manage', run: (args, user) => createSaleUnit(db, user, args, clock) },
+    'saleUnits.update': { access: 'products.manage', run: (args, user) => updateSaleUnit(db, user, args, clock) },
+    'saleUnits.setActive': { access: 'products.manage', run: (args, user) => setSaleUnitActive(db, user, args, clock) },
   };
 
   return {

@@ -12,6 +12,8 @@ import {
   formatQuantity,
   formatQuantityWithUnit,
   formatTime,
+  pluralUnit,
+  quantityToPlain,
   todayLocal,
 } from '../../src/renderer/js/shared/format.js';
 
@@ -102,6 +104,22 @@ test('la unidad va en singular solo para 1', () => {
   assert.equal(formatQuantityWithUnit(3000, 'unidad'), '3 unidades');
   assert.equal(formatQuantityWithUnit(2000, 'dosis'), '2 dosis');
   assert.equal(formatQuantityWithUnit(0, 'frasco'), '0 frascos');
+});
+
+test('pluralUnit da el plural de la unidad sin número, para los textos de la pantalla', () => {
+  assert.equal(pluralUnit('libra'), 'libras');
+  assert.equal(pluralUnit('unidad'), 'unidades');
+  assert.equal(pluralUnit('dosis'), 'dosis');
+  assert.equal(pluralUnit(' frasco  de 100 ml '), 'frascos de 100 ml');
+  assert.equal(pluralUnit('lb'), 'lb');
+});
+
+test('quantityToPlain da la cantidad sin miles para llenar un formulario', () => {
+  assert.equal(quantityToPlain(1500000), '1500');
+  assert.equal(quantityToPlain(100500), '100.5');
+  assert.equal(quantityToPlain(125), '0.125');
+  assert.equal(quantityToPlain(null), '');
+  assert.equal(quantityToPlain(undefined), '');
 });
 
 test('centsToPlain da el monto sin L ni miles para llenar un formulario', () => {

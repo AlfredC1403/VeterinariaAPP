@@ -4,13 +4,12 @@ import { errorState, loadingState } from '../ui/states.js';
 import { toast } from '../ui/toast.js';
 import { ApiError, call } from '../api.js';
 import { reportError } from '../errors.js';
-import { formatDays, formatMillimeters, formatMoney, formatQuantity, NO_DATA, NOT_SET } from '../shared/format.js';
+import { formatDays, formatMillimeters, formatMoney, formatQuantity, NO_DATA, NOT_SET, quantityToPlain } from '../shared/format.js';
 import { centsToPlain, parseMoney } from '../shared/money.js';
 import { parseQuantity } from '../shared/quantity.js';
 import { BRANCH_NAME_MAX, WHOLE_TEXT_MAX, wholeFieldProblem, wholeNumber } from '../shared/branch-settings.js';
 
 const days = (n) => `${formatDays(n)} antes de vencer`;
-const quantityText = (milli) => (milli === null ? '' : formatQuantity(milli).replaceAll(',', ''));
 
 function wholeInput(value) {
   return h('input', { class: 'input', inputmode: 'numeric', maxlength: WHOLE_TEXT_MAX, value: String(value) });
@@ -44,7 +43,7 @@ function settingsDefs(s) {
     {
       name: 'minQuantityMilli',
       label: 'Cantidad mínima',
-      input: h('input', { class: 'input', inputmode: 'decimal', maxlength: 15, value: quantityText(s.minQuantityMilli) }),
+      input: h('input', { class: 'input', inputmode: 'decimal', maxlength: 15, value: quantityToPlain(s.minQuantityMilli) }),
       hint: 'Un producto con esta cantidad o menos se marcará como por acabarse. Admite decimales, por ejemplo 2.5. Se puede dejar vacío: queda Sin definir.',
       check: (v) => parseQuantity(v, { required: false }).error ?? '',
     },

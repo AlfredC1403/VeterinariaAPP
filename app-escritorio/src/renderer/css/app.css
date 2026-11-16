@@ -1323,6 +1323,10 @@ tbody tr:hover {
 .filters .select {
   width: var(--filter-select-width);
 }
+/* Para un texto largo como "Todas las categorías", que en el ancho común se recortaba. */
+.filters .select-wide {
+  width: var(--filter-select-wide-width);
+}
 /* Apiladas una por línea, cada fila ocupaba tres alturas. Con la ventana mínima entran dos por línea; desde 80rem, todas. */
 .row-actions {
   display: flex;
@@ -1334,6 +1338,10 @@ tbody tr:hover {
   .row-actions {
     flex-wrap: nowrap;
   }
+}
+/* En Categorías y unidades, con poco ancho los botones bajan de línea antes que ensanchar la tabla. */
+.catalog-list .row-actions {
+  min-width: 0;
 }
 /* Cuatro filtros: con la ventana mínima van dos y dos, para que ninguno quede solo en otra línea; desde 80rem, todos. */
 .filters-labeled {
@@ -1373,4 +1381,30 @@ tbody tr:hover {
 .cell-name {
   min-width: var(--cell-wrap-min);
   overflow-wrap: anywhere;
+}
+
+/* Productos */
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+.back-link {
+  display: inline-block;
+  margin-bottom: var(--space-3);
+}
+.panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.wide-panels .panel {
+  max-width: none;
+}
+.wide-panels .panel + .panel {
+  margin-top: var(--space-4);
 }
