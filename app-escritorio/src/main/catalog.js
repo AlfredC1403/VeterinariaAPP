@@ -1,6 +1,6 @@
 import { UserError } from './errors.js';
 import { recordAudit } from './audit.js';
-import { pageInfo } from '../renderer/js/shared/pagination.js';
+import { pageInfo, validPageSize } from '../renderer/js/shared/pagination.js';
 import { catalogKey, catalogNameProblem, cleanCatalogName, duplicateMessage } from '../renderer/js/shared/catalog.js';
 
 // Tabla y textos de cada catálogo. Los nombres de tabla son fijos: nunca llegan de la pantalla al SQL.
@@ -31,12 +31,26 @@ function rejectSimilar(db, kind, name, exceptId = null) {
   if (other) throw new UserError(duplicateMessage(kind, { inactive: other.active === 0, renaming: exceptId !== null }), { field: 'name' });
 }
 
-// Lista para administrar: activas primero y por nombre, con paginación (RD-18).
+// Activas primero y por nombre. name_key guarda la ñ tal cual, que en bytes va después de la z; para ordenar se
+// cambia por una n seguida de un carácter mayor que cualquier letra, y así queda entre la n y la o.
+const LIST_ORDER = "active DESC, replace(name_key, 'ñ', 'n' || char(127)), id";
+
+// Lugar de ese registro en la lista, desde 0; null si no existe.
+function positionOf(db, table, id) {
+  if (!Number.isSafeInteger(id)) return null;
+  const sql = `SELECT position FROM (SELECT id, row_number() OVER (ORDER BY ${LIST_ORDER}) - 1 AS position FROM ${table}) WHERE id = ?`;
+  return db.prepare(sql).pluck().get(id) ?? null;
+}
+
+// Lista para administrar, con paginación (RD-18). Con showId devuelve la página donde está ese registro, para
+// mostrar el recién agregado.
 export function listCatalog(db, kind, args = {}) {
   const { table } = KINDS[kind];
   const total = db.prepare(`SELECT count(*) FROM ${table}`).pluck().get();
-  const info = pageInfo({ total, page: args.page, pageSize: args.pageSize });
-  const rows = db.prepare(`SELECT * FROM ${table} ORDER BY active DESC, name_key, id LIMIT ? OFFSET ?`).all(info.pageSize, info.offset);
+  const position = positionOf(db, table, args.showId);
+  const page = position === null ? args.page : Math.floor(position / validPageSize(args.pageSize)) + 1;
+  const info = pageInfo({ total, page, pageSize: args.pageSize });
+  const rows = db.prepare(`SELECT * FROM ${table} ORDER BY ${LIST_ORDER} LIMIT ? OFFSET ?`).all(info.pageSize, info.offset);
   return { rows: rows.map(fromRow), total: info.total, page: info.page, pageSize: info.pageSize };
 }
 

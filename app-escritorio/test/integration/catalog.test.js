@@ -74,6 +74,11 @@ for (const [kind, api, noun] of [
     ok(call.call(`${api}.setActive`, { id: galon.id, active: false }));
     assert.match(call.call(`${api}.create`, { name: 'Galón' }).message, /desactivada con ese nombre\. Activarla/);
 
+    // La ñ no se iguala a la n: "año" y "ano" son nombres distintos, pero "AÑO" repite "año".
+    ok(call.call(`${api}.create`, { name: 'ano' }));
+    ok(call.call(`${api}.create`, { name: 'año' }));
+    assert.equal(call.call(`${api}.create`, { name: 'AÑO' }).field, 'name');
+
     for (const id of [999, 0, -1, 1.5, '1', null]) {
       const missing = call.call(`${api}.rename`, { id, name: 'Otro' });
       assert.equal(missing.ok, false);
@@ -94,6 +99,24 @@ for (const [kind, api, noun] of [
     assert.deepEqual([list.total, list.page, list.pageSize], [4, 1, 25]);
     const page = ok(call.call(`${api}.list`, { page: 9, pageSize: 10 }));
     assert.deepEqual([page.page, page.pageSize, page.rows.length], [1, 10, 4]);
+  });
+
+  test(`${noun}: la ñ va entre la n y la o, y showId lleva a la página de ese registro`, async (t) => {
+    const { api: call } = await signedIn(t);
+    for (const name of ['Oso', 'Nube', 'Ñandú', 'Nz']) ok(call.call(`${api}.create`, { name }));
+    assert.deepEqual(
+      ok(call.call(`${api}.list`, {})).rows.map((r) => r.name.toLowerCase()),
+      ['nube', 'nz', 'ñandú', 'oso'],
+    );
+    for (let i = 10; i < 22; i += 1) ok(call.call(`${api}.create`, { name: `A${i}` }));
+    const last = ok(call.call(`${api}.create`, { name: 'Zeta' }));
+    // 17 registros: con 10 por página, Zeta es la última de la página 2 aunque se pida la 1.
+    const shown = ok(call.call(`${api}.list`, { page: 1, pageSize: 10, showId: last.id }));
+    assert.deepEqual([shown.page, shown.rows.length, shown.rows.at(-1).id], [2, 7, last.id]);
+    const first = ok(call.call(`${api}.list`, { page: 2, pageSize: 10, showId: ok(call.call(`${api}.list`, {})).rows[0].id }));
+    assert.equal(first.page, 1);
+    // Un id que no existe o que no es un número deja la página pedida.
+    for (const showId of [999, '1', null, 1.5]) assert.equal(ok(call.call(`${api}.list`, { page: 2, pageSize: 10, showId })).page, 2);
   });
 
   test(`${noun}: el superadmin la consulta pero no la cambia, ni por la capa de datos (RD-32)`, async (t) => {

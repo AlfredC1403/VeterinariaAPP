@@ -21,8 +21,14 @@ export function catalogNameProblem(kind, value) {
   return '';
 }
 
-// "Galón" y "galon" son la misma unidad: se comparan sin mayúsculas ni tildes.
-export const catalogKey = (name) => normalizeText(name);
+// "Galón" y "galon" son la misma unidad: se comparan sin mayúsculas ni tildes. La ñ es otra letra: "año" no es "ano".
+export const catalogKey = (name) =>
+  String(name ?? '')
+    .normalize('NFC')
+    .toLowerCase()
+    .split('ñ')
+    .map(normalizeText)
+    .join('ñ');
 
 // El aviso depende de si la que ya existe está desactivada y de si se está agregando o cambiando el nombre.
 export function duplicateMessage(kind, { inactive = false, renaming = false } = {}) {

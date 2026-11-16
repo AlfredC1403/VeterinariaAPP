@@ -70,6 +70,8 @@ test('el administrador crea, cambia, restablece y desactiva usuarios', async (t)
     await reset.getByLabel('Repetir la clave').fill('temporal-1');
     await reset.getByRole('button', { name: 'Restablecer' }).click();
     await page.locator('.toast', { hasText: 'Clave restablecida.' }).waitFor();
+    // Al redibujar la lista, el foco vuelve al mismo botón de la fila.
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Restablecer clave: Ana María López');
 
     // Desactivar pide confirmación en rojo; Volver/Cancelar no hace nada.
     await page.locator('tbody tr', { hasText: 'Ana María López' }).getByRole('button', { name: 'Desactivar' }).click();
@@ -80,6 +82,8 @@ test('el administrador crea, cambia, restablece y desactiva usuarios', async (t)
     await confirm.getByRole('button', { name: 'Desactivar', exact: true }).click();
     await page.locator('.toast', { hasText: 'Usuario desactivado.' }).waitFor();
     await page.locator('tbody tr', { hasText: 'Ana María López' }).waitFor({ state: 'detached' });
+    // La fila ya no está entre los activos: el foco va al título y no se pierde.
+    await page.waitForFunction(() => document.activeElement === document.querySelector('main h1'));
 
     // El propio usuario no tiene Restablecer clave ni Desactivar, y la capa de datos tampoco los permite.
     const own = page.locator('tbody tr', { hasText: 'este usuario' });

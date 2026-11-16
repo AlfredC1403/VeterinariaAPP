@@ -18,9 +18,14 @@ test('el aviso dice qué falta o cuánto cabe', () => {
   assert.equal(catalogNameProblem('category', ` ${'x'.repeat(30)}    ${'y'.repeat(29)} `), '');
 });
 
-test('se comparan sin mayúsculas ni tildes', () => {
+test('se comparan sin mayúsculas ni tildes, pero la ñ es otra letra', () => {
   assert.equal(catalogKey('Galón'), catalogKey('GALON'));
   assert.notEqual(catalogKey('libra'), catalogKey('libras'));
+  assert.notEqual(catalogKey('Año'), catalogKey('ano'));
+  assert.equal(catalogKey('AÑO'), 'año');
+  // La ñ escrita como n más tilde combinada es la misma ñ.
+  assert.equal(catalogKey('an\u0303o'), 'año');
+  assert.equal(catalogKey('Ñandú'), 'ñandu');
 });
 
 test('el aviso de repetido dice qué hacer en cada caso', () => {

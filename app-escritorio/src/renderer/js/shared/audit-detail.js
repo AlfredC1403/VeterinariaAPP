@@ -33,7 +33,7 @@ export function auditDetail(row) {
   const parts = [];
   if (row.typedUsername) parts.push(`Usuario escrito: ${row.typedUsername}`);
   // targetId solo viene cuando lo afectado es un usuario: la propia persona no se repite.
-  if (row.targetName && (row.targetId === null || row.targetId !== row.userId)) {
+  if (row.targetName && row.targetId !== row.userId) {
     parts.push(`${TARGET_LABELS[row.entity] ?? 'Afectado'}: ${row.targetName}`);
   }
   const before = row.before ?? {};

@@ -1,12 +1,12 @@
 import { h } from '../ui/dom.js';
 import { createSelect } from '../ui/select.js';
-import { confirmDialog } from '../ui/modal.js';
 import { pagination } from '../ui/pagination.js';
+import { keepRowFocus, restoreRowFocus, rowActions, rowButton, runRowAction } from '../ui/row-actions.js';
 import { emptyState, errorState, loadingState } from '../ui/states.js';
 import { toast } from '../ui/toast.js';
 import { openFormModal, passwordPairDefs, required } from '../ui/form.js';
 import { ApiError, call } from '../api.js';
-import { reportError, showError } from '../errors.js';
+import { reportError } from '../errors.js';
 import { formatTime } from '../shared/format.js';
 import { listMemory } from '../shared/pagination.js';
 import { can, ROLE_LABELS } from '../shared/permissions.js';
@@ -81,6 +81,8 @@ export function renderUsers(main, { user: current, onOwnDataChanged }) {
   });
   const statusSelect = createSelect({ ariaLabel: 'Mostrar', options: STATUS_OPTIONS, value: status, onChange: () => reload({ page: 1 }) });
   const results = h('div', { class: 'list-results', 'aria-live': 'polite' });
+  // Recibe el foco cuando la fila del botón usado ya no está en la página.
+  const title = h('h1', { tabindex: '-1' }, 'Usuarios');
   let token = 0;
   let timer = null;
 
@@ -108,35 +110,22 @@ export function renderUsers(main, { user: current, onOwnDataChanged }) {
       if (mine !== token) return;
       if (!(error instanceof ApiError)) reportError(error);
       results.replaceChildren(errorState({ retry: () => reload() }));
+      restoreRowFocus(results, title);
     }
   }
 
   function actionsFor(user) {
-    // Botones en la fila y no un menú: un desplegable dentro de la tabla, que se desplaza, quedaría cortado.
-    const button = (label, onclick, extra = '') =>
-      h(
-        'button',
-        {
-          type: 'button',
-          class: `btn btn-small${extra}`,
-          'aria-label': `${label}: ${user.fullName}`,
-          onclick: (e) => onclick(e.currentTarget),
-        },
-        label,
-      );
     // La propia clave se cambia con la clave actual y el propio usuario no se desactiva; la capa de datos también lo rechaza.
     const own = user.id === current.id;
-    return h(
-      'div',
-      { class: 'row-actions' },
-      button('Cambiar datos', () => editUser(user)),
-      own ? null : button('Restablecer clave', () => resetUser(user)),
+    return rowActions(user.id, [
+      rowButton('Cambiar datos', user.fullName, (el) => editUser(user, el)),
+      own ? null : rowButton('Restablecer clave', user.fullName, (el) => resetUser(user, el)),
       own
         ? null
         : user.active
-          ? button('Desactivar', (el) => toggleActive(user, false, el), ' btn-danger')
-          : button('Activar', (el) => toggleActive(user, true, el)),
-    );
+          ? rowButton('Desactivar', user.fullName, (el) => toggleActive(user, el), { danger: true })
+          : rowButton('Activar', user.fullName, (el) => toggleActive(user, el)),
+    ]);
   }
 
   function draw(data) {
@@ -152,6 +141,7 @@ export function renderUsers(main, { user: current, onOwnDataChanged }) {
               : null,
         }),
       );
+      restoreRowFocus(results, title);
       return;
     }
     const rows = data.rows.map((u) =>
@@ -192,6 +182,7 @@ export function renderUsers(main, { user: current, onOwnDataChanged }) {
       ),
       pagination({ total: data.total, page: data.page, pageSize: data.pageSize, onChange: (next) => reload(next) }),
     );
+    restoreRowFocus(results, title);
   }
 
   function emptyMessage() {
@@ -224,7 +215,7 @@ export function renderUsers(main, { user: current, onOwnDataChanged }) {
     });
   }
 
-  function editUser(user) {
+  function editUser(user, button) {
     openFormModal({
       title: 'Cambiar datos del usuario',
       size: 'md',
@@ -236,12 +227,15 @@ export function renderUsers(main, { user: current, onOwnDataChanged }) {
         if (!saved) return;
         toast('Datos guardados.');
         if (saved.id === current.id) onOwnDataChanged();
-        else reload();
+        else {
+          keepRowFocus(button);
+          reload();
+        }
       },
     });
   }
 
-  function resetUser(user) {
+  function resetUser(user, button) {
     openFormModal({
       title: 'Restablecer clave',
       size: 'sm',
@@ -251,37 +245,28 @@ export function renderUsers(main, { user: current, onOwnDataChanged }) {
       send: (v) => call('users.resetPassword', { id: user.id, password: v.password }),
       done: () => {
         toast('Clave restablecida.');
+        keepRowFocus(button);
         reload();
       },
     });
   }
 
-  async function toggleActive(user, active, button) {
-    // Un doble clic manda un solo pedido (RD-30): tras guardar, el botón sigue inactivo hasta redibujar la lista.
-    if (button.getAttribute('aria-disabled')) return;
-    button.setAttribute('aria-disabled', 'true');
-    if (!(await setActive(user, active))) button.removeAttribute('aria-disabled');
-  }
-
-  async function setActive(user, active) {
-    if (!active) {
-      const ok = await confirmDialog({
-        title: 'Desactivar usuario',
-        message: `${user.fullName} ya no podrá entrar. Lo que registró se conserva y se puede volver a activar.`,
-        confirmLabel: 'Desactivar',
-        danger: true,
-      });
-      if (!ok) return false;
-    }
-    try {
-      await call('users.setActive', { id: user.id, active });
-    } catch (error) {
-      showError(error);
-      return false;
-    }
-    toast(active ? 'Usuario activado.' : 'Usuario desactivado.');
-    reload();
-    return true;
+  function toggleActive(user, button) {
+    runRowAction(button, {
+      confirm: user.active
+        ? {
+            title: 'Desactivar usuario',
+            message: `${user.fullName} ya no podrá entrar. Lo que registró se conserva y se puede volver a activar.`,
+            confirmLabel: 'Desactivar',
+            danger: true,
+          }
+        : null,
+      action: () => call('users.setActive', { id: user.id, active: !user.active }),
+      done: () => {
+        toast(user.active ? 'Usuario desactivado.' : 'Usuario activado.');
+        reload();
+      },
+    });
   }
 
   search.addEventListener('input', () => {
@@ -293,7 +278,7 @@ export function renderUsers(main, { user: current, onOwnDataChanged }) {
     h(
       'div',
       { class: 'page-head' },
-      h('h1', {}, 'Usuarios'),
+      title,
       manage ? h('button', { type: 'button', class: 'btn btn-primary', onclick: newUser }, 'Nuevo usuario') : null,
     ),
     h('div', { class: 'filters' }, search, statusSelect.el),

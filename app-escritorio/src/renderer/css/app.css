@@ -1352,18 +1352,9 @@ tbody tr:hover {
 
 /* Categorías y unidades */
 
-.catalog-grid {
-  display: grid;
-  /* Una tabla por fila: lado a lado, los botones de cada fila no caben. */
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-4);
-  align-items: start;
-}
-.catalog-grid .panel {
+/* Una tabla debajo de la otra: lado a lado, los botones de cada fila no caben. */
+.catalog-list .panel {
   max-width: none;
-}
-.catalog-grid .panel + .panel {
-  margin-top: 0;
 }
 .catalog-add {
   display: flex;
@@ -1375,6 +1366,11 @@ tbody tr:hover {
   flex: 1 1 var(--catalog-col-min);
 }
 /* El botón se alinea con el campo, no con su etiqueta. */
-.catalog-add > div:last-child {
+.catalog-add-action {
   padding-top: var(--catalog-add-offset);
+}
+/* Un nombre sin espacios parte la línea en vez de ensanchar la tabla. */
+.cell-name {
+  min-width: var(--cell-wrap-min);
+  overflow-wrap: anywhere;
 }

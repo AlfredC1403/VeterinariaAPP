@@ -65,11 +65,11 @@ export const HELP_PAGES = [
     capture: 'Pantalla de Categorías y unidades con las dos listas',
     steps: [
       'Hacer clic en Categorías y unidades, en el grupo Catálogo del menú de la izquierda. Arriba está la lista de categorías y debajo la de unidades. Las activas van primero, por nombre.',
-      'Para agregar una categoría, escribir el nombre en Nueva categoría y presionar Enter o hacer clic en Agregar categoría. Para una unidad, lo mismo en Nueva unidad.',
+      'Para agregar una categoría, escribir el nombre en Nueva categoría y presionar Enter o hacer clic en Agregar categoría. Para una unidad, lo mismo en Nueva unidad. La lista pasa a la página donde quedó la nueva.',
       'Las unidades se escriben en singular, por ejemplo libra, pastilla o frasco de 100 ml, y se guardan en minúscula. Así la aplicación muestra "1 libra" o "2.5 libras".',
       'Para corregir un nombre, hacer clic en Cambiar nombre, en su fila, escribir el nombre nuevo y hacer clic en Guardar. Los productos que la tienen muestran el nombre nuevo.',
       'Para que una categoría o una unidad ya no se elija en productos nuevos, hacer clic en Desactivar, en su fila, y confirmar. Los productos que ya la tienen la conservan. Para volver a usarla, hacer clic en Activar.',
-      'No se repiten nombres: "Galón" y "galon" cuentan como la misma unidad, porque no se distinguen mayúsculas ni tildes.',
+      'No se repiten nombres: "Galón" y "galon" cuentan como la misma unidad, porque no se distinguen mayúsculas ni tildes. La ñ sí cuenta como otra letra: "año" y "ano" son nombres distintos.',
       'Cada cambio queda en la auditoría con quién lo hizo y cuándo.',
     ],
     fields: ['Nueva categoría, Nueva unidad y Nombre: hasta 60 caracteres.'],
