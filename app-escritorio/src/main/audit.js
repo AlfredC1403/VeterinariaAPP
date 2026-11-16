@@ -33,6 +33,10 @@ export const AUDIT_ACTIONS = {
   sale_unit_updated: 'Unidad de venta cambiada',
   sale_unit_deactivated: 'Unidad de venta desactivada',
   sale_unit_activated: 'Unidad de venta activada',
+  service_created: 'Servicio creado',
+  service_updated: 'Servicio cambiado',
+  service_deactivated: 'Servicio desactivado',
+  service_activated: 'Servicio activado',
 };
 
 // Lo escrito como usuario que no cumple el formato puede ser una clave: no se guarda en ninguna tabla.

@@ -16,6 +16,7 @@ import { renderAudit } from './views/audit.js';
 import { renderSettings } from './views/settings.js';
 import { renderCatalogs } from './views/catalogs.js';
 import { renderProduct, renderProducts } from './views/products.js';
+import { renderServices } from './views/services.js';
 import { call, handleSessionClosed } from './api.js';
 import { can } from './shared/permissions.js';
 import { listMemory } from './shared/pagination.js';
@@ -28,6 +29,7 @@ import { installErrorHandlers, reportError, showError } from './errors.js';
 const NAV = [
   { key: 'inicio', group: 'General', href: '#/inicio', icon: 'home', label: 'Inicio' },
   { key: 'productos', group: 'Catálogo', href: '#/productos', icon: 'box', label: 'Productos', permission: 'business.view' },
+  { key: 'servicios', group: 'Catálogo', href: '#/servicios', icon: 'service', label: 'Servicios', permission: 'business.view' },
   {
     key: 'catalogos',
     group: 'Catálogo',
@@ -71,6 +73,13 @@ const ROUTES = [
     help: 'unidades-y-fracciones',
     permission: 'business.view',
     render: (main, [id]) => renderProduct(main, { user, id: Number(id) }),
+  },
+  {
+    pattern: /^#\/servicios$/,
+    nav: 'servicios',
+    help: 'servicios',
+    permission: 'business.view',
+    render: (main) => renderServices(main, { user }),
   },
   {
     pattern: /^#\/categorias-y-unidades$/,

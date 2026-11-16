@@ -1,4 +1,5 @@
 import { h } from '../ui/dom.js';
+import { STATUS_OPTIONS, textInput } from '../ui/list-filters.js';
 import { createSelect } from '../ui/select.js';
 import { pagination } from '../ui/pagination.js';
 import { keepRowFocus, restoreRowFocus, rowActions, rowButton, runRowAction } from '../ui/row-actions.js';
@@ -12,11 +13,6 @@ import { listMemory } from '../shared/pagination.js';
 import { can, ROLE_LABELS } from '../shared/permissions.js';
 
 const LIST_KEY = 'usuarios';
-const STATUS_OPTIONS = [
-  { value: 'active', label: 'Activos' },
-  { value: 'inactive', label: 'Desactivados' },
-  { value: 'all', label: 'Todos' },
-];
 const ROLE_OPTIONS = Object.entries(ROLE_LABELS).map(([value, label]) => ({ value, label }));
 const SEARCH_DELAY_MS = 250;
 
@@ -71,9 +67,7 @@ export function renderUsers(main, { user: current, onOwnDataChanged }) {
   const manage = can(current, 'users.manage');
   let state = listMemory.restore(LIST_KEY);
   const status = state.filters.status ?? 'active';
-  const search = h('input', {
-    class: 'input',
-    type: 'text',
+  const search = textInput({
     maxlength: 80,
     value: state.search,
     'aria-label': 'Buscar por nombre o usuario',

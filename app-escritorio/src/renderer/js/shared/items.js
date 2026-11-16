@@ -10,7 +10,7 @@ export const SALE_UNIT_NAME_MAX = 40;
 export const ZERO_PRICE = 'El precio tiene que ser mayor que 0.';
 export const DUPLICATE_CODE = 'Ya hay un producto o servicio con ese código. Escribir otro.';
 export const DUPLICATE_CODE_INACTIVE =
-  'Ya hay un producto o servicio desactivado con ese código. Buscarlo en Desactivados y activarlo, o escribir otro código.';
+  'Ya hay un producto o servicio desactivado con ese código. Buscarlo en Productos o en Servicios, con Mostrar: Desactivados, y activarlo, o escribir otro código.';
 // La pantalla del producto distingue con este código que no existe de un fallo al leerlo.
 export const PRODUCT_NOT_FOUND = 'product_not_found';
 // Activas y desactivadas: la tabla del producto las muestra todas (RD-18).
