@@ -69,3 +69,13 @@ test('cada página del manual tiene el formato de docs/08_estructura_manual.md y
   assert.equal(helpPage('inicio').title, 'Inicio');
   assert.equal(helpPage('no-existe'), null);
 });
+
+test('la Fase 2 tiene sus cuatro páginas de ayuda, con mensajes y sin mencionar al superadmin', () => {
+  const titles = ['Iniciar sesión', 'Usuarios', 'Configuración de la sucursal', 'Auditoría'];
+  for (const title of titles) {
+    const page = HELP_PAGES.find((p) => p.title === title);
+    assert.ok(page, title);
+    assert.ok(page.messages.length > 0, title);
+    assert.doesNotMatch(JSON.stringify(page), /superadmin|super admin|superadministrador/i, title);
+  }
+});

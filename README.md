@@ -8,11 +8,11 @@ Sistema de ventas e inventario para una veterinaria con 3 sucursales.
 - Ticket opcional en impresora térmica, 11 reportes con descarga en PDF y Excel, y manual de ayuda dentro de la app.
 - Uso interno: no emite factura fiscal.
 
-**Estado:** Fase 1 del plan terminada (base de la aplicación de escritorio, en `app-escritorio/`, con un instalador de prueba para Windows). Sigue la Fase 2, usuarios, acceso y auditoría. Ya funciona la web temporal de inventario (`inventario-temporal/`).
+**Estado:** Fase 2 del plan terminada (usuarios, acceso y auditoría en la aplicación de escritorio, en `app-escritorio/`). Sigue la Fase 3, productos y servicios. Ya funciona la web temporal de inventario (`inventario-temporal/`).
 
 ## App de escritorio (`app-escritorio/`)
 
-Aplicación con Electron y SQLite. Por ahora tiene la base: abre, guarda en la computadora sin internet, modo oscuro, la ayuda con su índice, la copia diaria y un instalador de prueba para Windows. Ver [`app-escritorio/README.md`](app-escritorio/README.md) y los cambios por versión en [`app-escritorio/NOVEDADES.md`](app-escritorio/NOVEDADES.md).
+Aplicación con Electron y SQLite. Por ahora tiene la base (abre, guarda en la computadora sin internet, modo oscuro, la ayuda con su índice, la copia diaria y un instalador de prueba para Windows), el inicio de sesión con usuario y clave, y las pantallas Usuarios, Auditoría y Configuración de la sucursal. Ver [`app-escritorio/README.md`](app-escritorio/README.md) y los cambios por versión en [`app-escritorio/NOVEDADES.md`](app-escritorio/NOVEDADES.md).
 
 ## Inventario temporal (`inventario-temporal/`)
 
