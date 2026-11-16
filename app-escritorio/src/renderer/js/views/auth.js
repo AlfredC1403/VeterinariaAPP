@@ -1,6 +1,6 @@
 import { h } from '../ui/dom.js';
 import { brandMark } from '../ui/brand.js';
-import { formFields } from '../ui/form.js';
+import { formFields, passwordInput, passwordPairDefs, required } from '../ui/form.js';
 import { ApiError, call } from '../api.js';
 import { reportError } from '../errors.js';
 import { UNEXPECTED_MESSAGE } from '../shared/messages.js';
@@ -20,10 +20,6 @@ export function authCard(root, { title, intro, form, wide = false, footer = null
       ),
     ),
   );
-}
-
-export function passwordInput(autocomplete) {
-  return h('input', { class: 'input', type: 'password', autocomplete, maxlength: 128 });
 }
 
 // Formulario con validación junto a cada campo (RD-22) y botón desactivado mientras procesa (RD-30).
@@ -61,8 +57,6 @@ export function authForm({ fields, submitLabel, busyLabel, onSubmit, message = '
   return { form, inputs: Object.fromEntries(fields.map((f) => [f.name, f.input])) };
 }
 
-const required = (message) => (value) => (value.trim() ? '' : message);
-
 export function renderLogin(root, { message = '', onDone, helpHref }) {
   const username = h('input', { class: 'input', autocomplete: 'username', maxlength: 40, spellcheck: 'false' });
   const password = passwordInput('current-password');
@@ -94,28 +88,26 @@ export function renderLogin(root, { message = '', onDone, helpHref }) {
 
 // Cambio de clave: obligatorio en el primer ingreso o después de que el administrador la restablece.
 export function changePasswordFields() {
-  const current = passwordInput('current-password');
-  const next = passwordInput('new-password');
-  const repeat = passwordInput('new-password');
   return [
-    { name: 'currentPassword', label: 'Clave actual', input: current, check: (v) => (v ? '' : 'Ingresar la clave actual.') },
     {
+      name: 'currentPassword',
+      label: 'Clave actual',
+      input: passwordInput('current-password'),
+      check: (v) => (v ? '' : 'Ingresar la clave actual.'),
+    },
+    ...passwordPairDefs({
       name: 'newPassword',
       label: 'Clave nueva',
-      input: next,
+      repeatName: 'repeatPassword',
+      repeatLabel: 'Repetir la clave nueva',
       hint: `Al menos ${PASSWORD_MIN} caracteres.`,
       check: (v, all) => {
         if (!v) return 'Ingresar la clave nueva.';
         if (v === all.currentPassword) return 'La clave nueva tiene que ser distinta de la actual.';
         return passwordProblem(v);
       },
-    },
-    {
-      name: 'repeatPassword',
-      label: 'Repetir la clave nueva',
-      input: repeat,
-      check: (v, all) => (v === all.newPassword ? '' : 'Las dos claves nuevas no coinciden. Escribirlas de nuevo.'),
-    },
+      mismatch: 'Las dos claves nuevas no coinciden. Escribirlas de nuevo.',
+    }),
   ];
 }
 

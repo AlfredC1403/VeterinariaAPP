@@ -1,7 +1,8 @@
 import { h } from '../ui/dom.js';
 import { call } from '../api.js';
 import { passwordProblem } from '../shared/passwords.js';
-import { authCard, authForm, passwordInput } from './auth.js';
+import { passwordInput, passwordPairDefs, required } from '../ui/form.js';
+import { authCard, authForm } from './auth.js';
 
 // Primer arranque, lo hace quien instala. No está en el manual: el cliente nunca ve esta pantalla.
 export function renderSetup(root, { onDone }) {
@@ -14,22 +15,21 @@ export function renderSetup(root, { onDone }) {
         name: 'branchName',
         label: 'Nombre de la sucursal',
         input: branch,
-        check: (v) => (v.trim() ? '' : 'Ingresar el nombre de la sucursal.'),
+        check: required('Ingresar el nombre de la sucursal.'),
       },
       {
         name: 'superadminUsername',
         label: 'Usuario del superadmin',
         input: h('input', { class: 'input', maxlength: 40, autocomplete: 'off', spellcheck: 'false' }),
         hint: 'De 3 a 40 letras sin tilde, números, puntos o guiones.',
-        check: (v) => (v.trim() ? '' : 'Ingresar el usuario.'),
+        check: required('Ingresar el usuario.'),
       },
-      { name: 'superadminPassword', label: 'Clave del superadmin', input: passwordInput('new-password'), check: passwordProblem },
-      {
-        name: 'superadminRepeat',
-        label: 'Repetir la clave del superadmin',
-        input: passwordInput('new-password'),
-        check: (v, all) => (v === all.superadminPassword ? '' : 'Las dos claves no coinciden. Escribirlas de nuevo.'),
-      },
+      ...passwordPairDefs({
+        name: 'superadminPassword',
+        label: 'Clave del superadmin',
+        repeatName: 'superadminRepeat',
+        repeatLabel: 'Repetir la clave del superadmin',
+      }),
       {
         name: 'adminPassword',
         label: 'Clave inicial del administrador',

@@ -1,5 +1,31 @@
+import { h } from './dom.js';
 import { field } from './field.js';
+import { openModal } from './modal.js';
 import { ApiError } from '../api.js';
+import { passwordProblem } from '../shared/passwords.js';
+
+export const required = (message) => (value) => (String(value ?? '').trim() ? '' : message);
+
+export function passwordInput(autocomplete) {
+  return h('input', { class: 'input', type: 'password', autocomplete, maxlength: 128 });
+}
+
+// Clave y su repetición. check revisa la primera; mismatch es el aviso si no coinciden.
+export function passwordPairDefs({
+  name,
+  label,
+  repeatName,
+  repeatLabel,
+  hint,
+  autocomplete = 'new-password',
+  check = passwordProblem,
+  mismatch = 'Las dos claves no coinciden. Escribirlas de nuevo.',
+}) {
+  return [
+    { name, label, input: passwordInput(autocomplete), hint, check },
+    { name: repeatName, label: repeatLabel, input: passwordInput(autocomplete), check: (v, all) => (v === all[name] ? '' : mismatch) },
+  ];
+}
 
 // Campos de un formulario con su validación junto al campo (RD-22). defs: [{ name, label, input, hint?, control?,
 // check(value, values) -> mensaje o '' }]. control es el componente propio (como un select) si el campo no es un input.
@@ -32,4 +58,28 @@ export function formFields(defs) {
     },
     focusFirst: () => focus(items[0]),
   };
+}
+
+// Modal con campos: valida en la pantalla, y lo que rechaza la capa de datos aparece junto al campo (RD-22, RD-32).
+// send recibe los valores y lo que devuelve pasa a done, que corre al cerrar el modal.
+export function openFormModal({ title, size, defs, submitLabel, intro = null, send, done }) {
+  const fields = formFields(defs);
+  openModal({
+    title,
+    size,
+    submitLabel,
+    body: h('div', { class: 'stack' }, intro ? h('p', {}, intro) : null, fields.els),
+    onSubmit: async () => {
+      if (!fields.validate()) return false;
+      let result;
+      try {
+        result = await send(fields.values());
+      } catch (error) {
+        if (fields.showError(error)) return false;
+        throw error;
+      }
+      done(result);
+      return true;
+    },
+  });
 }

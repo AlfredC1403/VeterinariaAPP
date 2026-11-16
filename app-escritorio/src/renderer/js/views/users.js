@@ -1,15 +1,14 @@
 import { h } from '../ui/dom.js';
 import { createSelect } from '../ui/select.js';
-import { confirmDialog, openModal } from '../ui/modal.js';
+import { confirmDialog } from '../ui/modal.js';
 import { pagination } from '../ui/pagination.js';
 import { emptyState, errorState, loadingState } from '../ui/states.js';
 import { toast } from '../ui/toast.js';
-import { formFields } from '../ui/form.js';
+import { openFormModal, passwordPairDefs, required } from '../ui/form.js';
 import { ApiError, call } from '../api.js';
 import { reportError, showError } from '../errors.js';
 import { formatTime } from '../shared/format.js';
 import { listMemory } from '../shared/pagination.js';
-import { passwordProblem } from '../shared/passwords.js';
 import { can, ROLE_LABELS } from '../shared/permissions.js';
 
 const LIST_KEY = 'usuarios';
@@ -21,31 +20,30 @@ const STATUS_OPTIONS = [
 const ROLE_OPTIONS = Object.entries(ROLE_LABELS).map(([value, label]) => ({ value, label }));
 const SEARCH_DELAY_MS = 250;
 
-const required = (message) => (value) => (String(value ?? '').trim() ? '' : message);
-
 function statusText(user) {
   if (!user.active) return 'Desactivado';
   if (user.lockedUntil) return `Bloqueado hasta las ${formatTime(user.lockedUntil)}`;
-  if (user.mustChangePassword) return 'Activo, falta elegir su clave';
+  if (user.mustChangePassword) return 'Falta elegir su clave';
   return 'Activo';
 }
 
 function passwordDefs(label) {
-  return [
-    {
-      name: 'password',
-      label,
-      input: h('input', { class: 'input', type: 'password', autocomplete: 'new-password', maxlength: 128 }),
-      hint: 'Al menos 8 caracteres. La persona elige una propia al entrar.',
-      check: (v) => passwordProblem(v),
-    },
-    {
-      name: 'repeat',
-      label: 'Repetir la clave',
-      input: h('input', { class: 'input', type: 'password', autocomplete: 'new-password', maxlength: 128 }),
-      check: (v, all) => (v === all.password ? '' : 'Las dos claves no coinciden. Escribirlas de nuevo.'),
-    },
-  ];
+  return passwordPairDefs({
+    name: 'password',
+    label,
+    repeatName: 'repeat',
+    repeatLabel: 'Repetir la clave',
+    hint: 'Al menos 8 caracteres. La persona elige una propia al entrar.',
+  });
+}
+
+// Lo mismo que hace la capa de datos con los espacios y las mayúsculas, para saber si algo cambió.
+function unchanged(user, values) {
+  return (
+    values.fullName.trim().replace(/\s+/g, ' ') === user.fullName &&
+    values.username.trim().toLowerCase() === user.username &&
+    values.role === user.role
+  );
 }
 
 function dataDefs(user = null) {
@@ -68,35 +66,14 @@ function dataDefs(user = null) {
   ];
 }
 
-// Modal con campos: valida en la pantalla, y lo que rechaza la capa de datos aparece junto al campo (RD-22, RD-32).
-function openForm({ title, size, defs, submitLabel, intro, send, done }) {
-  const fields = formFields(defs);
-  openModal({
-    title,
-    size,
-    submitLabel,
-    body: h('div', { class: 'stack' }, intro ? h('p', {}, intro) : null, fields.els),
-    onSubmit: async () => {
-      if (!fields.validate()) return false;
-      try {
-        await send(fields.values());
-      } catch (error) {
-        if (fields.showError(error)) return false;
-        throw error;
-      }
-      done();
-      return true;
-    },
-  });
-}
-
-export function renderUsers(main, { user: current }) {
+// onOwnDataChanged: al cambiar los datos propios, el menú con el nombre se vuelve a dibujar.
+export function renderUsers(main, { user: current, onOwnDataChanged }) {
   const manage = can(current, 'users.manage');
   let state = listMemory.restore(LIST_KEY);
   const status = state.filters.status ?? 'active';
   const search = h('input', {
     class: 'input',
-    type: 'search',
+    type: 'text',
     maxlength: 80,
     value: state.search,
     'aria-label': 'Buscar por nombre o usuario',
@@ -135,18 +112,28 @@ export function renderUsers(main, { user: current }) {
   function actionsFor(user) {
     // Botones en la fila y no un menú: un desplegable dentro de la tabla, que se desplaza, quedaría cortado.
     const button = (label, onclick, extra = '') =>
-      h('button', { type: 'button', class: `btn btn-small${extra}`, 'aria-label': `${label}: ${user.fullName}`, onclick }, label);
+      h(
+        'button',
+        {
+          type: 'button',
+          class: `btn btn-small${extra}`,
+          'aria-label': `${label}: ${user.fullName}`,
+          onclick: (e) => onclick(e.currentTarget),
+        },
+        label,
+      );
+    // La propia clave se cambia con la clave actual y el propio usuario no se desactiva; la capa de datos también lo rechaza.
+    const own = user.id === current.id;
     return h(
       'div',
       { class: 'row-actions' },
       button('Cambiar datos', () => editUser(user)),
-      button('Restablecer clave', () => resetUser(user)),
-      // El propio usuario no se desactiva; la capa de datos también lo rechaza.
-      user.id === current.id
+      own ? null : button('Restablecer clave', () => resetUser(user)),
+      own
         ? null
         : user.active
-          ? button('Desactivar', () => toggleActive(user, false), ' btn-danger')
-          : button('Activar', () => toggleActive(user, true)),
+          ? button('Desactivar', (el) => toggleActive(user, false, el), ' btn-danger')
+          : button('Activar', (el) => toggleActive(user, true, el)),
     );
   }
 
@@ -155,9 +142,7 @@ export function renderUsers(main, { user: current }) {
       const filtered = state.search || state.filters.status !== 'active';
       results.replaceChildren(
         emptyState({
-          message: filtered
-            ? 'Ningún usuario coincide con la búsqueda. Probar con otra palabra o mostrar Todos.'
-            : 'No hay usuarios activos.',
+          message: emptyMessage(),
           action: filtered
             ? { label: 'Quitar filtros', onClick: clearFilters }
             : manage
@@ -171,8 +156,13 @@ export function renderUsers(main, { user: current }) {
       h(
         'tr',
         {},
-        h('td', {}, u.fullName, u.id === current.id ? h('span', { class: 'muted small' }, ' (este usuario)') : null),
-        h('td', {}, u.username),
+        // Usuario debajo del nombre: una columna menos deja las acciones en una línea.
+        h(
+          'td',
+          {},
+          h('div', {}, u.fullName, u.id === current.id ? [' ', h('span', { class: 'muted small nowrap' }, '(este usuario)')] : null),
+          h('div', { class: 'muted small user-login' }, u.username),
+        ),
         h('td', {}, ROLE_LABELS[u.role]),
         h('td', {}, statusText(u)),
         manage ? h('td', {}, actionsFor(u)) : null,
@@ -192,9 +182,7 @@ export function renderUsers(main, { user: current }) {
             h(
               'tr',
               {},
-              ['Nombre', 'Usuario', 'Puesto', 'Estado', manage ? 'Acciones' : null]
-                .filter(Boolean)
-                .map((t) => h('th', { scope: 'col' }, t)),
+              ['Nombre y usuario', 'Puesto', 'Estado', manage ? 'Acciones' : null].filter(Boolean).map((t) => h('th', { scope: 'col' }, t)),
             ),
           ),
           h('tbody', {}, rows),
@@ -204,6 +192,16 @@ export function renderUsers(main, { user: current }) {
     );
   }
 
+  function emptyMessage() {
+    const status = state.filters.status;
+    if (state.search) {
+      return status === 'all'
+        ? 'Ningún usuario coincide con la búsqueda. Probar con otra palabra.'
+        : 'Ningún usuario coincide con la búsqueda. Probar con otra palabra o mostrar Todos.';
+    }
+    return status === 'inactive' ? 'No hay usuarios desactivados.' : 'No hay usuarios activos.';
+  }
+
   function clearFilters() {
     search.value = '';
     statusSelect.setValue('active');
@@ -211,7 +209,7 @@ export function renderUsers(main, { user: current }) {
   }
 
   function newUser() {
-    openForm({
+    openFormModal({
       title: 'Nuevo usuario',
       size: 'md',
       submitLabel: 'Crear usuario',
@@ -225,21 +223,24 @@ export function renderUsers(main, { user: current }) {
   }
 
   function editUser(user) {
-    openForm({
+    openFormModal({
       title: 'Cambiar datos del usuario',
       size: 'md',
       submitLabel: 'Guardar',
       defs: dataDefs(user),
-      send: (v) => call('users.update', { id: user.id, ...v }),
-      done: () => {
+      // Sin cambios, Guardar solo cierra: no hay nada que guardar ni que auditar.
+      send: (v) => (unchanged(user, v) ? null : call('users.update', { id: user.id, ...v })),
+      done: (saved) => {
+        if (!saved) return;
         toast('Datos guardados.');
-        reload();
+        if (saved.id === current.id) onOwnDataChanged();
+        else reload();
       },
     });
   }
 
   function resetUser(user) {
-    openForm({
+    openFormModal({
       title: 'Restablecer clave',
       size: 'sm',
       submitLabel: 'Restablecer',
@@ -253,7 +254,18 @@ export function renderUsers(main, { user: current }) {
     });
   }
 
-  async function toggleActive(user, active) {
+  async function toggleActive(user, active, button) {
+    // Un doble clic no manda dos pedidos ni muestra dos avisos (RD-30).
+    if (button.getAttribute('aria-disabled')) return;
+    button.setAttribute('aria-disabled', 'true');
+    try {
+      await setActive(user, active);
+    } finally {
+      button.removeAttribute('aria-disabled');
+    }
+  }
+
+  async function setActive(user, active) {
     if (!active) {
       const ok = await confirmDialog({
         title: 'Desactivar usuario',

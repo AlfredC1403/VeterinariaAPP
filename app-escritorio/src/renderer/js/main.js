@@ -3,8 +3,8 @@ import { brandMark } from './ui/brand.js';
 import { icon } from './ui/icons.js';
 import { withTooltip } from './ui/tooltip.js';
 import { createMenu } from './ui/menu.js';
-import { closeOpenModal, openModal } from './ui/modal.js';
-import { formFields } from './ui/form.js';
+import { closeOpenModal } from './ui/modal.js';
+import { openFormModal } from './ui/form.js';
 import { toast } from './ui/toast.js';
 import { renderHome } from './views/home.js';
 import { renderHelpIndex, renderHelpPage } from './views/help.js';
@@ -14,6 +14,7 @@ import { renderSetup } from './views/setup.js';
 import { renderUsers } from './views/users.js';
 import { call, handleSessionClosed } from './api.js';
 import { can } from './shared/permissions.js';
+import { listMemory } from './shared/pagination.js';
 import { SESSION_EXPIRED } from './shared/messages.js';
 import { installErrorHandlers, reportError, showError } from './errors.js';
 
@@ -26,7 +27,13 @@ const FOOT_NAV = [{ key: 'ayuda', href: '#/ayuda', icon: 'help', label: 'Ayuda' 
 // help: página de ayuda que abre el botón Ayuda (o F1) desde esa pantalla.
 const ROUTES = [
   { pattern: /^#\/inicio$/, nav: 'inicio', help: 'inicio', render: renderHome },
-  { pattern: /^#\/usuarios$/, nav: 'usuarios', help: 'usuarios', permission: 'users.view', render: (main) => renderUsers(main, { user }) },
+  {
+    pattern: /^#\/usuarios$/,
+    nav: 'usuarios',
+    help: 'usuarios',
+    permission: 'users.view',
+    render: (main) => renderUsers(main, { user, onOwnDataChanged: refreshSession }),
+  },
   { pattern: /^#\/ayuda$/, nav: 'ayuda', help: 'ayuda', render: renderHelpIndex },
   { pattern: /^#\/ayuda\/([a-z-]+)$/, nav: 'ayuda', help: 'ayuda', render: (main, [key]) => renderHelpPage(main, { key, backHref }) },
 ];
@@ -135,25 +142,23 @@ for (const type of ['keydown', 'pointerdown', 'pointermove', 'wheel']) {
 const navLink = (item) => h('a', { href: item.href, dataset: { nav: item.key } }, icon(item.icon), h('span', {}, item.label));
 
 function openChangePassword() {
-  const fields = formFields(changePasswordFields());
-  openModal({
+  openFormModal({
     title: 'Cambiar la clave',
     size: 'md',
-    body: h('div', { class: 'stack' }, fields.els),
+    defs: changePasswordFields(),
     submitLabel: 'Guardar clave',
-    onSubmit: async () => {
-      if (!fields.validate()) return false;
-      const { currentPassword, newPassword } = fields.values();
-      try {
-        await call('session.changePassword', { currentPassword, newPassword });
-      } catch (error) {
-        if (!fields.showError(error)) throw error;
-        return false;
-      }
-      toast('Clave cambiada.');
-      return true;
-    },
+    send: ({ currentPassword, newPassword }) => call('session.changePassword', { currentPassword, newPassword }),
+    done: () => toast('Clave cambiada.'),
   });
+}
+
+// Vuelve a pedir el usuario de la sesión y dibuja de nuevo el menú, por ejemplo después de cambiar el propio nombre.
+async function refreshSession() {
+  try {
+    showFor(await call('session.status'));
+  } catch (error) {
+    showError(error);
+  }
 }
 
 async function logout() {
@@ -295,6 +300,8 @@ function showFor(status, { expired = false, message = '', remember = true } = {}
   }
   if (!user) {
     idle.stop();
+    // Quien entre después empieza con las listas en la primera página y sin filtros.
+    listMemory.clear();
     renderSignedOut(expired ? SESSION_EXPIRED : message);
     return;
   }

@@ -4,6 +4,7 @@ import { hashPassword } from './auth/password.js';
 import { passwordProblem } from '../renderer/js/shared/passwords.js';
 import { checkFullName, checkUsername, userFromRow, VISIBLE_ROLES } from './auth/users-data.js';
 import { pageInfo } from '../renderer/js/shared/pagination.js';
+import { normalizeText } from '../renderer/js/shared/text.js';
 
 const NOT_FOUND = 'No se encontró el usuario. Volver a cargar la lista.';
 const STATUSES = ['active', 'inactive', 'all'];
@@ -28,11 +29,21 @@ function visibleUser(db, id) {
   return userFromRow(row);
 }
 
+// Por la pantalla no se llega a este aviso (quien llama es un administrador activo y no se cambia a sí mismo); queda como
+// red de la capa de datos para cualquier otra función que la llame.
 function activeAdmins(db) {
   return db.prepare("SELECT count(*) FROM users WHERE role = 'administrador' AND active = 1").pluck().get();
 }
 
 const LIKE_ESCAPE = /[\\%_]/g;
+const withFold = new WeakSet();
+
+// SQLite solo ignora mayúsculas en letras sin tilde: "ramirez" no encontraría "Ramírez" sin esta función.
+function registerFold(db) {
+  if (withFold.has(db)) return;
+  db.function('fold', { deterministic: true }, (value) => normalizeText(value));
+  withFold.add(db);
+}
 
 export function listUsers(db, args = {}, { now = () => new Date() } = {}) {
   const status = STATUSES.includes(args.status) ? args.status : 'active';
@@ -44,8 +55,9 @@ export function listUsers(db, args = {}, { now = () => new Date() } = {}) {
     params.push(status === 'active' ? 1 : 0);
   }
   if (search) {
-    where.push("(u.username LIKE ? ESCAPE '\\' OR u.full_name LIKE ? ESCAPE '\\')");
-    const pattern = `%${search.replace(LIKE_ESCAPE, (c) => `\\${c}`)}%`;
+    registerFold(db);
+    where.push("(fold(u.username) LIKE ? ESCAPE '\\' OR fold(u.full_name) LIKE ? ESCAPE '\\')");
+    const pattern = `%${normalizeText(search).replace(LIKE_ESCAPE, (c) => `\\${c}`)}%`;
     params.push(pattern, pattern);
   }
   const whereSql = where.join(' AND ');
@@ -69,20 +81,23 @@ export function listUsers(db, args = {}, { now = () => new Date() } = {}) {
   };
 }
 
+// El mismo aviso si el nombre lo tiene un usuario oculto: no revela que existe.
 function uniqueUsername(error) {
   if (error?.code === 'SQLITE_CONSTRAINT_UNIQUE') {
-    return new UserError('Ya existe un usuario con ese nombre. Elegir otro.', { field: 'username' });
+    return new UserError('Ese usuario no se puede usar. Elegir otro.', { field: 'username' });
   }
   return error;
 }
 
-export async function createUser(db, actor, args = {}, { now = () => new Date() } = {}) {
+// recheck revisa después de calcular la clave que la sesión de actor siga abierta: mientras tanto pudo cerrarse.
+export async function createUser(db, actor, args = {}, { now = () => new Date(), recheck = () => {} } = {}) {
   const fullName = checkFullName(args.fullName);
   const username = checkUsername(args.username);
   const role = checkRole(args.role);
   const problem = passwordProblem(args.password);
   if (problem) throw new UserError(problem, { field: 'password' });
   const hash = await hashPassword(args.password);
+  recheck();
   const at = now();
   return db.transaction(() => {
     let id;
@@ -175,19 +190,33 @@ export function setUserActive(db, actor, args = {}, { now = () => new Date() } =
 }
 
 // Restablecer la clave también desbloquea al usuario, y la persona elige una propia al entrar.
-export async function resetPassword(db, actor, args = {}, { now = () => new Date() } = {}) {
-  visibleUser(db, args.id);
+// La propia clave no: se cambia con la clave actual, y la pantalla del cambio obligatorio pide la que se usó al entrar.
+export async function resetPassword(db, actor, args = {}, { now = () => new Date(), recheck = () => {} } = {}) {
+  if (visibleUser(db, args.id).id === actor.id) {
+    throw new UserError('La propia clave se cambia desde el menú con el nombre, en Cambiar la clave.');
+  }
   const problem = passwordProblem(args.password);
   if (problem) throw new UserError(problem, { field: 'password' });
   const hash = await hashPassword(args.password);
+  recheck();
   const at = now();
   return db.transaction(() => {
     const user = visibleUser(db, args.id);
+    const lockedUntil = db.prepare('SELECT locked_until FROM login_attempts WHERE username = ?').pluck().get(user.username);
     db.prepare(
       'UPDATE users SET password_hash = ?, must_change_password = 1, updated_at = ?, change_count = change_count + 1 WHERE id = ?',
     ).run(hash, at.toISOString(), user.id);
     db.prepare('DELETE FROM login_attempts WHERE username = ?').run(user.username);
-    recordAudit(db, { actor, action: 'password_reset', entity: 'user', entityId: user.id, at });
+    // Solo el estado, nunca la clave ni su hash.
+    recordAudit(db, {
+      actor,
+      action: 'password_reset',
+      entity: 'user',
+      entityId: user.id,
+      before: { locked: Boolean(lockedUntil && lockedUntil > at.toISOString()), mustChangePassword: user.mustChangePassword },
+      after: { locked: false, mustChangePassword: true },
+      at,
+    });
     return visibleUser(db, user.id);
   })();
 }

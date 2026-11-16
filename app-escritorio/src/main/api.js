@@ -33,10 +33,13 @@ export function createApi({ db, version, logError, sessions, now = () => new Dat
     'session.touch': { access: 'public', run: () => sessions.touch() },
     'session.changePassword': { access: 'session', run: (args) => sessions.changePassword(args) },
     'users.list': { access: 'users.view', run: (args) => listUsers(db, args, clock) },
-    'users.create': { access: 'users.manage', run: (args, user) => createUser(db, user, args, clock) },
+    'users.create': { access: 'users.manage', run: (args, user, recheck) => createUser(db, user, args, { ...clock, recheck }) },
     'users.update': { access: 'users.manage', run: (args, user) => updateUser(db, user, args, clock) },
     'users.setActive': { access: 'users.manage', run: (args, user) => setUserActive(db, user, args, clock) },
-    'users.resetPassword': { access: 'users.manage', run: (args, user) => resetPassword(db, user, args, clock) },
+    'users.resetPassword': {
+      access: 'users.manage',
+      run: (args, user, recheck) => resetPassword(db, user, args, { ...clock, recheck }),
+    },
   };
 
   return {
@@ -50,7 +53,9 @@ export function createApi({ db, version, logError, sessions, now = () => new Dat
           let user = null;
           if (access === 'session') user = sessions.authorize({ allowPendingPassword: true });
           else if (access !== 'public') user = sessions.authorize({ permission: access });
-          return run(args ?? {}, user);
+          // recheck: para las funciones que esperan antes de guardar, vuelve a revisar la sesión y el permiso.
+          const recheck = () => sessions.authorizeAgain(user, { permission: access });
+          return run(args ?? {}, user, recheck);
         },
         { logError, screen, userId: sessions.currentUserId() },
       );

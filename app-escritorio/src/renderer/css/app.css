@@ -1123,18 +1123,18 @@ tbody tr:hover {
   color: var(--color-danger);
   font-weight: var(--font-weight-semibold);
 }
+/* Mismo lugar que los avisos de la página, encima del fondo oscuro: así no empujan los campos del modal. */
 .modal-toasts {
+  position: fixed;
+  bottom: var(--space-4);
+  left: calc(var(--sidebar-width) + var(--space-4));
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: var(--space-2);
-  padding: var(--space-3) var(--space-5) 0;
 }
 .modal-toasts:empty {
   display: none;
-}
-.modal-toasts .toast {
-  max-width: none;
-  box-shadow: none;
 }
 
 /* Inicio de sesión, cambio de clave obligatorio y preparación: la tarjeta de la web temporal, aprobada por Moises. */
@@ -1221,8 +1221,15 @@ tbody tr:hover {
 .filters .select {
   width: var(--filter-select-width);
 }
+/* Apiladas una por línea, cada fila ocupaba tres alturas. Con la ventana mínima entran dos por línea; desde 80rem, todas. */
 .row-actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+  min-width: var(--row-actions-min);
+}
+@media (min-width: 80rem) {
+  .row-actions {
+    flex-wrap: nowrap;
+  }
 }

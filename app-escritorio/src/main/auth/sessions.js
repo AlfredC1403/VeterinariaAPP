@@ -160,6 +160,12 @@ export function createSessions({ db, now = () => new Date(), idleMinutes = IDLE_
     return current.user;
   }
 
+  // Para una función que espera antes de guardar (como calcular una clave): user tiene que seguir con la sesión abierta.
+  function authorizeAgain(user, options) {
+    if (current && current.user.id !== user.id) throw new UserError(LOGIN_REQUIRED, { code: 'session_closed' });
+    return authorize(options);
+  }
+
   async function changePassword(args) {
     const user = authorize({ allowPendingPassword: true });
     // Mientras se revisa la clave la sesión puede cerrarse o pasar a otra persona.
@@ -207,6 +213,7 @@ export function createSessions({ db, now = () => new Date(), idleMinutes = IDLE_
     status,
     touch,
     authorize,
+    authorizeAgain,
     changePassword,
     // Para el log de errores: quién estaba usando la app, sin revisar inactividad ni permisos.
     currentUserId: () => current?.user.id ?? null,

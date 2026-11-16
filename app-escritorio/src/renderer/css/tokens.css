@@ -162,6 +162,7 @@
   --filter-search-min: 14rem;
   --filter-search-max: 26rem;
   --filter-select-width: 11rem;
+  --row-actions-min: 17rem;
   --cell-wrap-min: 9rem;
   --chip-height: 1.75rem;
   --chip-mark-size: 0.625rem;

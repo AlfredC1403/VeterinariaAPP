@@ -26,7 +26,7 @@ export function pageInfo({ total, page = 1, pageSize = DEFAULT_PAGE_SIZE }) {
 }
 
 // Recuerda página, tamaño, búsqueda y filtros de cada lista, para que al volver del detalle quede igual (RD-19).
-// Vive en memoria: al cerrar la app las listas vuelven a la primera página.
+// Vive en memoria: al cerrar la app o la sesión las listas vuelven a la primera página.
 export function createListMemory() {
   const saved = new Map();
   return {
@@ -43,6 +43,7 @@ export function createListMemory() {
       if (!state) return { page: 1, pageSize: DEFAULT_PAGE_SIZE, search: '', filters: {} };
       return { ...state, filters: { ...state.filters } };
     },
+    clear: () => saved.clear(),
   };
 }
 
