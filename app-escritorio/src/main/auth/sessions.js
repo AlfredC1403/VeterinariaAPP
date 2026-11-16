@@ -2,7 +2,9 @@ import { UserError } from '../errors.js';
 import { recordAudit } from '../audit.js';
 import { formatTime } from '../../renderer/js/shared/format.js';
 import { can } from '../../renderer/js/shared/permissions.js';
-import { hashPassword, passwordProblem, verifyPassword } from './password.js';
+import { SESSION_EXPIRED } from '../../renderer/js/shared/messages.js';
+import { passwordProblem } from '../../renderer/js/shared/passwords.js';
+import { hashPassword, verifyPassword } from './password.js';
 import { checkUsername, normalizeUsername, userFromRow, USERNAME_PATTERN } from './users-data.js';
 
 export const IDLE_MINUTES = 15;
@@ -17,9 +19,11 @@ export const LOCK_MINUTES = 15;
 
 export const INVALID_LOGIN = 'Usuario o clave incorrectos.';
 export const LOGIN_REQUIRED = 'Iniciar sesión para seguir.';
-export const SESSION_EXPIRED = 'La sesión se cerró por falta de uso. Lo guardado no se perdió. Iniciar sesión de nuevo para seguir.';
+export { SESSION_EXPIRED };
 export const FORBIDDEN = 'Este usuario no tiene permiso para esta acción. Si hace falta, avisar al administrador.';
 export const MUST_CHANGE = 'Cambiar la clave antes de seguir.';
+// Lo escrito como usuario que no cumple el formato puede ser una clave: no se guarda en ninguna tabla.
+export const INVALID_USERNAME = '(usuario no válido)';
 
 // Un nombre inexistente tarda lo mismo que una clave errónea.
 const DUMMY_HASH = await hashPassword('usuario-inexistente');
@@ -71,22 +75,20 @@ export function createSessions({ db, now = () => new Date(), idleMinutes = IDLE_
     const name = normalizeUsername(args?.username);
     const password = args?.password;
     if (!name || typeof password !== 'string' || !password) throw new UserError('Ingresar el usuario y la clave.');
-    // Un nombre que no puede existir no se guarda entero: la tabla de intentos no crece con lo que se escriba.
-    const key = name.slice(0, 40);
-    const row = USERNAME_PATTERN.test(name) ? db.prepare('SELECT * FROM users WHERE username = ?').get(name) : undefined;
-    // Excepción a RD-33: los intentos con el nombre del superadmin no se auditan (revelarían que existe).
-    const hidden = row?.role === 'superadmin';
+    const valid = USERNAME_PATTERN.test(name);
+    const key = valid ? name : INVALID_USERNAME;
+    const row = valid ? db.prepare('SELECT * FROM users WHERE username = ?').get(name) : undefined;
+    // Un intento con el nombre del superadmin queda como el de un nombre que no existe, para no revelar que existe.
+    const known = row && row.role !== 'superadmin' ? row : null;
     const audit = (action) =>
-      hidden
-        ? null
-        : recordAudit(db, {
-            actor: row ? userFromRow(row) : null,
-            username: key,
-            action,
-            entity: 'user',
-            entityId: row?.id ?? null,
-            at: now(),
-          });
+      recordAudit(db, {
+        actor: known ? userFromRow(known) : null,
+        username: key,
+        action,
+        entity: 'user',
+        entityId: known?.id ?? null,
+        at: now(),
+      });
 
     const state = attempts(key);
     if (state.locked_until && state.locked_until > now().toISOString()) {
@@ -103,8 +105,8 @@ export function createSessions({ db, now = () => new Date(), idleMinutes = IDLE_
     saveAttempts(key, failedCount, null);
 
     const usable = row && row.active === 1 && row.role !== 'soporte';
-    const valid = usable ? await verifyPassword(password, row.password_hash) : (await verifyPassword(password, DUMMY_HASH), false);
-    if (!valid) {
+    const correct = usable ? await verifyPassword(password, row.password_hash) : (await verifyPassword(password, DUMMY_HASH), false);
+    if (!correct) {
       audit('login_failed');
       if (failedCount >= MAX_FAILED_ATTEMPTS) {
         const until = lock(key);
@@ -148,7 +150,7 @@ export function createSessions({ db, now = () => new Date(), idleMinutes = IDLE_
     // Un usuario desactivado o con otro puesto deja de tener permiso en el momento, no al volver a entrar.
     const fresh = userById(user.id);
     if (!fresh || fresh.active !== 1) {
-      current = null;
+      logout();
       throw new UserError(LOGIN_REQUIRED, { code: 'session_closed' });
     }
     current.user = userFromRow(fresh);
@@ -160,6 +162,8 @@ export function createSessions({ db, now = () => new Date(), idleMinutes = IDLE_
 
   async function changePassword(args) {
     const user = authorize({ allowPendingPassword: true });
+    // Mientras se revisa la clave la sesión puede cerrarse o pasar a otra persona.
+    const session = current;
     const currentPassword = args?.currentPassword;
     const newPassword = args?.newPassword;
     if (typeof currentPassword !== 'string' || !currentPassword) {
@@ -170,10 +174,21 @@ export function createSessions({ db, now = () => new Date(), idleMinutes = IDLE_
     if (newPassword === currentPassword) {
       throw new UserError('La clave nueva tiene que ser distinta de la actual.', { field: 'newPassword' });
     }
+    // La clave actual se cuenta con los intentos de entrar: la sesión abierta no permite probar claves sin límite.
+    const state = attempts(user.username);
+    const failedCount = state.failed_count + 1;
+    saveAttempts(user.username, failedCount, state.locked_until);
     const row = userById(user.id);
     if (!(await verifyPassword(currentPassword, row.password_hash))) {
+      if (failedCount >= MAX_FAILED_ATTEMPTS) {
+        const until = lock(user.username);
+        recordAudit(db, { actor: user, action: 'user_locked', entity: 'user', entityId: user.id, at: now() });
+        if (current === session) logout();
+        throw new UserError(lockedMessage(until), { code: 'session_closed' });
+      }
       throw new UserError('La clave actual no es correcta.', { field: 'currentPassword' });
     }
+    db.prepare('DELETE FROM login_attempts WHERE username = ?').run(user.username);
     const hash = await hashPassword(newPassword);
     const at = now();
     db.transaction(() => {
@@ -182,7 +197,7 @@ export function createSessions({ db, now = () => new Date(), idleMinutes = IDLE_
       ).run(hash, at.toISOString(), user.id);
       recordAudit(db, { actor: user, action: 'password_changed', entity: 'user', entityId: user.id, at });
     })();
-    current.user = userFromRow(userById(user.id));
+    if (current === session) session.user = userFromRow(userById(user.id));
     return status();
   }
 

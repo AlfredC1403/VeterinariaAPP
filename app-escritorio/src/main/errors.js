@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { UNEXPECTED_MESSAGE } from '../renderer/js/shared/messages.js';
 
 const MAX_TEXT = 4000;
 export const FALLBACK_LOG = 'errores.log';
@@ -14,8 +15,7 @@ export class UserError extends Error {
   }
 }
 
-export const UNEXPECTED_MESSAGE =
-  'No se pudo completar la acción. Lo que ya estaba guardado no se perdió. Intentar de nuevo y, si se repite, avisar al administrador.';
+export { UNEXPECTED_MESSAGE };
 
 function clip(text) {
   if (text === null || text === undefined) return null;

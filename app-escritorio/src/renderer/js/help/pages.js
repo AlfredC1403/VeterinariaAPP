@@ -64,11 +64,11 @@ export const HELP_PAGES = [
     capture: 'Pantalla de inicio de sesión con los campos Usuario y Clave',
     steps: [
       'Escribir el usuario y la clave, y presionar Enter o hacer clic en Entrar. Las mayúsculas del usuario no importan; las de la clave sí.',
-      'La primera vez, o después de que el administrador restablece la clave, la aplicación pide elegir una clave propia: escribir la clave con la que se entró, luego la clave nueva dos veces, y hacer clic en Guardar clave.',
+      'La primera vez, o después de que el administrador restablece la clave, la aplicación pide elegir una clave propia: escribir la clave con la que se entró, luego la clave nueva dos veces, y hacer clic en Guardar clave. Al guardarla se pasa a Inicio. En esa pantalla, Ayuda para cambiar la clave abre esta página y Volver regresa a ella.',
       'Para cambiar la clave en otro momento, hacer clic en el nombre de la persona, arriba a la derecha, y elegir Cambiar la clave.',
       'Para salir, hacer clic en el nombre de la persona, arriba a la derecha, y elegir Cerrar sesión. Así nadie más registra nada a su nombre.',
-      'Si la aplicación no se usa durante 15 minutos, la sesión se cierra sola. Lo que ya estaba guardado no se pierde; lo escrito en una ventana sin guardar sí se descarta. Al entrar de nuevo, la aplicación vuelve a la pantalla en la que se estaba.',
-      'Después de 5 intentos con la clave equivocada, el usuario queda bloqueado 15 minutos. El administrador puede desbloquearlo antes restableciendo su clave en Usuarios.',
+      'Si la aplicación no se usa durante 15 minutos, la sesión se cierra sola. Escribir, hacer clic, mover el mouse o la rueda cuentan como uso. Lo que ya estaba guardado no se pierde; lo escrito en una ventana sin guardar sí se descarta. Si entra de nuevo la misma persona, la aplicación vuelve a la pantalla en la que estaba; si entra otra, abre Inicio.',
+      'Después de 5 intentos con la clave equivocada, el usuario queda bloqueado 15 minutos. También cuenta la clave actual mal escrita al cambiar la clave: al llegar a 5 la sesión se cierra. Para entrar antes, pedir al administrador que restablezca la clave.',
     ],
     fields: [
       'Usuario y Clave, para entrar.',
@@ -85,6 +85,7 @@ export const HELP_PAGES = [
       '"Ingresar la clave actual." o "Ingresar la clave nueva." Falta escribir una de las claves.',
       '"La clave tiene que tener al menos 8 caracteres." Elegir una clave más larga.',
       '"La clave admite hasta 128 caracteres." Elegir una clave más corta.',
+      '"La clave tiene que tener letras, números o signos, no solo espacios." Elegir una clave con algo más que espacios.',
       '"La clave nueva tiene que ser distinta de la actual." Elegir otra clave.',
       '"Las dos claves nuevas no coinciden." Escribir la clave nueva igual en los dos campos.',
       '"La clave actual no es correcta." Escribir la clave con la que se entró.',

@@ -12,7 +12,7 @@ export function createApi({ db, version, logError, sessions }) {
   const handlers = {
     'app.info': { access: 'public', run: () => ({ version }) },
     'settings.get': { access: 'public', run: () => getSettings(db) },
-    // El tema es de la computadora y se elige también en la pantalla de inicio de sesión.
+    // El tema es de la computadora, no de cada usuario, y no toca datos del negocio: no pide sesión.
     'settings.setTheme': { access: 'public', run: (args) => setTheme(db, args?.theme) },
     // Errores de la pantalla: el detalle va al log y la pantalla muestra un mensaje simple (RD-35).
     'errors.report': {

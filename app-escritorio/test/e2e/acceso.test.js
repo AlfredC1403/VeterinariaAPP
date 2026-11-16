@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { auditLog, errorLog, launchApp, PASSWORDS, signIn, tempDataDir } from './helpers.js';
+import path from 'node:path';
+import Database from 'better-sqlite3';
+import { auditLog, errorLog, launchApp, PASSWORDS, prepareDataDir, signIn, tempDataDir } from './helpers.js';
 
 const fieldError = (page, label) =>
   page.getByLabel(label, { exact: true }).evaluate((input) => input.closest('.field').querySelector('.field-error').textContent);
@@ -150,4 +152,103 @@ test('cambiar la clave desde el menú del usuario, con validación junto a cada 
     await app.close();
   }
   assert.ok(auditLog(dataDir).some((r) => r.action === 'password_changed' && r.username === 'cajero'));
+});
+
+const heading = (page, text, timeout = 5000) =>
+  page.waitForFunction((expected) => document.querySelector('main h1')?.textContent === expected, text, { timeout });
+
+test('si otra ventana ya preparó la computadora, la preparación pasa al inicio de sesión', async (t) => {
+  const dataDir = tempDataDir(t);
+  const { app, page } = await launchApp(dataDir, { prepare: false });
+  try {
+    await heading(page, 'Preparar esta computadora');
+    await prepareDataDir(dataDir);
+    await page.getByLabel('Nombre de la sucursal').fill('Otra');
+    await page.getByLabel('Usuario del superadmin').fill('otro');
+    await page.getByLabel('Clave del superadmin', { exact: true }).fill('clave-super-2');
+    await page.getByLabel('Repetir la clave del superadmin').fill('clave-super-2');
+    await page.getByLabel('Clave inicial del administrador').fill('clave-inicial-a');
+    await page.getByLabel('Clave inicial del cajero').fill('clave-inicial-c');
+    await page.getByRole('button', { name: 'Preparar' }).click();
+    await heading(page, 'Iniciar sesión');
+    await signIn(page, 'cajero');
+    assert.equal(await page.locator('.branch-name').textContent(), 'Principal');
+  } finally {
+    await app.close();
+  }
+});
+
+test('el cambio obligatorio de la clave tiene su ayuda, F1 la abre y al guardar se pasa a Inicio', async (t) => {
+  const dataDir = tempDataDir(t);
+  await prepareDataDir(dataDir);
+  const db = new Database(path.join(dataDir, 'veterinaria.db'));
+  db.prepare("UPDATE users SET must_change_password = 1 WHERE username = 'cajero'").run();
+  db.close();
+  const { app, page } = await launchApp(dataDir, { user: null });
+  try {
+    await page.getByLabel('Usuario', { exact: true }).fill('cajero');
+    await page.getByLabel('Clave', { exact: true }).fill(PASSWORDS.cajero);
+    await page.keyboard.press('Enter');
+    await heading(page, 'Cambiar la clave');
+    await page.keyboard.press('F1');
+    await heading(page, 'Ayuda: Iniciar sesión');
+    await page.getByRole('button', { name: 'Volver' }).click();
+    await heading(page, 'Cambiar la clave');
+    await page.getByRole('link', { name: 'Ayuda para cambiar la clave' }).click();
+    await heading(page, 'Ayuda: Iniciar sesión');
+    await page.getByRole('button', { name: 'Volver' }).click();
+    await heading(page, 'Cambiar la clave');
+    await page.getByLabel('Clave actual').fill(PASSWORDS.cajero);
+    await page.getByLabel('Clave nueva', { exact: true }).fill('          ');
+    await page.getByLabel('Repetir la clave nueva').fill('          ');
+    await page.getByRole('button', { name: 'Guardar clave' }).click();
+    assert.equal(await fieldError(page, 'Clave nueva'), 'La clave tiene que tener letras, números o signos, no solo espacios.');
+    await page.getByLabel('Clave nueva', { exact: true }).fill('mi-clave-propia');
+    await page.getByLabel('Repetir la clave nueva').fill('mi-clave-propia');
+    await page.getByRole('button', { name: 'Guardar clave' }).click();
+    await heading(page, 'Inicio');
+    assert.equal(await page.evaluate(() => location.hash), '#/inicio');
+    await page.locator('.toast', { hasText: 'Clave cambiada.' }).waitFor();
+  } finally {
+    await app.close();
+  }
+});
+
+test('con una ventana abierta, la sesión se cierra cerca del límite y de una vez; mover el mouse cuenta como uso', async (t) => {
+  const dataDir = tempDataDir(t);
+  const { app, page } = await launchApp(dataDir, { user: 'cajero', env: { VETCASTRO_IDLE_MINUTES: '0.1' } });
+  try {
+    // Seis segundos moviendo el mouse, más que el límite de inactividad.
+    for (let i = 0; i < 30; i += 1) {
+      await page.mouse.move(100 + (i % 2) * 50, 200);
+      await page.waitForTimeout(200);
+    }
+    assert.equal(await page.locator('main h1').textContent(), 'Inicio');
+
+    await page.getByRole('button', { name: 'Cajero' }).click();
+    await page.getByRole('menuitem', { name: 'Cambiar la clave' }).click();
+    await page.getByRole('dialog', { name: 'Cambiar la clave' }).getByLabel('Clave actual').fill('a medio escribir');
+    const typedAt = Date.now();
+    await page.waitForFunction(() => !document.querySelector('.modal-backdrop'), null, { timeout: 20000 });
+    // El modal se cierra solo junto con la sesión, no antes, y la pantalla no queda abierta sin sesión.
+    assert.equal(await page.locator('main h1').textContent(), 'Iniciar sesión');
+    const elapsed = Date.now() - typedAt;
+    assert.ok(elapsed < 10000, `la sesión se cerró a los ${elapsed} ms`);
+  } finally {
+    await app.close();
+  }
+});
+
+test('si entra otra persona después de una sesión vencida, se abre Inicio y no la pantalla de la anterior', async (t) => {
+  const dataDir = tempDataDir(t);
+  const { app, page } = await launchApp(dataDir, { user: 'administrador', env: { VETCASTRO_IDLE_MINUTES: '0.05' } });
+  try {
+    await page.evaluate(() => (location.hash = '#/ayuda'));
+    await heading(page, 'Ayuda');
+    await heading(page, 'Iniciar sesión', 15000);
+    await signIn(page, 'cajero');
+    assert.equal(await page.locator('main h1').textContent(), 'Inicio');
+  } finally {
+    await app.close();
+  }
 });

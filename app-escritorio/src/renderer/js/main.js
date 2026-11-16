@@ -4,15 +4,16 @@ import { icon } from './ui/icons.js';
 import { withTooltip } from './ui/tooltip.js';
 import { createMenu } from './ui/menu.js';
 import { closeOpenModal, openModal } from './ui/modal.js';
-import { field } from './ui/field.js';
+import { formFields } from './ui/form.js';
 import { toast } from './ui/toast.js';
 import { renderHome } from './views/home.js';
 import { renderHelpIndex, renderHelpPage } from './views/help.js';
 import { renderScreenError } from './views/screen-error.js';
 import { changePasswordFields, renderLogin, renderRequiredPasswordChange } from './views/auth.js';
 import { renderSetup } from './views/setup.js';
-import { ApiError, call, handleSessionClosed } from './api.js';
+import { call, handleSessionClosed } from './api.js';
 import { can } from './shared/permissions.js';
+import { SESSION_EXPIRED } from './shared/messages.js';
 import { installErrorHandlers, reportError, showError } from './errors.js';
 
 // permission: la entrada del menú y la pantalla solo existen para quien la tiene (la capa de datos lo vuelve a revisar).
@@ -26,7 +27,8 @@ const ROUTES = [
 ];
 const LOGIN_HASH = '#/entrar';
 const LOGIN_HELP_HASH = '#/ayuda/iniciar-sesion';
-// Cada cuánto se revisa la inactividad y se avisa a la capa de datos que la persona sigue usando la app.
+const CHANGE_HASH = '#/cambiar-clave';
+// Cada cuánto se revisa la inactividad y, como mucho, se avisa a la capa de datos que la persona sigue usando la app.
 const idleCheckMs = (minutes) => Math.min(15_000, minutes * 15_000);
 
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -36,8 +38,9 @@ let user = null;
 let main;
 // Última pantalla que no es una página de ayuda (puede ser el índice), para que Volver regrese a ella.
 let backHref = '#/inicio';
-// Pantalla en la que estaba la persona cuando se cerró la sesión, para volver a ella al entrar.
-let resumeHash = '#/inicio';
+// Pantalla en la que estaba la persona cuando se cerró su sesión: se vuelve a ella solo si entra la misma persona.
+const NO_RESUME = { userId: null, hash: '#/inicio' };
+let resume = NO_RESUME;
 
 // Sin tema elegido, la app sigue el de Windows.
 function effectiveTheme() {
@@ -67,7 +70,7 @@ function findRoute(hash) {
 
 // Se calcula con la dirección del momento: un F1 justo después de cambiar de pantalla abre la ayuda correcta.
 function openScreenHelp() {
-  if (!user) {
+  if (!user || user.mustChangePassword) {
     location.hash = LOGIN_HELP_HASH;
     return;
   }
@@ -79,8 +82,10 @@ const idle = {
   lastActivity: 0,
   lastTouch: 0,
   timer: null,
+  checking: false,
   start(minutes) {
     this.stop();
+    this.checking = false;
     this.minutes = minutes;
     this.lastActivity = Date.now();
     this.lastTouch = this.lastActivity;
@@ -90,60 +95,54 @@ const idle = {
     clearInterval(this.timer);
     this.timer = null;
   },
+  // El aviso sale al momento: si esperara a la revisión, la capa de datos cerraría la sesión tarde.
+  activity() {
+    this.lastActivity = Date.now();
+    if (this.timer && this.lastActivity - this.lastTouch >= idleCheckMs(this.minutes)) this.touch();
+  },
+  touch() {
+    this.lastTouch = Date.now();
+    call('session.touch').catch(() => {});
+  },
   async check() {
-    if (Date.now() - this.lastActivity >= this.minutes * 60_000) {
-      this.stop();
-      // La capa de datos decide: si para ella la sesión sigue abierta, se sigue.
-      try {
-        showFor(await call('session.status'), { expired: true });
-      } catch (error) {
-        showError(error);
-      }
+    if (this.checking) return;
+    if (Date.now() - this.lastActivity < this.minutes * 60_000) {
+      if (this.lastActivity > this.lastTouch) this.touch();
       return;
     }
-    if (this.lastActivity > this.lastTouch) {
-      this.lastTouch = Date.now();
-      call('session.touch').catch(() => {});
+    // La capa de datos decide. Si para ella la sesión sigue abierta, la pantalla queda como está y se revisa de nuevo.
+    this.checking = true;
+    try {
+      const status = await call('session.status');
+      if (status.user?.id !== user?.id) showFor(status, { expired: true });
+    } catch (error) {
+      showError(error);
+    } finally {
+      this.checking = false;
     }
   },
 };
 
-for (const type of ['keydown', 'pointerdown', 'wheel']) {
-  document.addEventListener(type, () => (idle.lastActivity = Date.now()), { capture: true, passive: true });
+for (const type of ['keydown', 'pointerdown', 'pointermove', 'wheel']) {
+  document.addEventListener(type, () => idle.activity(), { capture: true, passive: true });
 }
 
 const navLink = (item) => h('a', { href: item.href, dataset: { nav: item.key } }, icon(item.icon), h('span', {}, item.label));
 
 function openChangePassword() {
-  const fields = changePasswordFields().map((f) => ({ ...f, ui: field({ label: f.label, control: f.input, hint: f.hint }) }));
+  const fields = formFields(changePasswordFields());
   openModal({
     title: 'Cambiar la clave',
     size: 'md',
-    body: h(
-      'div',
-      { class: 'stack' },
-      fields.map((f) => f.ui.el),
-    ),
+    body: h('div', { class: 'stack' }, fields.els),
     submitLabel: 'Guardar clave',
     onSubmit: async () => {
-      const values = Object.fromEntries(fields.map((f) => [f.name, f.input.value]));
-      let invalid = null;
-      for (const f of fields) {
-        const problem = f.check(values[f.name], values);
-        f.ui.setError(problem);
-        if (problem && !invalid) invalid = f;
-      }
-      if (invalid) {
-        invalid.input.focus();
-        return false;
-      }
+      if (!fields.validate()) return false;
+      const { currentPassword, newPassword } = fields.values();
       try {
-        await call('session.changePassword', { currentPassword: values.currentPassword, newPassword: values.newPassword });
+        await call('session.changePassword', { currentPassword, newPassword });
       } catch (error) {
-        const target = error instanceof ApiError && fields.find((f) => f.name === error.field);
-        if (!target) throw error;
-        target.ui.setError(error.message);
-        target.input.focus();
+        if (!fields.showError(error)) throw error;
         return false;
       }
       toast('Clave cambiada.');
@@ -158,8 +157,7 @@ async function logout() {
   } catch (error) {
     reportError(error);
   }
-  resumeHash = '#/inicio';
-  showFor({ user: null });
+  showFor({ user: null }, { remember: false });
 }
 
 function renderShell() {
@@ -247,39 +245,61 @@ function route({ focus = false } = {}) {
   if (focus) main.focus({ preventScroll: true });
 }
 
-const EXPIRED_MESSAGE = 'La sesión se cerró por falta de uso. Lo guardado no se perdió. Iniciar sesión de nuevo para seguir.';
+// La ayuda para entrar, sin el menú: lo único que se abre sin sesión o antes del cambio obligatorio de la clave.
+function renderBareHelp(backHref) {
+  main = h('main', { id: 'main', tabindex: '-1' });
+  app.replaceChildren(main);
+  renderHelpPage(main, { key: 'iniciar-sesion', backHref });
+  main.focus({ preventScroll: true });
+}
 
-// Sin sesión: la pantalla de entrada, o su página de ayuda. Nada más se puede abrir.
 function renderSignedOut(message = '') {
   if (location.hash === LOGIN_HELP_HASH) {
-    main = h('main', { id: 'main', class: 'signed-out', tabindex: '-1' });
-    app.replaceChildren(main);
-    renderHelpPage(main, { key: 'iniciar-sesion', backHref: LOGIN_HASH });
-    main.focus({ preventScroll: true });
+    renderBareHelp(LOGIN_HASH);
     return;
   }
   if (location.hash !== LOGIN_HASH) history.replaceState(null, '', LOGIN_HASH);
   renderLogin(app, { message, helpHref: LOGIN_HELP_HASH, onDone: (status) => showFor(status) });
 }
 
+function renderPasswordRequired() {
+  if (location.hash === LOGIN_HELP_HASH) {
+    renderBareHelp(CHANGE_HASH);
+    return;
+  }
+  if (location.hash !== CHANGE_HASH) history.replaceState(null, '', CHANGE_HASH);
+  renderRequiredPasswordChange(app, {
+    user,
+    helpHref: LOGIN_HELP_HASH,
+    onLogout: logout,
+    onDone: (next) => {
+      toast('Clave cambiada.');
+      showFor(next);
+    },
+  });
+}
+
 // Pantalla que corresponde al estado de la sesión que devolvió la capa de datos.
-function showFor(status, { expired = false, message = '' } = {}) {
+function showFor(status, { expired = false, message = '', remember = true } = {}) {
   closeOpenModal();
   const previous = user;
   user = status.user;
+  // Solo una pantalla con menú vale para volver; la de entrar y la del cambio obligatorio, no.
+  if (previous && !previous.mustChangePassword && (!user || user.mustChangePassword)) {
+    resume = remember && findRoute(location.hash) ? { userId: previous.id, hash: location.hash } : NO_RESUME;
+  }
   if (!user) {
     idle.stop();
-    if (previous && location.hash !== LOGIN_HASH && !location.hash.startsWith('#/ayuda/iniciar')) resumeHash = location.hash;
-    renderSignedOut(expired ? EXPIRED_MESSAGE : message);
+    renderSignedOut(expired ? SESSION_EXPIRED : message);
     return;
   }
   idle.start(status.idleMinutes);
   if (user.mustChangePassword) {
-    renderRequiredPasswordChange(app, { user, onDone: (next) => showFor(next), onLogout: logout });
+    renderPasswordRequired();
     return;
   }
   renderShell();
-  if (!previous) history.replaceState(null, '', resumeHash);
+  if (!previous || previous.mustChangePassword) history.replaceState(null, '', resume.userId === user.id ? resume.hash : '#/inicio');
   route({ focus: true });
 }
 
@@ -318,8 +338,9 @@ async function start() {
 installErrorHandlers();
 darkQuery.addEventListener('change', applyTheme);
 window.addEventListener('hashchange', () => {
-  if (user && !user.mustChangePassword) route({ focus: true });
-  else if (!user) renderSignedOut();
+  if (!user) renderSignedOut();
+  else if (user.mustChangePassword) renderPasswordRequired();
+  else route({ focus: true });
 });
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'F1') return;

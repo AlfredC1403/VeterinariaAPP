@@ -1,11 +1,7 @@
 import { h } from '../ui/dom.js';
 import { call } from '../api.js';
+import { passwordProblem } from '../shared/passwords.js';
 import { authCard, authForm, passwordInput } from './auth.js';
-
-const passwordCheck = (v) => {
-  if (!v) return 'Ingresar la clave.';
-  return v.length < 8 ? 'La clave tiene que tener al menos 8 caracteres.' : '';
-};
 
 // Primer arranque, lo hace quien instala. No está en el manual: el cliente nunca ve esta pantalla.
 export function renderSetup(root, { onDone }) {
@@ -27,7 +23,7 @@ export function renderSetup(root, { onDone }) {
         hint: 'De 3 a 40 letras sin tilde, números, puntos o guiones.',
         check: (v) => (v.trim() ? '' : 'Ingresar el usuario.'),
       },
-      { name: 'superadminPassword', label: 'Clave del superadmin', input: passwordInput('new-password'), check: passwordCheck },
+      { name: 'superadminPassword', label: 'Clave del superadmin', input: passwordInput('new-password'), check: passwordProblem },
       {
         name: 'superadminRepeat',
         label: 'Repetir la clave del superadmin',
@@ -39,19 +35,24 @@ export function renderSetup(root, { onDone }) {
         label: 'Clave inicial del administrador',
         input: passwordInput('off'),
         hint: 'Usuario: administrador. La cambia al entrar por primera vez.',
-        check: passwordCheck,
+        check: passwordProblem,
       },
       {
         name: 'cashierPassword',
         label: 'Clave inicial del cajero',
         input: passwordInput('off'),
         hint: 'Usuario: cajero. La cambia al entrar por primera vez.',
-        check: passwordCheck,
+        check: passwordProblem,
       },
     ],
     // eslint-disable-next-line no-unused-vars
     onSubmit: async ({ superadminRepeat, ...values }) => {
-      await call('setup.run', values);
+      try {
+        await call('setup.run', values);
+      } catch (error) {
+        // Ya la preparó otra ventana o un intento anterior: queda entrar con los usuarios que existen.
+        if (error.code !== 'setup_done') throw error;
+      }
       onDone();
     },
   });

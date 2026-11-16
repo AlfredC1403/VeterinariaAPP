@@ -166,6 +166,8 @@ test('un usuario desactivado no entra y pierde el acceso en el momento', async (
   await loginReady(sessions, 'administrador');
   db.prepare("UPDATE users SET active = 0 WHERE username = 'administrador'").run();
   assert.equal(api.call('session.changePassword', {}).code, 'session_closed');
+  const last = auditRows(db).at(-1);
+  assert.deepEqual([last.action, last.username], ['logout', 'administrador']);
   assert.equal((await login(api, 'administrador', `${PASSWORDS.administrador}-nueva`)).code, 'invalid_credentials');
 });
 
@@ -173,14 +175,12 @@ test('una sesión del superadmin no deja filas en la auditoría', async (t) => {
   const clock = fakeClock();
   const { db, api, sessions } = await preparedDb(t, { clock });
   const before = auditRows(db).length;
-  assert.equal((await login(api, 'moises', 'mala-clave')).ok, false);
   assert.equal((await login(api, 'MOISES', PASSWORDS.superadmin)).ok, true);
   await sessions.changePassword({ currentPassword: PASSWORDS.superadmin, newPassword: 'otra-clave-super' });
   api.call('session.logout');
   await login(api, 'moises', 'otra-clave-super');
   clock.advance(IDLE_MINUTES + 1);
   assert.equal(api.call('session.status').value.user, null);
-  for (let i = 0; i <= MAX_FAILED_ATTEMPTS; i += 1) await login(api, 'moises', 'mala-clave');
   assert.equal(auditRows(db).length, before);
   // La base lo impide aunque alguien llame a la función de auditoría con el superadmin.
   const id = db.prepare("SELECT id FROM users WHERE role = 'superadmin'").pluck().get();
@@ -291,4 +291,87 @@ test('la capa de datos revisa la sesión y el permiso de cada función, no solo 
     assert.throws(() => sessions.authorize({ permission }), /no tiene permiso/, permission);
   }
   assert.equal(sessions.authorize({ permission: 'sales.create' }).role, 'cajero');
+});
+
+test('un intento fallido con el nombre del superadmin queda igual que con un nombre que no existe', async (t) => {
+  const { db, api } = await preparedDb(t);
+  const before = auditRows(db).length;
+  for (let i = 0; i <= MAX_FAILED_ATTEMPTS; i += 1) {
+    await login(api, 'Moises', 'mala-clave');
+    await login(api, 'nadie', 'mala-clave');
+  }
+  const shape = (name) =>
+    auditRows(db)
+      .slice(before)
+      .filter((r) => r.username === name)
+      .map((r) => [r.action, r.user_id, r.entity, r.entity_id]);
+  assert.deepEqual(shape('moises'), shape('nadie'));
+  assert.equal(shape('moises').length, MAX_FAILED_ATTEMPTS + 2);
+  // Entrar sigue sin dejar rastro.
+  const count = auditRows(db).length;
+  db.prepare('DELETE FROM login_attempts').run();
+  assert.equal((await login(api, 'moises', PASSWORDS.superadmin)).ok, true);
+  api.call('session.logout');
+  assert.equal(auditRows(db).length, count);
+});
+
+test('un usuario que no cumple el formato no queda escrito en la auditoría ni en los intentos', async (t) => {
+  const { db, api } = await preparedDb(t);
+  const typed = 'Mi Clave Secreta 123';
+  for (let i = 0; i <= MAX_FAILED_ATTEMPTS; i += 1) await login(api, typed, 'x');
+  assert.equal((await login(api, 'otra clave secreta', 'x')).code, 'locked');
+  assert.doesNotMatch(JSON.stringify(auditRows(db)), /secreta/i);
+  assert.doesNotMatch(JSON.stringify(db.prepare('SELECT * FROM login_attempts').all()), /secreta/i);
+  const row = auditRows(db).at(-1);
+  assert.deepEqual([row.action, row.username, row.user_id], ['login_locked', '(usuario no válido)', null]);
+  // Los usuarios con nombre válido siguen entrando.
+  assert.equal((await login(api, 'cajero', PASSWORDS.cajero)).ok, true);
+});
+
+test('cerrar la sesión mientras se cambia la clave no falla ni deja la sesión abierta', async (t) => {
+  const { sessions } = await preparedDb(t);
+  const { password } = await loginReady(sessions, 'cajero');
+  const changing = sessions.changePassword({ currentPassword: password, newPassword: 'otra-clave-cajero' });
+  sessions.logout();
+  assert.equal((await changing).user, null);
+  assert.equal(sessions.status().user, null);
+  assert.equal((await sessions.login({ username: 'cajero', password: 'otra-clave-cajero' })).user.username, 'cajero');
+});
+
+test(`${MAX_FAILED_ATTEMPTS} claves actuales equivocadas al cambiar la clave bloquean el usuario y cierran la sesión`, async (t) => {
+  const { db, api, sessions } = await preparedDb(t);
+  const { password } = await loginReady(sessions, 'cajero');
+  const change = () => api.call('session.changePassword', { currentPassword: 'equivocada', newPassword: 'clave-nueva-1' });
+  for (let i = 1; i < MAX_FAILED_ATTEMPTS; i += 1) assert.equal((await change()).field, 'currentPassword');
+  const locked = await change();
+  assert.equal(locked.code, 'session_closed');
+  assert.match(locked.message, /Usuario bloqueado por varios intentos fallidos/);
+  assert.equal(sessions.status().user, null);
+  assert.deepEqual(
+    auditRows(db)
+      .slice(-2)
+      .map((r) => `${r.action}:${r.username}`),
+    ['user_locked:cajero', 'logout:cajero'],
+  );
+  assert.equal((await login(api, 'cajero', password)).code, 'locked');
+});
+
+test('un acierto de la clave actual reinicia la cuenta de intentos', async (t) => {
+  const { api, sessions } = await preparedDb(t);
+  const { password } = await loginReady(sessions, 'cajero');
+  for (let i = 1; i < MAX_FAILED_ATTEMPTS; i += 1) {
+    await api.call('session.changePassword', { currentPassword: 'equivocada', newPassword: 'clave-nueva-1' });
+  }
+  assert.equal((await api.call('session.changePassword', { currentPassword: password, newPassword: 'clave-nueva-1' })).ok, true);
+  assert.equal((await login(api, 'cajero', 'mala')).code, 'invalid_credentials');
+});
+
+test('una clave de solo espacios no se acepta', async (t) => {
+  const { api, sessions } = await preparedDb(t);
+  const { password } = await loginReady(sessions, 'cajero');
+  const response = await api.call('session.changePassword', { currentPassword: password, newPassword: ' '.repeat(10) });
+  assert.deepEqual(
+    [response.field, response.message],
+    ['newPassword', 'La clave tiene que tener letras, números o signos, no solo espacios.'],
+  );
 });
