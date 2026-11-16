@@ -116,14 +116,22 @@ export function auditLog(dataDir) {
 }
 
 // Hace que los pedidos nombrados respondan lo que se pasa, para ver los avisos de la pantalla; {} quita los cambios.
+// { hold: true } retiene el pedido hasta la siguiente llamada, que lo deja seguir con la respuesta real.
 // Envuelve el handle ya registrado con el mapa interno de ipcMain: Electron no tiene otra forma de hacerlo.
 export async function fakeApiResponses(app, responses) {
   await app.evaluate(({ ipcMain }, fakes) => {
     globalThis.fakeApi = fakes;
+    globalThis.releaseHeld?.();
+    globalThis.held = new Promise((resolve) => (globalThis.releaseHeld = resolve));
     if (globalThis.fakeApiInstalled) return;
     globalThis.fakeApiInstalled = true;
     const original = ipcMain._invokeHandlers.get('api');
-    ipcMain._invokeHandlers.set('api', (event, name, args) => globalThis.fakeApi[name] ?? original(event, name, args));
+    ipcMain._invokeHandlers.set('api', async (event, name, args) => {
+      const fake = globalThis.fakeApi[name];
+      if (fake?.hold) await globalThis.held;
+      else if (fake) return fake;
+      return original(event, name, args);
+    });
   }, responses);
 }
 

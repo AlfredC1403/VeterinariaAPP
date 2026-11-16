@@ -741,6 +741,8 @@ test('tooltip: si la pantalla cambia con el tooltip a la vista, el Esc siguiente
     document.getElementById('stage').replaceChildren();
     document.addEventListener('keydown', (event) => event.key === 'Escape' && window.__events.push('esc'), { once: true });
   });
+  // Un tooltip a la vista, como los del encabezado, se quedaría con el Esc: si esta prueba falla, aquí se ve cuál.
+  assert.deepEqual(await page.locator('.tooltip:not([hidden])').allTextContents(), []);
   await page.keyboard.press('Escape');
   assert.deepEqual(await events(), ['esc']);
 });

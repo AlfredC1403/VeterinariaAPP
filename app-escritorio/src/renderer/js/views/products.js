@@ -1,11 +1,11 @@
 import { h } from '../ui/dom.js';
-import { STATUS_OPTIONS, textInput } from '../ui/list-filters.js';
+import { textInput } from '../ui/list-filters.js';
+import { createListScreen } from '../ui/list-screen.js';
 import { createSelect } from '../ui/select.js';
 import { createCheckbox } from '../ui/checkbox.js';
 import { openModal } from '../ui/modal.js';
 import { keepRowFocus, restoreRowFocus, rowActions, rowButton, runRowAction } from '../ui/row-actions.js';
 import { openFormModal } from '../ui/form.js';
-import { pagination } from '../ui/pagination.js';
 import { emptyState, errorState, loadingState } from '../ui/states.js';
 import { toast } from '../ui/toast.js';
 import { ApiError, call } from '../api.js';
@@ -13,13 +13,13 @@ import { reportError, showError } from '../errors.js';
 import { formatMoney, formatQuantityWithUnit, pluralUnit, quantityToPlain } from '../shared/format.js';
 import { centsToPlain, parseMoney } from '../shared/money.js';
 import { parseQuantity, QUANTITY_SCALE } from '../shared/quantity.js';
-import { listMemory } from '../shared/pagination.js';
 import { can } from '../shared/permissions.js';
 import {
   cleanText,
   codeProblem,
   ITEM_CODE_MAX,
   ITEM_NAME_MAX,
+  ITEM_SEARCH,
   moneyTextProblem,
   nameProblem,
   PRODUCT_NOT_FOUND,
@@ -33,8 +33,8 @@ import {
 } from '../shared/items.js';
 
 const LIST_KEY = 'productos';
-const SEARCH_DELAY_MS = 250;
 const ALL_CATEGORIES = 'all';
+const ALL_OPTION = { value: ALL_CATEGORIES, label: 'Todas las categorías' };
 
 const priceFor = (cents, unitName) => `${formatMoney(cents)} por ${unitName}`;
 const saleUnitPrice = (s) => `${formatMoney(s.priceCents)} por ${s.name.toLowerCase()}`;
@@ -193,103 +193,54 @@ function priceSummary(p) {
 
 export function renderProducts(main, { user }) {
   const manage = can(user, 'products.manage');
-  let state = listMemory.restore(LIST_KEY);
-  let token = 0;
-  let timer = null;
-  const search = textInput({
-    maxlength: ITEM_NAME_MAX,
-    value: state.search,
-    'aria-label': 'Buscar por nombre o código',
-    placeholder: 'Nombre o código',
-  });
-  const status = createSelect({
-    ariaLabel: 'Mostrar',
-    options: STATUS_OPTIONS,
-    value: state.filters.status ?? 'active',
-    onChange: () => reload({ page: 1 }),
-  });
   const category = createSelect({
     ariaLabel: 'Categoría',
-    options: [{ value: ALL_CATEGORIES, label: 'Todas las categorías' }],
+    options: [ALL_OPTION],
     value: ALL_CATEGORIES,
-    onChange: () => reload({ page: 1 }),
+    onChange: () => list.reload({ page: 1 }),
   });
   category.el.classList.add('select-wide');
-  const results = h('div', { class: 'list-results', 'aria-live': 'polite' });
-  // Hasta que lleguen las categorías, el select no tiene la guardada: la que vale es la de la memoria (RD-19).
-  let categoriesReady = false;
-
-  function save(patch = {}) {
-    const categoryId = categoriesReady ? category.value : state.filters.categoryId;
-    state = { ...state, ...patch, search: search.value, filters: { status: status.value, categoryId } };
-    listMemory.save(LIST_KEY, state);
+  const title = h('h1', { tabindex: '-1' }, 'Productos');
+  const list = createListScreen({
+    listKey: LIST_KEY,
+    api: 'products.list',
+    loadingText: 'Cargando productos...',
+    search: ITEM_SEARCH,
+    filters: [{ key: 'categoryId', select: category, initial: ALL_CATEGORIES }],
+    extraArgs: (state) => ({ categoryId: state.filters.categoryId === ALL_CATEGORIES ? null : state.filters.categoryId }),
+    table,
+    empty: emptyContent,
+    focusFallback: title,
+  });
+  // Hasta que lleguen las categorías, la guardada queda elegida con un nombre provisional (RD-19).
+  const saved = list.savedFilter('categoryId');
+  if (saved !== ALL_CATEGORIES) {
+    category.setOptions([ALL_OPTION, { value: saved, label: 'Cargando categoría...' }]);
+    category.setValue(saved);
   }
 
   async function loadCategories() {
     try {
       const { categories } = await call('products.options', { allCategories: true });
-      category.setOptions([
-        { value: ALL_CATEGORIES, label: 'Todas las categorías' },
-        ...categories.map((c) => ({ value: c.id, label: catalogLabel(c.name, c.active) })),
-      ]);
-      const saved = state.filters.categoryId;
-      if (categories.some((c) => c.id === saved)) category.setValue(saved);
+      category.setOptions([ALL_OPTION, ...categories.map((c) => ({ value: c.id, label: catalogLabel(c.name, c.active) }))]);
     } catch (error) {
       // Sin la lista, el filtro queda en Todas las categorías y la lista de productos se ve igual.
       if (!(error instanceof ApiError)) reportError(error);
+      category.setOptions([ALL_OPTION]);
     }
-    categoriesReady = true;
+    // Una categoría guardada que ya no está en la lista vuelve a Todas.
+    if (category.value === null) category.setValue(ALL_CATEGORIES);
   }
 
-  async function reload(patch = {}) {
-    clearTimeout(timer);
-    save(patch);
-    const mine = (token += 1);
-    if (!results.firstChild) results.replaceChildren(loadingState('Cargando productos...'));
-    try {
-      const data = await call('products.list', {
-        page: state.page,
-        pageSize: state.pageSize,
-        search: state.search,
-        status: state.filters.status,
-        categoryId: state.filters.categoryId === ALL_CATEGORIES ? null : state.filters.categoryId,
-      });
-      if (mine === token) draw(data);
-    } catch (error) {
-      if (mine !== token) return;
-      if (!(error instanceof ApiError)) reportError(error);
-      results.replaceChildren(errorState({ retry: () => reload() }));
-    }
+  function emptyContent({ filtered, clear }) {
+    if (filtered) return { message: 'Ningún producto coincide con la búsqueda o los filtros. Probar con otra palabra.', action: clear };
+    return {
+      message: manage ? 'Todavía no hay productos. Crear el primero con Nuevo producto.' : 'Todavía no hay productos.',
+      action: manage ? { label: 'Nuevo producto', onClick: newProduct } : null,
+    };
   }
 
-  const filtered = () => Boolean(state.search) || state.filters.status !== 'active' || state.filters.categoryId !== ALL_CATEGORIES;
-
-  function clearFilters() {
-    search.value = '';
-    status.setValue('active');
-    category.setValue(ALL_CATEGORIES);
-    // El botón Quitar filtros desaparece con la lista nueva: el foco va a la búsqueda y no se pierde en la página.
-    search.focus();
-    reload({ page: 1 });
-  }
-
-  function draw(data) {
-    if (data.total === 0) {
-      results.replaceChildren(
-        emptyState(
-          filtered()
-            ? {
-                message: 'Ningún producto coincide con la búsqueda o los filtros. Probar con otra palabra.',
-                action: { label: 'Quitar filtros', onClick: clearFilters },
-              }
-            : {
-                message: manage ? 'Todavía no hay productos. Crear el primero con Nuevo producto.' : 'Todavía no hay productos.',
-                action: manage ? { label: 'Nuevo producto', onClick: newProduct } : null,
-              },
-        ),
-      );
-      return;
-    }
+  function table(data) {
     const rows = data.rows.map((p) =>
       h(
         'tr',
@@ -301,27 +252,24 @@ export function renderProducts(main, { user }) {
         h('td', {}, p.active ? 'Activo' : 'Desactivado'),
       ),
     );
-    results.replaceChildren(
+    return h(
+      'div',
+      { class: 'table-wrap' },
       h(
-        'div',
-        { class: 'table-wrap' },
+        'table',
+        {},
+        h('caption', { class: 'visually-hidden' }, 'Productos de la sucursal'),
         h(
-          'table',
+          'thead',
           {},
-          h('caption', { class: 'visually-hidden' }, 'Productos de la sucursal'),
           h(
-            'thead',
+            'tr',
             {},
-            h(
-              'tr',
-              {},
-              ['Código', 'Producto', 'Categoría', 'Precio en esta sucursal', 'Estado'].map((t) => h('th', { scope: 'col' }, t)),
-            ),
+            ['Código', 'Producto', 'Categoría', 'Precio en esta sucursal', 'Estado'].map((t) => h('th', { scope: 'col' }, t)),
           ),
-          h('tbody', {}, rows),
         ),
+        h('tbody', {}, rows),
       ),
-      pagination({ total: data.total, page: data.page, pageSize: data.pageSize, onChange: (next) => reload(next) }),
     );
   }
 
@@ -334,25 +282,19 @@ export function renderProducts(main, { user }) {
     });
   }
 
-  search.addEventListener('input', () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => reload({ page: 1 }), SEARCH_DELAY_MS);
-  });
-
   main.replaceChildren(
     h(
       'div',
       { class: 'page-head' },
-      h('h1', {}, 'Productos'),
+      title,
       manage ? h('button', { type: 'button', class: 'btn btn-primary', onclick: newProduct }, 'Nuevo producto') : null,
     ),
-    h('div', { class: 'filters' }, search, category.el, status.el),
-    results,
+    list.filtersEl,
+    list.results,
   );
-  state.filters.categoryId ??= ALL_CATEGORIES;
-  results.replaceChildren(loadingState('Cargando productos...'));
+  list.showLoading();
   // La lista se pide con el filtro ya puesto en la categoría guardada.
-  loadCategories().then(() => reload());
+  loadCategories().then(() => list.reload());
 }
 
 function fact(label, value) {
