@@ -185,7 +185,7 @@ test('la lista conserva página, búsqueda y filtro al volver de la ayuda', asyn
     await page.evaluate(() => (location.hash = '#/usuarios'));
     await title(page, 'Usuarios');
     await page.getByLabel('Buscar por nombre o usuario').fill('persona');
-    await page.locator('tbody tr', { hasText: 'Persona 11' }).waitFor();
+    // Cambiar el tamaño de página antes de que llegue la búsqueda no la deshace ni vuelve a la página 1.
     await page.getByRole('combobox', { name: 'Registros por página' }).click();
     await page.getByRole('option', { name: '10' }).click();
     await page.getByRole('button', { name: 'Siguiente' }).click();

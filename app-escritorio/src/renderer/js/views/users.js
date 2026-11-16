@@ -90,6 +90,8 @@ export function renderUsers(main, { user: current, onOwnDataChanged }) {
   }
 
   async function reload(patch = {}) {
+    // Esta carga ya lleva lo escrito en la búsqueda; la pendiente volvería a la página 1.
+    clearTimeout(timer);
     save(patch);
     const mine = (token += 1);
     if (!results.firstChild) results.replaceChildren(loadingState('Cargando usuarios...'));
