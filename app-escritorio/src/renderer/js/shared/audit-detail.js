@@ -1,4 +1,5 @@
 import { ROLE_LABELS } from './permissions.js';
+import { formatMoney, formatQuantity } from './format.js';
 
 const yesNo = (v) => (v ? 'sí' : 'no');
 
@@ -10,6 +11,12 @@ const FIELDS = {
   active: { label: 'Activo', show: yesNo },
   locked: { label: 'Bloqueado', show: yesNo },
   mustChangePassword: { label: 'Falta elegir su clave', show: yesNo },
+  branchName: { label: 'Nombre de la sucursal' },
+  expiryWarningDays: { label: 'Alerta amarilla', show: (v) => `${v} días antes` },
+  expiryUrgentDays: { label: 'Alerta roja', show: (v) => `${v} días antes` },
+  minQuantityMilli: { label: 'Cantidad mínima', show: formatQuantity },
+  fixedFundCents: { label: 'Fondo fijo', show: formatMoney },
+  ticketWidthMm: { label: 'Ancho del ticket', show: (v) => `${v} mm` },
 };
 
 function show(key, value) {

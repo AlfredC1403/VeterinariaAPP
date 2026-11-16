@@ -1,5 +1,6 @@
 import { UserError } from '../errors.js';
 import { INVALID_USERNAME, recordAudit } from '../audit.js';
+import { checkBranchName } from '../settings.js';
 import { formatTime } from '../../renderer/js/shared/format.js';
 import { can } from '../../renderer/js/shared/permissions.js';
 import { SESSION_EXPIRED } from '../../renderer/js/shared/messages.js';
@@ -226,9 +227,7 @@ export function setupNeeded(db) {
 
 export async function runSetup(db, args, { now = () => new Date() } = {}) {
   if (!setupNeeded(db)) throw new UserError('Esta computadora ya está preparada.', { code: 'setup_done' });
-  const branchName = typeof args?.branchName === 'string' ? args.branchName.trim().replace(/\s+/g, ' ') : '';
-  if (!branchName) throw new UserError('Ingresar el nombre de la sucursal.', { field: 'branchName' });
-  if (branchName.length > 60) throw new UserError('El nombre de la sucursal admite hasta 60 caracteres.', { field: 'branchName' });
+  const branchName = checkBranchName(args?.branchName);
   const superadminUsername = checkUsernameFor('superadminUsername', args?.superadminUsername);
   if (['cajero', 'administrador', 'soporte'].includes(superadminUsername)) {
     throw new UserError('Ese usuario ya lo usa la aplicación. Elegir otro.', { field: 'superadminUsername' });

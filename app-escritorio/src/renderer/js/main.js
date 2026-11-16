@@ -13,6 +13,7 @@ import { changePasswordFields, renderLogin, renderRequiredPasswordChange } from 
 import { renderSetup } from './views/setup.js';
 import { renderUsers } from './views/users.js';
 import { renderAudit } from './views/audit.js';
+import { renderSettings } from './views/settings.js';
 import { call, handleSessionClosed } from './api.js';
 import { can } from './shared/permissions.js';
 import { listMemory } from './shared/pagination.js';
@@ -24,6 +25,7 @@ const NAV = [
   { key: 'inicio', href: '#/inicio', icon: 'home', label: 'Inicio' },
   { key: 'usuarios', href: '#/usuarios', icon: 'users', label: 'Usuarios', permission: 'users.view' },
   { key: 'auditoria', href: '#/auditoria', icon: 'audit', label: 'Auditoría', permission: 'audit.view' },
+  { key: 'configuracion', href: '#/configuracion', icon: 'settings', label: 'Configuración', permission: 'settings.manage' },
 ];
 const FOOT_NAV = [{ key: 'ayuda', href: '#/ayuda', icon: 'help', label: 'Ayuda' }];
 // help: página de ayuda que abre el botón Ayuda (o F1) desde esa pantalla.
@@ -37,6 +39,13 @@ const ROUTES = [
     render: (main) => renderUsers(main, { user, onOwnDataChanged: refreshSession }),
   },
   { pattern: /^#\/auditoria$/, nav: 'auditoria', help: 'auditoria', permission: 'audit.view', render: renderAudit },
+  {
+    pattern: /^#\/configuracion$/,
+    nav: 'configuracion',
+    help: 'configuracion',
+    permission: 'settings.manage',
+    render: (main) => renderSettings(main, { onBranchNameChanged }),
+  },
   { pattern: /^#\/ayuda$/, nav: 'ayuda', help: 'ayuda', render: renderHelpIndex },
   { pattern: /^#\/ayuda\/([a-z-]+)$/, nav: 'ayuda', help: 'ayuda', render: (main, [key]) => renderHelpPage(main, { key, backHref }) },
 ];
@@ -162,6 +171,13 @@ async function refreshSession() {
   } catch (error) {
     showError(error);
   }
+}
+
+// El nombre de la sucursal está arriba en la pantalla: se vuelve a dibujar con el nombre nuevo.
+function onBranchNameChanged(branchName) {
+  settings = { ...settings, branchName };
+  renderShell();
+  route();
 }
 
 async function logout() {

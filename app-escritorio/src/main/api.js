@@ -1,4 +1,4 @@
-import { getSettings, setTheme } from './settings.js';
+import { getBranchSettings, getSettings, setTheme, updateBranchSettings } from './settings.js';
 import { auditFilterOptions, listAudit } from './audit.js';
 import { toResponse } from './errors.js';
 import { runSetup, setupNeeded } from './auth/sessions.js';
@@ -33,6 +33,8 @@ export function createApi({ db, version, logError, sessions, now = () => new Dat
     'session.logout': { access: 'public', run: () => sessions.logout() },
     'session.touch': { access: 'public', run: () => sessions.touch() },
     'session.changePassword': { access: 'session', run: (args) => sessions.changePassword(args) },
+    'settings.branch': { access: 'settings.manage', run: () => getBranchSettings(db) },
+    'settings.update': { access: 'settings.manage', run: (args, user) => updateBranchSettings(db, user, args, clock) },
     'audit.list': { access: 'audit.view', run: (args) => listAudit(db, args) },
     'audit.options': { access: 'audit.view', run: () => auditFilterOptions(db) },
     'users.list': { access: 'users.view', run: (args) => listUsers(db, args, clock) },

@@ -58,6 +58,16 @@ test('el detalle dice a quién afectó y qué cambió, sin nombres técnicos', (
     ),
     'Afectado: Luis. Bloqueado: de sí a no. Falta elegir su clave: de no a sí',
   );
+  assert.equal(
+    auditDetail(
+      row({
+        action: 'settings_updated',
+        before: { expiryUrgentDays: 30, minQuantityMilli: null, fixedFundCents: 150050, ticketWidthMm: 80 },
+        after: { expiryUrgentDays: 15, minQuantityMilli: 2500, fixedFundCents: 0, ticketWidthMm: 58 },
+      }),
+    ),
+    'Alerta roja: de 30 días antes a 15 días antes. Cantidad mínima: de vacío a 2.5. Fondo fijo: de L 1,500.50 a L 0.00. Ancho del ticket: de 80 mm a 58 mm',
+  );
 });
 
 test('otra persona con el mismo nombre sí aparece como afectada', () => {
