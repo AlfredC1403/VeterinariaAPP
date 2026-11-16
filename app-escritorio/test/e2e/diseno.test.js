@@ -152,7 +152,7 @@ test('el texto de ejemplo de los campos se lee con 4.5:1 o más en los dos temas
         .first()
         .evaluate((el) => {
           let bg = el;
-          while (getComputedStyle(bg).backgroundColor === 'rgba(0, 0, 0, 0)') bg = bg.parentElement;
+          while (bg.parentElement && getComputedStyle(bg).backgroundColor === 'rgba(0, 0, 0, 0)') bg = bg.parentElement;
           return [getComputedStyle(el, '::placeholder').color, getComputedStyle(bg).backgroundColor];
         });
     for (const [hash, title, selector] of [
