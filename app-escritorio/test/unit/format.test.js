@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseQuantity } from '../../src/renderer/js/shared/quantity.js';
-import { centsToPlain, parseMoney } from '../../src/renderer/js/shared/money.js';
+import { MAX_QUANTITY_MILLI, parseQuantity } from '../../src/renderer/js/shared/quantity.js';
+import { centsToPlain, MAX_MONEY_CENTS, parseMoney } from '../../src/renderer/js/shared/money.js';
 import {
   formatCount,
   formatDate,
+  formatDays,
+  formatMillimeters,
   formatDateTime,
   formatMoney,
   formatQuantity,
@@ -155,6 +157,35 @@ test('formatCount agrupa miles', () => {
   assert.equal(formatCount(999), '999');
   assert.equal(formatCount(1250), '1,250');
   assert.equal(formatCount(-1234567), '-1,234,567');
+});
+
+test('formatDays va en singular solo para 1 día', () => {
+  assert.equal(formatDays(1), '1 día');
+  assert.equal(formatDays(0), '0 días');
+  assert.equal(formatDays(30), '30 días');
+  assert.equal(formatDays(1500), '1,500 días');
+  assert.equal(formatDays(null), 'Sin dato');
+});
+
+test('formatMillimeters pone la unidad mm', () => {
+  assert.equal(formatMillimeters(80), '80 mm');
+  assert.equal(formatMillimeters(58), '58 mm');
+  assert.equal(formatMillimeters(undefined), 'Sin dato');
+});
+
+test('parseQuantity con required en false deja el campo vacío como null', () => {
+  assert.deepEqual(parseQuantity('', { required: false }), { ok: true, value: null });
+  assert.deepEqual(parseQuantity('   ', { required: false }), { ok: true, value: null });
+  assert.equal(parseQuantity('0', { required: false }).error, 'La cantidad tiene que ser mayor que 0.');
+  assert.equal(parseQuantity('2.5', { required: false }).value, 2500);
+});
+
+test('el máximo de la pantalla es el mismo que exporta cada tipo para la capa de datos', () => {
+  assert.equal(parseMoney('999,999,999,999.99').value, MAX_MONEY_CENTS);
+  assert.equal(parseMoney('1,000,000,000,000').ok, false);
+  assert.equal(parseQuantity('99,999,999,999.999').value, MAX_QUANTITY_MILLI);
+  assert.equal(parseQuantity('100,000,000,000').ok, false);
+  assert.ok(Number.isSafeInteger(MAX_MONEY_CENTS) && Number.isSafeInteger(MAX_QUANTITY_MILLI));
 });
 
 test('cantidades en milésimas: 0.1 + 0.2 da exacto, sin el error del flotante', () => {

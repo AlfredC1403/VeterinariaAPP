@@ -91,7 +91,7 @@ export async function waitForLog(dataDir, count) {
 export function auditLog(dataDir) {
   const db = new Database(path.join(dataDir, 'veterinaria.db'), { readonly: true });
   try {
-    return db.prepare('SELECT action, username FROM audit_log ORDER BY id').all();
+    return db.prepare('SELECT action, username, after_value FROM audit_log ORDER BY id').all();
   } finally {
     db.close();
   }

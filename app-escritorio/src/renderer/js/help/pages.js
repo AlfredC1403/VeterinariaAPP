@@ -102,7 +102,7 @@ export const HELP_PAGES = [
     key: 'auditoria',
     title: 'Auditoría',
     purpose:
-      'Registro de quién hizo cada acción y cuándo: inicios y cierres de sesión, intentos fallidos, cambios de clave y cambios de usuarios. Los registros no se pueden cambiar ni borrar. La ve el administrador.',
+      'Registro de quién hizo cada acción y cuándo: inicios y cierres de sesión, intentos fallidos, cambios de clave, cambios de usuarios y de la configuración de la sucursal. Los registros no se pueden cambiar ni borrar. La ve el administrador.',
     capture: 'Pantalla de Auditoría con los filtros arriba y la lista de registros',
     steps: [
       'Hacer clic en Auditoría, en el menú de la izquierda. La lista empieza por lo más reciente.',
@@ -127,6 +127,44 @@ export const HELP_PAGES = [
       '"No se pudo cargar la información." Aparece en lugar de la lista. Intentar de nuevo la vuelve a pedir. Si se repite, avisar al administrador.',
       '"Ningún registro coincide con los filtros." Cambiar las fechas o hacer clic en Quitar filtros.',
       '"Todavía no hay registros en la auditoría." Aparece solo antes de que alguien use la aplicación.',
+    ],
+  },
+  {
+    key: 'configuracion',
+    title: 'Configuración de la sucursal',
+    purpose:
+      'Los valores de esta sucursal: el nombre, cuándo avisar que un producto está por vencer o por acabarse, el fondo fijo de la caja y el ancho del papel del ticket. El nombre ya aparece arriba en la pantalla; los demás valores se usarán cuando la aplicación tenga productos, alertas, caja y ticket. Solo el administrador los cambia.',
+    capture: 'Pantalla de Configuración de la sucursal con sus tres grupos de datos',
+    steps: [
+      'Hacer clic en Configuración, en el menú de la izquierda. La pantalla muestra los valores que se usan ahora.',
+      'Para cambiarlos, hacer clic en Cambiar la configuración, corregir los campos y hacer clic en Guardar. Cada cambio queda en la auditoría con el valor anterior y el nuevo.',
+      'La alerta amarilla marcará los productos que vencen dentro de esos días, y la roja los que están más cerca. La roja siempre tiene menos días que la amarilla.',
+      'La cantidad mínima será la misma para todos los productos. Mientras diga Sin definir, no habrá aviso de producto por acabarse.',
+      'El fondo fijo será el efectivo con que se abre la caja cada día. Mientras diga Sin definir, habrá que escribirlo antes de abrir la caja.',
+      'La cantidad mínima y el fondo fijo se pueden dejar vacíos, o borrar el valor que tenían: quedan como Sin definir.',
+    ],
+    fields: [
+      'Nombre de la sucursal: hasta 60 caracteres.',
+      'Alerta amarilla y Alerta roja: días antes de vencer, de 1 a 365. Al instalar son 90 y 30.',
+      'Cantidad mínima: mayor que 0, con hasta 3 decimales. Se puede dejar vacía.',
+      'Fondo fijo de la caja: en lempiras, 0 o más, con hasta 2 decimales. Se puede dejar vacío.',
+      'Ancho del ticket: en milímetros, de 58 a 80. Al instalar es 80.',
+    ],
+    messages: [
+      '"Ingresar el nombre de la sucursal." Falta el nombre.',
+      '"El nombre de la sucursal admite hasta 60 caracteres." Acortar el nombre.',
+      '"Los días de la alerta amarilla tienen que ser un número entero de 1 a 365." o lo mismo para la alerta roja. Escribir solo cifras, sin decimales.',
+      '"Los días de la alerta roja tienen que ser menos que los de la amarilla." Bajar los días de la roja o subir los de la amarilla.',
+      '"El ancho del ticket tiene que ser un número entero de 58 a 80." Revisar el ancho del papel de la impresora.',
+      '"La cantidad tiene que ser mayor que 0." Escribir una cantidad mayor que 0, o dejar el campo vacío.',
+      '"La cantidad tiene que ser un número, por ejemplo 2.5." o "La cantidad lleva como máximo 3 decimales, por ejemplo 2.125." Corregir la cantidad.',
+      '"La coma solo separa miles, por ejemplo 1,500. Para decimales usar punto: 1.5." Usar punto para los decimales.',
+      '"La cantidad es demasiado grande." Escribir una cantidad menor.',
+      '"El monto no puede ser negativo." Escribir el fondo fijo sin signo menos; puede ser 0.',
+      '"El monto tiene que ser un número, por ejemplo 125.50." o "El monto lleva como máximo 2 decimales, por ejemplo 125.50." Corregir el monto.',
+      '"La coma solo separa miles, por ejemplo 1,250.00. Para los centavos usar punto: 125.50." Usar punto para los centavos.',
+      '"El monto es demasiado grande. El máximo es L 999,999,999,999.99." Escribir un monto menor.',
+      '"Configuración guardada." Los valores nuevos ya se usan.',
     ],
   },
   {

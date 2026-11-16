@@ -1,4 +1,5 @@
 import { ROLE_LABELS } from './permissions.js';
+import { formatDays, formatMillimeters, formatMoney, formatQuantity, NOT_SET } from './format.js';
 
 const yesNo = (v) => (v ? 'sí' : 'no');
 
@@ -10,10 +11,17 @@ const FIELDS = {
   active: { label: 'Activo', show: yesNo },
   locked: { label: 'Bloqueado', show: yesNo },
   mustChangePassword: { label: 'Falta elegir su clave', show: yesNo },
+  branchName: { label: 'Nombre de la sucursal' },
+  expiryWarningDays: { label: 'Alerta amarilla', show: (v) => `${formatDays(v)} antes` },
+  expiryUrgentDays: { label: 'Alerta roja', show: (v) => `${formatDays(v)} antes` },
+  minQuantityMilli: { label: 'Cantidad mínima', show: formatQuantity, empty: NOT_SET },
+  fixedFundCents: { label: 'Fondo fijo', show: formatMoney, empty: NOT_SET },
+  ticketWidthMm: { label: 'Ancho del ticket', show: formatMillimeters },
 };
 
+// empty: cómo se lee un valor vacío; los valores de la configuración dicen lo mismo que su pantalla.
 function show(key, value) {
-  if (value === null || value === undefined || value === '') return 'vacío';
+  if (value === null || value === undefined || value === '') return FIELDS[key].empty ?? 'vacío';
   return String(FIELDS[key].show ? FIELDS[key].show(value) : value);
 }
 

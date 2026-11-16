@@ -4,6 +4,8 @@ import { splitScaled } from './scaled.js';
 
 export const DEFAULT_TIME_ZONE = 'America/Tegucigalpa';
 export const NO_DATA = 'Sin dato';
+// Un valor de la configuración que el administrador todavía no escribió.
+export const NOT_SET = 'Sin definir';
 
 export function formatMoney(cents) {
   if (cents === null || cents === undefined) return NO_DATA;
@@ -23,6 +25,18 @@ export function formatCount(n) {
   if (n === null || n === undefined) return NO_DATA;
   const { sign, whole } = splitScaled(n, 1, 0);
   return `${sign}${whole}`;
+}
+
+// Plazos en días: "1 día", "30 días".
+export function formatDays(n) {
+  if (n === null || n === undefined) return NO_DATA;
+  return `${formatCount(n)} ${Math.abs(n) === 1 ? 'día' : 'días'}`;
+}
+
+// Medidas en milímetros, como el ancho del ticket: "80 mm".
+export function formatMillimeters(n) {
+  if (n === null || n === undefined) return NO_DATA;
+  return `${formatCount(n)} mm`;
 }
 
 const WITHOUT_ACCENT = { á: 'a', é: 'e', í: 'i', ó: 'o', ú: 'u' };
