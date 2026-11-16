@@ -7,6 +7,8 @@ import { QUANTITY_SCALE } from './quantity.js';
 export const ITEM_CODE_MAX = 20;
 export const ITEM_NAME_MAX = 80;
 export const SALE_UNIT_NAME_MAX = 40;
+// Búsqueda de las listas de Productos y Servicios.
+export const ITEM_SEARCH = { maxlength: ITEM_NAME_MAX, 'aria-label': 'Buscar por nombre o código', placeholder: 'Nombre o código' };
 export const ZERO_PRICE = 'El precio tiene que ser mayor que 0.';
 export const DUPLICATE_CODE = 'Ya hay un producto o servicio con ese código. Escribir otro.';
 export const DUPLICATE_CODE_INACTIVE =

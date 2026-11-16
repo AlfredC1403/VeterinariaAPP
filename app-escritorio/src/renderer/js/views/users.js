@@ -60,7 +60,6 @@ function dataDefs(user = null) {
 // onOwnDataChanged: al cambiar los datos propios, el menú con el nombre se vuelve a dibujar.
 export function renderUsers(main, { user: current, onOwnDataChanged }) {
   const manage = can(current, 'users.manage');
-  // Recibe el foco cuando la fila del botón usado ya no está en la página.
   const title = h('h1', { tabindex: '-1' }, 'Usuarios');
   const list = createListScreen({
     listKey: LIST_KEY,
@@ -71,7 +70,6 @@ export function renderUsers(main, { user: current, onOwnDataChanged }) {
     empty: emptyContent,
     focusFallback: title,
   });
-  const reload = list.reload;
 
   function actionsFor(user) {
     // La propia clave se cambia con la clave actual y el propio usuario no se desactiva; la capa de datos también lo rechaza.
@@ -145,7 +143,7 @@ export function renderUsers(main, { user: current, onOwnDataChanged }) {
       send: (v) => call('users.create', { fullName: v.fullName, username: v.username, role: v.role, password: v.password }),
       done: () => {
         toast('Usuario creado.');
-        reload();
+        list.reload();
       },
     });
   }
@@ -164,7 +162,7 @@ export function renderUsers(main, { user: current, onOwnDataChanged }) {
         if (saved.id === current.id) onOwnDataChanged();
         else {
           keepRowFocus(button);
-          reload();
+          list.reload();
         }
       },
     });
@@ -181,7 +179,7 @@ export function renderUsers(main, { user: current, onOwnDataChanged }) {
       done: () => {
         toast('Clave restablecida.');
         keepRowFocus(button);
-        reload();
+        list.reload();
       },
     });
   }
@@ -199,7 +197,7 @@ export function renderUsers(main, { user: current, onOwnDataChanged }) {
       action: () => call('users.setActive', { id: user.id, active: !user.active }),
       done: () => {
         toast(user.active ? 'Usuario desactivado.' : 'Usuario activado.');
-        reload();
+        list.reload();
       },
     });
   }
@@ -214,5 +212,5 @@ export function renderUsers(main, { user: current, onOwnDataChanged }) {
     list.filtersEl,
     list.results,
   );
-  reload();
+  list.reload();
 }

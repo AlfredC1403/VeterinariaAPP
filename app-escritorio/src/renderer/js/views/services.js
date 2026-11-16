@@ -8,7 +8,16 @@ import { call } from '../api.js';
 import { formatMoney } from '../shared/format.js';
 import { centsToPlain, parseMoney } from '../shared/money.js';
 import { can } from '../shared/permissions.js';
-import { cleanText, codeProblem, ITEM_CODE_MAX, ITEM_NAME_MAX, moneyTextProblem, nameProblem, ZERO_PRICE } from '../shared/items.js';
+import {
+  cleanText,
+  codeProblem,
+  ITEM_CODE_MAX,
+  ITEM_NAME_MAX,
+  ITEM_SEARCH,
+  moneyTextProblem,
+  nameProblem,
+  ZERO_PRICE,
+} from '../shared/items.js';
 
 const LIST_KEY = 'servicios';
 // Los espacios de más no cuentan y se quitan al guardar: el campo deja escribir un poco más que el máximo.
@@ -65,7 +74,7 @@ export function renderServices(main, { user }) {
     listKey: LIST_KEY,
     api: 'services.list',
     loadingText: 'Cargando servicios...',
-    search: { maxlength: ITEM_NAME_MAX, 'aria-label': 'Buscar por nombre o código', placeholder: 'Nombre o código' },
+    search: ITEM_SEARCH,
     table,
     empty: emptyContent,
     focusFallback: title,

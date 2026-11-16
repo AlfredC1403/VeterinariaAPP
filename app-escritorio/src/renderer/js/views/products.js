@@ -19,6 +19,7 @@ import {
   codeProblem,
   ITEM_CODE_MAX,
   ITEM_NAME_MAX,
+  ITEM_SEARCH,
   moneyTextProblem,
   nameProblem,
   PRODUCT_NOT_FOUND,
@@ -33,6 +34,7 @@ import {
 
 const LIST_KEY = 'productos';
 const ALL_CATEGORIES = 'all';
+const ALL_OPTION = { value: ALL_CATEGORIES, label: 'Todas las categorías' };
 
 const priceFor = (cents, unitName) => `${formatMoney(cents)} por ${unitName}`;
 const saleUnitPrice = (s) => `${formatMoney(s.priceCents)} por ${s.name.toLowerCase()}`;
@@ -193,40 +195,41 @@ export function renderProducts(main, { user }) {
   const manage = can(user, 'products.manage');
   const category = createSelect({
     ariaLabel: 'Categoría',
-    options: [{ value: ALL_CATEGORIES, label: 'Todas las categorías' }],
+    options: [ALL_OPTION],
     value: ALL_CATEGORIES,
     onChange: () => list.reload({ page: 1 }),
   });
   category.el.classList.add('select-wide');
-  // Hasta que lleguen las categorías, el select no tiene la guardada: la que vale es la de la memoria (RD-19).
-  let categoriesReady = false;
   const title = h('h1', { tabindex: '-1' }, 'Productos');
   const list = createListScreen({
     listKey: LIST_KEY,
     api: 'products.list',
     loadingText: 'Cargando productos...',
-    search: { maxlength: ITEM_NAME_MAX, 'aria-label': 'Buscar por nombre o código', placeholder: 'Nombre o código' },
-    filters: [{ key: 'categoryId', select: category, initial: ALL_CATEGORIES, ready: () => categoriesReady }],
+    search: ITEM_SEARCH,
+    filters: [{ key: 'categoryId', select: category, initial: ALL_CATEGORIES }],
     extraArgs: (state) => ({ categoryId: state.filters.categoryId === ALL_CATEGORIES ? null : state.filters.categoryId }),
     table,
     empty: emptyContent,
     focusFallback: title,
   });
+  // Hasta que lleguen las categorías, la guardada queda elegida con un nombre provisional (RD-19).
+  const saved = list.savedFilter('categoryId');
+  if (saved !== ALL_CATEGORIES) {
+    category.setOptions([ALL_OPTION, { value: saved, label: 'Cargando categoría...' }]);
+    category.setValue(saved);
+  }
 
   async function loadCategories() {
     try {
       const { categories } = await call('products.options', { allCategories: true });
-      category.setOptions([
-        { value: ALL_CATEGORIES, label: 'Todas las categorías' },
-        ...categories.map((c) => ({ value: c.id, label: catalogLabel(c.name, c.active) })),
-      ]);
-      const saved = list.savedFilter('categoryId');
-      if (categories.some((c) => c.id === saved)) category.setValue(saved);
+      category.setOptions([ALL_OPTION, ...categories.map((c) => ({ value: c.id, label: catalogLabel(c.name, c.active) }))]);
     } catch (error) {
       // Sin la lista, el filtro queda en Todas las categorías y la lista de productos se ve igual.
       if (!(error instanceof ApiError)) reportError(error);
+      category.setOptions([ALL_OPTION]);
     }
-    categoriesReady = true;
+    // Una categoría guardada que ya no está en la lista vuelve a Todas.
+    if (category.value === null) category.setValue(ALL_CATEGORIES);
   }
 
   function emptyContent({ filtered, clear }) {

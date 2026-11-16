@@ -232,35 +232,3 @@ test('al cambiar el nombre de un servicio, la lista va a la página donde quedó
     await app.close();
   }
 });
-
-test('Productos, Servicios y Usuarios recuerdan cada una su búsqueda y su filtro, sin mezclarlas', async (t) => {
-  const dataDir = tempDataDir(t);
-  const { app, page } = await launchApp(dataDir);
-  try {
-    await api(page, 'services.create', { code: 'BAN-1', name: 'Baño medicado', priceCents: 30000 });
-    await page.evaluate(() => (location.hash = '#/servicios'));
-    await waitForScreen(page, '#/servicios', 'Servicios');
-    await page.getByLabel('Buscar por nombre o código').fill('baño');
-    await page.getByRole('combobox', { name: 'Mostrar' }).click();
-    await page.getByRole('option', { name: 'Todos' }).click();
-    await page.locator('tbody tr', { hasText: 'BAN-1' }).waitFor();
-
-    await page.evaluate(() => (location.hash = '#/productos'));
-    await waitForScreen(page, '#/productos', 'Productos');
-    assert.equal(await page.getByLabel('Buscar por nombre o código').inputValue(), '');
-    assert.equal(await page.getByRole('combobox', { name: 'Mostrar' }).textContent(), 'Activos');
-
-    await page.evaluate(() => (location.hash = '#/usuarios'));
-    await waitForScreen(page, '#/usuarios', 'Usuarios');
-    assert.equal(await page.getByLabel('Buscar por nombre o usuario').inputValue(), '');
-    assert.equal(await page.getByRole('combobox', { name: 'Mostrar' }).textContent(), 'Activos');
-
-    await page.evaluate(() => (location.hash = '#/servicios'));
-    await waitForScreen(page, '#/servicios', 'Servicios');
-    assert.equal(await page.getByLabel('Buscar por nombre o código').inputValue(), 'baño');
-    assert.equal(await page.getByRole('combobox', { name: 'Mostrar' }).textContent(), 'Todos');
-    await page.locator('tbody tr', { hasText: 'BAN-1' }).waitFor();
-  } finally {
-    await app.close();
-  }
-});

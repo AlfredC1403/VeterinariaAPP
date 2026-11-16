@@ -10,13 +10,9 @@ import { listMemory } from '../shared/pagination.js';
 
 const SEARCH_DELAY_MS = 250;
 
-// Lista con búsqueda, Mostrar, filtros propios de la pantalla y paginación (RD-18, RD-19): Productos, Servicios y
-// Usuarios. Recuerda página, búsqueda y filtros, descarta respuestas viejas y deja el foco en un lugar útil.
-//   api: pedido de la lista. extraArgs(state): argumentos además de página, búsqueda y estado.
-//   filters: [{ key, select, initial }] además de Mostrar. Un filtro con ready() falso, por ejemplo uno que espera
-//   sus opciones, guarda el valor de la memoria y no el del select.
-//   table(data): la tabla de una página. empty(ctx): { message, action } cuando no hay filas.
-//   focusFallback: recibe el foco si la fila del botón usado ya no está en la página.
+// Lista con búsqueda, Mostrar, filtros y paginación que recuerda página, búsqueda y filtros (RD-18, RD-19).
+// filters: [{ key, select, initial }]; el select ya tiene que mostrar el valor guardado. empty(ctx) da { message, action }.
+// focusFallback recibe el foco cuando el botón usado desaparece al redibujar.
 export function createListScreen({
   listKey,
   api,
@@ -43,7 +39,7 @@ export function createListScreen({
 
   function save(patch = {}) {
     const values = { status: status.value };
-    for (const f of filters) values[f.key] = (f.ready?.() ?? true) ? f.select.value : state.filters[f.key];
+    for (const f of filters) values[f.key] = f.select.value;
     state = { ...state, ...patch, search: search.value, filters: values };
     listMemory.save(listKey, state);
   }
@@ -65,14 +61,23 @@ export function createListScreen({
         ...(showId === null ? {} : { showId }),
       });
       if (mine !== token) return;
-      if (data.page !== state.page) save({ page: data.page });
+      if (data.page !== state.page) {
+        state = { ...state, page: data.page };
+        listMemory.save(listKey, state);
+      }
       draw(data);
     } catch (error) {
       if (mine !== token) return;
       if (!(error instanceof ApiError)) reportError(error);
-      results.replaceChildren(errorState({ retry: () => reload() }));
+      results.replaceChildren(errorState({ retry }));
     }
     restoreRowFocus(results, focusFallback);
+  }
+
+  // El botón Intentar de nuevo desaparece al redibujar: el foco va a focusFallback y no se pierde en la página.
+  async function retry() {
+    await reload();
+    if (document.activeElement === document.body) focusFallback?.focus();
   }
 
   function resetFilters() {
