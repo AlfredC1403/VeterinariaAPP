@@ -304,7 +304,7 @@ test('tooltip: aparece al llegar con Tab y al pasar el mouse, y Esc lo oculta', 
   assert.equal(describedBy, await tip.getAttribute('id'));
   await page.keyboard.press('Escape');
   assert.equal(await tip.isVisible(), false);
-  assert.equal(await activeText(), 'Ayuda');
+  assert.equal(await onHelp(), true);
   await page.keyboard.press('Tab');
   assert.equal(await tip.isVisible(), false);
 });
@@ -728,13 +728,15 @@ test('casilla, interruptor y radio no cambian con Enter, como los del navegador'
 });
 
 test('tooltip: si la pantalla cambia con el tooltip a la vista, el Esc siguiente llega a su destino', async () => {
+  // Ningún otro tooltip queda a la vista: el del botón con foco también se quedaría con el Esc.
+  await page.evaluate(() => document.activeElement?.blur());
   await page.evaluate(async () => {
     const { withTooltip } = await import('app://local/js/ui/tooltip.js');
     const { h } = await import('app://local/js/ui/dom.js');
     document.getElementById('stage').append(withTooltip(h('button', { type: 'button', class: 'btn' }, 'Reimprimir'), 'Imprime otra copia'));
   });
   await page.getByRole('button', { name: 'Reimprimir' }).hover();
-  await page.getByRole('tooltip').waitFor();
+  await page.getByRole('tooltip', { name: 'Imprime otra copia' }).waitFor();
   await page.evaluate(() => {
     document.getElementById('stage').replaceChildren();
     document.addEventListener('keydown', (event) => event.key === 'Escape' && window.__events.push('esc'), { once: true });

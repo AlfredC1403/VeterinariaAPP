@@ -267,7 +267,7 @@ function renderShell() {
           },
           icon('moon'),
         ),
-        'Modo oscuro',
+        'Cambiar entre colores claros y oscuros',
       ),
       h('div', { class: 'topbar-user' }, h('span', { class: 'visually-hidden' }, 'Usuario:'), userMenu.el),
     ),

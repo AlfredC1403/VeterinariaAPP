@@ -1,6 +1,6 @@
 import { h } from './dom.js';
 
-// Logo oficial del cliente. El nombre ya está dibujado en él, así que no va texto aparte. Origen en docs/marca.
+// Logo oficial del cliente, con el nombre dibujado; el alt lo dice. Origen en docs/marca.
 export function brandMark() {
   return h(
     'span',

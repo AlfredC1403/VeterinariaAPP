@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { contrast, launchApp, signIn, signOut, tempDataDir, waitForScreen } from './helpers.js';
+import path from 'node:path';
+import Database from 'better-sqlite3';
+import { contrast, launchApp, prepareDataDir, signIn, signOut, tempDataDir, waitForScreen } from './helpers.js';
 
 const setTheme = (page, theme) => page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
-const token = (page, name) => page.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name);
 const style = (locator, prop) => locator.evaluate((el, p) => getComputedStyle(el)[p], prop);
 const pseudo = (locator, prop) => locator.evaluate((el, p) => getComputedStyle(el, '::before')[p], prop);
 
@@ -51,7 +52,8 @@ test('diseño Terracota con los colores actuales: menú blanco por secciones y r
     assert.equal((await help.textContent()).trim(), '');
     const toggle = page.getByRole('button', { name: 'Modo oscuro' });
     await toggle.hover();
-    await page.getByRole('tooltip', { name: 'Modo oscuro', exact: true }).waitFor();
+    // El tooltip dice qué hace el botón, no repite su nombre: el lector de pantalla no lo lee dos veces.
+    await page.getByRole('tooltip', { name: 'Cambiar entre colores claros y oscuros', exact: true }).waitFor();
     await toggle.press('Enter');
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
     assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
@@ -67,13 +69,13 @@ test('diseño Terracota con los colores actuales: menú blanco por secciones y r
   }
 });
 
-test('el recuadro Vendido hoy conserva el rojo de arriba abajo y el aro del diseño actual en los dos temas', async (t) => {
+test('los tokens del recuadro Vendido hoy conservan el rojo de arriba abajo y el aro del diseño actual en los dos temas', async (t) => {
   const dataDir = tempDataDir(t);
   const { app, page } = await launchApp(dataDir);
   try {
     const expected = {
-      light: { from: '#a3332a', to: '#8b2821', ink: '#fdfbf7' },
-      dark: { from: '#6b231d', to: '#4a1612', ink: '#fdfbf7' },
+      light: { from: '#a3332a', to: '#8b2821', ink: '#fdfbf7', muted: '#e6d1cc' },
+      dark: { from: '#6b231d', to: '#4a1612', ink: '#fdfbf7', muted: '#e6d1cc' },
     };
     for (const theme of ['light', 'dark']) {
       await setTheme(page, theme);
@@ -81,10 +83,16 @@ test('el recuadro Vendido hoy conserva el rojo de arriba abajo y el aro del dise
       const resolved = await page.evaluate(() => {
         const probe = document.createElement('div');
         probe.style.cssText =
-          'background-color: var(--stat-hero-from); color: var(--stat-hero-to); border: 1px solid var(--stat-hero-ring); outline-color: var(--stat-hero-ink)';
+          'background-color: var(--stat-hero-from); color: var(--stat-hero-to); border: 1px solid var(--stat-hero-ring); outline-color: var(--stat-hero-ink); text-decoration-color: var(--stat-hero-muted)';
         document.body.append(probe);
         const s = getComputedStyle(probe);
-        const result = { from: s.backgroundColor, to: s.color, ring: s.borderTopColor, ink: s.outlineColor };
+        const result = {
+          from: s.backgroundColor,
+          to: s.color,
+          ring: s.borderTopColor,
+          ink: s.outlineColor,
+          muted: s.textDecorationColor,
+        };
         probe.remove();
         return result;
       });
@@ -92,11 +100,43 @@ test('el recuadro Vendido hoy conserva el rojo de arriba abajo y el aro del dise
       assert.equal(resolved.from, rgb(expected[theme].from), theme);
       assert.equal(resolved.to, rgb(expected[theme].to), theme);
       assert.equal(resolved.ink, rgb(expected[theme].ink), theme);
-      assert.notEqual(resolved.ring, 'rgba(0, 0, 0, 0)', `${theme}: el aro se ve`);
+      assert.equal(resolved.muted, rgb(expected[theme].muted), theme);
+      // Sin el token, el borde tomaría el color del texto: se compara con el valor exacto.
+      assert.equal(resolved.ring, 'rgba(255, 255, 255, 0.08)', theme);
       // El texto claro se lee sobre los dos extremos del degradado.
       for (const end of [resolved.from, resolved.to]) assert.ok(contrast(resolved.ink, end) >= 4.5, `${theme}: ${end}`);
-      assert.ok((await token(page, '--stat-hero-ring-size')).length > 0);
     }
+  } finally {
+    await app.close();
+  }
+});
+
+test('un nombre de sucursal de 60 caracteres se lee entero a 1024 px sin agrandar el encabezado', async (t) => {
+  const dataDir = tempDataDir(t);
+  await prepareDataDir(dataDir);
+  const name = 'Sucursal Veterinaria Castro Colonia Kennedy, Bulevar Morazán';
+  assert.equal(name.length, 60);
+  const db = new Database(path.join(dataDir, 'veterinaria.db'));
+  db.prepare('UPDATE branch_settings SET branch_name = ?').run(name);
+  db.close();
+  const { app, page } = await launchApp(dataDir);
+  try {
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1024, 700));
+    await page.waitForFunction(() => innerWidth === 1024);
+    const box = await page.evaluate(() => {
+      const rect = (selector) => document.querySelector(selector).getBoundingClientRect();
+      const text = document.querySelector('.branch-name');
+      return {
+        clipped: text.scrollHeight > text.clientHeight + 1,
+        topbar: rect('.topbar').height,
+        topbarMin: parseFloat(getComputedStyle(document.querySelector('.topbar')).minHeight),
+        pillRight: rect('.topbar-branch').right,
+        toolsLeft: rect('.topbar-tools').left,
+      };
+    });
+    assert.equal(box.clipped, false, 'el nombre baja a dos líneas sin cortarse');
+    assert.equal(box.topbar, box.topbarMin, 'el encabezado queda de su alto normal');
+    assert.ok(box.pillRight <= box.toolsLeft, `la cápsula (${box.pillRight}) no se monta sobre los botones (${box.toolsLeft})`);
   } finally {
     await app.close();
   }

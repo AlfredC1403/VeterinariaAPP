@@ -29,13 +29,6 @@
 @font-face {
   font-family: 'Plus Jakarta Sans';
   font-style: normal;
-  font-weight: 600;
-  font-display: swap;
-  src: url('../fonts/plus-jakarta-sans-latin-600-normal.woff2') format('woff2');
-}
-@font-face {
-  font-family: 'Plus Jakarta Sans';
-  font-style: normal;
   font-weight: 700;
   font-display: swap;
   src: url('../fonts/plus-jakarta-sans-latin-700-normal.woff2') format('woff2');
@@ -57,9 +50,9 @@
   --color-brand-light: #a3332a;
   --color-brand-soft: #f8ebe8;
   --color-on-brand: #fdfbf7;
-  /* Crema al 80 % sobre el rojo, para el menú no seleccionado: 5.92:1. */
+  /* Crema apagado, texto secundario del recuadro Vendido hoy: 5.92:1 sobre el rojo, 4.69:1 sobre el rojo claro. */
   --color-on-brand-muted: #e6d1cc;
-  /* El ámbar no llega a 3:1 sobre crema: solo marca el foco en la barra roja (4.02:1) y el fondo de un icono. */
+  /* El ámbar no llega a 3:1 sobre crema: solo sirve de fondo de un icono, con su texto oscuro. */
   --color-accent: #e6a356;
   --color-on-accent: #5c3200;
 
@@ -76,7 +69,6 @@
   --color-border: #efe4da;
   --color-border-strong: #8f7f72;
   --color-focus: #333333;
-  --color-focus-on-brand: var(--color-accent);
 
   /* Estados del semáforo y avisos. Siempre van con texto, nunca solo color. */
   --color-danger: #b42318;
@@ -256,8 +248,7 @@
   /* Fondo de las pestañas y del selector segmentado. */
   --color-seg: var(--color-surface-sunken);
   --color-logo-tile: var(--color-paper);
-  /* Rojo de la marca cuando es texto (totales y títulos de la ayuda); un diseño lo cambia si su marca no se lee sobre
-     las superficies. */
+  /* Rojo de la marca cuando es texto, como la sección abierta del menú y Clínica & Farmacia. */
   --color-brand-text: var(--color-brand);
   /* El ticket se ve como el papel de la impresora en todos los temas. */
   --color-ticket-paper: #ffffff;
@@ -367,19 +358,19 @@
 :root[data-theme='dark'] {
   color-scheme: dark;
 
-  /* Menú: crema 12.6:1 y crema apagado 9.2:1 sobre el vino. */
+  /* Vino de la marca: la raya del inicio de sesión. Crema 10.8:1 y crema apagado 7.6:1 sobre el vino claro. */
   --color-brand: #4a1612;
   --color-brand-light: #6b231d;
   --color-on-brand: #fdfbf7;
   --color-on-brand-muted: #e6d1cc;
 
-  /* Botones, títulos y lo seleccionado: salmón 7.4:1 sobre las superficies; su texto oscuro 8.9:1. */
+  /* Botones, enlaces y lo seleccionado: salmón 7.4:1 sobre las superficies; su texto oscuro 8.9:1. */
   --color-primary: #f0897c;
   --color-primary-hover: #f4a196;
   --color-primary-soft: #3a1f1b;
   --color-on-primary: #1a0c0a;
   --color-brand-soft: #3a1f1b;
-  /* El vino del menú no se lee como texto sobre negro (1.2:1): los textos en rojo de la marca pasan al salmón. */
+  /* El vino no se lee como texto sobre negro (1.2:1): los textos en rojo de la marca pasan al salmón. */
   --color-brand-text: var(--color-primary);
   --color-accent: #e6a356;
   --color-on-accent: #3d2100;
