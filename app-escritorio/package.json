@@ -1,7 +1,7 @@
 {
   "name": "veterinaria-castro",
   "productName": "Veterinaria Castro",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "description": "Sistema de ventas e inventario de Veterinaria Castro, aplicación de escritorio por sucursal",
   "type": "module",

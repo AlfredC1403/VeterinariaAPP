@@ -278,16 +278,18 @@ Ayudas: "Iniciar sesión", "Usuarios", "Configuración de la sucursal", "Auditor
 
 ### Fase 3. Productos y servicios (1 semana)
 
+**Estado:** terminada. La prueba integral (`app-escritorio/test/e2e/fase3.test.js`) corre en el CI de Windows y de Linux con las demás pruebas de punta a punta. La cantidad mínima no es de cada producto: es una sola para la sucursal, se cambia en Configuración de la sucursal (Fase 2) y cada cambio queda en la auditoría, así que el "stock mínimo" de esta fase se cumple con ese valor. Que los servicios de campo solo se carguen en la Principal es una regla de uso: la app no tiene un campo que los distinga, y la ayuda de Servicios la explica. La prueba con la app instalada en una computadora de sucursal queda para la Fase 13.
+
 **Objetivo:** el catálogo completo de una sucursal.
 
 Incluye:
 - Categorías y unidades, con cambiar nombre y desactivar, como en la web temporal.
 - Productos: nombre, código, categoría, costo, precio de venta, unidad, si vence, activo. Unidades de venta con fracción (saco y libra, caja y pastilla) y su precio en esta sucursal.
 - Servicios con precio sugerido. Cada sucursal crea los suyos; los servicios de campo solo se cargan en la Principal.
-- Desactivar un producto sin perder su historial. Auditoría de creación y cambios de precio, costo y stock mínimo.
+- Desactivar un producto sin perder su historial. Auditoría de creación y cambios de precio y costo. La cantidad mínima general de la sucursal se cambia en Configuración y también se audita.
 - Sin importación desde Excel. El inventario de la web temporal se migra al final, en la Fase 15 (decisión 13).
 
-Pruebas integrales: crear, cambiar y desactivar productos, servicios, categorías y unidades, con la auditoría de creación y de cambios de precio, costo y stock mínimo; un producto desactivado conserva su historial y deja de aparecer en la búsqueda de productos activos (la Fase 5 comprueba que no aparece al vender); 500 productos con búsqueda por nombre y código en menos de medio segundo.
+Pruebas integrales: crear, cambiar y desactivar productos, servicios, categorías y unidades, con la auditoría de creación, de cambios de nombre, precio y costo, y de desactivación; la cantidad mínima general de la sucursal se cambia en Configuración con su auditoría; un producto desactivado conserva su historial y deja de aparecer en la búsqueda de productos activos (la Fase 5 comprueba que no aparece al vender); 500 productos con búsqueda por nombre y código en menos de medio segundo.
 
 Ayudas: "Productos", "Unidades y fracciones", "Servicios", "Categorías y unidades".
 
@@ -299,6 +301,7 @@ Incluye:
 - Entrada de mercadería: producto, cantidad, costo y, si vence, fecha del lote.
 - Descuento del lote que vence primero (FEFO), partiendo una salida en varios lotes si hace falta. Se porta `src/domain/fefo.js` de la web temporal.
 - Ajustes con motivo (dañado, perdido, vencido, conteo) y anulación de movimientos con motivo (RD-27, RD-28).
+- Un producto con movimientos no puede cambiar su unidad ni las fracciones de sus unidades de venta (a cuántas unidades equivale cada una), porque cambiaría la existencia ya registrada. Al cerrar la Fase 3, la capa de datos solo impide cambiar la unidad cuando el producto tiene unidades de venta.
 - Pantalla de inventario: existencias al momento, filtros por categoría y alerta, búsqueda, paginación que se conserva al volver del detalle (RD-19).
 - Kardex por producto.
 - Alertas en inicio y en listas: amarillo 90 días, rojo 30, vencido, por acabarse con la cantidad mínima general.

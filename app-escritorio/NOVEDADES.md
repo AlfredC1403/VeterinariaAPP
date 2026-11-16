@@ -1,5 +1,16 @@
 # Novedades
 
+## Versión 0.3.0
+
+- Nuevo grupo Catálogo en el menú de la izquierda, con Productos, Servicios y Categorías y unidades. El cajero y el administrador crean, cambian y desactivan lo que hay en cada pantalla.
+- Pantalla Categorías y unidades: las categorías agrupan los productos, como Medicinas o Alimento, y las unidades dicen en qué se cuenta cada uno, como libra o pastilla. Se agregan, se les cambia el nombre y se desactivan. Una categoría o unidad desactivada ya no se elige en productos nuevos, y los productos que ya la tienen la conservan.
+- Pantalla Productos: cada producto lleva código, nombre, categoría, unidad, costo y precio de venta, y se marca si se vende con fracción, por ejemplo 2.5 libras, y si lleva fecha de vencimiento. Se busca por parte del nombre o del código, sin importar mayúsculas ni tildes, y se filtra por categoría.
+- En la página de cada producto se agregan otras formas de venderlo, cada una con su precio en esta sucursal: por ejemplo Saco de 100 libras a L 950.00, además del precio por libra. Un producto admite hasta 10 de estas formas.
+- Pantalla Servicios: consultas, baños, cirugías y demás, con su precio sugerido. Cada sucursal crea los suyos. El precio sugerido aparecerá al cobrar, cuando la pantalla de venta esté lista.
+- Nada se borra: un producto o un servicio desactivado sale de la lista de activos y conserva todo lo registrado. Para volver a usarlo, se busca con Mostrar: Desactivados y se activa.
+- Cada producto, servicio, categoría y unidad creado, y cada cambio de nombre, costo o precio, queda en la Auditoría con el valor anterior y el nuevo.
+- Productos, Servicios y Usuarios recuerdan cada una su búsqueda, sus filtros y su página al ir a otra pantalla y volver, hasta cerrar la sesión. Quitar filtros deja el cursor en la búsqueda, listo para escribir otra.
+
 ## Versión 0.2.1
 
 - Diseño nuevo, el que eligió la veterinaria. El menú de la izquierda pasa de rojo a blanco, con las secciones agrupadas, y la sección abierta queda marcada en rojo. Los títulos ya no van en rojo y el fondo es liso, sin las huellas. Las letras son nuevas y se leen mejor en listas y formularios. El rojo y el crema son los mismos de antes, en modo claro y en modo oscuro.

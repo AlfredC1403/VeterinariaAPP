@@ -80,7 +80,7 @@ export const HELP_PAGES = [
       'Costo por unidad (L): 0 o más, con hasta 2 decimales.',
       'Precio de venta por unidad (L): mayor que 0, con hasta 2 decimales.',
       'Se vende con fracción (opcional): marcarla si se vende por partes de la unidad, por ejemplo 2.5 libras. Sin marcar, solo se venden unidades enteras.',
-      'Lleva fecha de vencimiento (opcional): marcarla si cada entrada de mercadería trae fecha de vencimiento, como las medicinas y las vacunas.',
+      'Lleva fecha de vencimiento (opcional): viene marcada en un producto nuevo. Dejarla marcada si cada entrada de mercadería trae fecha de vencimiento, como las medicinas y las vacunas, y desmarcarla si no la trae.',
     ],
     messages: [
       '"Ingresar el código." o "El código admite hasta 20 caracteres." Escribir un código más corto.',
