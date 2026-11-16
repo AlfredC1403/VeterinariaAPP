@@ -99,6 +99,28 @@ export const HELP_PAGES = [
     ],
   },
   {
+    key: 'auditoria',
+    title: 'Auditoría',
+    purpose:
+      'Registro de quién hizo cada acción y cuándo: inicios y cierres de sesión, intentos fallidos, cambios de clave y cambios de usuarios. Los registros no se pueden cambiar ni borrar. La ve el administrador.',
+    capture: 'Pantalla de Auditoría con los filtros arriba y la lista de registros',
+    steps: [
+      'Hacer clic en Auditoría, en el menú de la izquierda. La lista empieza por lo más reciente.',
+      'Para ver lo que hizo una persona, elegirla en Persona. Para ver un tipo de acción, por ejemplo los intentos fallidos, elegirla en Acción.',
+      'Para ver un período, escribir las fechas en Desde y Hasta como aaaa-mm-dd, o elegirlas en el calendario. Las dos fechas se incluyen.',
+      'La columna Detalle dice a quién afectó la acción y qué cambió, por ejemplo "Puesto: de Cajero a Administrador". En un intento fallido con un usuario que no existe, dice el usuario que se escribió.',
+      'Para ver todo de nuevo, hacer clic en Quitar filtros cuando ningún registro coincide, o volver a elegir Todas en cada filtro y borrar las fechas.',
+    ],
+    fields: [],
+    messages: [
+      '"Escribir la fecha Desde como aaaa-mm-dd." o "Escribir la fecha Hasta como aaaa-mm-dd." Corregir la fecha o elegirla en el calendario.',
+      '"La fecha Hasta tiene que ser igual o posterior a Desde." Cambiar una de las dos fechas.',
+      '"Seleccionar una persona de la lista." o "Seleccionar una acción de la lista." Volver a abrir Auditoría y elegir de nuevo.',
+      '"Ningún registro coincide con los filtros." Cambiar las fechas o hacer clic en Quitar filtros.',
+      '"Todavía no hay registros en la auditoría." Aparece solo antes de que alguien use la aplicación.',
+    ],
+  },
+  {
     key: 'iniciar-sesion',
     title: 'Iniciar sesión',
     purpose:

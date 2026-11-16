@@ -81,6 +81,9 @@ a {
 .nowrap {
   white-space: nowrap;
 }
+.cell-label {
+  min-width: var(--cell-label-min);
+}
 .num {
   font-variant-numeric: tabular-nums;
   text-align: right;
@@ -1232,4 +1235,14 @@ tbody tr:hover {
   .row-actions {
     flex-wrap: nowrap;
   }
+}
+.filters-labeled {
+  align-items: flex-start;
+}
+.filters-labeled .field {
+  flex: 1 1 var(--filter-field-min);
+  max-width: var(--filter-field-max);
+}
+.filters-labeled .select {
+  width: 100%;
 }
