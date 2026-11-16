@@ -62,6 +62,8 @@ test('la memoria de listas conserva página, tamaño, búsqueda y filtros al vol
   assert.deepEqual(memory.restore('ventas'), { page: 1, pageSize: 25, search: '', filters: {} });
   memory.save('ventas');
   assert.equal(memory.restore('ventas').page, 1);
+  memory.clear();
+  assert.deepEqual(memory.restore('productos'), { page: 1, pageSize: 25, search: '', filters: {} });
 });
 
 test('rovingIndex: flechas dan la vuelta, Home y End van a los extremos', () => {
