@@ -50,7 +50,7 @@ test('el programa empaquetado abre, guarda, conserva los datos al volver a abrir
     assert.match(sqlite[0], /app\.asar\.unpacked[\\/]node_modules[\\/]better-sqlite3[\\/]prebuilds[\\/]/);
     assert.equal(await page.locator('main h1').textContent(), 'Inicio');
     await page.evaluate(() => document.fonts.ready);
-    assert.ok(await page.evaluate(() => [...document.fonts].some((f) => f.family.includes('Nunito') && f.status === 'loaded')));
+    assert.ok(await page.evaluate(() => [...document.fonts].some((f) => f.family === 'Inter' && f.status === 'loaded')));
     assert.ok(await page.locator('.brand-logo').evaluate((img) => img.complete && img.naturalWidth > 0), 'logo visible');
 
     const toggle = page.getByRole('button', { name: 'Modo oscuro' });

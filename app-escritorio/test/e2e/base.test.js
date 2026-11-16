@@ -38,14 +38,11 @@ test('no intenta ninguna conexión fuera de la app y las fuentes y el logo se ve
   try {
     await page.evaluate(() => document.fonts.ready);
     const loaded = await page.evaluate(() => [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family));
-    assert.ok(
-      loaded.some((family) => family.includes('Nunito')),
-      'Nunito cargada',
-    );
+    for (const name of ['Inter', 'Plus Jakarta Sans']) assert.ok(loaded.includes(name), `${name} cargada`);
     const logo = page.locator('.brand-logo');
     assert.ok(await logo.evaluate((img) => img.complete && img.naturalWidth > 0), 'logo visible');
-    const font = await page.locator('main h1').evaluate((el) => getComputedStyle(el).fontFamily);
-    assert.match(font, /Nunito/);
+    assert.match(await page.locator('main h1').evaluate((el) => getComputedStyle(el).fontFamily), /^"Plus Jakarta Sans"/);
+    assert.match(await page.locator('body').evaluate((el) => getComputedStyle(el).fontFamily), /^Inter/);
     // Una imagen de internet la frena la política de contenido antes de salir de la computadora.
     const violation = await page.evaluate(
       () =>

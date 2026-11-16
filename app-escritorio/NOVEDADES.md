@@ -1,5 +1,11 @@
 # Novedades
 
+## Versión 0.2.1
+
+- Diseño nuevo, el que eligió la veterinaria: menú blanco con las secciones agrupadas, la sección abierta marcada en rojo y letras nuevas, más fáciles de leer en listas y formularios. Los colores son los mismos de antes, en modo claro y en modo oscuro.
+- El nombre de la sucursal va arriba a la izquierda, dentro de un recuadro con el ícono de la tienda.
+- Los botones Ayuda y Modo oscuro, arriba a la derecha, ahora muestran solo su ícono: el signo de pregunta y la luna. Al pasar el mouse aparece su nombre.
+
 ## Versión 0.2.0
 
 - Cada persona entra con su usuario y su clave. El cajero y el administrador eligen una clave propia la primera vez que entran.

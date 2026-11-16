@@ -1,35 +1,51 @@
-/* Único archivo con colores, tipografía y medidas de la app (RD-15). Diseño Actual de los bocetos, armado como dice
-   docs/bocetos/aplicar-diseno.md: el :root de la web temporal, el de docs/bocetos/src/styles/tokens.css y el modo oscuro
-   de docs/bocetos/src/designs/current/tokens.css. Para cambiar de diseño se rehace este archivo con el diseño elegido. */
+/* Único archivo con colores, tipografía y medidas de la app (RD-15). Diseño elegido por el cliente (decisión 14 de
+   docs/06_plan_fases.md): el marco, las letras y las medidas de Terracota con los colores del diseño Actual, en claro y en
+   oscuro. Los colores salen del :root de la web temporal, de docs/bocetos/src/styles/tokens.css y del modo oscuro de
+   docs/bocetos/src/designs/current/tokens.css; letras, radios y medidas, de docs/bocetos/src/designs/terracotta/. */
 
-/* Nunito (SIL OFL 1.1, licencia en ../fonts). Va dentro de la app porque nada se carga de internet. */
+/* Inter para el texto y Plus Jakarta Sans para títulos y cifras (SIL OFL 1.1, licencias en ../fonts). Van dentro de la
+   app porque nada se carga de internet. */
 @font-face {
-  font-family: 'Nunito';
+  font-family: 'Inter';
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url('../fonts/nunito-latin-400-normal.woff2') format('woff2');
+  src: url('../fonts/inter-latin-400-normal.woff2') format('woff2');
 }
 @font-face {
-  font-family: 'Nunito';
+  font-family: 'Inter';
   font-style: normal;
   font-weight: 600;
   font-display: swap;
-  src: url('../fonts/nunito-latin-600-normal.woff2') format('woff2');
+  src: url('../fonts/inter-latin-600-normal.woff2') format('woff2');
 }
 @font-face {
-  font-family: 'Nunito';
+  font-family: 'Inter';
   font-style: normal;
   font-weight: 700;
   font-display: swap;
-  src: url('../fonts/nunito-latin-700-normal.woff2') format('woff2');
+  src: url('../fonts/inter-latin-700-normal.woff2') format('woff2');
 }
 @font-face {
-  font-family: 'Nunito';
+  font-family: 'Plus Jakarta Sans';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../fonts/plus-jakarta-sans-latin-600-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../fonts/plus-jakarta-sans-latin-700-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Plus Jakarta Sans';
   font-style: normal;
   font-weight: 800;
   font-display: swap;
-  src: url('../fonts/nunito-latin-800-normal.woff2') format('woff2');
+  src: url('../fonts/plus-jakarta-sans-latin-800-normal.woff2') format('woff2');
 }
 
 :root {
@@ -81,19 +97,18 @@
   --color-scrollbar: var(--color-border-strong);
   --color-scrollbar-track: #f7f1ea;
 
-  /* Huellas de la marca como marca de agua del fondo; a 2.5 % no cambia el contraste del texto. */
-  --pattern-paw: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M25.4 17.5c-2.4 0-4.4 2-4.4 4.4s2 4.4 4.4 4.4 4.4-2 4.4-4.4-2-4.4-4.4-4.4zm10.1 0c-2.4 0-4.4 2-4.4 4.4s2 4.4 4.4 4.4 4.4-2 4.4-4.4-2-4.4-4.4-4.4zm-19.6 8.5c-2.8 0-5.1 2.3-5.1 5.1 0 2.8 2.3 5.1 5.1 5.1s5.1-2.3 5.1-5.1c0-2.8-2.3-5.1-5.1-5.1zm29.1 0c-2.8 0-5.1 2.3-5.1 5.1 0 2.8 2.3 5.1 5.1 5.1s5.1-2.3 5.1-5.1c0-2.8-2.3-5.1-5.1-5.1zm-14.7 1.1c-5.8 0-10.6 4.7-10.6 10.6 0 5.4 6.7 9.8 10.6 12 3.9-2.2 10.6-6.6 10.6-12 0-5.9-4.8-10.6-10.6-10.6z' fill='%238B2821' fill-opacity='0.025' fill-rule='evenodd'/%3E%3C/svg%3E");
   /* Triángulo de aviso en los botones que borran o anulan, para no depender del rojo.
      Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc. */
   --icon-warning: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cpath d='M256 0c14.7 0 28.2 8.1 35.2 21l216 400c6.7 12.4 6.4 27.4-.8 39.5S486.1 480 472 480L40 480c-14.1 0-27.2-7.4-34.4-19.5s-7.5-27.1-.8-39.5l216-400c7-12.9 20.5-21 35.2-21zm0 352a32 32 0 1 0 0 64 32 32 0 1 0 0-64zm0-192c-18.2 0-32.7 15.5-31.4 33.7l7.4 104c.9 12.5 11.4 22.3 23.9 22.3 12.6 0 23-9.7 23.9-22.3l7.4-104c1.3-18.2-13.1-33.7-31.4-33.7z'/%3E%3C/svg%3E");
 
-  --font-family: 'Nunito', 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif;
-  --font-size-xs: 0.8125rem;
-  --font-size-sm: 0.875rem;
-  --font-size-md: 1rem;
-  --font-size-lg: 1.25rem;
-  --font-size-xl: 1.625rem;
-  --font-size-xxl: 2rem;
+  /* Inter se lee bien en tablas y formularios a tamaño chico; Plus Jakarta Sans da carácter a títulos y cifras. */
+  --font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif;
+  --font-size-xs: 0.75rem;
+  --font-size-sm: 0.8125rem;
+  --font-size-md: 0.9375rem;
+  --font-size-lg: 1.125rem;
+  --font-size-xl: 1.375rem;
+  --font-size-xxl: 1.75rem;
   --font-weight-semibold: 600;
   --font-weight-bold: 700;
   --font-weight-black: 800;
@@ -116,8 +131,8 @@
   --focus-offset: 2px;
   --active-outline-width: 2px;
   --gap-hairline: 2px;
-  --control-height: 2.75rem;
-  --control-height-sm: 2.25rem;
+  --control-height: 2.5rem;
+  --control-height-sm: 2.125rem;
   --textarea-min-height: 5rem;
   --textarea-short-min-height: 3.5rem;
   --toolbar-field-min: 12rem;
@@ -197,7 +212,7 @@
   --modal-lg: 60rem;
 
   --sidebar-width: 16rem;
-  --topbar-height: 4.5rem;
+  --topbar-height: 4rem;
   --icon-size-sm: 0.875rem;
   --icon-size: 1.125rem;
   --icon-size-lg: 1.5rem;
@@ -205,7 +220,7 @@
   --logo-width-login: 20rem;
   --logo-width-login-compact: 12rem;
   --brand-rule-width: 4px;
-  --avatar-size: 2.5rem;
+  --avatar-size: 2.25rem;
   --user-meta-max: 14rem;
   /* Visor de diseños: el boceto ocupa el alto de la pantalla menos el encabezado, sin bajar de lo que se lee cómodo. */
   --design-frame-min-height: 36rem;
@@ -214,10 +229,12 @@
   --design-frame-desktop-width: 1440px;
   --design-frame-min-scale: 0.7;
 
-  /* La sombra solo separa del fondo crema lo que se lee encima: tarjetas, tablas y lo que flota. */
-  --shadow-card: 0 1px 3px rgb(139 40 33 / 8%);
-  --shadow-raised: 0 8px 24px rgb(51 51 51 / 18%);
-  --shadow-sidebar: 4px 0 24px rgb(51 51 51 / 25%);
+  /* Sombras de Terracota con la tinta del diseño Actual: apenas separan las tarjetas del fondo y levantan lo que flota. */
+  --shadow-card: 0 2px 6px -1px rgb(51 51 51 / 6%), 0 1px 2px -1px rgb(51 51 51 / 4%);
+  --shadow-raised: 0 20px 35px -8px rgb(51 51 51 / 16%), 0 8px 16px -6px rgb(51 51 51 / 8%);
+  --shadow-sidebar: 0 20px 35px -8px rgb(51 51 51 / 16%);
+  /* El botón principal se despega un poco del fondo, en el rojo de la marca. */
+  --btn-primary-shadow: 0 4px 12px rgb(139 40 33 / 18%);
   --z-topbar: 20;
   --z-drawer-overlay: 34;
   --z-drawer: 35;
@@ -254,7 +271,8 @@
   /* Rayado del fondo vacío de barras y medidores. */
   --hatch: repeating-linear-gradient(135deg, rgb(51 51 51 / 6%) 0 2px, transparent 2px 7px);
 
-  /* Recuadro principal de Inicio (Vendido hoy): el color de la marca de arriba abajo. */
+  /* Recuadro principal de Inicio (Vendido hoy): lo único que el cliente quiso conservar del diseño Actual. Va con el
+     rojo de la marca de arriba abajo y el aro decorativo, no blanco con borde rojo como en Terracota. */
   --stat-hero-from: var(--color-brand-light);
   --stat-hero-to: var(--color-brand);
   --stat-hero-ink: var(--color-on-brand);
@@ -268,28 +286,28 @@
   --avatar-bg: var(--color-brand);
   --avatar-ink: var(--color-on-brand);
 
-  --font-family-display: var(--font-family);
-  --font-size-display: var(--font-size-xl);
-  --font-size-stat: clamp(1.9rem, 2.4vw, 2.7rem);
-  --font-size-stat-text: clamp(1.6rem, 2.1vw, 2.2rem);
+  --font-family-display: 'Plus Jakarta Sans', 'Inter', 'Segoe UI', system-ui, sans-serif;
+  --font-size-display: 1.375rem;
+  --font-size-stat: clamp(1.7rem, 2.2vw, 2.1rem);
+  --font-size-stat-text: clamp(1.5rem, 1.9vw, 1.8rem);
   /* La L de lempiras junto a una cifra grande, en proporción a la cifra. */
   --stat-currency-scale: 0.42em;
   --font-size-gauge: 2.75rem;
-  --font-size-label: 0.72rem;
-  --letter-spacing-tight: -0.01em;
-  --letter-spacing-number: -0.03em;
-  --letter-spacing-label: 0.08em;
+  --font-size-label: 0.6875rem;
+  --letter-spacing-tight: -0.02em;
+  --letter-spacing-number: -0.02em;
+  --letter-spacing-label: 0.06em;
 
-  --radius-lg: var(--radius-md);
-  --radius-xl: var(--radius-md);
+  --radius-lg: 16px;
+  --radius-xl: 16px;
   --radius-pill: 999px;
   --border-width-strong: 2px;
 
   /* Marco */
   /* Nombre de la clínica junto al logo en el menú: none lo oculta, flex lo muestra. */
-  --brand-text-display: none;
+  --brand-text-display: flex;
   --shell-gap: 0rem;
-  --sidebar-width-mini: 5.5rem;
+  --sidebar-width-mini: 4.75rem;
   --topbar-scroll-clearance: 7rem;
   --logo-width-sidebar: 8.5rem;
   /* Ancho mínimo del nombre de la sucursal en el encabezado del celular antes de bajar los botones a otra fila. */
@@ -302,8 +320,8 @@
   --bell-dot-size: 0.6875rem;
   --link-underline-offset: 0.2em;
   --icon-tile-size-sm: 2.5rem;
-  --tile-icon-size: 2.75rem;
-  --tile-icon-glyph: 1.25rem;
+  --tile-icon-size: 2.25rem;
+  --tile-icon-glyph: 1.125rem;
   /* Grosor del trazo de los íconos de línea del encabezado (campana, menú contraído, Nueva venta). */
   --icon-line-stroke: 1.8;
   /* Ancho máximo del logo dentro de su placa, para que no toque el borde. */
@@ -394,8 +412,6 @@
   /* Indicador 3.8:1 sobre el riel. */
   --color-scrollbar: var(--color-border-strong);
   --color-scrollbar-track: var(--color-paper);
-  /* Las huellas del fondo no se ven sobre negro: en oscuro el fondo va liso. */
-  --pattern-paw: none;
   --hatch: repeating-linear-gradient(135deg, rgb(255 255 255 / 6%) 0 2px, transparent 2px 7px);
 
   --stat-hero-from: #6b231d;
@@ -410,7 +426,8 @@
   --avatar-bg: var(--color-primary);
   --avatar-ink: var(--color-on-primary);
 
-  --shadow-card: 0 1px 2px rgb(0 0 0 / 35%);
-  --shadow-raised: 0 12px 32px rgb(0 0 0 / 55%);
-  --shadow-sidebar: 4px 0 24px rgb(0 0 0 / 55%);
+  --shadow-card: 0 2px 6px rgb(0 0 0 / 35%);
+  --shadow-raised: 0 20px 35px rgb(0 0 0 / 65%);
+  --shadow-sidebar: 0 20px 35px rgb(0 0 0 / 65%);
+  --btn-primary-shadow: none;
 }

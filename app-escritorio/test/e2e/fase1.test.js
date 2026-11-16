@@ -12,11 +12,13 @@ const SCREENS = [
 async function assertFontsAndLogo(page, where) {
   await page.evaluate(() => document.fonts.ready);
   const fonts = await page.evaluate(() => [...document.fonts].map((f) => `${f.family} ${f.weight} ${f.status}`));
-  assert.ok(
-    fonts.some((f) => /Nunito.*loaded/.test(f)),
-    `${where}: Nunito cargada (${fonts.join(', ')})`,
-  );
-  assert.match(await page.locator('main h1').evaluate((el) => getComputedStyle(el).fontFamily), /Nunito/, where);
+  for (const name of ['Inter', 'Plus Jakarta Sans']) {
+    assert.ok(
+      fonts.some((f) => f.startsWith(name) && f.endsWith('loaded')),
+      `${where}: ${name} cargada (${fonts.join(', ')})`,
+    );
+  }
+  assert.match(await page.locator('main h1').evaluate((el) => getComputedStyle(el).fontFamily), /^"Plus Jakarta Sans"/, where);
   assert.ok(await page.locator('.brand-logo').evaluate((img) => img.complete && img.naturalWidth > 0), `${where}: logo visible`);
   // Los iconos y las imágenes de la pantalla también cargaron.
   const broken = await page.evaluate(() =>

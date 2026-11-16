@@ -126,3 +126,17 @@ export async function fakeApiResponses(app, responses) {
     ipcMain._invokeHandlers.set('api', (event, name, args) => globalThis.fakeApi[name] ?? original(event, name, args));
   }, responses);
 }
+
+// Contraste WCAG entre dos colores rgb(r, g, b).
+export function contrast(a, b) {
+  const luminance = (rgb) => {
+    const [r, g, bl] = rgb
+      .match(/\d+/g)
+      .map(Number)
+      .map((c) => c / 255)
+      .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { errorLog, launchApp } from './helpers.js';
+import { contrast, errorLog, launchApp } from './helpers.js';
 
 // Los componentes todavía no tienen pantallas que los usen: cada prueba los monta en la ventana real de la app,
 // con su CSS y su política de contenido, importando el módulo desde app://local/.
@@ -36,20 +36,6 @@ beforeEach(async () => {
     document.querySelector('main').replaceChildren(stage);
   });
 });
-
-// Contraste WCAG entre dos colores rgb(r, g, b).
-function contrast(a, b) {
-  const luminance = (rgb) => {
-    const [r, g, bl] = rgb
-      .match(/\d+/g)
-      .map(Number)
-      .map((c) => c / 255)
-      .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
-  };
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
-}
 
 const activeText = () => page.evaluate(() => document.activeElement?.textContent?.trim());
 const events = () => page.evaluate(() => window.__events);
