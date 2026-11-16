@@ -141,3 +141,33 @@ test('un nombre de sucursal de 60 caracteres se lee entero a 1024 px sin agranda
     await app.close();
   }
 });
+
+test('el texto de ejemplo de los campos se lee con 4.5:1 o más en los dos temas', async (t) => {
+  const dataDir = tempDataDir(t);
+  const { app, page } = await launchApp(dataDir);
+  try {
+    const placeholderColors = (selector) =>
+      page
+        .locator(selector)
+        .first()
+        .evaluate((el) => {
+          let bg = el;
+          while (bg.parentElement && getComputedStyle(bg).backgroundColor === 'rgba(0, 0, 0, 0)') bg = bg.parentElement;
+          return [getComputedStyle(el, '::placeholder').color, getComputedStyle(bg).backgroundColor];
+        });
+    for (const [hash, title, selector] of [
+      ['#/usuarios', 'Usuarios', 'input.input[placeholder]'],
+      ['#/auditoria', 'Auditoría', 'input.datepicker-input[placeholder]'],
+    ]) {
+      await page.evaluate((h) => (location.hash = h), hash);
+      await waitForScreen(page, hash, title);
+      for (const theme of ['light', 'dark']) {
+        await setTheme(page, theme);
+        const [fg, bg] = await placeholderColors(selector);
+        assert.ok(contrast(fg, bg) >= 4.5, `${title} en ${theme}: ${fg} sobre ${bg} da ${contrast(fg, bg).toFixed(2)}:1`);
+      }
+    }
+  } finally {
+    await app.close();
+  }
+});

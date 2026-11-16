@@ -478,6 +478,11 @@ main:focus-visible {
   border: var(--border-width) solid var(--color-border-strong);
   border-radius: var(--radius-sm);
 }
+/* El gris del navegador para el texto de ejemplo no llega a 4.5:1 en oscuro: va en el texto secundario de la app. */
+::placeholder {
+  color: var(--color-ink-muted);
+  opacity: 1;
+}
 
 /* Ayuda */
 
