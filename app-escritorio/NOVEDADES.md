@@ -5,6 +5,7 @@
 - Diseño nuevo, el que eligió la veterinaria. El menú de la izquierda pasa de rojo a blanco, con las secciones agrupadas, y la sección abierta queda marcada en rojo. Los títulos ya no van en rojo y el fondo es liso, sin las huellas. Las letras son nuevas y se leen mejor en listas y formularios. El rojo y el crema son los mismos de antes, en modo claro y en modo oscuro.
 - El nombre de la sucursal va en la franja de arriba, junto al menú, dentro de un recuadro con el ícono de una tienda. Si el nombre es largo, ocupa dos líneas.
 - Los botones Ayuda y Modo oscuro, arriba a la derecha, ahora muestran solo su ícono: el signo de pregunta y la luna. Al pasar el mouse aparece qué hace cada uno.
+- En modo oscuro, el texto gris de ejemplo dentro de los campos, como "Nombre o usuario" o "aaaa-mm-dd", ahora se lee mejor.
 
 ## Versión 0.2.0
 
