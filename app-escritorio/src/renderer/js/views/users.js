@@ -1,20 +1,15 @@
 import { h } from '../ui/dom.js';
-import { STATUS_OPTIONS, textInput } from '../ui/list-filters.js';
 import { createSelect } from '../ui/select.js';
-import { pagination } from '../ui/pagination.js';
-import { keepRowFocus, restoreRowFocus, rowActions, rowButton, runRowAction } from '../ui/row-actions.js';
-import { emptyState, errorState, loadingState } from '../ui/states.js';
+import { createListScreen } from '../ui/list-screen.js';
+import { keepRowFocus, rowActions, rowButton, runRowAction } from '../ui/row-actions.js';
 import { toast } from '../ui/toast.js';
 import { openFormModal, passwordPairDefs, required } from '../ui/form.js';
-import { ApiError, call } from '../api.js';
-import { reportError } from '../errors.js';
+import { call } from '../api.js';
 import { formatTime } from '../shared/format.js';
-import { listMemory } from '../shared/pagination.js';
 import { can, ROLE_LABELS } from '../shared/permissions.js';
 
 const LIST_KEY = 'usuarios';
 const ROLE_OPTIONS = Object.entries(ROLE_LABELS).map(([value, label]) => ({ value, label }));
-const SEARCH_DELAY_MS = 250;
 
 function statusText(user) {
   if (!user.active) return 'Desactivado';
@@ -65,48 +60,18 @@ function dataDefs(user = null) {
 // onOwnDataChanged: al cambiar los datos propios, el menú con el nombre se vuelve a dibujar.
 export function renderUsers(main, { user: current, onOwnDataChanged }) {
   const manage = can(current, 'users.manage');
-  let state = listMemory.restore(LIST_KEY);
-  const status = state.filters.status ?? 'active';
-  const search = textInput({
-    maxlength: 80,
-    value: state.search,
-    'aria-label': 'Buscar por nombre o usuario',
-    placeholder: 'Nombre o usuario',
-  });
-  const statusSelect = createSelect({ ariaLabel: 'Mostrar', options: STATUS_OPTIONS, value: status, onChange: () => reload({ page: 1 }) });
-  const results = h('div', { class: 'list-results', 'aria-live': 'polite' });
   // Recibe el foco cuando la fila del botón usado ya no está en la página.
   const title = h('h1', { tabindex: '-1' }, 'Usuarios');
-  let token = 0;
-  let timer = null;
-
-  function save(patch = {}) {
-    state = { ...state, ...patch, search: search.value, filters: { status: statusSelect.value } };
-    listMemory.save(LIST_KEY, state);
-  }
-
-  async function reload(patch = {}) {
-    // Esta carga ya lleva lo escrito en la búsqueda; la pendiente volvería a la página 1.
-    clearTimeout(timer);
-    save(patch);
-    const mine = (token += 1);
-    if (!results.firstChild) results.replaceChildren(loadingState('Cargando usuarios...'));
-    try {
-      const data = await call('users.list', {
-        page: state.page,
-        pageSize: state.pageSize,
-        search: state.search,
-        status: state.filters.status,
-      });
-      if (mine !== token) return;
-      draw(data);
-    } catch (error) {
-      if (mine !== token) return;
-      if (!(error instanceof ApiError)) reportError(error);
-      results.replaceChildren(errorState({ retry: () => reload() }));
-      restoreRowFocus(results, title);
-    }
-  }
+  const list = createListScreen({
+    listKey: LIST_KEY,
+    api: 'users.list',
+    loadingText: 'Cargando usuarios...',
+    search: { maxlength: 80, 'aria-label': 'Buscar por nombre o usuario', placeholder: 'Nombre o usuario' },
+    table,
+    empty: emptyContent,
+    focusFallback: title,
+  });
+  const reload = list.reload;
 
   function actionsFor(user) {
     // La propia clave se cambia con la clave actual y el propio usuario no se desactiva; la capa de datos también lo rechaza.
@@ -122,22 +87,7 @@ export function renderUsers(main, { user: current, onOwnDataChanged }) {
     ]);
   }
 
-  function draw(data) {
-    if (data.total === 0) {
-      const filtered = state.search || state.filters.status !== 'active';
-      results.replaceChildren(
-        emptyState({
-          message: emptyMessage(),
-          action: filtered
-            ? { label: 'Quitar filtros', onClick: clearFilters }
-            : manage
-              ? { label: 'Nuevo usuario', onClick: newUser }
-              : null,
-        }),
-      );
-      restoreRowFocus(results, title);
-      return;
-    }
+  function table(data) {
     const rows = data.rows.map((u) =>
       h(
         'tr',
@@ -154,45 +104,36 @@ export function renderUsers(main, { user: current, onOwnDataChanged }) {
         manage ? h('td', {}, actionsFor(u)) : null,
       ),
     );
-    results.replaceChildren(
+    return h(
+      'div',
+      { class: 'table-wrap' },
       h(
-        'div',
-        { class: 'table-wrap' },
+        'table',
+        {},
+        h('caption', { class: 'visually-hidden' }, 'Usuarios de la sucursal'),
         h(
-          'table',
+          'thead',
           {},
-          h('caption', { class: 'visually-hidden' }, 'Usuarios de la sucursal'),
           h(
-            'thead',
+            'tr',
             {},
-            h(
-              'tr',
-              {},
-              ['Nombre y usuario', 'Puesto', 'Estado', manage ? 'Acciones' : null].filter(Boolean).map((t) => h('th', { scope: 'col' }, t)),
-            ),
+            ['Nombre y usuario', 'Puesto', 'Estado', manage ? 'Acciones' : null].filter(Boolean).map((t) => h('th', { scope: 'col' }, t)),
           ),
-          h('tbody', {}, rows),
         ),
+        h('tbody', {}, rows),
       ),
-      pagination({ total: data.total, page: data.page, pageSize: data.pageSize, onChange: (next) => reload(next) }),
     );
-    restoreRowFocus(results, title);
   }
 
-  function emptyMessage() {
-    const status = state.filters.status;
-    if (state.search) {
-      return status === 'all'
-        ? 'Ningún usuario coincide con la búsqueda. Probar con otra palabra.'
-        : 'Ningún usuario coincide con la búsqueda. Probar con otra palabra o mostrar Todos.';
-    }
-    return status === 'inactive' ? 'No hay usuarios desactivados.' : 'No hay usuarios activos.';
-  }
-
-  function clearFilters() {
-    search.value = '';
-    statusSelect.setValue('active');
-    reload({ page: 1 });
+  function emptyContent({ filtered, search, status, clear }) {
+    let message;
+    if (search) {
+      message =
+        status === 'all'
+          ? 'Ningún usuario coincide con la búsqueda. Probar con otra palabra.'
+          : 'Ningún usuario coincide con la búsqueda. Probar con otra palabra o mostrar Todos.';
+    } else message = status === 'inactive' ? 'No hay usuarios desactivados.' : 'No hay usuarios activos.';
+    return { message, action: filtered ? clear : manage ? { label: 'Nuevo usuario', onClick: newUser } : null };
   }
 
   function newUser() {
@@ -263,11 +204,6 @@ export function renderUsers(main, { user: current, onOwnDataChanged }) {
     });
   }
 
-  search.addEventListener('input', () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => reload({ page: 1 }), SEARCH_DELAY_MS);
-  });
-
   main.replaceChildren(
     h(
       'div',
@@ -275,8 +211,8 @@ export function renderUsers(main, { user: current, onOwnDataChanged }) {
       title,
       manage ? h('button', { type: 'button', class: 'btn btn-primary', onclick: newUser }, 'Nuevo usuario') : null,
     ),
-    h('div', { class: 'filters' }, search, statusSelect.el),
-    results,
+    list.filtersEl,
+    list.results,
   );
   reload();
 }
