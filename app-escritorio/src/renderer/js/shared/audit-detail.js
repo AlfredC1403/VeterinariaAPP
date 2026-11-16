@@ -6,6 +6,7 @@ const yesNo = (v) => (v ? 'sí' : 'no');
 // Nombre y forma de mostrar cada dato que guarda la auditoría en valor anterior y nuevo.
 const FIELDS = {
   fullName: { label: 'Nombre' },
+  name: { label: 'Nombre' },
   username: { label: 'Usuario' },
   role: { label: 'Puesto', show: (v) => ROLE_LABELS[v] ?? v },
   active: { label: 'Activo', show: yesNo },
@@ -19,6 +20,8 @@ const FIELDS = {
   ticketWidthMm: { label: 'Ancho del ticket', show: formatMillimeters },
 };
 
+const TARGET_LABELS = { category: 'Categoría', unit: 'Unidad' };
+
 // empty: cómo se lee un valor vacío; los valores de la configuración dicen lo mismo que su pantalla.
 function show(key, value) {
   if (value === null || value === undefined || value === '') return FIELDS[key].empty ?? 'vacío';
@@ -29,7 +32,10 @@ function show(key, value) {
 export function auditDetail(row) {
   const parts = [];
   if (row.typedUsername) parts.push(`Usuario escrito: ${row.typedUsername}`);
-  if (row.targetName && row.targetId !== row.userId) parts.push(`Afectado: ${row.targetName}`);
+  // targetId solo viene cuando lo afectado es un usuario: la propia persona no se repite.
+  if (row.targetName && (row.targetId === null || row.targetId !== row.userId)) {
+    parts.push(`${TARGET_LABELS[row.entity] ?? 'Afectado'}: ${row.targetName}`);
+  }
   const before = row.before ?? {};
   const after = row.after ?? {};
   for (const key of Object.keys(FIELDS)) {

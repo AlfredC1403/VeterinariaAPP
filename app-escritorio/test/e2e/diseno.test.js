@@ -14,7 +14,7 @@ test('diseño Terracota con los colores actuales: menú blanco por secciones y r
   try {
     await page.evaluate(() => (location.hash = '#/usuarios'));
     await waitForScreen(page, '#/usuarios', 'Usuarios');
-    assert.deepEqual(await page.locator('.nav-group').allTextContents(), ['General', 'Administración']);
+    assert.deepEqual(await page.locator('.nav-group').allTextContents(), ['General', 'Catálogo', 'Administración']);
     assert.equal(await page.locator('.brand-sub').textContent(), 'Clínica & Farmacia');
 
     const sidebar = page.locator('.sidebar');
@@ -60,10 +60,10 @@ test('diseño Terracota con los colores actuales: menú blanco por secciones y r
     await help.press('Enter');
     await waitForScreen(page, '#/ayuda/usuarios', 'Ayuda: Usuarios');
 
-    // El cajero solo tiene Inicio: el menú muestra un solo grupo.
+    // El cajero no ve Administración: el menú muestra solo sus grupos.
     await signOut(page, 'Administrador');
     await signIn(page, 'cajero');
-    assert.deepEqual(await page.locator('.nav-group').allTextContents(), ['General']);
+    assert.deepEqual(await page.locator('.nav-group').allTextContents(), ['General', 'Catálogo']);
   } finally {
     await app.close();
   }
