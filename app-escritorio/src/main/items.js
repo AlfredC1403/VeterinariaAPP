@@ -11,7 +11,12 @@ import {
   DUPLICATE_CODE_INACTIVE,
   itemKey,
   nameProblem,
+  PRODUCT_NOT_FOUND,
+  SALE_UNITS_FULL,
+  SALE_UNITS_MAX,
   saleUnitNameProblem,
+  singleUnitProblem,
+  unitLockedProblem,
   ZERO_PRICE,
 } from '../renderer/js/shared/items.js';
 
@@ -65,16 +70,26 @@ const productSnapshot = (p) => ({
   costCents: p.costCents,
   priceCents: p.priceCents,
 });
-const saleUnitSnapshot = (s) => ({ saleUnitName: s.name, factorMilli: s.factorMilli, priceCents: s.priceCents, active: s.active });
+// productUnitName no se muestra como dato: dice en qué unidad leer la equivalencia, "100 libras".
+const saleUnitSnapshot = (s, productUnitName) => ({
+  saleUnitName: s.name,
+  factorMilli: s.factorMilli,
+  priceCents: s.priceCents,
+  active: s.active,
+  productUnitName,
+});
 
-function checkId(value, message) {
-  if (!Number.isSafeInteger(value) || value < 1) throw new UserError(message);
+const ALWAYS_AUDITED = ['saleUnitName', 'productUnitName'];
+
+function checkId(value, message, code = null) {
+  if (!Number.isSafeInteger(value) || value < 1) throw new UserError(message, { code });
   return value;
 }
 
+// El código le dice a la pantalla del producto que no existe, distinto de un fallo al leerlo.
 function findProduct(db, id) {
-  const row = db.prepare(`${PRODUCT_SQL} WHERE i.id = ? AND i.kind = 'product'`).get(checkId(id, PRODUCT_MISSING));
-  if (!row) throw new UserError(PRODUCT_MISSING);
+  const row = db.prepare(`${PRODUCT_SQL} WHERE i.id = ? AND i.kind = 'product'`).get(checkId(id, PRODUCT_MISSING, PRODUCT_NOT_FOUND));
+  if (!row) throw new UserError(PRODUCT_MISSING, { code: PRODUCT_NOT_FOUND });
   return productFromRow(row);
 }
 
@@ -90,9 +105,11 @@ function textField(value, problemOf, field) {
   return cleanText(value);
 }
 
+// La pantalla manda centavos enteros: otra cosa es un error del programa, como en flag().
 function money(value, field, { empty, zero = null }) {
   if (value === null || value === undefined) throw new UserError(empty, { field });
-  if (!Number.isInteger(value) || value < 0) throw new UserError(MONEY_NEGATIVE, { field });
+  if (!Number.isSafeInteger(value)) throw new TypeError(`${field} tiene que ser un entero de centavos`);
+  if (value < 0) throw new UserError(MONEY_NEGATIVE, { field });
   if (value > MAX_MONEY_CENTS) throw new UserError(MONEY_TOO_LARGE, { field });
   if (zero && value === 0) throw new UserError(zero, { field });
   return value;
@@ -259,6 +276,10 @@ export function updateProduct(db, actor, args = {}, { now = () => new Date() } =
   return db.transaction(() => {
     const before = findProduct(db, args.id);
     const v = checkProduct(db, args, before);
+    // Las unidades de venta equivalen a una cantidad de la unidad: cambiarla cambiaría en silencio lo que vale cada una.
+    if (v.unitId !== before.unitId && db.prepare('SELECT 1 FROM item_sale_units WHERE item_id = ?').get(before.id)) {
+      throw new UserError(unitLockedProblem(before.unitName), { field: 'unitId' });
+    }
     if (!v.allowsFraction) {
       const fractional = db
         .prepare('SELECT name FROM item_sale_units WHERE item_id = ? AND active = 1 AND factor_milli % ? != 0')
@@ -355,9 +376,11 @@ function checkSaleUnit(db, product, args, exceptId = null) {
   }
   const factor = args.factorMilli;
   if (factor === null || factor === undefined) throw new UserError('Ingresar a cuánto equivale.', { field: 'factorMilli' });
-  if (!Number.isInteger(factor) || factor < 1) throw new UserError(QUANTITY_NOT_POSITIVE, { field: 'factorMilli' });
+  if (!Number.isSafeInteger(factor)) throw new TypeError('factorMilli tiene que ser un entero de milésimas');
+  if (factor < 1) throw new UserError(QUANTITY_NOT_POSITIVE, { field: 'factorMilli' });
   if (factor > MAX_QUANTITY_MILLI) throw new UserError(QUANTITY_TOO_LARGE, { field: 'factorMilli' });
   if (!product.allowsFraction && factor % QUANTITY_SCALE !== 0) throw new UserError(FRACTION_FACTOR, { field: 'factorMilli' });
+  if (factor === QUANTITY_SCALE) throw new UserError(singleUnitProblem(product.unitName), { field: 'factorMilli' });
   const priceCents = money(args.priceCents, 'priceCents', { empty: 'Ingresar el precio.', zero: ZERO_PRICE });
   return { name, factorMilli: factor, priceCents };
 }
@@ -366,6 +389,9 @@ export function createSaleUnit(db, actor, args = {}, { now = () => new Date() } 
   const at = now();
   return db.transaction(() => {
     const product = findProduct(db, args.itemId);
+    // Cuentan también las desactivadas: la tabla del producto las muestra todas y así no crece sin límite (RD-18).
+    const count = db.prepare('SELECT count(*) FROM item_sale_units WHERE item_id = ?').pluck().get(product.id);
+    if (count >= SALE_UNITS_MAX) throw new UserError(SALE_UNITS_FULL);
     const v = checkSaleUnit(db, product, args);
     const id = db
       .prepare(
@@ -379,7 +405,7 @@ export function createSaleUnit(db, actor, args = {}, { now = () => new Date() } 
       action: 'sale_unit_created',
       entity: 'product',
       entityId: product.id,
-      after: saleUnitSnapshot(created),
+      after: saleUnitSnapshot(created, product.unitName),
       at,
     });
     return getProduct(db, { id: product.id });
@@ -397,10 +423,10 @@ export function updateSaleUnit(db, actor, args = {}, { now = () => new Date() } 
         `UPDATE item_sale_units SET name = ?, name_key = ?, factor_milli = ?, price_cents = ?, updated_at = ?,
            change_count = change_count + 1 WHERE id = ?`,
       ).run(v.name, itemKey(v.name), v.factorMilli, v.priceCents, at.toISOString(), before.id);
-      const old = saleUnitSnapshot(before);
-      const next = saleUnitSnapshot(findSaleUnit(db, before.id));
-      // El nombre va siempre: dice de qué unidad de venta se habla aunque no haya cambiado.
-      const changed = Object.keys(next).filter((key) => key === 'saleUnitName' || old[key] !== next[key]);
+      const old = saleUnitSnapshot(before, product.unitName);
+      const next = saleUnitSnapshot(findSaleUnit(db, before.id), product.unitName);
+      // El nombre va siempre: dice de qué unidad de venta se habla aunque no haya cambiado. La unidad, para leer la equivalencia.
+      const changed = Object.keys(next).filter((key) => ALWAYS_AUDITED.includes(key) || old[key] !== next[key]);
       recordAudit(db, {
         actor,
         action: 'sale_unit_updated',

@@ -42,8 +42,8 @@ function positionOf(db, table, id) {
   return db.prepare(sql).pluck().get(id) ?? null;
 }
 
-// Lista para administrar, con paginación (RD-18) y cuántos productos activos usan cada registro. Con showId devuelve la página donde está ese registro, para
-// mostrar el recién agregado.
+// Lista para administrar, con paginación (RD-18) y cuántos productos activos usan cada registro.
+// Con showId devuelve la página donde está ese registro, para mostrar el recién agregado.
 export function listCatalog(db, kind, args = {}) {
   const { table, column } = KINDS[kind];
   const total = db.prepare(`SELECT count(*) FROM ${table}`).pluck().get();

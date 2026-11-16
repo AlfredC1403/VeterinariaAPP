@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { auditRows, loginReady, preparedDb } from './helpers.js';
 import { FORBIDDEN } from '../../src/main/auth/sessions.js';
+import { UNEXPECTED_MESSAGE } from '../../src/renderer/js/shared/messages.js';
+import { auditDetail } from '../../src/renderer/js/shared/audit-detail.js';
 
 const ok = (response) => {
   assert.equal(response.ok, true, response.message);
@@ -77,7 +79,6 @@ test('cada dato inválido se rechaza junto a su campo (RD-22, RD-32)', async (t)
     [{ unitId: '1' }, 'unitId', 'Seleccionar la unidad.'],
     [{ costCents: null }, 'costCents', 'Ingresar el costo. Puede ser 0.'],
     [{ costCents: -1 }, 'costCents', 'El monto no puede ser negativo.'],
-    [{ costCents: 10.5 }, 'costCents', 'El monto no puede ser negativo.'],
     [{ priceCents: 0 }, 'priceCents', 'El precio tiene que ser mayor que 0.'],
     [{ priceCents: undefined }, 'priceCents', 'Ingresar el precio.'],
     [{ priceCents: 100000000000000 }, 'priceCents', 'El monto es demasiado grande. El máximo es L 999,999,999,999.99.'],
@@ -86,8 +87,12 @@ test('cada dato inválido se rechaza junto a su campo (RD-22, RD-32)', async (t)
     const response = c.call('products.create', { ...base, ...patch });
     assert.deepEqual([response.ok, response.field, response.message], [false, field, message], JSON.stringify(patch));
   }
-  // Una casilla que no llega como verdadero o falso es un error del programa, no de la persona.
-  assert.equal(c.call('products.create', { ...base, allowsFraction: 'si' }).ok, false);
+  // Una casilla que no llega como verdadero o falso, o un monto que no es un entero de centavos, es un error del
+  // programa: la persona ve el aviso general y no "El monto no puede ser negativo.".
+  for (const patch of [{ allowsFraction: 'si' }, { costCents: 10.5 }, { priceCents: '100' }]) {
+    const response = c.call('products.create', { ...base, ...patch });
+    assert.deepEqual([response.ok, response.message, response.field], [false, UNEXPECTED_MESSAGE, null], JSON.stringify(patch));
+  }
   assert.equal(c.db.prepare('SELECT count(*) FROM items').pluck().get(), 1);
 });
 
@@ -155,7 +160,18 @@ test('unidades de venta: saco de 100 libras con su precio, sin repetir nombres y
   );
   let audit = lastAudit(c.db);
   assert.deepEqual([audit.action, audit.entity_id], ['sale_unit_created', String(product.id)]);
-  assert.deepEqual(json(audit.after_value), { saleUnitName: 'Saco de 100 libras', factorMilli: 100000, priceCents: 95000, active: true });
+  assert.deepEqual(json(audit.after_value), {
+    saleUnitName: 'Saco de 100 libras',
+    factorMilli: 100000,
+    priceCents: 95000,
+    active: true,
+    productUnitName: 'libra',
+  });
+  // La equivalencia se lee con la unidad del producto.
+  assert.equal(
+    auditDetail({ action: audit.action, after: json(audit.after_value) }),
+    'Unidad de venta: Saco de 100 libras. Equivale a: 100 libras. Precio: L 950.00. Activo: sí',
+  );
 
   const cases = [
     [{ name: '' }, 'name', /^Ingresar el nombre de la unidad de venta/],
@@ -164,7 +180,7 @@ test('unidades de venta: saco de 100 libras con su precio, sin repetir nombres y
     [{ name: 'saco de 100 LIBRAS' }, 'name', /^El producto ya tiene una unidad de venta con ese nombre/],
     [{ factorMilli: null }, 'factorMilli', /^Ingresar a cuánto equivale/],
     [{ factorMilli: 0 }, 'factorMilli', /mayor que 0/],
-    [{ factorMilli: 1.5 }, 'factorMilli', /mayor que 0/],
+    [{ factorMilli: 1000 }, 'factorMilli', /^Para vender 1 libra se usa el precio del producto, que se cambia en Cambiar datos/],
     [{ priceCents: 0 }, 'priceCents', /mayor que 0/],
   ];
   for (const [patch, field, message] of cases) {
@@ -187,8 +203,17 @@ test('unidades de venta: saco de 100 libras con su precio, sin repetir nombres y
   assert.equal(changed.saleUnits.find((s) => s.id === sack.id).priceCents, 98000);
   audit = lastAudit(c.db);
   assert.equal(audit.action, 'sale_unit_updated');
-  assert.deepEqual(json(audit.before_value), { saleUnitName: 'Saco de 100 libras', priceCents: 95000 });
-  assert.deepEqual(json(audit.after_value), { saleUnitName: 'Saco de 100 libras', priceCents: 98000 });
+  assert.deepEqual(json(audit.before_value), { saleUnitName: 'Saco de 100 libras', priceCents: 95000, productUnitName: 'libra' });
+  assert.deepEqual(json(audit.after_value), { saleUnitName: 'Saco de 100 libras', priceCents: 98000, productUnitName: 'libra' });
+  // 0.5 libras sí vale: es menos que la unidad del producto. Y un factor que no es entero es error del programa.
+  assert.equal(
+    ok(c.call('saleUnits.update', { id: sack.id, name: 'Media libra', factorMilli: 500, priceCents: 600 })).saleUnits[0].factorMilli,
+    500,
+  );
+  assert.equal(c.call('saleUnits.update', { id: sack.id, name: 'Saco', factorMilli: 1.5, priceCents: 600 }).message, UNEXPECTED_MESSAGE);
+  const single = c.call('saleUnits.update', { id: sack.id, name: 'Saco', factorMilli: 1000, priceCents: 600 });
+  assert.deepEqual([single.field, single.message.startsWith('Para vender 1 libra')], ['factorMilli', true]);
+  ok(c.call('saleUnits.update', { id: sack.id, name: 'Saco de 100 libras', factorMilli: 100000, priceCents: 98000 }));
 
   // No se quita la fracción mientras una unidad de venta activa tenga decimales.
   const noFraction = c.call('products.update', { id: product.id, ...concentrado(c), allowsFraction: false });
@@ -318,4 +343,58 @@ test('el superadmin consulta productos pero no los crea ni los cambia (RD-32)', 
   }
   assert.equal(auditRows(c.db).length, count);
   assert.equal(ok(c.call('products.get', { id: product.id })).priceCents, 1100);
+});
+
+test('la unidad no se cambia si el producto tiene unidades de venta, ni activas ni desactivadas', async (t) => {
+  const c = await withCatalog(t, 'administrador');
+  const product = ok(c.call('products.create', concentrado(c)));
+  // Sin unidades de venta, la unidad se cambia.
+  assert.equal(ok(c.call('products.update', { id: product.id, ...concentrado(c), unitId: c.pastilla.id })).unitName, 'pastilla');
+  ok(c.call('products.update', { id: product.id, ...concentrado(c) }));
+  const withSack = ok(c.call('saleUnits.create', { itemId: product.id, name: 'Saco', factorMilli: 100000, priceCents: 95000 }));
+  const locked = [
+    'unitId',
+    'Este producto ya tiene unidades de venta, que equivalen a libras. La unidad no se puede cambiar: dejar libra o crear otro producto con la unidad nueva.',
+  ];
+  let response = c.call('products.update', { id: product.id, ...concentrado(c), unitId: c.pastilla.id });
+  assert.deepEqual([response.field, response.message], locked);
+  ok(c.call('saleUnits.setActive', { id: withSack.saleUnits[0].id, active: false }));
+  const count = auditRows(c.db).length;
+  response = c.call('products.update', { id: product.id, ...concentrado(c), unitId: c.pastilla.id, priceCents: 1 });
+  assert.deepEqual([response.field, response.message], locked);
+  // No se guardó nada de ese cambio, tampoco el precio.
+  const kept = ok(c.call('products.get', { id: product.id }));
+  assert.deepEqual([kept.unitName, kept.priceCents, auditRows(c.db).length], ['libra', 1100, count]);
+  // Los otros datos se siguen cambiando con la misma unidad.
+  assert.equal(ok(c.call('products.update', { id: product.id, ...concentrado(c), priceCents: 1200 })).priceCents, 1200);
+});
+
+test('un producto tiene como máximo 10 unidades de venta, contando las desactivadas (RD-18)', async (t) => {
+  const c = await withCatalog(t);
+  const product = ok(c.call('products.create', concentrado(c)));
+  let current;
+  for (let i = 2; i <= 11; i += 1) {
+    current = ok(c.call('saleUnits.create', { itemId: product.id, name: `Bolsa de ${i}`, factorMilli: i * 1000, priceCents: i * 1000 }));
+  }
+  assert.equal(current.saleUnits.length, 10);
+  ok(c.call('saleUnits.setActive', { id: current.saleUnits[0].id, active: false }));
+  const count = auditRows(c.db).length;
+  const response = c.call('saleUnits.create', { itemId: product.id, name: 'Saco', factorMilli: 100000, priceCents: 95000 });
+  assert.deepEqual(
+    [response.ok, response.field, response.message],
+    [false, null, 'El producto ya tiene 10 unidades de venta, que es el máximo. Cambiar una que ya no se use, con Cambiar en su fila.'],
+  );
+  assert.equal(c.db.prepare('SELECT count(*) FROM item_sale_units').pluck().get(), 10);
+  assert.equal(auditRows(c.db).length, count);
+  // Se cambia una que ya no se usa.
+  const changed = ok(c.call('saleUnits.update', { id: current.saleUnits[0].id, name: 'Saco', factorMilli: 100000, priceCents: 95000 }));
+  assert.ok(changed.saleUnits.some((s) => s.name === 'Saco'));
+});
+
+test('un producto que no existe responde con su código, para que la pantalla lo distinga de un fallo', async (t) => {
+  const c = await withCatalog(t);
+  for (const id of [999, 0, 'x']) {
+    const response = c.call('products.get', { id });
+    assert.deepEqual([response.ok, response.code], [false, 'product_not_found'], String(id));
+  }
 });

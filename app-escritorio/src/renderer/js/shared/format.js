@@ -20,6 +20,9 @@ export function formatQuantity(milli) {
   return `${sign}${whole}${trimmed ? `.${trimmed}` : ''}`;
 }
 
+// Cantidad sin separador de miles, para llenar un campo de formulario: "1500" y no "1,500".
+export const quantityToPlain = (milli) => (milli === null || milli === undefined ? '' : formatQuantity(milli).replaceAll(',', ''));
+
 // Conteos enteros, como productos u operaciones: 1,250.
 export function formatCount(n) {
   if (n === null || n === undefined) return NO_DATA;
@@ -63,20 +66,22 @@ function pluralWord(word) {
   return word[0] === word[0].toUpperCase() ? plural[0].toUpperCase() + plural.slice(1) : plural;
 }
 
-// "1 libra", "2.5 libras", "3 unidades", "2 dosis", "4 galones", "2 frascos de 100 ml".
+// "libras", "unidades", "dosis", "galones", "frascos de 100 ml".
 // Solo cambia la primera palabra: lo que sigue describe la unidad.
-function pluralUnit(unit, milli) {
-  if (Math.abs(milli) === QUANTITY_SCALE) return unit;
-  const [first, ...rest] = unit.split(' ');
+export function pluralUnit(unit) {
+  const [first, ...rest] = String(unit ?? '')
+    .trim()
+    .split(/\s+/);
   return [pluralWord(first), ...rest].join(' ');
 }
 
+// "1 libra", "2.5 libras", "3 unidades".
 export function formatQuantityWithUnit(milli, unit) {
   const name = String(unit ?? '')
     .trim()
     .replace(/\s+/g, ' ');
   if (milli === null || milli === undefined || !name) return formatQuantity(milli);
-  return `${formatQuantity(milli)} ${pluralUnit(name, milli)}`;
+  return `${formatQuantity(milli)} ${Math.abs(milli) === QUANTITY_SCALE ? name : pluralUnit(name)}`;
 }
 
 const formatters = new Map();

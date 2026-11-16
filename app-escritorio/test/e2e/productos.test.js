@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { auditLog, errorLog, launchApp, tempDataDir, waitForHash, waitForScreen } from './helpers.js';
+import { auditLog, errorLog, fakeApiResponses, launchApp, tempDataDir, waitForHash, waitForScreen } from './helpers.js';
 
 const api = (page, name, args) =>
   page.evaluate(
@@ -85,6 +85,10 @@ test('el cajero crea un producto, le agrega un saco con su precio, cambia el pre
     await unitForm.getByRole('button', { name: 'Agregar' }).click();
     await unitForm.locator('.field-error', { hasText: 'libra ya es la unidad del producto' }).waitFor();
     await unitForm.getByLabel('Nombre').fill('Saco de 100 libras');
+    // 1 libra ya se vende con el precio del producto.
+    await unitForm.getByLabel('Equivale a, en libras').fill('1');
+    await unitForm.getByRole('button', { name: 'Agregar' }).click();
+    await unitForm.locator('.field-error', { hasText: 'Para vender 1 libra se usa el precio del producto' }).waitFor();
     await unitForm.getByLabel('Equivale a, en libras').fill('100.5');
     await unitForm.getByRole('button', { name: 'Agregar' }).click();
     await page.locator('.toast', { hasText: 'Unidad de venta agregada.' }).waitFor();
@@ -113,6 +117,16 @@ test('el cajero crea un producto, le agrega un saco con su precio, cambia el pre
     await page.getByRole('button', { name: 'Cambiar datos' }).click();
     const edit = page.getByRole('dialog', { name: 'Cambiar datos del producto' });
     assert.equal(await edit.getByLabel('Costo por unidad (L)').inputValue(), '8.50');
+    // Con unidades de venta, la unidad no se cambia: el saco equivale a 100 libras, no a 100 pastillas.
+    await edit.getByText('No se puede cambiar: el producto ya tiene unidades de venta.').waitFor();
+    await chooseOption(page, edit, 'Unidad', 'pastilla');
+    await edit.getByRole('button', { name: 'Guardar' }).click();
+    await edit
+      .locator('.field-error', {
+        hasText: 'Este producto ya tiene unidades de venta, que equivalen a libras. La unidad no se puede cambiar',
+      })
+      .waitFor();
+    await chooseOption(page, edit, 'Unidad', 'libra');
     await edit.getByLabel('Precio de venta por unidad (L)').fill('11.50');
     await edit.getByRole('button', { name: 'Guardar' }).click();
     await page.locator('.toast', { hasText: 'Datos guardados.' }).waitFor();
@@ -156,6 +170,10 @@ test('el cajero crea un producto, le agrega un saco con su precio, cambia el pre
     await waitForFocus(page, 'Activar producto');
     await page.getByRole('link', { name: 'Volver a Productos' }).click();
     await page.getByText('Ningún producto coincide').waitFor();
+    // Quitar filtros deja el foco en la búsqueda, no en la página.
+    await page.getByRole('button', { name: 'Quitar filtros' }).click();
+    await page.locator('tbody tr', { hasText: 'ALI-001' }).waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Buscar por nombre o código');
 
     const actions = auditLog(dataDir)
       .map((r) => r.action)
@@ -174,6 +192,109 @@ test('el cajero crea un producto, le agrega un saco con su precio, cambia el pre
 
     await page.keyboard.press('F1');
     await waitForScreen(page, '#/ayuda/productos', 'Ayuda: Productos');
+  } finally {
+    await app.close();
+  }
+});
+
+async function seedProducts(page, count) {
+  for (const name of ['Medicinas', 'Alimento']) await api(page, 'categories.create', { name });
+  await api(page, 'units.create', { name: 'libra' });
+  for (let i = 1; i <= count; i += 1) {
+    const n = String(i).padStart(2, '0');
+    await api(page, 'products.create', {
+      code: `ALI-${n}`,
+      name: `Alimento ${n}`,
+      categoryId: 2,
+      unitId: 1,
+      allowsFraction: true,
+      tracksExpiry: false,
+      costCents: 100,
+      priceCents: 200,
+    });
+  }
+  await api(page, 'products.create', {
+    code: 'MED-01',
+    name: 'Meloxicam',
+    categoryId: 1,
+    unitId: 1,
+    allowsFraction: false,
+    tracksExpiry: true,
+    costCents: 100,
+    priceCents: 200,
+  });
+}
+
+test('al volver del detalle, la lista conserva la categoría y la página; el filtro se lee entero (RD-19)', async (t) => {
+  const dataDir = tempDataDir(t);
+  const { app, page } = await launchApp(dataDir, { user: 'cajero' });
+  try {
+    await seedProducts(page, 30);
+    await page.getByRole('link', { name: 'Productos' }).click();
+    await waitForScreen(page, '#/productos', 'Productos');
+    const category = page.getByRole('combobox', { name: 'Categoría' });
+    await page.locator('tbody tr').nth(24).waitFor();
+
+    // "Todas las categorías" cabe sin recortarse con la ventana mínima y con una grande.
+    for (const width of [1024, 1440]) {
+      await app.evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0].setContentSize(w, 800), width);
+      await page.waitForFunction((w) => innerWidth === w, width);
+      const [scroll, client] = await category.locator('.select-value').evaluate((el) => [el.scrollWidth, el.clientWidth]);
+      assert.ok(scroll <= client, `${width} px: ${scroll} > ${client}`);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${width} px`);
+    }
+
+    await category.click();
+    await page.getByRole('option', { name: 'Alimento' }).click();
+    await page.locator('tbody tr', { hasText: 'MED-01' }).waitFor({ state: 'detached' });
+    await page.getByRole('button', { name: 'Siguiente' }).click();
+    await page.getByText('Página 2 de 2').waitFor();
+    assert.deepEqual(await page.locator('tbody tr td:first-child').allTextContents(), ['ALI-26', 'ALI-27', 'ALI-28', 'ALI-29', 'ALI-30']);
+
+    await page.getByRole('link', { name: 'Alimento 27' }).click();
+    await waitForScreen(page, '#/productos/27', 'Alimento 27');
+    await page.getByRole('link', { name: 'Volver a Productos' }).click();
+    await waitForScreen(page, '#/productos', 'Productos');
+    await page.getByText('Página 2 de 2').waitFor();
+    assert.equal(await category.textContent(), 'Alimento');
+    assert.deepEqual(await page.locator('tbody tr td:first-child').allTextContents(), ['ALI-26', 'ALI-27', 'ALI-28', 'ALI-29', 'ALI-30']);
+    assert.deepEqual(errorLog(dataDir), []);
+  } finally {
+    await app.close();
+  }
+});
+
+test('la página del producto distingue un fallo al cargar de un producto que no existe, y tiene un tope de unidades de venta', async (t) => {
+  const dataDir = tempDataDir(t);
+  const { app, page } = await launchApp(dataDir, { user: 'cajero' });
+  try {
+    await seedProducts(page, 1);
+    await fakeApiResponses(app, { 'products.get': { ok: false, code: null, message: 'No se pudo completar la acción.' } });
+    await page.evaluate(() => (location.hash = '#/productos/1'));
+    await page.getByText('No se pudo cargar la información.').waitFor();
+    assert.equal(await page.getByText('Producto no encontrado').count(), 0);
+    await fakeApiResponses(app, {});
+    await page.getByRole('button', { name: 'Intentar de nuevo' }).click();
+    await page.waitForFunction(() => document.querySelector('main h1')?.textContent === 'Alimento 01');
+
+    await page.evaluate(() => (location.hash = '#/productos/999'));
+    await waitForScreen(page, '#/productos/999', 'Producto no encontrado');
+    await page.getByText('No se encontró el producto. Volver a la lista de productos.').waitFor();
+
+    // Con 10 unidades de venta, contando las desactivadas, Agregar dice cómo seguir.
+    for (let i = 2; i <= 11; i += 1) {
+      await api(page, 'saleUnits.create', { itemId: 1, name: `Bolsa de ${i}`, factorMilli: i * 1000, priceCents: i * 300 });
+    }
+    await api(page, 'saleUnits.setActive', { id: 1, active: false });
+    await page.evaluate(() => (location.hash = '#/productos/1'));
+    await waitForScreen(page, '#/productos/1', 'Alimento 01');
+    await page.getByRole('button', { name: 'Agregar unidad de venta' }).click();
+    const full = page.getByRole('dialog', { name: 'No se pueden agregar más unidades de venta' });
+    await full.getByText('El producto ya tiene 10 unidades de venta, que es el máximo. Cambiar una que ya no se use').waitFor();
+    assert.equal(await full.evaluate((el) => el.classList.contains('modal-sm')), true);
+    await full.getByRole('button', { name: 'Cerrar' }).click();
+    assert.equal(await page.locator('tbody tr').count(), 11);
+    assert.deepEqual(errorLog(dataDir), []);
   } finally {
     await app.close();
   }

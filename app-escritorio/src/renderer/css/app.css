@@ -1323,6 +1323,10 @@ tbody tr:hover {
 .filters .select {
   width: var(--filter-select-width);
 }
+/* Para un texto largo como "Todas las categorías", que en el ancho común se recortaba. */
+.filters .select-wide {
+  width: var(--filter-select-wide-width);
+}
 /* Apiladas una por línea, cada fila ocupaba tres alturas. Con la ventana mínima entran dos por línea; desde 80rem, todas. */
 .row-actions {
   display: flex;

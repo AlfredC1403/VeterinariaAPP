@@ -9,9 +9,9 @@ import { emptyState, errorState, loadingState } from '../ui/states.js';
 import { toast } from '../ui/toast.js';
 import { ApiError, call } from '../api.js';
 import { reportError, showError } from '../errors.js';
-import { formatMoney, formatQuantity, formatQuantityWithUnit } from '../shared/format.js';
+import { formatMoney, formatQuantityWithUnit, pluralUnit, quantityToPlain } from '../shared/format.js';
 import { centsToPlain, parseMoney } from '../shared/money.js';
-import { parseQuantity } from '../shared/quantity.js';
+import { parseQuantity, QUANTITY_SCALE } from '../shared/quantity.js';
 import { listMemory } from '../shared/pagination.js';
 import { can } from '../shared/permissions.js';
 import {
@@ -21,8 +21,13 @@ import {
   ITEM_NAME_MAX,
   moneyTextProblem,
   nameProblem,
+  PRODUCT_NOT_FOUND,
   SALE_UNIT_NAME_MAX,
+  SALE_UNITS_FULL,
+  SALE_UNITS_MAX,
   saleUnitNameProblem,
+  singleUnitProblem,
+  unitLockedProblem,
   ZERO_PRICE,
 } from '../shared/items.js';
 
@@ -35,11 +40,11 @@ const STATUS_OPTIONS = [
 ];
 const ALL_CATEGORIES = 'all';
 
-// "libras" para "libra": el plural que usa la cantidad, sin el número.
-const unitPlural = (unit) => formatQuantityWithUnit(2000, unit).replace(/^2 /, '');
 const priceFor = (cents, unitName) => `${formatMoney(cents)} por ${unitName}`;
 const saleUnitPrice = (s) => `${formatMoney(s.priceCents)} por ${s.name.toLowerCase()}`;
 const moneyText = (cents) => centsToPlain(cents);
+// Una categoría o unidad desactivada se sigue mostrando donde ya está, con la nota.
+const catalogLabel = (name, active) => (active ? name : `${name} (desactivada)`);
 
 function input(attrs) {
   return h('input', { class: 'input', type: 'text', autocomplete: 'off', ...attrs });
@@ -60,12 +65,13 @@ function checkboxControl(label, checked) {
 function catalogSelect(label, items, value) {
   return createSelect({
     ariaLabel: label,
-    options: items.map((c) => ({ value: c.id, label: c.active ? c.name : `${c.name} (desactivada)` })),
+    options: items.map((c) => ({ value: c.id, label: catalogLabel(c.name, c.active) })),
     value,
   });
 }
 
 function productDefs(options, product = null) {
+  const unitLocked = Boolean(product?.saleUnits.length);
   return [
     {
       name: 'code',
@@ -91,8 +97,13 @@ function productDefs(options, product = null) {
       name: 'unitId',
       label: 'Unidad',
       control: catalogSelect('Unidad', options.units, product?.unitId ?? null),
-      hint: 'En la que se cuenta la existencia, por ejemplo libra o pastilla.',
-      check: (v) => (v ? '' : 'Seleccionar la unidad.'),
+      hint: unitLocked
+        ? 'No se puede cambiar: el producto ya tiene unidades de venta.'
+        : 'En la que se cuenta la existencia, por ejemplo libra o pastilla.',
+      check: (v) => {
+        if (!v) return 'Seleccionar la unidad.';
+        return unitLocked && v !== product.unitId ? unitLockedProblem(product.unitName) : '';
+      },
     },
     {
       name: 'costCents',
@@ -211,10 +222,14 @@ export function renderProducts(main, { user }) {
     value: ALL_CATEGORIES,
     onChange: () => reload({ page: 1 }),
   });
+  category.el.classList.add('select-wide');
   const results = h('div', { class: 'list-results', 'aria-live': 'polite' });
+  // Hasta que lleguen las categorías, el select no tiene la guardada: la que vale es la de la memoria (RD-19).
+  let categoriesReady = false;
 
   function save(patch = {}) {
-    state = { ...state, ...patch, search: search.value, filters: { status: status.value, categoryId: category.value } };
+    const categoryId = categoriesReady ? category.value : state.filters.categoryId;
+    state = { ...state, ...patch, search: search.value, filters: { status: status.value, categoryId } };
     listMemory.save(LIST_KEY, state);
   }
 
@@ -223,7 +238,7 @@ export function renderProducts(main, { user }) {
       const { categories } = await call('products.options', { allCategories: true });
       category.setOptions([
         { value: ALL_CATEGORIES, label: 'Todas las categorías' },
-        ...categories.map((c) => ({ value: c.id, label: c.active ? c.name : `${c.name} (desactivada)` })),
+        ...categories.map((c) => ({ value: c.id, label: catalogLabel(c.name, c.active) })),
       ]);
       const saved = state.filters.categoryId;
       if (categories.some((c) => c.id === saved)) category.setValue(saved);
@@ -231,6 +246,7 @@ export function renderProducts(main, { user }) {
       // Sin la lista, el filtro queda en Todas las categorías y la lista de productos se ve igual.
       if (!(error instanceof ApiError)) reportError(error);
     }
+    categoriesReady = true;
   }
 
   async function reload(patch = {}) {
@@ -260,6 +276,8 @@ export function renderProducts(main, { user }) {
     search.value = '';
     status.setValue('active');
     category.setValue(ALL_CATEGORIES);
+    // El botón Quitar filtros desaparece con la lista nueva: el foco va a la búsqueda y no se pierde en la página.
+    search.focus();
     reload({ page: 1 });
   }
 
@@ -340,8 +358,9 @@ export function renderProducts(main, { user }) {
     results,
   );
   state.filters.categoryId ??= ALL_CATEGORIES;
-  loadCategories();
-  reload();
+  results.replaceChildren(loadingState('Cargando productos...'));
+  // La lista se pide con el filtro ya puesto en la categoría guardada.
+  loadCategories().then(() => reload());
 }
 
 function fact(label, value) {
@@ -349,7 +368,7 @@ function fact(label, value) {
 }
 
 function saleUnitDefs(product, unit = null) {
-  const plural = unitPlural(product.unitName);
+  const plural = pluralUnit(product.unitName);
   return [
     {
       name: 'name',
@@ -361,9 +380,13 @@ function saleUnitDefs(product, unit = null) {
     {
       name: 'factor',
       label: `Equivale a, en ${plural}`,
-      input: input({ inputmode: 'decimal', maxlength: 18, value: unit ? formatQuantity(unit.factorMilli).replaceAll(',', '') : '' }),
+      input: input({ inputmode: 'decimal', maxlength: 18, value: unit ? quantityToPlain(unit.factorMilli) : '' }),
       hint: product.allowsFraction ? `Cuántas ${plural} trae. Admite hasta 3 decimales.` : `Cuántas ${plural} trae, en número entero.`,
-      check: (v) => parseQuantity(v, { allowFraction: product.allowsFraction }).error ?? '',
+      check: (v) => {
+        const parsed = parseQuantity(v, { allowFraction: product.allowsFraction });
+        if (!parsed.ok) return parsed.error;
+        return parsed.value === QUANTITY_SCALE ? singleUnitProblem(product.unitName) : '';
+      },
     },
     {
       name: 'priceCents',
@@ -387,7 +410,7 @@ export function renderProduct(main, { user, id }) {
       product = await call('products.get', { id });
       draw();
     } catch (error) {
-      if (error instanceof ApiError) {
+      if (error instanceof ApiError && error.code === PRODUCT_NOT_FOUND) {
         main.replaceChildren(
           backLink(),
           h('div', { class: 'page-head' }, h('h1', {}, 'Producto no encontrado')),
@@ -395,7 +418,8 @@ export function renderProduct(main, { user, id }) {
         );
         return;
       }
-      reportError(error);
+      // Un error de la capa de datos ya quedó en el log.
+      if (!(error instanceof ApiError)) reportError(error);
       main.replaceChildren(backLink(), errorState({ retry: load }));
     }
   }
@@ -422,6 +446,10 @@ export function renderProduct(main, { user, id }) {
   }
 
   function addSaleUnit() {
+    if (product.saleUnits.length >= SALE_UNITS_MAX) {
+      openModal({ title: 'No se pueden agregar más unidades de venta', size: 'sm', body: h('p', {}, SALE_UNITS_FULL) });
+      return;
+    }
     openFormModal({
       title: 'Agregar unidad de venta',
       size: 'md',
@@ -498,7 +526,7 @@ export function renderProduct(main, { user, id }) {
   }
 
   function saleUnitsTable() {
-    const base = { name: product.unitName, factorMilli: 1000, priceCents: product.priceCents, base: true, active: true };
+    const base = { name: product.unitName, factorMilli: QUANTITY_SCALE, priceCents: product.priceCents, base: true, active: true };
     const rows = [base, ...product.saleUnits].map((unit) =>
       h(
         'tr',
@@ -549,7 +577,6 @@ export function renderProduct(main, { user, id }) {
   function draw() {
     const p = product;
     unitsList.replaceChildren(saleUnitsTable());
-    const catalogNote = (name, active) => (active ? name : `${name} (desactivada)`);
     main.replaceChildren(
       backLink(),
       h(
@@ -569,8 +596,8 @@ export function renderProduct(main, { user, id }) {
             'dl',
             { class: 'facts' },
             ...fact('Código', p.code),
-            ...fact('Categoría', catalogNote(p.categoryName, p.categoryActive)),
-            ...fact('Unidad', catalogNote(p.unitName, p.unitActive)),
+            ...fact('Categoría', catalogLabel(p.categoryName, p.categoryActive)),
+            ...fact('Unidad', catalogLabel(p.unitName, p.unitActive)),
             ...fact('Se vende con fracción', p.allowsFraction ? 'Sí' : 'No'),
             ...fact('Lleva vencimiento', p.tracksExpiry ? 'Sí' : 'No'),
             ...fact('Costo por unidad', priceFor(p.costCents, p.unitName)),
