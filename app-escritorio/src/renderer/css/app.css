@@ -286,6 +286,9 @@ main:focus-visible {
   display: grid;
   grid-template-columns: minmax(var(--facts-label-min), max-content) 1fr;
   gap: var(--space-2) var(--space-4);
+}
+/* Sin peso propio: dentro de un panel manda el espacio bajo el título, igual que en los demás paneles. */
+:where(.facts) {
   margin: 0;
 }
 .facts dt {

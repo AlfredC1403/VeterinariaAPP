@@ -26,3 +26,11 @@ test('la alerta roja tiene menos días que la amarilla', () => {
   // Si la amarilla está mal escrita, su propio campo muestra el aviso y la roja no se compara.
   assert.equal(wholeFieldProblem('expiryUrgentDays', 30, { expiryWarningDays: Number.NaN }), '');
 });
+
+test('con la amarilla fuera de rango solo avisa la amarilla, no la comparación', () => {
+  for (const warning of [0, 366, 1000]) {
+    assert.match(wholeFieldProblem('expiryWarningDays', warning), /alerta amarilla/);
+    assert.equal(wholeFieldProblem('expiryUrgentDays', 30, { expiryWarningDays: warning }), '', String(warning));
+  }
+  assert.equal(wholeFieldProblem('expiryUrgentDays', 365, { expiryWarningDays: 365 }), URGENT_NOT_BEFORE_WARNING);
+});

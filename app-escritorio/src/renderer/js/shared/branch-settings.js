@@ -19,9 +19,9 @@ export function wholeNumber(text) {
 export function wholeFieldProblem(name, value, values = {}) {
   const { min, max, message } = WHOLE_FIELDS[name];
   if (!Number.isInteger(value) || value < min || value > max) return message;
-  if (name === 'expiryUrgentDays' && Number.isInteger(values.expiryWarningDays) && value >= values.expiryWarningDays) {
-    return URGENT_NOT_BEFORE_WARNING;
-  }
+  // Con la amarilla fuera de rango solo su campo avisa: la roja no se compara con un valor que no sirve.
+  const warningOk = name === 'expiryUrgentDays' && !wholeFieldProblem('expiryWarningDays', values.expiryWarningDays);
+  if (warningOk && value >= values.expiryWarningDays) return URGENT_NOT_BEFORE_WARNING;
   return '';
 }
 

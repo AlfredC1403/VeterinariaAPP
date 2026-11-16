@@ -1,6 +1,8 @@
 import { UserError } from './errors.js';
 import { recordAudit } from './audit.js';
 import { BRANCH_NAME_MAX, WHOLE_FIELD_NAMES, wholeFieldProblem } from '../renderer/js/shared/branch-settings.js';
+import { MAX_MONEY_CENTS, MONEY_NEGATIVE, MONEY_TOO_LARGE } from '../renderer/js/shared/money.js';
+import { MAX_QUANTITY_MILLI, QUANTITY_NOT_POSITIVE, QUANTITY_TOO_LARGE } from '../renderer/js/shared/quantity.js';
 
 const THEMES = new Set(['light', 'dark']);
 
@@ -52,13 +54,27 @@ function checkValues(args) {
     const problem = wholeFieldProblem(name, values[name], values);
     if (problem) throw new UserError(problem, { field: name });
   }
-  if (!Number.isSafeInteger(args.minQuantityMilli) || args.minQuantityMilli <= 0) {
-    throw new UserError('La cantidad tiene que ser mayor que 0.', { field: 'minQuantityMilli' });
-  }
-  if (!Number.isSafeInteger(args.fixedFundCents) || args.fixedFundCents < 0) {
-    throw new UserError('El monto no puede ser negativo.', { field: 'fixedFundCents' });
-  }
-  return { ...values, minQuantityMilli: args.minQuantityMilli, fixedFundCents: args.fixedFundCents };
+  const minQuantityMilli = optionalWhole(args.minQuantityMilli, 'minQuantityMilli', {
+    min: 1,
+    max: MAX_QUANTITY_MILLI,
+    low: QUANTITY_NOT_POSITIVE,
+    high: QUANTITY_TOO_LARGE,
+  });
+  const fixedFundCents = optionalWhole(args.fixedFundCents, 'fixedFundCents', {
+    min: 0,
+    max: MAX_MONEY_CENTS,
+    low: MONEY_NEGATIVE,
+    high: MONEY_TOO_LARGE,
+  });
+  return { ...values, minQuantityMilli, fixedFundCents };
+}
+
+// La cantidad mínima y el fondo fijo pueden quedar sin definir (null); si traen valor, es un entero en el rango de la pantalla.
+function optionalWhole(value, field, { min, max, low, high }) {
+  if (value === null) return null;
+  if (!Number.isInteger(value) || value < min) throw new UserError(low, { field });
+  if (value > max) throw new UserError(high, { field });
+  return value;
 }
 
 // Guarda todos los valores juntos. Si nada cambió no escribe ni deja fila en la auditoría.

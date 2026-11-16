@@ -173,11 +173,20 @@ async function refreshSession() {
   }
 }
 
-// El nombre de la sucursal está arriba en la pantalla: se vuelve a dibujar con el nombre nuevo.
+const branchLabel = (branchName) =>
+  h(
+    'div',
+    { class: 'topbar-branch' },
+    h('span', { class: 'visually-hidden' }, 'Sucursal:'),
+    h('span', { class: 'branch-name' }, branchName),
+  );
+
+// Solo cambia el nombre de arriba: la pantalla abierta y el foco quedan donde estaban.
 function onBranchNameChanged(branchName) {
   settings = { ...settings, branchName };
-  renderShell();
-  route();
+  const name = app.querySelector('.topbar .branch-name');
+  if (name) name.textContent = branchName;
+  else app.querySelector('.topbar')?.prepend(branchLabel(branchName));
 }
 
 async function logout() {
@@ -209,14 +218,7 @@ function renderShell() {
   const topbar = h(
     'header',
     { class: 'topbar' },
-    settings.branchName
-      ? h(
-          'div',
-          { class: 'topbar-branch' },
-          h('span', { class: 'visually-hidden' }, 'Sucursal:'),
-          h('span', { class: 'branch-name' }, settings.branchName),
-        )
-      : null,
+    settings.branchName ? branchLabel(settings.branchName) : null,
     h(
       'div',
       { class: 'topbar-tools' },

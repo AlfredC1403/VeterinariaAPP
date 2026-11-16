@@ -66,7 +66,17 @@ test('el detalle dice a quién afectó y qué cambió, sin nombres técnicos', (
         after: { expiryUrgentDays: 15, minQuantityMilli: 2500, fixedFundCents: 0, ticketWidthMm: 58 },
       }),
     ),
-    'Alerta roja: de 30 días antes a 15 días antes. Cantidad mínima: de vacío a 2.5. Fondo fijo: de L 1,500.50 a L 0.00. Ancho del ticket: de 80 mm a 58 mm',
+    'Alerta roja: de 30 días antes a 15 días antes. Cantidad mínima: de Sin definir a 2.5. Fondo fijo: de L 1,500.50 a L 0.00. Ancho del ticket: de 80 mm a 58 mm',
+  );
+  assert.equal(
+    auditDetail(
+      row({
+        action: 'settings_updated',
+        before: { expiryWarningDays: 2, expiryUrgentDays: 1, fixedFundCents: 0 },
+        after: { expiryWarningDays: 1, expiryUrgentDays: 2, fixedFundCents: null },
+      }),
+    ),
+    'Alerta amarilla: de 2 días antes a 1 día antes. Alerta roja: de 1 día antes a 2 días antes. Fondo fijo: de L 0.00 a Sin definir',
   );
 });
 
