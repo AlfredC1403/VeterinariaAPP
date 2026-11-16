@@ -96,3 +96,15 @@ export function auditLog(dataDir) {
     db.close();
   }
 }
+
+// Hace que los pedidos nombrados respondan lo que se pasa, para ver los avisos de la pantalla; {} quita los cambios.
+// Envuelve el handle ya registrado con el mapa interno de ipcMain: Electron no tiene otra forma de hacerlo.
+export async function fakeApiResponses(app, responses) {
+  await app.evaluate(({ ipcMain }, fakes) => {
+    globalThis.fakeApi = fakes;
+    if (globalThis.fakeApiInstalled) return;
+    globalThis.fakeApiInstalled = true;
+    const original = ipcMain._invokeHandlers.get('api');
+    ipcMain._invokeHandlers.set('api', (event, name, args) => globalThis.fakeApi[name] ?? original(event, name, args));
+  }, responses);
+}

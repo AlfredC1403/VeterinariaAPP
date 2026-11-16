@@ -1,3 +1,7 @@
+import { UserError } from './errors.js';
+import { pageInfo } from '../renderer/js/shared/pagination.js';
+import { localDayEnd, localDayStart } from '../renderer/js/shared/dates.js';
+
 // Acciones que quedan en la auditoría (RD-33). Las pantallas muestran el texto de cada una.
 export const AUDIT_ACTIONS = {
   login: 'Inicio de sesión',
@@ -14,6 +18,9 @@ export const AUDIT_ACTIONS = {
   password_reset: 'Clave restablecida',
   settings_updated: 'Configuración de la sucursal cambiada',
 };
+
+// Lo escrito como usuario que no cumple el formato puede ser una clave: no se guarda en ninguna tabla.
+export const INVALID_USERNAME = '(usuario no válido)';
 
 const json = (value) => (value === null || value === undefined ? null : JSON.stringify(value));
 
@@ -40,4 +47,91 @@ export function recordAudit(
     json(before),
     json(after),
   );
+}
+
+const AUDIT_LIST_SQL = `
+  FROM audit_log a
+  LEFT JOIN users u ON u.id = a.user_id
+  LEFT JOIN users target ON a.entity = 'user' AND target.id = CAST(a.entity_id AS INTEGER)`;
+
+function parseJson(text) {
+  if (text === null) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+// Consulta de la auditoría para la pantalla (RD-33), con paginación y filtros por persona, acción y fechas locales.
+export function listAudit(db, args = {}) {
+  const where = ["(u.role IS NULL OR u.role != 'superadmin')"];
+  const params = [];
+  if (args.userId !== undefined && args.userId !== null) {
+    if (!Number.isSafeInteger(args.userId)) throw new UserError('Seleccionar una persona de la lista.', { field: 'userId' });
+    where.push('a.user_id = ?');
+    params.push(args.userId);
+  }
+  if (args.action !== undefined && args.action !== null) {
+    if (!Object.hasOwn(AUDIT_ACTIONS, args.action)) throw new UserError('Seleccionar una acción de la lista.', { field: 'action' });
+    where.push('a.action = ?');
+    params.push(args.action);
+  }
+  const from = args.from ? localDayStart(args.from) : null;
+  const to = args.to ? localDayEnd(args.to) : null;
+  if (args.from && !from) throw new UserError('Escribir la fecha Desde como aaaa-mm-dd.', { field: 'from' });
+  if (args.to && !to) throw new UserError('Escribir la fecha Hasta como aaaa-mm-dd.', { field: 'to' });
+  if (from && to && from >= to) throw new UserError('La fecha Hasta tiene que ser igual o posterior a Desde.', { field: 'to' });
+  if (from) {
+    where.push('a.occurred_at >= ?');
+    params.push(from.toISOString());
+  }
+  if (to) {
+    where.push('a.occurred_at < ?');
+    params.push(to.toISOString());
+  }
+  const whereSql = where.join(' AND ');
+  const total = db
+    .prepare(`SELECT count(*) ${AUDIT_LIST_SQL} WHERE ${whereSql}`)
+    .pluck()
+    .get(...params);
+  const info = pageInfo({ total, page: args.page, pageSize: args.pageSize });
+  const rows = db
+    .prepare(
+      `SELECT a.*, u.full_name AS user_full_name, target.id AS target_id, target.full_name AS target_full_name
+       ${AUDIT_LIST_SQL} WHERE ${whereSql} ORDER BY a.occurred_at DESC, a.id DESC LIMIT ? OFFSET ?`,
+    )
+    .all(...params, info.pageSize, info.offset);
+  const hidden = db.prepare("SELECT username FROM users WHERE role = 'superadmin'").pluck().get();
+  // El nombre del superadmin escrito en un intento fallido revelaría que existe: se ve como un usuario no válido.
+  const typed = (username) => (username === hidden ? INVALID_USERNAME : username);
+  return {
+    rows: rows.map((r) => ({
+      id: r.id,
+      occurredAt: r.occurred_at,
+      userId: r.user_id,
+      userName: r.user_full_name,
+      typedUsername: r.user_id === null ? typed(r.username) : null,
+      action: r.action,
+      actionLabel: AUDIT_ACTIONS[r.action],
+      targetId: r.target_id,
+      targetName: r.target_full_name,
+      before: parseJson(r.before_value),
+      after: parseJson(r.after_value),
+    })),
+    total: info.total,
+    page: info.page,
+    pageSize: info.pageSize,
+  };
+}
+
+// Opciones de los filtros: personas que pueden aparecer (nunca el superadmin) y acciones.
+export function auditFilterOptions(db) {
+  return {
+    users: db
+      .prepare("SELECT id, full_name, username, active FROM users WHERE role != 'superadmin' ORDER BY full_name COLLATE NOCASE, id")
+      .all()
+      .map((r) => ({ id: r.id, fullName: r.full_name, username: r.username, active: r.active === 1 })),
+    actions: Object.entries(AUDIT_ACTIONS).map(([value, label]) => ({ value, label })),
+  };
 }

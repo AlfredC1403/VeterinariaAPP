@@ -1,0 +1,82 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { auditDetail } from '../../src/renderer/js/shared/audit-detail.js';
+
+const row = (extra) => ({
+  action: 'login',
+  userId: 1,
+  userName: 'Ana',
+  targetId: null,
+  targetName: null,
+  typedUsername: null,
+  before: null,
+  after: null,
+  ...extra,
+});
+
+test('el detalle dice a quién afectó y qué cambió, sin nombres técnicos', () => {
+  assert.equal(auditDetail(row({})), '');
+  assert.equal(auditDetail(row({ userName: null, typedUsername: 'nadie' })), 'Usuario escrito: nadie');
+  assert.equal(auditDetail(row({ targetId: 1, targetName: 'Ana' })), '', 'la propia persona no se repite');
+  assert.equal(
+    auditDetail(
+      row({
+        action: 'user_created',
+        targetId: 2,
+        targetName: 'Luis',
+        after: { username: 'luis', fullName: 'Luis', role: 'cajero', active: true },
+      }),
+    ),
+    'Afectado: Luis. Nombre: Luis. Usuario: luis. Puesto: Cajero. Activo: sí',
+  );
+  assert.equal(
+    auditDetail(
+      row({
+        action: 'user_updated',
+        targetId: 2,
+        targetName: 'Luis Pérez',
+        before: { username: 'luis', fullName: 'Luis', role: 'cajero', active: true },
+        after: { username: 'luis', fullName: 'Luis Pérez', role: 'administrador', active: true },
+      }),
+    ),
+    'Afectado: Luis Pérez. Nombre: de Luis a Luis Pérez. Puesto: de Cajero a Administrador',
+  );
+  assert.equal(
+    auditDetail(row({ action: 'user_deactivated', targetId: 2, targetName: 'Luis', before: { active: true }, after: { active: false } })),
+    'Afectado: Luis. Activo: de sí a no',
+  );
+  assert.equal(auditDetail(row({ action: 'user_updated', before: { fullName: '' }, after: { fullName: 'X' } })), 'Nombre: de vacío a X');
+  assert.equal(
+    auditDetail(
+      row({
+        action: 'password_reset',
+        targetId: 2,
+        targetName: 'Luis',
+        before: { locked: true, mustChangePassword: false },
+        after: { locked: false, mustChangePassword: true },
+      }),
+    ),
+    'Afectado: Luis. Bloqueado: de sí a no. Falta elegir su clave: de no a sí',
+  );
+});
+
+test('otra persona con el mismo nombre sí aparece como afectada', () => {
+  assert.equal(
+    auditDetail(row({ action: 'user_deactivated', targetId: 2, targetName: 'Ana', before: { active: true }, after: { active: false } })),
+    'Afectado: Ana. Activo: de sí a no',
+  );
+});
+
+test('un nombre que termina en punto no deja dos puntos seguidos', () => {
+  const detail = auditDetail(
+    row({
+      action: 'user_updated',
+      targetId: 2,
+      targetName: 'Luis Jr.',
+      before: { fullName: 'Luis', role: 'cajero' },
+      after: { fullName: 'Luis Jr.', role: 'administrador' },
+    }),
+  );
+  assert.equal(detail, 'Afectado: Luis Jr. Nombre: de Luis a Luis Jr. Puesto: de Cajero a Administrador');
+  assert.doesNotMatch(detail, /\.\./);
+});

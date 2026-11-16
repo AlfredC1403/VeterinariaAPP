@@ -1,4 +1,5 @@
 import { getSettings, setTheme } from './settings.js';
+import { auditFilterOptions, listAudit } from './audit.js';
 import { toResponse } from './errors.js';
 import { runSetup, setupNeeded } from './auth/sessions.js';
 import { createUser, listUsers, resetPassword, setUserActive, updateUser } from './users.js';
@@ -32,6 +33,8 @@ export function createApi({ db, version, logError, sessions, now = () => new Dat
     'session.logout': { access: 'public', run: () => sessions.logout() },
     'session.touch': { access: 'public', run: () => sessions.touch() },
     'session.changePassword': { access: 'session', run: (args) => sessions.changePassword(args) },
+    'audit.list': { access: 'audit.view', run: (args) => listAudit(db, args) },
+    'audit.options': { access: 'audit.view', run: () => auditFilterOptions(db) },
     'users.list': { access: 'users.view', run: (args) => listUsers(db, args, clock) },
     'users.create': { access: 'users.manage', run: (args, user, recheck) => createUser(db, user, args, { ...clock, recheck }) },
     'users.update': { access: 'users.manage', run: (args, user) => updateUser(db, user, args, clock) },

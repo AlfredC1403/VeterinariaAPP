@@ -67,7 +67,8 @@ export function formatQuantityWithUnit(milli, unit) {
 
 const formatters = new Map();
 
-function parts(date, timeZone) {
+// Año, mes, día, hora y minuto locales de un instante, como texto de dos cifras (el año de cuatro).
+export function zonedParts(date, timeZone) {
   let formatter = formatters.get(timeZone);
   if (!formatter) {
     formatter = new Intl.DateTimeFormat('en-CA', {
@@ -109,7 +110,7 @@ export function formatDate(value, timeZone = DEFAULT_TIME_ZONE) {
   if (local !== null) return local;
   const date = instant(value);
   if (!date) return '';
-  const p = parts(date, timeZone);
+  const p = zonedParts(date, timeZone);
   return `${p.year}-${p.month}-${p.day}`;
 }
 
@@ -117,7 +118,7 @@ export function formatTime(value, timeZone = DEFAULT_TIME_ZONE) {
   if ((!value && value !== 0) || dateOnly(value) !== null) return '';
   const date = instant(value);
   if (!date) return '';
-  const p = parts(date, timeZone);
+  const p = zonedParts(date, timeZone);
   return `${p.hour}:${p.minute}`;
 }
 

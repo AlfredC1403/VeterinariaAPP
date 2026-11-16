@@ -1,5 +1,5 @@
 import { UserError } from '../errors.js';
-import { recordAudit } from '../audit.js';
+import { INVALID_USERNAME, recordAudit } from '../audit.js';
 import { formatTime } from '../../renderer/js/shared/format.js';
 import { can } from '../../renderer/js/shared/permissions.js';
 import { SESSION_EXPIRED } from '../../renderer/js/shared/messages.js';
@@ -22,8 +22,6 @@ export const LOGIN_REQUIRED = 'Iniciar sesión para seguir.';
 export { SESSION_EXPIRED };
 export const FORBIDDEN = 'Este usuario no tiene permiso para esta acción. Si hace falta, avisar al administrador.';
 export const MUST_CHANGE = 'Cambiar la clave antes de seguir.';
-// Lo escrito como usuario que no cumple el formato puede ser una clave: no se guarda en ninguna tabla.
-export const INVALID_USERNAME = '(usuario no válido)';
 
 // Un nombre inexistente tarda lo mismo que una clave errónea.
 const DUMMY_HASH = await hashPassword('usuario-inexistente');

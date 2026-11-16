@@ -81,6 +81,9 @@ a {
 .nowrap {
   white-space: nowrap;
 }
+.cell-label {
+  min-width: var(--cell-label-min);
+}
 .num {
   font-variant-numeric: tabular-nums;
   text-align: right;
@@ -1232,4 +1235,18 @@ tbody tr:hover {
   .row-actions {
     flex-wrap: nowrap;
   }
+}
+/* Cuatro filtros: con la ventana mínima van dos y dos, para que ninguno quede solo en otra línea; desde 80rem, todos. */
+.filters-labeled {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, var(--filter-field-max)));
+  align-items: start;
+}
+@media (min-width: 80rem) {
+  .filters-labeled {
+    grid-template-columns: repeat(4, minmax(0, var(--filter-field-max)));
+  }
+}
+.filters-labeled .select {
+  width: 100%;
 }
