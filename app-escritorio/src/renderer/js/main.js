@@ -11,17 +11,22 @@ import { renderHelpIndex, renderHelpPage } from './views/help.js';
 import { renderScreenError } from './views/screen-error.js';
 import { changePasswordFields, renderLogin, renderRequiredPasswordChange } from './views/auth.js';
 import { renderSetup } from './views/setup.js';
+import { renderUsers } from './views/users.js';
 import { call, handleSessionClosed } from './api.js';
 import { can } from './shared/permissions.js';
 import { SESSION_EXPIRED } from './shared/messages.js';
 import { installErrorHandlers, reportError, showError } from './errors.js';
 
 // permission: la entrada del menú y la pantalla solo existen para quien la tiene (la capa de datos lo vuelve a revisar).
-const NAV = [{ key: 'inicio', href: '#/inicio', icon: 'home', label: 'Inicio' }];
+const NAV = [
+  { key: 'inicio', href: '#/inicio', icon: 'home', label: 'Inicio' },
+  { key: 'usuarios', href: '#/usuarios', icon: 'users', label: 'Usuarios', permission: 'users.view' },
+];
 const FOOT_NAV = [{ key: 'ayuda', href: '#/ayuda', icon: 'help', label: 'Ayuda' }];
 // help: página de ayuda que abre el botón Ayuda (o F1) desde esa pantalla.
 const ROUTES = [
   { pattern: /^#\/inicio$/, nav: 'inicio', help: 'inicio', render: renderHome },
+  { pattern: /^#\/usuarios$/, nav: 'usuarios', help: 'usuarios', permission: 'users.view', render: (main) => renderUsers(main, { user }) },
   { pattern: /^#\/ayuda$/, nav: 'ayuda', help: 'ayuda', render: renderHelpIndex },
   { pattern: /^#\/ayuda\/([a-z-]+)$/, nav: 'ayuda', help: 'ayuda', render: (main, [key]) => renderHelpPage(main, { key, backHref }) },
 ];

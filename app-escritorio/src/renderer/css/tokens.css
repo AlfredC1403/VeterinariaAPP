@@ -159,6 +159,9 @@
   --popover-viewport-gap: var(--space-4);
   --table-max-height: 70vh;
   --page-size-width: 5.5rem;
+  --filter-search-min: 14rem;
+  --filter-search-max: 26rem;
+  --filter-select-width: 11rem;
   --cell-wrap-min: 9rem;
   --chip-height: 1.75rem;
   --chip-mark-size: 0.625rem;

@@ -1,6 +1,7 @@
 import { getSettings, setTheme } from './settings.js';
 import { toResponse } from './errors.js';
 import { runSetup, setupNeeded } from './auth/sessions.js';
+import { createUser, listUsers, resetPassword, setUserActive, updateUser } from './users.js';
 
 function text(value) {
   return typeof value === 'string' ? value : null;
@@ -8,7 +9,8 @@ function text(value) {
 
 // access dice quién puede pedir cada función, y la capa de datos lo revisa antes de correrla (RD-32):
 // 'public' sin sesión, 'session' con sesión aunque falte cambiar la clave, o el nombre de un permiso.
-export function createApi({ db, version, logError, sessions }) {
+export function createApi({ db, version, logError, sessions, now = () => new Date() }) {
+  const clock = { now };
   const handlers = {
     'app.info': { access: 'public', run: () => ({ version }) },
     'settings.get': { access: 'public', run: () => getSettings(db) },
@@ -30,6 +32,11 @@ export function createApi({ db, version, logError, sessions }) {
     'session.logout': { access: 'public', run: () => sessions.logout() },
     'session.touch': { access: 'public', run: () => sessions.touch() },
     'session.changePassword': { access: 'session', run: (args) => sessions.changePassword(args) },
+    'users.list': { access: 'users.view', run: (args) => listUsers(db, args, clock) },
+    'users.create': { access: 'users.manage', run: (args, user) => createUser(db, user, args, clock) },
+    'users.update': { access: 'users.manage', run: (args, user) => updateUser(db, user, args, clock) },
+    'users.setActive': { access: 'users.manage', run: (args, user) => setUserActive(db, user, args, clock) },
+    'users.resetPassword': { access: 'users.manage', run: (args, user) => resetPassword(db, user, args, clock) },
   };
 
   return {
@@ -40,9 +47,10 @@ export function createApi({ db, version, logError, sessions }) {
         () => {
           if (!Object.hasOwn(handlers, name)) throw new TypeError(`Función desconocida: ${String(name)}`);
           const { access, run } = handlers[name];
-          if (access === 'session') sessions.authorize({ allowPendingPassword: true });
-          else if (access !== 'public') sessions.authorize({ permission: access });
-          return run(args);
+          let user = null;
+          if (access === 'session') user = sessions.authorize({ allowPendingPassword: true });
+          else if (access !== 'public') user = sessions.authorize({ permission: access });
+          return run(args ?? {}, user);
         },
         { logError, screen, userId: sessions.currentUserId() },
       );

@@ -37,7 +37,7 @@ export async function preparedDb(t, { setup = true, clock = fakeClock() } = {}) 
   }
   const sessions = createSessions({ db, now: clock.now });
   const logged = [];
-  const api = createApi({ db, version: '0.1.0', logError: (entry) => logged.push(entry), sessions });
+  const api = createApi({ db, version: '0.1.0', logError: (entry) => logged.push(entry), sessions, now: clock.now });
   return { db, sessions, api, clock, logged };
 }
 
