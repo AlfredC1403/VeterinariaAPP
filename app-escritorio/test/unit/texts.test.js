@@ -17,9 +17,13 @@ function sourceFiles(dir) {
 
 const files = [...sourceFiles(path.join(APP, 'src')), path.join(APP, 'README.md'), path.join(APP, 'NOVEDADES.md')];
 
-// Decisión de Moises: la app remite al administrador, nunca a soporte.
+// Decisión de Moises: la app remite al administrador, nunca a soporte. Solo se admite 'soporte' como valor del puesto
+// del usuario técnico sin clave, que nunca se muestra como aviso.
 test('ningún texto de la app ni de sus documentos menciona soporte', () => {
-  for (const file of files) assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /soporte/i, path.relative(APP, file));
+  for (const file of files) {
+    const source = fs.readFileSync(file, 'utf8').replaceAll("'soporte'", '');
+    assert.doesNotMatch(source, /soporte/i, path.relative(APP, file));
+  }
 });
 
 // Cada aviso abre una entrada de la ayuda entre comillas, con su primera oración.

@@ -2,12 +2,11 @@ import { h, uid } from './dom.js';
 import { moveToastsInto, moveToastsOut } from './toast.js';
 import { ApiError } from '../api.js';
 import { reportError } from '../errors.js';
+import { UNEXPECTED_MESSAGE } from '../shared/messages.js';
 
 const SIZES = ['sm', 'md', 'lg'];
 const CANDIDATES = 'button, [href], input, textarea, [tabindex]';
 const DANGER_CONFIRM = 'Esta acción no se puede deshacer.';
-const SUBMIT_FAILED =
-  'No se pudo completar la acción. Lo que ya estaba guardado no se perdió. Intentar de nuevo y, si se repite, avisar al administrador.';
 
 // Lo que Tab recorre: los radios no elegidos, los días del calendario y las acciones de un menú tienen tabindex -1.
 function tabbable(container) {
@@ -161,7 +160,7 @@ export function openModal({
       if (error instanceof ApiError) api.setFormError(error.message);
       else {
         reportError(error);
-        api.setFormError(SUBMIT_FAILED);
+        api.setFormError(UNEXPECTED_MESSAGE);
       }
     } finally {
       if (current === api) setBusy(false);
@@ -204,6 +203,11 @@ export function openModal({
   current = api;
   focusFirst();
   return api;
+}
+
+// Al cerrarse la sesión, el modal abierto se cierra sin preguntar: lo escrito y no guardado se descarta.
+export function closeOpenModal() {
+  current?.close();
 }
 
 // Pregunta de sí o no, en lugar de confirm() (RD-20). Devuelve una promesa con true si se eligió la acción.

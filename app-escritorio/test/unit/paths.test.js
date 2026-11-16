@@ -1,3 +1,4 @@
+import { idleMinutesFrom } from '../../src/main/auth/sessions.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -35,4 +36,10 @@ test('con VETCASTRO_DATA_DIR las copias van en una carpeta propia y no tocan las
   assert.equal(backupDir(path.join('/u', 'app', 'prueba'), env), path.join('/u', 'app', 'copias-prueba'));
   // Aunque la carpeta de datos de prueba se llame igual que la real, sus copias no caen en copias.
   assert.equal(backupDir(path.join('/u', 'app', 'datos'), env), path.join('/u', 'app', 'copias-datos'));
+});
+
+test('la inactividad es de 15 minutos salvo que las pruebas pidan otra válida', () => {
+  assert.equal(idleMinutesFrom({}), 15);
+  assert.equal(idleMinutesFrom({ VETCASTRO_IDLE_MINUTES: '0.1' }), 0.1);
+  for (const bad of ['', '0', '-3', 'abc', 'Infinity']) assert.equal(idleMinutesFrom({ VETCASTRO_IDLE_MINUTES: bad }), 15, bad);
 });

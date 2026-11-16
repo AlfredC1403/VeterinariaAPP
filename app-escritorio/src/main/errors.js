@@ -1,14 +1,21 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { UNEXPECTED_MESSAGE } from '../renderer/js/shared/messages.js';
 
 const MAX_TEXT = 4000;
 export const FALLBACK_LOG = 'errores.log';
 
 // Error cuyo mensaje es para la persona que usa la app: explica qué pasó y qué hacer (RD-22).
-export class UserError extends Error {}
+// code le dice a la pantalla qué hacer (por ejemplo, volver a iniciar sesión) y field, junto a qué campo va el mensaje.
+export class UserError extends Error {
+  constructor(message, { code = null, field = null } = {}) {
+    super(message);
+    this.code = code;
+    this.field = field;
+  }
+}
 
-export const UNEXPECTED_MESSAGE =
-  'No se pudo completar la acción. Lo que ya estaba guardado no se perdió. Intentar de nuevo y, si se repite, avisar al administrador.';
+export { UNEXPECTED_MESSAGE };
 
 function clip(text) {
   if (text === null || text === undefined) return null;
@@ -45,13 +52,25 @@ export function createErrorLog({ getDb, dataDir, now = () => new Date() }) {
   };
 }
 
+function failure(error, { logError, screen, userId }) {
+  if (error instanceof UserError) return { ok: false, message: error.message, code: error.code, field: error.field };
+  logError({ source: 'main', screen, userId, error });
+  return { ok: false, message: UNEXPECTED_MESSAGE, code: null, field: null };
+}
+
 // Respuesta de la capa de datos a la pantalla: nunca lleva el detalle técnico (RD-22).
-export function toResponse(run, { logError, screen }) {
+// Una función asíncrona (como la que revisa una clave) devuelve una promesa con la misma forma.
+export function toResponse(run, { logError, screen, userId = null }) {
   try {
-    return { ok: true, value: run() };
+    const value = run();
+    if (value instanceof Promise) {
+      return value.then(
+        (resolved) => ({ ok: true, value: resolved }),
+        (error) => failure(error, { logError, screen, userId }),
+      );
+    }
+    return { ok: true, value };
   } catch (error) {
-    if (error instanceof UserError) return { ok: false, message: error.message };
-    logError({ source: 'main', screen, error });
-    return { ok: false, message: UNEXPECTED_MESSAGE };
+    return failure(error, { logError, screen, userId });
   }
 }

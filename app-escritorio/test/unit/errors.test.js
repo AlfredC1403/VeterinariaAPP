@@ -98,7 +98,7 @@ test('la respuesta a la pantalla nunca lleva el detalle técnico', (t) => {
       },
       { logError },
     ),
-    { ok: false, message: 'La cantidad tiene que ser mayor que 0.' },
+    { ok: false, message: 'La cantidad tiene que ser mayor que 0.', code: null, field: null },
   );
   assert.equal(db.prepare('SELECT count(*) FROM error_log').pluck().get(), 0);
   const response = toResponse(
@@ -107,6 +107,32 @@ test('la respuesta a la pantalla nunca lleva el detalle técnico', (t) => {
     },
     { logError, screen: '#/inicio' },
   );
-  assert.deepEqual(response, { ok: false, message: UNEXPECTED_MESSAGE });
+  assert.deepEqual(response, { ok: false, message: UNEXPECTED_MESSAGE, code: null, field: null });
   assert.equal(db.prepare('SELECT message FROM error_log').pluck().get(), 'SQLITE_BUSY: database is locked');
+});
+
+test('una función asíncrona responde con la misma forma y su error inesperado va al log', async (t) => {
+  const { db, logError } = setup(t);
+  assert.deepEqual(await toResponse(async () => 7, { logError }), { ok: true, value: 7 });
+  assert.deepEqual(
+    await toResponse(
+      async () => {
+        throw new UserError('Ingresar la clave.', { code: 'x', field: 'password' });
+      },
+      { logError },
+    ),
+    { ok: false, message: 'Ingresar la clave.', code: 'x', field: 'password' },
+  );
+  const response = await toResponse(
+    async () => {
+      throw new Error('falla interna');
+    },
+    { logError, screen: '#/usuarios', userId: 3 },
+  );
+  assert.equal(response.message, UNEXPECTED_MESSAGE);
+  assert.deepEqual(db.prepare('SELECT user_id, screen, message FROM error_log').get(), {
+    user_id: 3,
+    screen: '#/usuarios',
+    message: 'falla interna',
+  });
 });

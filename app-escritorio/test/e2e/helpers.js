@@ -4,6 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 import { _electron as electron } from 'playwright';
+import { migrate } from '../../src/main/db/migrate.js';
+import { runSetup } from '../../src/main/auth/sessions.js';
 
 export const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -16,15 +18,45 @@ export function tempDataDir(t) {
   return dir;
 }
 
-// Abre la app con una carpeta de datos propia de la prueba y devuelve la app y su ventana.
-// Con executablePath abre el programa empaquetado en lugar del código fuente.
-export async function launchApp(dataDir, { executablePath } = {}) {
-  const env = { ...process.env, VETCASTRO_DATA_DIR: dataDir };
+export const PASSWORDS = { moises: 'clave-super-1', administrador: 'clave-admin-1', cajero: 'clave-cajero-1' };
+
+// Deja la computadora preparada, como después del primer arranque, con las claves ya cambiadas.
+export async function prepareDataDir(dataDir) {
+  const db = new Database(path.join(dataDir, 'veterinaria.db'));
+  try {
+    migrate(db);
+    if (db.prepare("SELECT 1 FROM users WHERE role = 'superadmin'").get()) return;
+    await runSetup(db, {
+      branchName: 'Principal',
+      superadminUsername: 'moises',
+      superadminPassword: PASSWORDS.moises,
+      adminPassword: PASSWORDS.administrador,
+      cashierPassword: PASSWORDS.cajero,
+    });
+    db.prepare('UPDATE users SET must_change_password = 0').run();
+  } finally {
+    db.close();
+  }
+}
+
+export async function signIn(page, username, password = PASSWORDS[username]) {
+  await page.getByLabel('Usuario', { exact: true }).fill(username);
+  await page.getByLabel('Clave', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await page.waitForFunction(() => !document.querySelector('.login') && document.querySelector('main h1'), null, { timeout: 5000 });
+}
+
+// Abre la app con una carpeta de datos propia de la prueba y devuelve la app y su ventana. Salvo que se pida otra cosa,
+// la computadora ya está preparada y entra el administrador. Con executablePath abre el programa empaquetado.
+export async function launchApp(dataDir, { executablePath, user = 'administrador', prepare = true, env: extraEnv = {} } = {}) {
+  if (prepare) await prepareDataDir(dataDir);
+  const env = { ...process.env, ...extraEnv, VETCASTRO_DATA_DIR: dataDir };
   delete env.NODE_OPTIONS;
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch(executablePath ? { executablePath, args: [], env } : { args: [APP_DIR], env });
   const page = await app.firstWindow();
   await page.waitForSelector('main h1');
+  if (prepare && user) await signIn(page, user);
   return { app, page };
 }
 
@@ -54,4 +86,13 @@ export async function waitForLog(dataDir, count) {
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   return errorLog(dataDir);
+}
+
+export function auditLog(dataDir) {
+  const db = new Database(path.join(dataDir, 'veterinaria.db'), { readonly: true });
+  try {
+    return db.prepare('SELECT action, username FROM audit_log ORDER BY id').all();
+  } finally {
+    db.close();
+  }
 }
