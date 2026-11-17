@@ -4,6 +4,7 @@ import { createSelect } from '../ui/select.js';
 import { createCategoryFilter } from '../ui/category-filter.js';
 import { formatQuantityWithUnit, todayLocal } from '../shared/format.js';
 import { can } from '../shared/permissions.js';
+import { listMemory } from '../shared/pagination.js';
 import { ITEM_SEARCH } from '../shared/items.js';
 import { alertFilterOptions, daysLeftText, EXPIRY_LABELS, LOW_LABEL, OUT_OF_STOCK_LABEL } from '../shared/inventory.js';
 
@@ -32,6 +33,13 @@ function alertChips(item) {
     : null;
   const stock = stockChip(item);
   return expiry || stock ? h('span', { class: 'chips' }, expiry, stock) : null;
+}
+
+// Abre Inventario con un filtro de alerta, desde Inicio: búsqueda, categoría y página vuelven a empezar; el tamaño de
+// página elegido se conserva.
+export function rememberAlertFilter(alert) {
+  const { pageSize } = listMemory.restore(LIST_KEY);
+  listMemory.save(LIST_KEY, { pageSize, filters: { status: 'active', categoryId: 'all', alert } });
 }
 
 export function renderInventory(main, { user }) {

@@ -163,7 +163,8 @@ export function listInventory(db, args = {}, { now = () => new Date() } = {}) {
   };
 }
 
-// Cuántos productos activos tienen cada alerta, para Inicio. Un producto vencido y por acabarse cuenta en los dos.
+// Cuántos productos activos tienen cada alerta, para Inicio. Un producto vencido y por acabarse cuenta en los dos;
+// attention cuenta cada producto con alguna alerta una sola vez, para el número del menú.
 export function inventoryAlertSummary(db, _args = {}, { now = () => new Date() } = {}) {
   const ctx = alertContext(db, now);
   const c = alertConditions(ctx);
@@ -174,10 +175,11 @@ export function inventoryAlertSummary(db, _args = {}, { now = () => new Date() }
          FROM items i LEFT JOIN item_stock s ON s.item_id = i.id WHERE i.kind = 'product' AND i.active = 1
        )
        SELECT coalesce(sum(${c.expired.sql}), 0) AS expired, coalesce(sum(${c.red.sql}), 0) AS red,
-         coalesce(sum(${c.yellow.sql}), 0) AS yellow, coalesce(sum(${c.low.sql}), 0) AS low
+         coalesce(sum(${c.yellow.sql}), 0) AS yellow, coalesce(sum(${c.low.sql}), 0) AS low,
+         coalesce(sum(${c.any.sql}), 0) AS attention
        FROM alerts`,
     )
-    .get(ctx.today, ...c.expired.params, ...c.red.params, ...c.yellow.params, ...c.low.params);
+    .get(ctx.today, ...c.expired.params, ...c.red.params, ...c.yellow.params, ...c.low.params, ...c.any.params);
   return { ...row, settings: { warningDays: ctx.warningDays, urgentDays: ctx.urgentDays, minQuantityMilli: ctx.minQuantityMilli } };
 }
 

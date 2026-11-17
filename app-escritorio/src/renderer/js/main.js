@@ -6,6 +6,7 @@ import { createMenu } from './ui/menu.js';
 import { closeOpenModal } from './ui/modal.js';
 import { openFormModal } from './ui/form.js';
 import { toast } from './ui/toast.js';
+import { onAttentionChanged } from './ui/attention.js';
 import { renderHome } from './views/home.js';
 import { renderHelpIndex, renderHelpPage } from './views/help.js';
 import { renderScreenError } from './views/screen-error.js';
@@ -19,7 +20,8 @@ import { renderProduct, renderProducts } from './views/products.js';
 import { renderServices } from './views/services.js';
 import { renderInventory } from './views/inventory.js';
 import { renderEntry } from './views/entry.js';
-import { call, handleSessionClosed } from './api.js';
+import { ApiError, call, handleSessionClosed } from './api.js';
+import { attentionLabel } from './shared/inventory.js';
 import { can } from './shared/permissions.js';
 import { listMemory } from './shared/pagination.js';
 import { groupNav } from './shared/nav.js';
@@ -37,6 +39,7 @@ const NAV = [
     icon: 'inventory',
     label: 'Inventario',
     permission: 'business.view',
+    badge: true,
   },
   {
     key: 'entrada',
@@ -240,7 +243,37 @@ for (const type of ['keydown', 'pointerdown', 'pointermove', 'wheel']) {
   document.addEventListener(type, () => idle.activity(), { capture: true, passive: true });
 }
 
-const navLink = (item) => h('a', { href: item.href, dataset: { nav: item.key } }, icon(item.icon), h('span', {}, item.label));
+const navLink = (item) =>
+  h(
+    'a',
+    { href: item.href, dataset: { nav: item.key } },
+    icon(item.icon),
+    h('span', {}, item.label),
+    item.badge ? h('span', { class: 'nav-badge' }) : null,
+  );
+
+// Productos con alguna alerta, junto a Inventario en el menú. Solo cuenta la respuesta del último pedido, y un fallo
+// deja el número anterior: no impide trabajar.
+let attentionRequest = 0;
+
+function showAttention(count) {
+  attentionRequest += 1;
+  const badge = app.querySelector('.nav-badge');
+  badge?.replaceChildren(...(count ? [String(count), h('span', { class: 'visually-hidden' }, ` ${attentionLabel(count)}`)] : []));
+}
+
+async function updateAttention() {
+  if (!app.querySelector('.nav-badge')) return;
+  const mine = (attentionRequest += 1);
+  try {
+    const { attention } = await call('inventory.summary', {});
+    if (mine === attentionRequest) showAttention(attention);
+  } catch (error) {
+    if (!(error instanceof ApiError)) reportError(error);
+  }
+}
+
+onAttentionChanged((count) => (count === null ? updateAttention() : showAttention(count)));
 
 function openChangePassword() {
   openFormModal({
@@ -389,6 +422,8 @@ function route({ focus = false } = {}) {
     renderScreenError(main, { retry: () => route({ focus: true }) });
   }
   window.scrollTo(0, 0);
+  // Inicio ya pide el resumen para su panel y le pasa el número al menú.
+  if (match.nav !== 'inicio') updateAttention();
   // Al cambiar de pantalla el foco pasa al contenido nuevo, para el teclado y el lector de pantalla.
   if (focus) main.focus({ preventScroll: true });
 }

@@ -87,9 +87,14 @@ export function daysLeftText(days) {
   return `Venció hace ${formatDays(-days)}`;
 }
 
+// Días de la alerta amarilla: "31 a 90 días", o "2 días" cuando es uno solo.
+function yellowRange({ urgentDays, warningDays }) {
+  const first = urgentDays + 1;
+  return first === warningDays ? formatDays(warningDays) : `${first} a ${formatDays(warningDays)}`;
+}
+
 // Opciones del filtro Alerta de la lista de inventario; los valores son los que acepta la capa de datos.
 export function alertFilterOptions({ warningDays, urgentDays, minQuantityMilli }) {
-  const firstYellow = urgentDays + 1;
   return [
     { value: 'all', label: 'Todas las existencias' },
     { value: 'any', label: 'Con alguna alerta' },
@@ -97,7 +102,7 @@ export function alertFilterOptions({ warningDays, urgentDays, minQuantityMilli }
     { value: 'red', label: `Vencen en ${formatDays(urgentDays)} o menos` },
     {
       value: 'yellow',
-      label: firstYellow === warningDays ? `Vencen en ${formatDays(warningDays)}` : `Vencen en ${firstYellow} a ${formatDays(warningDays)}`,
+      label: `Vencen en ${yellowRange({ urgentDays, warningDays })}`,
     },
     minQuantityMilli === null
       ? { value: 'low', label: 'Agotados (falta la cantidad mínima en Configuración)' }
@@ -106,3 +111,26 @@ export function alertFilterOptions({ warningDays, urgentDays, minQuantityMilli }
 }
 // Filtros de alerta de la lista de inventario.
 export const ALERT_FILTERS = ['all', 'any', 'expired', 'red', 'yellow', 'low'];
+
+// Alertas de Inicio, con lo que cuenta cada una y el filtro de Inventario que la muestra. El texto va en singular con 1:
+// "1 vence en 30 días o menos", "2 vencen en 30 días o menos".
+export function alertSummaryItems({ expired, red, yellow, low, settings }) {
+  const { urgentDays, warningDays, minQuantityMilli } = settings;
+  const verb = (n) => (n === 1 ? 'vence' : 'vencen');
+  const yellowDays = yellowRange({ urgentDays, warningDays });
+  const out = (n) => (n === 1 ? 'agotado' : 'agotados');
+  return [
+    { alert: 'expired', count: expired, label: 'con lotes vencidos', tone: 'danger' },
+    { alert: 'red', count: red, label: `${verb(red)} en ${formatDays(urgentDays)} o menos`, tone: 'danger' },
+    { alert: 'yellow', count: yellow, label: `${verb(yellow)} en ${yellowDays}`, tone: 'warning' },
+    {
+      alert: 'low',
+      count: low,
+      label: minQuantityMilli === null ? out(low) : `${out(low)} o con ${formatQuantity(minQuantityMilli)} o menos`,
+      tone: 'warning',
+    },
+  ];
+}
+
+// Lo que lee el lector de pantalla junto al número del menú: "3 productos requieren atención".
+export const attentionLabel = (n) => (n === 1 ? 'producto requiere atención' : 'productos requieren atención');

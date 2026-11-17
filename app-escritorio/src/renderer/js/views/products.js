@@ -9,6 +9,7 @@ import { keepRowFocus, restoreRowFocus, rowActions, rowButton, runRowAction } fr
 import { openFormModal } from '../ui/form.js';
 import { emptyState, errorState, loadingState } from '../ui/states.js';
 import { toast } from '../ui/toast.js';
+import { attentionChanged } from '../ui/attention.js';
 import { ApiError, call } from '../api.js';
 import { reportError, showError } from '../errors.js';
 import { formatMoney, formatQuantityWithUnit, pluralUnit, quantityToPlain } from '../shared/format.js';
@@ -376,6 +377,7 @@ export function renderProduct(main, { user, id, from = 'productos' }) {
 
   // Un ajuste o una anulación devuelven la existencia nueva; el historial se vuelve a pedir desde la primera página.
   function operationSaved(next, message) {
+    attentionChanged();
     stock = next;
     toast(message);
     draw();
@@ -390,6 +392,8 @@ export function renderProduct(main, { user, id, from = 'productos' }) {
   // La pantalla se dibuja de nuevo al guardar: focus dice qué botón recibe el foco, para no dejarlo en la página.
   async function saved(next, message, focus) {
     product = next;
+    // Desactivar o activar el producto cambia lo que cuenta el número del menú.
+    attentionChanged();
     toast(message);
     await refreshStock();
     draw();
