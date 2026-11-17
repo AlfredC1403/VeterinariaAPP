@@ -2,7 +2,6 @@
 // Dinero en centavos y cantidades en milésimas (RD-26). Las cuentas que multiplican van en BigInt.
 import { MAX_MONEY_CENTS } from './money.js';
 import { QUANTITY_SCALE } from './quantity.js';
-import { withoutThousands } from './number-text.js';
 import { cleanText } from './items.js';
 import { normalizeText } from './text.js';
 
@@ -21,27 +20,7 @@ export const VOID_WITH_RETURNS =
 export const ALREADY_VOIDED = 'Esta venta ya está anulada. Volver a abrirla para ver su estado.';
 export const NOTHING_TO_RETURN = 'De esta venta ya no queda nada por devolver.';
 export const SALE_TOO_LARGE = 'El total de la venta pasa de L 999,999,999,999.99. Revisar las cantidades y los precios.';
-
-const RATE_PATTERN = /^(\d*)(?:\.(\d*))?$/;
-
-// Porcentaje escrito ("12.5", "10 %") en centésimas de porcentaje, de más de 0 a 100.
-export function parseRate(input) {
-  const raw = String(input ?? '')
-    .trim()
-    .replace(/\s*%$/, '');
-  if (raw === '') return { ok: false, error: 'Ingresar el porcentaje del descuento.' };
-  const text = withoutThousands(raw);
-  const match = text === null ? null : RATE_PATTERN.exec(text);
-  if (!match || (match[1] === '' && !match[2]))
-    return { ok: false, error: 'El porcentaje tiene que ser un número, por ejemplo 10 o 12.5.' };
-  const [, whole, fraction = ''] = match;
-  if (fraction.length > 2) return { ok: false, error: 'El porcentaje lleva como máximo 2 decimales, por ejemplo 12.75.' };
-  if (whole.replace(/^0+/, '').length > 3) return { ok: false, error: 'El porcentaje tiene que ser 100 o menos.' };
-  const value = Number(whole || 0) * 100 + Number(fraction.padEnd(2, '0'));
-  if (value === 0) return { ok: false, error: 'El descuento tiene que ser mayor que 0.' };
-  if (value > FULL_RATE) return { ok: false, error: 'El porcentaje tiene que ser 100 o menos.' };
-  return { ok: true, value };
-}
+export const LINE_ROUNDS_TO_ZERO = 'La cantidad es tan pequeña que el importe queda en L 0.00. Escribir una cantidad mayor.';
 
 // "12.5 %", "10 %".
 export function formatRate(rate) {
@@ -95,22 +74,23 @@ export function discountShares(amounts, discount) {
 }
 
 // Cuentas de una venta. lines: [{ priceCents, qtyMilli, discount }]; totalDiscount: { kind, value } o null.
-// Devuelve el detalle de cada línea y los totales, o { problem, index } con el primer dato que no cuadra (index null es
-// el descuento al total).
+// Devuelve el detalle de cada línea y los totales, o { problem, index, field } con el primer dato que no cuadra (index
+// null es el descuento al total; field, el campo de la línea).
 export function computeSale(lines, totalDiscount) {
   const out = [];
   for (const [index, line] of lines.entries()) {
     const gross = lineGross(line.priceCents, line.qtyMilli);
-    if (gross === null) return { problem: SALE_TOO_LARGE, index };
+    if (gross === null) return { problem: SALE_TOO_LARGE, index, field: 'quantityMilli' };
+    if (gross === 0) return { problem: LINE_ROUNDS_TO_ZERO, index, field: 'quantityMilli' };
     const problem = discountProblem(gross, line.discount);
-    if (problem) return { problem, index };
+    if (problem) return { problem, index, field: 'discount' };
     out.push({ gross, discount: discountAmount(gross, line.discount) });
   }
   const afterLines = out.map((l) => l.gross - l.discount);
   const base = afterLines.reduce((a, b) => a + b, 0);
-  if (base > MAX_MONEY_CENTS) return { problem: SALE_TOO_LARGE, index: null };
+  if (base > MAX_MONEY_CENTS) return { problem: SALE_TOO_LARGE, index: null, field: null };
   const totalProblem = discountProblem(base, totalDiscount);
-  if (totalProblem) return { problem: totalProblem, index: null };
+  if (totalProblem) return { problem: totalProblem, index: null, field: null };
   const total = discountAmount(base, totalDiscount);
   const shares = discountShares(afterLines, total);
   return {
@@ -147,8 +127,7 @@ export const saleCode = (prefix, number) => `${prefix}-${String(number).padStart
 export function reasonProblem(value, what) {
   const text = cleanText(value);
   if (!text) return `Escribir el motivo de la ${what}.`;
-  if (text.length > REASON_MAX) return `El motivo admite hasta ${REASON_MAX} caracteres.`;
+  // Por caracteres, como length() de SQLite: un emoji cuenta uno.
+  if ([...text].length > REASON_MAX) return `El motivo admite hasta ${REASON_MAX} caracteres.`;
   return '';
 }
-
-export const SALE_STATUS_LABELS = { active: 'Activa', returned: 'Con devolución', voided: 'Anulada' };

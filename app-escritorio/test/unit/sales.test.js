@@ -8,26 +8,15 @@ import {
   discountShares,
   formatRate,
   lineGross,
-  parseRate,
   reasonProblem,
   refundFor,
+  LINE_ROUNDS_TO_ZERO,
   SALE_TOO_LARGE,
   saleCode,
 } from '../../src/renderer/js/shared/sales.js';
 import { MAX_MONEY_CENTS } from '../../src/renderer/js/shared/money.js';
 
-test('el porcentaje se escribe con hasta 2 decimales, de más de 0 a 100', () => {
-  assert.deepEqual(parseRate('10'), { ok: true, value: 1000 });
-  assert.deepEqual(parseRate(' 12.5 % '), { ok: true, value: 1250 });
-  assert.deepEqual(parseRate('.75'), { ok: true, value: 75 });
-  assert.deepEqual(parseRate('100'), { ok: true, value: 10000 });
-  assert.equal(parseRate('').error, 'Ingresar el porcentaje del descuento.');
-  assert.equal(parseRate('0').error, 'El descuento tiene que ser mayor que 0.');
-  assert.equal(parseRate('100.01').error, 'El porcentaje tiene que ser 100 o menos.');
-  assert.equal(parseRate('1000').error, 'El porcentaje tiene que ser 100 o menos.');
-  assert.equal(parseRate('12.345').error, 'El porcentaje lleva como máximo 2 decimales, por ejemplo 12.75.');
-  assert.equal(parseRate('-5').error, 'El porcentaje tiene que ser un número, por ejemplo 10 o 12.5.');
-  assert.equal(parseRate('1,5').error, 'El porcentaje tiene que ser un número, por ejemplo 10 o 12.5.');
+test('el porcentaje se muestra sin ceros de más', () => {
   assert.equal(formatRate(1250), '12.5 %');
   assert.equal(formatRate(1000), '10 %');
   assert.equal(formatRate(75), '0.75 %');
@@ -87,12 +76,21 @@ test('computeSale junta líneas, descuentos y total, y dice qué línea no cuadr
   assert.deepEqual(computeSale([{ priceCents: 100, qtyMilli: 1000, discount: { kind: 'amount', value: 101 } }], null), {
     problem: 'El descuento no puede pasar del importe. Escribir un monto menor.',
     index: 0,
+    field: 'discount',
   });
   assert.deepEqual(computeSale([{ priceCents: 100, qtyMilli: 1000, discount: null }], { kind: 'amount', value: 101 }).index, null);
   assert.deepEqual(computeSale([{ priceCents: MAX_MONEY_CENTS, qtyMilli: 2000, discount: null }], null), {
     problem: SALE_TOO_LARGE,
     index: 0,
+    field: 'quantityMilli',
   });
+  // Una milésima a L 2.50 da 0.25 centavos: redondea a L 0.00.
+  assert.deepEqual(computeSale([{ priceCents: 250, qtyMilli: 1, discount: null }], null), {
+    problem: LINE_ROUNDS_TO_ZERO,
+    index: 0,
+    field: 'quantityMilli',
+  });
+  assert.equal(computeSale([{ priceCents: 250, qtyMilli: 2, discount: null }], null).total, 1);
   assert.deepEqual(
     computeSale(
       [
@@ -101,7 +99,7 @@ test('computeSale junta líneas, descuentos y total, y dice qué línea no cuadr
       ],
       null,
     ),
-    { problem: SALE_TOO_LARGE, index: null },
+    { problem: SALE_TOO_LARGE, index: null, field: null },
   );
 });
 
@@ -126,4 +124,7 @@ test('cantidad en la unidad del producto, letra de la sucursal y motivo', () => 
   assert.equal(reasonProblem('  ', 'anulación'), 'Escribir el motivo de la anulación.');
   assert.equal(reasonProblem('x'.repeat(301), 'anulación'), 'El motivo admite hasta 300 caracteres.');
   assert.equal(reasonProblem('Error de cobro', 'devolución'), '');
+  // Un emoji ocupa dos unidades de UTF-16 pero cuenta como un carácter.
+  assert.equal(reasonProblem('🐶'.repeat(300), 'devolución'), '');
+  assert.equal(reasonProblem('🐶'.repeat(301), 'devolución'), 'El motivo admite hasta 300 caracteres.');
 });

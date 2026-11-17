@@ -4,7 +4,16 @@ import crypto from 'node:crypto';
 import { loginReady, PASSWORDS, preparedDb } from './helpers.js';
 import { FORBIDDEN } from '../../src/main/auth/sessions.js';
 import { auditDetail } from '../../src/renderer/js/shared/audit-detail.js';
-import { ALREADY_VOIDED, NOTHING_TO_RETURN, SALE_REPEATED, VOID_WITH_RETURNS } from '../../src/renderer/js/shared/sales.js';
+import {
+  ALREADY_VOIDED,
+  LINE_ROUNDS_TO_ZERO,
+  NOTHING_TO_RETURN,
+  SALE_LINES_MAX,
+  SALE_REPEATED,
+  SALE_TOO_LARGE,
+  VOID_WITH_RETURNS,
+} from '../../src/renderer/js/shared/sales.js';
+import { MAX_QUANTITY_MILLI, QUANTITY_TOO_LARGE } from '../../src/renderer/js/shared/quantity.js';
 
 const ok = (response) => {
   assert.equal(response.ok, true, response.message);
@@ -251,6 +260,9 @@ test('doble Enter en cobrar: el mismo id crea una sola venta, y con otros datos 
   assert.equal(again.sale.code, first.sale.code);
   assert.equal(c.db.prepare('SELECT count(*) FROM sales').pluck().get(), 1);
   fails(c.call('sales.create', { ...args, lines: [line(c.consulta, 1000), line(c.consulta, 1000)] }), null, SALE_REPEATED);
+  // Las mismas líneas en número pero con otro producto u otra cantidad tampoco son un reintento.
+  fails(c.call('sales.create', { ...args, lines: [line(c.consulta, 2000)] }), null, SALE_REPEATED);
+  fails(c.call('sales.create', { ...args, lines: [line(c.meloxicam, 1000)] }), null, SALE_REPEATED);
   // La siguiente venta toma el número siguiente.
   assert.equal(ok(sell(c, [line(c.consulta, 1000)], { expectedTotal: 30000 })).sale.code, 'P-000002');
 });
@@ -388,7 +400,7 @@ test('devoluciones parciales: vuelven a los lotes de origen y devuelven lo cobra
   fails(
     c.call('sales.return', { id: uuid(), saleId: sale.id, reason: 'x', lines: [{ saleLineId: sale.lines[1].id, quantityMilli: 1000 }] }),
     'lines.0.quantityMilli',
-    'Un servicio no se devuelve.',
+    'Un servicio no se devuelve. Quitar la línea de la devolución.',
   );
   fails(
     c.call('sales.return', { id: uuid(), saleId: sale.id, reason: 'x', lines: [] }),
@@ -514,4 +526,158 @@ test('las ventas, sus líneas, pagos, anulaciones y devoluciones no se cambian n
     assert.throws(() => c.db.prepare(`DELETE FROM ${table}`).run(), /no se pueden borrar/, table);
     assert.throws(() => c.db.prepare(`UPDATE ${table} SET rowid = rowid`).run(), /no se pueden cambiar/, table);
   }
+});
+
+const WHOLE_ONLY = 'Este producto se maneja por unidad: la cantidad tiene que ser entera.';
+
+test('la devolución respeta si el producto admite fracción, en la unidad vendida como en la venta', async (t) => {
+  const c = await shop(t);
+  const caja = ok(c.call('saleUnits.create', { itemId: c.meloxicam.id, name: 'Caja de 10', factorMilli: 10000, priceCents: 2000 }))
+    .saleUnits[0];
+  c.entry(c.meloxicam.id, 20000, '2027-05-01');
+  const sale = ok(
+    sell(c, [line(c.meloxicam, 2000), line(c.meloxicam, 1000, { saleUnitId: caja.id, priceCents: 2000 })], { expectedTotal: 2500 }),
+  ).sale;
+  const giveBack = (saleLineId, quantityMilli) =>
+    c.call('sales.return', { id: uuid(), saleId: sale.id, reason: 'Venía dañado', lines: [{ saleLineId, quantityMilli }] });
+  // Media pastilla y media caja (5 pastillas) se rechazan: el producto se vende por unidad.
+  fails(giveBack(sale.lines[0].id, 500), 'lines.0.quantityMilli', WHOLE_ONLY);
+  fails(giveBack(sale.lines[1].id, 500), 'lines.0.quantityMilli', WHOLE_ONLY);
+  assert.equal(c.db.prepare('SELECT count(*) FROM sale_returns').pluck().get(), 0);
+  assert.equal(stockOf(c, c.meloxicam.id).stockMilli, 8000);
+  ok(giveBack(sale.lines[1].id, 1000));
+  assert.equal(stockOf(c, c.meloxicam.id).stockMilli, 18000);
+});
+
+test('anular una venta sin existencia deja el inventario como antes de la venta', async (t) => {
+  const c = await shop(t);
+  c.entry(c.concentrado.id, 500, null, 800);
+  // Con media libra en existencia se venden 5: entran 4.5 como venta sin existencia.
+  const sale = ok(sell(c, [line(c.concentrado, 5000), line(c.meloxicam, 3000)], { expectedTotal: 5250 + 750 })).sale;
+  assert.equal(stockOf(c, c.concentrado.id).stockMilli, 0);
+  // La venta sin existencia no se anula desde Inventario, ni antes ni después de anular la venta.
+  const unregistered = () =>
+    c.db.prepare("SELECT id FROM inventory_operations WHERE kind = 'unregistered_stock' AND item_id = ?").pluck().get(c.concentrado.id);
+  const voidFromInventory = () => c.call('inventory.void', { id: uuid(), operationId: unregistered(), reason: 'Error' });
+  fails(voidFromInventory(), null, 'Esta operación no se anula desde el inventario.');
+  ok(c.call('sales.void', { id: uuid(), saleId: sale.id, reason: 'Se cobró dos veces' }));
+  assert.deepEqual(lotStocks(stockOf(c, c.concentrado.id)), [[null, 500]]);
+  // El meloxicam no tenía existencia: el lote sin fecha que creó la venta queda en 0 y no se muestra.
+  const meloxicam = stockOf(c, c.meloxicam.id);
+  assert.equal(meloxicam.stockMilli, 0);
+  assert.deepEqual(meloxicam.lots, []);
+  fails(voidFromInventory(), null, 'Esta operación no se anula desde el inventario.');
+  const kardex = ok(c.call('inventory.kardex', { itemId: c.concentrado.id }));
+  assert.deepEqual(
+    kardex.rows.map((r) => [r.kind, r.qtyMilli]),
+    [
+      ['void', -4500],
+      ['void', 5000],
+      ['sale', -5000],
+      ['unregistered_stock', 4500],
+      ['entry', 500],
+    ],
+  );
+});
+
+test('doble Enter en devolver: el mismo id devuelve una sola vez, y con otros datos o en otra venta se rechaza', async (t) => {
+  const c = await shop(t);
+  c.entry(c.meloxicam.id, 10000, '2027-05-01');
+  const sale = ok(sell(c, [line(c.meloxicam, 3000)], { expectedTotal: 750 })).sale;
+  const other = ok(sell(c, [line(c.meloxicam, 3000)], { expectedTotal: 750 })).sale;
+  const args = { id: uuid(), saleId: sale.id, reason: 'Venía dañado', lines: [{ saleLineId: sale.lines[0].id, quantityMilli: 1000 }] };
+  assert.equal(ok(c.call('sales.return', args)).duplicate, false);
+  const again = ok(c.call('sales.return', args));
+  assert.equal(again.duplicate, true);
+  assert.equal(again.sale.refundedCents, 250);
+  assert.equal(again.sale.returns.length, 1);
+  assert.equal(stockOf(c, c.meloxicam.id).stockMilli, 5000);
+  const RETURN_REPEATED = 'Esta devolución ya se registró con otros datos. Volver a abrir la venta para ver su estado.';
+  fails(c.call('sales.return', { ...args, lines: [{ saleLineId: sale.lines[0].id, quantityMilli: 2000 }] }), null, RETURN_REPEATED);
+  fails(
+    c.call('sales.return', { ...args, saleId: other.id, lines: [{ saleLineId: other.lines[0].id, quantityMilli: 1000 }] }),
+    null,
+    RETURN_REPEATED,
+  );
+  assert.equal(c.db.prepare('SELECT count(*) FROM sale_returns').pluck().get(), 1);
+});
+
+test('lo devuelto resta el día en que se devolvió, en Ventas registradas y en Inicio', async (t) => {
+  const c = await shop(t);
+  const sale = ok(sell(c, [line(c.consulta, 1000), line(c.meloxicam, 2000)], { expectedTotal: 30500 })).sale;
+  c.clock.advance(60 * 24); // 09:00 del 16.
+  await c.relogin();
+  ok(sell(c, [line(c.consulta, 1000)], { expectedTotal: 30000 }));
+  ok(c.call('sales.return', { id: uuid(), saleId: sale.id, reason: 'x', lines: [{ saleLineId: sale.lines[1].id, quantityMilli: 1000 }] }));
+  assert.deepEqual(ok(c.call('sales.list', { date: '2026-11-15' })).totals, { activeCount: 1, soldCents: 30500 });
+  assert.deepEqual(ok(c.call('sales.list', { date: '2026-11-16' })).totals, { activeCount: 1, soldCents: 30000 - 250 });
+  assert.deepEqual(ok(c.call('sales.list', {})).totals, { activeCount: 2, soldCents: 60500 - 250 });
+  // Con la búsqueda, solo cuentan las devoluciones de las ventas que encuentra.
+  assert.deepEqual(ok(c.call('sales.list', { date: '2026-11-16', search: 'P-000002' })).totals, { activeCount: 1, soldCents: 30000 });
+  assert.deepEqual(ok(c.call('sales.summary')), { date: '2026-11-16', count: 1, soldCents: 30000 - 250, refundedCents: 250 });
+});
+
+test('cantidades e importes en el límite: L 0.00, demasiado grandes y con más de 3 decimales', async (t) => {
+  const c = await shop(t);
+  const sal = c.product({
+    code: 'ALI-002',
+    name: 'Sal mineral',
+    unitId: c.concentrado.unitId,
+    allowsFraction: true,
+    tracksExpiry: false,
+    priceCents: 400,
+  });
+  const bolsa = ok(c.call('saleUnits.create', { itemId: sal.id, name: 'Bolsa de 1.5', factorMilli: 1500, priceCents: 600 })).saleUnits[0];
+  // Una milésima a L 4.00 da L 0.004: redondea a L 0.00.
+  fails(sell(c, [line(sal, 1)]), 'lines.0.quantityMilli', LINE_ROUNDS_TO_ZERO);
+  fails(
+    sell(c, [line(c.consulta, 1000), line(c.consulta, MAX_QUANTITY_MILLI - (MAX_QUANTITY_MILLI % 1000))]),
+    'lines.1.quantityMilli',
+    SALE_TOO_LARGE,
+  );
+  fails(sell(c, [line(c.consulta, 1500)]), 'lines.0.quantityMilli', 'La cantidad de un servicio tiene que ser entera.');
+  fails(
+    sell(c, [line(c.consulta, 1000)], { totalDiscount: { kind: 'amount', value: 10 ** 14 } }),
+    'totalDiscount',
+    'El descuento pasa de L 999,999,999,999.99. Escribir un monto menor.',
+  );
+  // 0.001 bolsa de 1.5 libras son 0.0015 libras.
+  fails(
+    sell(c, [line(sal, 1, { saleUnitId: bolsa.id, priceCents: 600 })]),
+    'lines.0.quantityMilli',
+    'La cantidad en libras quedaría con más de 3 decimales. Escribir otra cantidad.',
+  );
+  // En sacos de 100 libras la cantidad cabe, pero en libras pasa del máximo.
+  fails(
+    sell(c, [line(c.concentrado, MAX_QUANTITY_MILLI, { saleUnitId: c.saco.id, priceCents: 95000 })]),
+    'lines.0.quantityMilli',
+    QUANTITY_TOO_LARGE,
+  );
+  fails(
+    sell(
+      c,
+      Array.from({ length: SALE_LINES_MAX + 1 }, () => line(c.consulta, 1000)),
+    ),
+    null,
+    `Una venta admite hasta ${SALE_LINES_MAX} líneas. Cobrar estas y registrar el resto en otra venta.`,
+  );
+  // En la devolución, la misma regla de los 3 decimales.
+  c.entry(sal.id, 3000, null);
+  const sale = ok(sell(c, [line(sal, 2000, { saleUnitId: bolsa.id, priceCents: 600 })], { expectedTotal: 1200 })).sale;
+  fails(
+    c.call('sales.return', { id: uuid(), saleId: sale.id, reason: 'x', lines: [{ saleLineId: sale.lines[0].id, quantityMilli: 1 }] }),
+    'lines.0.quantityMilli',
+    'La cantidad quedaría con más de 3 decimales en la unidad del producto. Escribir otra.',
+  );
+  assert.equal(c.db.prepare('SELECT count(*) FROM sales').pluck().get(), 1);
+});
+
+test('una venta solo de servicios no tiene nada que devolver', async (t) => {
+  const c = await shop(t);
+  const sale = ok(sell(c, [line(c.consulta, 1000)], { expectedTotal: 30000 })).sale;
+  fails(
+    c.call('sales.return', { id: uuid(), saleId: sale.id, reason: 'x', lines: [{ saleLineId: sale.lines[0].id, quantityMilli: 1000 }] }),
+    null,
+    'Esta venta solo tiene servicios: no hay productos para devolver.',
+  );
 });

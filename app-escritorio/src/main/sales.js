@@ -34,6 +34,8 @@ const SEARCH_MAX = 80;
 const LIKE_ESCAPE = /[\\%_]/g;
 const RETURN_REPEATED = 'Esta devolución ya se registró con otros datos. Volver a abrir la venta para ver su estado.';
 const VOID_REPEATED = 'Esta anulación ya se registró para otra venta. Volver a abrir la venta para ver su estado.';
+const SERVICE_WHOLE = 'La cantidad de un servicio tiene que ser entera.';
+const ONLY_SERVICES = 'Esta venta solo tiene servicios: no hay productos para devolver.';
 
 // El aviso de una línea lleva su número en field, "lines.1.quantityMilli", para mostrarlo junto a su campo.
 function lineError(index, error) {
@@ -96,7 +98,9 @@ function checkDiscount(value, field) {
   if (typeof value !== 'object' || !Object.hasOwn(DISCOUNT_KINDS, value.kind)) throw new TypeError(`${field} no es un descuento`);
   if (!Number.isSafeInteger(value.value) || value.value < 1) throw new UserError('El descuento tiene que ser mayor que 0.', { field });
   if (value.kind === 'percent' && value.value > FULL_RATE) throw new UserError('El porcentaje tiene que ser 100 o menos.', { field });
-  if (value.kind === 'amount' && value.value > MAX_MONEY_CENTS) throw new UserError('El monto es demasiado grande.', { field });
+  if (value.kind === 'amount' && value.value > MAX_MONEY_CENTS) {
+    throw new UserError(`El descuento pasa de ${formatMoney(MAX_MONEY_CENTS)}. Escribir un monto menor.`, { field });
+  }
   return { kind: value.kind, value: value.value };
 }
 
@@ -107,7 +111,8 @@ function checkLine(db, line) {
     throw new UserError(`${row.name} está desactivado y ya no se vende. Quitar la línea.`, { field: 'itemId' });
   }
   if (row.kind === 'service') {
-    const qty = quantity(line.quantityMilli, 'quantityMilli', { allowsFraction: false });
+    const qty = quantity(line.quantityMilli, 'quantityMilli', { allowsFraction: true });
+    if (qty % QUANTITY_SCALE !== 0) throw new UserError(SERVICE_WHOLE, { field: 'quantityMilli' });
     const price = money(line.priceCents, 'priceCents', { empty: 'Ingresar el precio.', zero: ZERO_PRICE });
     return {
       item: row,
@@ -212,7 +217,6 @@ function takeStock(db, actor, { line, lineId, sale, at }) {
   const shortfall = line.baseQtyMilli - available;
   if (shortfall > 0) {
     const stockBefore = stockOf(db, line.item.id);
-    if (stockBefore + shortfall > MAX_QUANTITY_MILLI) throw new UserError(QUANTITY_TOO_LARGE, { field: 'quantityMilli' });
     const lotId = insertLot(db, {
       itemId: line.item.id,
       expiresOn: null,
@@ -253,8 +257,13 @@ export function registerSale(db, actor, args = {}, { now = () => new Date() } = 
   return db.transaction(() => {
     const previous = db.prepare('SELECT user_id FROM sales WHERE id = ?').get(id);
     if (previous) {
-      const count = db.prepare('SELECT count(*) FROM sale_lines WHERE sale_id = ?').pluck().get(id);
-      if (previous.user_id !== actor.id || count !== args.lines?.length) throw new UserError(SALE_REPEATED);
+      const saved = db.prepare('SELECT item_id, qty_milli FROM sale_lines WHERE sale_id = ? ORDER BY position').all(id);
+      const same =
+        previous.user_id === actor.id &&
+        Array.isArray(args.lines) &&
+        saved.length === args.lines.length &&
+        saved.every((l, i) => l.item_id === args.lines[i]?.itemId && l.qty_milli === args.lines[i]?.quantityMilli);
+      if (!same) throw new UserError(SALE_REPEATED);
       return { duplicate: true, sale: getSale(db, { id }) };
     }
     if (!Array.isArray(args.lines) || args.lines.length === 0) throw new UserError('Agregar al menos un producto o servicio a la venta.');
@@ -274,7 +283,7 @@ export function registerSale(db, actor, args = {}, { now = () => new Date() } = 
       totalDiscount,
     );
     if (sums.problem) {
-      throw new UserError(sums.problem, { field: sums.index === null ? 'totalDiscount' : `lines.${sums.index}.discount` });
+      throw new UserError(sums.problem, { field: sums.index === null ? 'totalDiscount' : `lines.${sums.index}.${sums.field}` });
     }
     const payments = checkPayments(args.payments, args.cashReceivedCents, sums.total);
     const number = db.prepare('SELECT coalesce(max(number), 0) + 1 FROM sales').pluck().get();
@@ -307,14 +316,7 @@ export function registerSale(db, actor, args = {}, { now = () => new Date() } = 
     );
     for (const [position, line] of lines.entries()) {
       const lineId = crypto.randomUUID();
-      let cost = null;
-      if (line.item.kind === 'product') {
-        try {
-          cost = takeStock(db, actor, { line, lineId, sale, at });
-        } catch (error) {
-          throw lineError(position, error);
-        }
-      }
+      const cost = line.item.kind === 'product' ? takeStock(db, actor, { line, lineId, sale, at }) : null;
       const s = sums.lines[position];
       insertLine.run({
         id: lineId,
@@ -491,10 +493,6 @@ export function listSales(db, args = {}) {
   const where = ['1'];
   const params = [];
   const range = dayRange(args.date, 'date');
-  if (range) {
-    where.push('s.created_at >= ? AND s.created_at < ?');
-    params.push(range.from, range.to);
-  }
   const text = typeof args.search === 'string' ? args.search.trim().slice(0, 20) : '';
   if (text) {
     const digits = text.replace(/\D/g, '').replace(/^0+/, '');
@@ -502,13 +500,27 @@ export function listSales(db, args = {}) {
     params.push(`%${text.toLowerCase().replace(LIKE_ESCAPE, (c) => `\\${c}`)}%`);
     if (digits) params.push(Number(digits.slice(0, 15)));
   }
+  // Las devoluciones restan el día en que se hicieron, como en Inicio, no el día de la venta.
+  const searchWhere = where.join(' AND ');
+  const searchParams = [...params];
+  const refunded = db
+    .prepare(
+      `SELECT coalesce(sum(r.refund_cents), 0) FROM sale_returns r JOIN sales s ON s.id = r.sale_id
+       WHERE ${searchWhere}${range ? ' AND r.created_at >= ? AND r.created_at < ?' : ''}`,
+    )
+    .pluck()
+    .get(...searchParams, ...(range ? [range.from, range.to] : []));
+  if (range) {
+    where.push('s.created_at >= ? AND s.created_at < ?');
+    params.push(range.from, range.to);
+  }
   const from = `FROM sales s JOIN users u ON u.id = s.user_id LEFT JOIN sale_voids v ON v.sale_id = s.id
     LEFT JOIN (SELECT sale_id, sum(refund_cents) AS refund, count(*) AS n FROM sale_returns GROUP BY sale_id) r ON r.sale_id = s.id
     WHERE ${where.join(' AND ')}`;
   const totals = db
     .prepare(
       `SELECT count(*) AS count, coalesce(sum(CASE WHEN v.id IS NULL THEN 1 END), 0) AS active,
-         coalesce(sum(CASE WHEN v.id IS NULL THEN s.total_cents - coalesce(r.refund, 0) END), 0) AS sold ${from}`,
+         coalesce(sum(CASE WHEN v.id IS NULL THEN s.total_cents END), 0) AS sold ${from}`,
     )
     .get(...params);
   const info = pageInfo({ total: totals.count, page: args.page, pageSize: args.pageSize });
@@ -532,11 +544,11 @@ export function listSales(db, args = {}) {
     total: info.total,
     page: info.page,
     pageSize: info.pageSize,
-    totals: { activeCount: totals.active, soldCents: totals.sold },
+    totals: { activeCount: totals.active, soldCents: totals.sold - refunded },
   };
 }
 
-// Lo vendido hoy para Inicio: ventas no anuladas de hoy menos lo devuelto hoy, de cualquier venta.
+// Lo vendido hoy para Inicio: ventas no anuladas de hoy menos lo devuelto hoy, de cualquier venta (el día de la devolución).
 export function salesSummary(db, _args = {}, { now = () => new Date() } = {}) {
   const today = todayLocal(DEFAULT_TIME_ZONE, now());
   const range = dayRange(today, 'date');
@@ -553,12 +565,24 @@ export function salesSummary(db, _args = {}, { now = () => new Date() } = {}) {
   return { date: today, count: sales.count, soldCents: sales.total - refunded, refundedCents: refunded };
 }
 
-function saleOperations(db, lineId) {
-  return db.prepare("SELECT id FROM inventory_operations WHERE kind = 'sale' AND reference_id = ?").pluck().get(lineId);
+function lineOperation(db, lineId, kind = 'sale') {
+  return db.prepare('SELECT id FROM inventory_operations WHERE kind = ? AND reference_id = ?').pluck().get(kind, lineId);
 }
 
-// Anula una venta con su motivo (RD-27): lo vendido vuelve a los lotes de los que salió. La venta queda, marcada como
-// anulada. Una venta con devolución ya no se anula.
+// Agrega los movimientos contrarios de una operación, en los mismos lotes.
+function reverseOperation(db, actor, { target, itemId, reason, createdAt }) {
+  const moves = db
+    .prepare('SELECT lot_id, qty_milli FROM inventory_movements WHERE operation_id = ? ORDER BY id')
+    .all(target)
+    .map((m) => ({ lotId: m.lot_id, qtyMilli: -m.qty_milli }));
+  const id = crypto.randomUUID();
+  insertOperation(db, { id, itemId, kind: 'void', note: reason, voidsOperationId: target, userId: actor.id, createdAt });
+  insertMovements(db, { operationId: id, itemId, moves, at: createdAt });
+}
+
+// Anula una venta con su motivo (RD-27): lo vendido vuelve a los lotes de los que salió y lo que entró como venta sin
+// existencia se quita, para que el inventario quede como antes. La venta queda, marcada como anulada. Una venta con
+// devolución ya no se anula.
 export function voidSale(db, actor, args = {}, { now = () => new Date() } = {}) {
   const id = operationId(args.id);
   const at = now();
@@ -579,22 +603,11 @@ export function voidSale(db, actor, args = {}, { now = () => new Date() } = {}) 
       .prepare("SELECT id, item_id FROM sale_lines WHERE sale_id = ? AND item_kind = 'product' ORDER BY position")
       .all(sale.id);
     for (const line of lines) {
-      const target = saleOperations(db, line.id);
-      const moves = db
-        .prepare('SELECT lot_id, qty_milli FROM inventory_movements WHERE operation_id = ? ORDER BY id')
-        .all(target)
-        .map((m) => ({ lotId: m.lot_id, qtyMilli: -m.qty_milli }));
-      const voidId = crypto.randomUUID();
-      insertOperation(db, {
-        id: voidId,
-        itemId: line.item_id,
-        kind: 'void',
-        note: reason,
-        voidsOperationId: target,
-        userId: actor.id,
-        createdAt,
-      });
-      insertMovements(db, { operationId: voidId, itemId: line.item_id, moves, at: createdAt });
+      const values = { itemId: line.item_id, reason, createdAt };
+      reverseOperation(db, actor, { target: lineOperation(db, line.id), ...values });
+      // Lo vendido ya volvió a su lote, así que quitar lo que entró sin existencia no deja nada en negativo.
+      const unregistered = lineOperation(db, line.id, 'unregistered_stock');
+      if (unregistered) reverseOperation(db, actor, { target: unregistered, ...values });
     }
     db.prepare('INSERT INTO sale_voids (id, sale_id, reason, user_id, created_at) VALUES (?, ?, ?, ?, ?)').run(
       id,
@@ -618,7 +631,7 @@ export function voidSale(db, actor, args = {}, { now = () => new Date() } = {}) 
 // Lotes a los que vuelve lo devuelto de una línea: los mismos de los que salió, empezando por el último que tocó, sin
 // pasar de lo que salió de cada uno menos lo que ya volvió.
 function returnMoves(db, lineId, baseQty) {
-  const target = saleOperations(db, lineId);
+  const target = lineOperation(db, lineId);
   const taken = db.prepare('SELECT lot_id, -qty_milli AS qty FROM inventory_movements WHERE operation_id = ? ORDER BY id DESC').all(target);
   const back = new Map(
     db
@@ -654,30 +667,37 @@ export function registerReturn(db, actor, args = {}, { now = () => new Date() } 
     const sale = findSale(db, args.saleId);
     const previous = db.prepare('SELECT sale_id, user_id FROM sale_returns WHERE id = ?').get(id);
     if (previous) {
-      if (previous.sale_id !== sale.id || previous.user_id !== actor.id) throw new UserError(RETURN_REPEATED);
+      const saved = db.prepare('SELECT sale_line_id, qty_milli FROM sale_return_lines WHERE return_id = ?').all(id);
+      const asked = Array.isArray(args.lines) ? args.lines : [];
+      const same =
+        previous.sale_id === sale.id &&
+        previous.user_id === actor.id &&
+        saved.length === asked.length &&
+        saved.every((l) => asked.some((a) => a?.saleLineId === l.sale_line_id && a?.quantityMilli === l.qty_milli));
+      if (!same) throw new UserError(RETURN_REPEATED);
       return { duplicate: true, sale: getSale(db, { id: sale.id }) };
     }
     if (sale.void_reason !== null) throw new UserError('Esta venta está anulada: ya no tiene nada que devolver.');
     const returned = returnedByLine(db, sale.id);
-    const anyLeft = db
-      .prepare("SELECT id, qty_milli FROM sale_lines WHERE sale_id = ? AND item_kind = 'product'")
-      .all(sale.id)
-      .some((l) => l.qty_milli > (returned.get(l.id)?.qty ?? 0));
-    if (!anyLeft) throw new UserError(NOTHING_TO_RETURN);
+    const products = db.prepare("SELECT id, qty_milli FROM sale_lines WHERE sale_id = ? AND item_kind = 'product'").all(sale.id);
+    if (products.length === 0) throw new UserError(ONLY_SERVICES);
+    if (!products.some((l) => l.qty_milli > (returned.get(l.id)?.qty ?? 0))) throw new UserError(NOTHING_TO_RETURN);
     if (!Array.isArray(args.lines) || args.lines.length === 0)
       throw new UserError('Marcar al menos un producto para devolver.', { field: 'lines' });
     const seen = new Set();
     const lines = args.lines.map((item, index) => {
       const field = `lines.${index}.quantityMilli`;
-      const line = db.prepare('SELECT * FROM sale_lines WHERE id = ? AND sale_id = ?').get(item?.saleLineId ?? '', sale.id);
+      const line = db
+        .prepare('SELECT l.*, i.allows_fraction FROM sale_lines l JOIN items i ON i.id = l.item_id WHERE l.id = ? AND l.sale_id = ?')
+        .get(item?.saleLineId ?? '', sale.id);
       if (!line || seen.has(line.id)) throw new TypeError('Línea de devolución no válida');
       seen.add(line.id);
-      if (line.item_kind !== 'product') throw new UserError('Un servicio no se devuelve.', { field });
+      if (line.item_kind !== 'product') throw new UserError('Un servicio no se devuelve. Quitar la línea de la devolución.', { field });
       const done = returned.get(line.id)?.qty ?? 0;
       const left = line.qty_milli - done;
       if (left <= 0) throw new UserError(`De ${line.item_name} ya se devolvió todo lo vendido.`, { field });
-      if (!Number.isSafeInteger(item.quantityMilli)) throw new TypeError(`${field} tiene que ser un entero de milésimas`);
-      if (item.quantityMilli < 1) throw new UserError('La cantidad tiene que ser mayor que 0.', { field });
+      // Como en la venta: la cantidad va en la unidad vendida y respeta si el producto admite fracción.
+      quantity(item.quantityMilli, field, { allowsFraction: line.allows_fraction === 1 });
       if (item.quantityMilli > left)
         throw new UserError(`De ${line.item_name} se pueden devolver hasta ${formatQuantityWithUnit(left, line.unit_name)}.`, { field });
       const base = baseQuantity(item.quantityMilli, line.factor_milli);
