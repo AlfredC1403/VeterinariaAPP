@@ -1,8 +1,9 @@
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { normalizeText } from '../../src/renderer/js/shared/text.js';
 import { searchHelp } from '../../src/renderer/js/shared/help-search.js';
-import { HELP_PAGES, helpPage } from '../../src/renderer/js/help/pages.js';
+import { HELP_GUIDES, HELP_PAGES, helpPage, isGuide } from '../../src/renderer/js/help/pages.js';
 
 test('compara textos sin mayúsculas ni tildes', () => {
   assert.equal(normalizeText('VACÚNA Ñandú'), 'vacuna nandu');
@@ -48,7 +49,7 @@ test('la búsqueda pide todas las palabras, ignora tildes y pone primero las del
 
 test('cada página del manual tiene el formato de docs/08_estructura_manual.md y no menciona lo oculto', () => {
   const keys = new Set();
-  for (const page of HELP_PAGES) {
+  for (const page of [...HELP_PAGES, ...HELP_GUIDES]) {
     assert.match(page.key, /^[a-z-]+$/);
     assert.ok(!keys.has(page.key), `clave repetida: ${page.key}`);
     keys.add(page.key);
@@ -76,4 +77,41 @@ test('la Fase 2 tiene sus cuatro páginas de ayuda, con mensajes', () => {
     assert.ok(page, title);
     assert.ok(page.messages.length > 0, title);
   }
+});
+
+test('cada guía enlaza páginas que existen y la Fase 4 tiene sus páginas y sus dos guías', () => {
+  for (const guide of HELP_GUIDES) {
+    assert.ok(guide.screens.length > 0 && guide.steps.length > 0, guide.key);
+    for (const screen of guide.screens)
+      assert.ok(
+        HELP_PAGES.some((p) => p.key === screen.key),
+        `${guide.key}: ${screen.key}`,
+      );
+  }
+  assert.deepEqual(
+    HELP_GUIDES.map((g) => g.title),
+    ['Registrar mercadería', 'Hacer un ajuste de inventario'],
+  );
+  assert.equal(helpPage('guia-ajuste-de-inventario').title, 'Hacer un ajuste de inventario');
+  for (const key of ['inventario', 'que-significa-cada-alerta', 'registrar-mercaderia', 'ajustar-inventario', 'historial-de-un-producto']) {
+    assert.ok(helpPage(key)?.messages, key);
+  }
+  assert.deepEqual(
+    searchHelp(HELP_GUIDES, 'factura').map((g) => g.key),
+    ['guia-registrar-mercaderia'],
+  );
+  // Los nombres de las pantallas que recorre también se encuentran.
+  assert.deepEqual(
+    searchHelp(HELP_GUIDES, 'ventana ajustar').map((g) => g.key),
+    ['guia-ajuste-de-inventario'],
+  );
+  assert.equal(isGuide('guia-registrar-mercaderia'), true);
+  assert.equal(isGuide('registrar-mercaderia'), false);
+});
+
+test('la ayuda que abre F1 desde cada pantalla existe', () => {
+  const main = readFileSync(new URL('../../src/renderer/js/main.js', import.meta.url), 'utf8');
+  const keys = [...main.matchAll(/help: '([a-z-]+)'/g)].map((m) => m[1]);
+  assert.ok(keys.length >= 10);
+  for (const key of keys) assert.ok(helpPage(key), key);
 });

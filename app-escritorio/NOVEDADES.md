@@ -1,5 +1,19 @@
 # Novedades
 
+## Versión 0.4.0
+
+- Nuevo grupo Inventario en el menú de la izquierda, con Inventario y Entrada de mercadería.
+- Pantalla Entrada de mercadería: se registra lo que llegó a la sucursal, uno o varios productos a la vez, cada uno con su cantidad, su costo y, si vence, la fecha del lote. La cantidad se escribe en la unidad en que llegó, por ejemplo 2 sacos de 100 libras, y la pantalla muestra el costo total. Si un producto todavía no existe, se crea ahí mismo.
+- Cada entrada forma un lote. Al restar existencia sale primero lo del lote que vence antes, y si ese lote no alcanza, completa con el siguiente.
+- Pantalla Inventario: cuánto hay de cada producto al día de hoy, con su lote más próximo a vencer. Se busca por nombre o código y se filtra por categoría y por alerta: vencidos, vencen en 30 días o menos, vencen en 31 a 90 días, y agotados o por acabarse. Al abrir un producto y volver, la lista conserva la búsqueda, los filtros y la página.
+- En la página de cada producto se ve su existencia, sus lotes y el historial de cada entrada y ajuste, con el saldo después de cada uno y quién lo hizo.
+- Ajustar inventario: lo dañado, perdido o vencido sale del inventario con su motivo, y un conteo resta o suma lo que no cuadra. La existencia nunca se escribe a mano.
+- Nada se borra: una entrada o un ajuste equivocado se anula con su motivo. La existencia vuelve a como estaba y la operación y su anulación quedan a la vista en el historial y en la Auditoría.
+- Inicio muestra cuántos productos requieren atención por cada alerta, y cada recuadro abre Inventario con ese filtro. En el menú, junto a Inventario, aparece el número de productos con alguna alerta.
+- Los días de la alerta amarilla y la roja, y la cantidad mínima, son los de Configuración de la sucursal. La cantidad mínima vale para todos los productos, cada uno en su unidad, y un producto sin existencia siempre aparece como Agotado.
+- Para no alterar lo ya contado: si un producto vence no se cambia mientras tiene existencia, la fracción no se le quita si le queda existencia con decimales, y a cuánto equivale cada forma de venderlo ya no se cambia después de su primera entrada o ajuste.
+- En la Ayuda, nuevas páginas de Inventario, Registrar mercadería, Ajustar inventario, Historial de un producto y Qué significa cada alerta, y la sección Guías de las tareas diarias, con las guías Registrar mercadería y Hacer un ajuste de inventario.
+
 ## Versión 0.3.0
 
 - Nuevo grupo Catálogo en el menú de la izquierda, con Productos, Servicios y Categorías y unidades. El cajero y el administrador crean, cambian y desactivan lo que hay en cada pantalla.

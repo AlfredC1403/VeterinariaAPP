@@ -9,6 +9,7 @@ import { toast } from './ui/toast.js';
 import { onAttentionChanged } from './ui/attention.js';
 import { renderHome } from './views/home.js';
 import { renderHelpIndex, renderHelpPage } from './views/help.js';
+import { isGuide } from './help/pages.js';
 import { renderScreenError } from './views/screen-error.js';
 import { changePasswordFields, renderLogin, renderRequiredPasswordChange } from './views/auth.js';
 import { renderSetup } from './views/setup.js';
@@ -139,7 +140,12 @@ const ROUTES = [
     render: (main) => renderSettings(main, { onBranchNameChanged }),
   },
   { pattern: /^#\/ayuda$/, nav: 'ayuda', help: 'ayuda', render: renderHelpIndex },
-  { pattern: /^#\/ayuda\/([a-z-]+)$/, nav: 'ayuda', help: 'ayuda', render: (main, [key]) => renderHelpPage(main, { key, backHref }) },
+  {
+    pattern: /^#\/ayuda\/([a-z-]+)$/,
+    nav: 'ayuda',
+    help: 'ayuda',
+    render: (main, [key]) => renderHelpPage(main, { key, backHref: helpBackHref }),
+  },
 ];
 const LOGIN_HASH = '#/entrar';
 const LOGIN_HELP_HASH = '#/ayuda/iniciar-sesion';
@@ -154,6 +160,9 @@ let user = null;
 let main;
 // Última pantalla que no es una página de ayuda (puede ser el índice), para que Volver regrese a ella.
 let backHref = '#/inicio';
+// A dónde vuelve la página de ayuda abierta: a la guía si se abrió desde ella, si no a backHref.
+let helpBackHref = backHref;
+let currentHash = null;
 // Pantalla en la que estaba la persona cuando se cerró su sesión: se vuelve a ella solo si entra la misma persona.
 const NO_RESUME = { userId: null, hash: '#/inicio' };
 let resume = NO_RESUME;
@@ -410,6 +419,11 @@ function route({ focus = false } = {}) {
     return;
   }
   if (!hash.startsWith('#/ayuda/')) backHref = hash;
+  if (hash !== currentHash) {
+    const guideKey = currentHash?.match(/^#\/ayuda\/([a-z-]+)$/)?.[1];
+    helpBackHref = guideKey && isGuide(guideKey) ? currentHash : backHref;
+    currentHash = hash;
+  }
   app.querySelectorAll('[data-nav]').forEach((a) => {
     if (a.dataset.nav === match.nav) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');

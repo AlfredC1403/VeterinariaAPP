@@ -1,5 +1,5 @@
 import { h } from '../ui/dom.js';
-import { HELP_PAGES, helpPage } from '../help/pages.js';
+import { HELP_GUIDES, HELP_PAGES, helpPage, isGuide } from '../help/pages.js';
 import { searchHelp } from '../shared/help-search.js';
 
 function section(title, items, tag = 'ul') {
@@ -27,7 +27,7 @@ export function renderHelpPage(main, { key, backHref }) {
     h(
       'div',
       { class: 'page-head' },
-      h('h1', {}, `Ayuda: ${page.title}`),
+      h('h1', {}, `${isGuide(key) ? 'Guía' : 'Ayuda'}: ${page.title}`),
       h('button', { type: 'button', class: 'btn', onclick: () => (location.hash = backHref ?? '#/ayuda') }, 'Volver'),
     ),
     h(
@@ -35,6 +35,10 @@ export function renderHelpPage(main, { key, backHref }) {
       { class: 'panel help' },
       h('p', {}, page.purpose),
       h('p', { class: 'capture-mark' }, `[Captura pendiente: ${page.capture}]`),
+      section(
+        'Pantallas que recorre',
+        page.screens?.map((screen) => h('a', { href: `#/ayuda/${screen.key}` }, screen.title)),
+      ),
       section('Pasos', page.steps, 'ol'),
       section('Campos obligatorios', page.fields),
       section('Mensajes que pueden aparecer', page.messages),
@@ -42,20 +46,31 @@ export function renderHelpPage(main, { key, backHref }) {
   );
 }
 
+function linkItems(pages) {
+  return pages.map((page) => h('li', {}, h('a', { href: `#/ayuda/${page.key}` }, page.title)));
+}
+
 export function renderHelpIndex(main) {
   const list = h('ul', { class: 'help-index', id: 'help-results' });
+  const pagesSection = h('section', { class: 'help-section' }, h('h2', {}, 'Páginas de las pantallas'), list);
+  const guideList = h('ul', { class: 'help-index', id: 'help-guides' });
+  const guides = h('section', { class: 'help-section' }, h('h2', {}, 'Guías de las tareas diarias'), guideList);
   const empty = h('p', { class: 'muted', role: 'status' });
   const input = h('input', {
     type: 'text',
     id: 'help-search',
     class: 'input',
     autocomplete: 'off',
-    'aria-controls': 'help-results',
+    'aria-controls': 'help-results help-guides',
   });
   const show = () => {
     const pages = searchHelp(HELP_PAGES, input.value);
-    list.replaceChildren(...pages.map((page) => h('li', {}, h('a', { href: `#/ayuda/${page.key}` }, page.title))));
-    empty.textContent = pages.length ? '' : 'Ninguna página menciona esa búsqueda. Probar con otra palabra.';
+    const guidePages = searchHelp(HELP_GUIDES, input.value);
+    list.replaceChildren(...linkItems(pages));
+    guideList.replaceChildren(...linkItems(guidePages));
+    pagesSection.hidden = !pages.length;
+    guides.hidden = !guidePages.length;
+    empty.textContent = pages.length || guidePages.length ? '' : 'Ninguna página ni guía menciona esa búsqueda. Probar con otra palabra.';
   };
   input.addEventListener('input', show);
   main.replaceChildren(
@@ -63,9 +78,10 @@ export function renderHelpIndex(main) {
     h(
       'section',
       { class: 'panel help' },
-      h('p', {}, 'Manual de la aplicación: una página por pantalla. Funciona sin internet.'),
+      h('p', {}, 'Manual de la aplicación: una página por pantalla y una guía por cada tarea diaria. Funciona sin internet.'),
       h('div', { class: 'field' }, h('label', { for: 'help-search' }, 'Buscar en la ayuda'), input),
-      list,
+      pagesSection,
+      guides,
       empty,
     ),
   );
