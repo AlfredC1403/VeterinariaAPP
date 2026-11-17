@@ -8,6 +8,7 @@ import {
   ALREADY_VOIDED,
   LINE_ROUNDS_TO_ZERO,
   NOTHING_TO_RETURN,
+  SALE_CHANGED,
   SALE_LINES_MAX,
   SALE_REPEATED,
   SALE_TOO_LARGE,
@@ -360,7 +361,11 @@ test('anular una venta devuelve lo vendido a sus lotes y la deja marcada, con mo
     ['2027-05-01', 3000],
   ]);
   assert.equal(ok(c.call('sales.void', { id: voidId, saleId: sale.id, reason: 'otra vez' })).duplicate, true);
-  fails(c.call('sales.void', { id: uuid(), saleId: sale.id, reason: 'otra vez' }), null, ALREADY_VOIDED);
+  const again = c.call('sales.void', { id: uuid(), saleId: sale.id, reason: 'otra vez' });
+  fails(again, null, ALREADY_VOIDED);
+  // Con este código la pantalla cierra la ventana y vuelve a cargar la venta.
+  assert.equal(again.code, SALE_CHANGED);
+  assert.equal(c.call('sales.return', { id: uuid(), saleId: sale.id, reason: 'x', lines: [] }).code, SALE_CHANGED);
   const audit = c.db.prepare("SELECT after_value FROM audit_log WHERE action = 'sale_voided'").pluck().get();
   assert.equal(
     auditDetail({ action: 'sale_voided', entity: 'sale', after: JSON.parse(audit) }),
@@ -420,7 +425,10 @@ test('devoluciones parciales: vuelven a los lotes de origen y devuelven lo cobra
   assert.equal(after.returnable, false);
   assert.equal(after.voidable, false);
   fails(giveBack(1000), null, NOTHING_TO_RETURN);
-  fails(c.call('sales.void', { id: uuid(), saleId: sale.id, reason: 'x' }), null, VOID_WITH_RETURNS);
+  assert.equal(giveBack(1000).code, SALE_CHANGED);
+  const voidAfter = c.call('sales.void', { id: uuid(), saleId: sale.id, reason: 'x' });
+  fails(voidAfter, null, VOID_WITH_RETURNS);
+  assert.equal(voidAfter.code, SALE_CHANGED);
   // Lo devuelto vuelve a los lotes de los que salió, último tocado primero: el de mayo y luego el de diciembre.
   assert.deepEqual(lotStocks(stockOf(c, c.meloxicam.id)), [
     ['2026-12-01', 2000],
@@ -449,6 +457,7 @@ test('devolución de sacos: vuelve en libras al inventario', async (t) => {
     }),
   ).sale;
   assert.equal(returned.refundedCents, 47500);
+  assert.equal(returned.lines[0].allowsFraction, true);
   assert.equal(stockOf(c, c.concentrado.id).stockMilli, 50000);
 });
 
@@ -479,6 +488,14 @@ test('ventas registradas: por fecha local, por número y con lo vendido del filt
     ok(c.call('sales.list', { search: 'p-000002' })).rows.map((r) => r.code),
     ['P-000002'],
   );
+  // Con letra, la venta de esa sucursal; un texto que no es un número no busca por número.
+  assert.deepEqual(
+    ok(c.call('sales.list', { search: 'p2' })).rows.map((r) => r.code),
+    ['P-000002'],
+  );
+  assert.deepEqual(ok(c.call('sales.list', { search: 'C-000002' })).rows, []);
+  assert.deepEqual(ok(c.call('sales.list', { search: '0.2' })).rows, []);
+  assert.deepEqual(ok(c.call('sales.list', { search: '2.0' })).rows, []);
   assert.equal(ok(c.call('sales.list', {})).total, 3);
   fails(c.call('sales.list', { date: '2026-02-30' }), 'date', 'Escribir la fecha como aaaa-mm-dd o elegirla en el calendario.');
   fails(c.call('sales.get', { id: uuid() }), null, 'No se encontró la venta. Volver a Ventas registradas.');
@@ -538,6 +555,11 @@ test('la devolución respeta si el producto admite fracción, en la unidad vendi
   const sale = ok(
     sell(c, [line(c.meloxicam, 2000), line(c.meloxicam, 1000, { saleUnitId: caja.id, priceCents: 2000 })], { expectedTotal: 2500 }),
   ).sale;
+  // La pantalla revisa la fracción al escribir con allowsFraction de cada línea.
+  assert.deepEqual(
+    ok(c.call('sales.get', { id: sale.id })).lines.map((l) => l.allowsFraction),
+    [false, false],
+  );
   const giveBack = (saleLineId, quantityMilli) =>
     c.call('sales.return', { id: uuid(), saleId: sale.id, reason: 'Venía dañado', lines: [{ saleLineId, quantityMilli }] });
   // Media pastilla y media caja (5 pastillas) se rechazan: el producto se vende por unidad.

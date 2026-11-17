@@ -710,6 +710,7 @@ export function renderSell(main) {
       'div',
       { class: 'page-head' },
       h('div', {}, h('h1', { tabindex: '-1' }, 'Vender'), h('p', { class: 'muted' }, `Hoy ${todayLocal()}`)),
+      h('a', { href: '#/ventas', class: 'btn' }, 'Ventas registradas'),
     ),
     h(
       'div',

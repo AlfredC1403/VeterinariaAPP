@@ -188,17 +188,17 @@ export const HELP_PAGES = [
   },
   {
     key: 'ventas-del-dia',
-    title: 'Ventas del día',
+    title: 'Ventas registradas',
     purpose:
       'Lista las ventas cobradas, de la más reciente a la más antigua, con quién atendió, su estado y lo devuelto. Desde aquí se abre cada venta para revisarla, anularla o registrar una devolución.',
     capture: 'Ventas registradas con las ventas de hoy y una venta anulada',
     steps: [
       'Hacer clic en Ventas registradas, en el grupo General del menú, o en el botón del mismo nombre en Vender. La lista abre en las ventas de hoy.',
       'Para ver otro día, escribir la fecha como aaaa-mm-dd o elegirla en el calendario. Si se borra la fecha, aparecen las ventas de todas las fechas.',
-      'Para buscar una venta, escribir su número en Buscar por número: P-000012, p-12 o solo 12.',
-      'Encima de la lista, el resumen dice cuántas ventas hay en la fecha, sin contar las anuladas, y cuánto se vendió. Lo vendido ya resta lo devuelto ese día, aunque la venta sea de otro día.',
-      'El estado de cada venta es Pagada, Con devolución o Anulada. El total de una venta anulada aparece tachado.',
-      'Hacer clic en el número para abrir la venta. Ahí están sus productos y servicios, con el precio sugerido de los servicios que se cobraron a otro precio, los descuentos, el pago, el cambio, la anulación y las devoluciones.',
+      'Para buscar una venta, escribir su número en Buscar por número: P-000012, p-12 o solo 12. Con la letra, solo aparece la venta de esa sucursal.',
+      'Encima de la lista, el resumen dice cuántas ventas hay en la fecha (y que coinciden con la búsqueda, si se escribió un número), sin contar las anuladas, y cuánto se vendió. Lo vendido ya resta lo devuelto ese día, aunque la venta sea de otro día.',
+      'El estado de cada venta es Pagada, Con devolución o Anulada. El total de una venta anulada aparece tachado. Si la venta tiene devoluciones, debajo del total dice cuánto se devolvió.',
+      'Hacer clic en el número para abrir la venta. Ahí están sus productos y servicios con los descuentos, el pago, el cambio, la anulación y las devoluciones. Debajo de la cantidad dice cuánto se devolvió de cada producto, y debajo del precio, el precio sugerido de un servicio que se cobró a otro precio.',
       'Volver a Ventas registradas regresa a la lista con la misma fecha, búsqueda y página.',
     ],
     fields: [
@@ -229,7 +229,7 @@ export const HELP_PAGES = [
     messages: [
       '"Escribir el motivo de la anulación."',
       '"Esta venta ya tiene una devolución y no se puede anular." Registrar la devolución de lo que queda.',
-      '"Esta venta ya está anulada." Otra persona la anuló antes. Volver a abrirla para ver su estado.',
+      '"No se guardó nada: la venta ... cambió en otra sesión." Otra persona la anuló o le registró una devolución mientras estaba abierta. La ventana se cierra y la venta se muestra como está ahora.',
       '"Venta ... anulada." La venta ya no cuenta en lo vendido y la existencia volvió.',
     ],
   },
@@ -241,7 +241,7 @@ export const HELP_PAGES = [
     capture: 'Ventana Devolución de una venta con un producto marcado',
     steps: [
       'Abrir la venta desde Ventas registradas y hacer clic en Registrar devolución.',
-      'En Cantidad a devolver, escribir cuánto devuelve de cada producto, en la unidad en que se vendió. Dejar en blanco lo que no devuelve. La columna Se puede devolver dice cuánto queda por devolver.',
+      'En Cantidad a devolver, escribir cuánto devuelve de cada producto, en la unidad en que se vendió. Dejar en blanco lo que no devuelve. La columna Se puede devolver dice cuánto queda por devolver. Si la cantidad no vale, el aviso aparece debajo del campo al escribirla.',
       'El monto de cada producto sale de lo que se cobró por él, con sus descuentos. Abajo aparece cuánto se devuelve en total.',
       'Escribir el motivo, por ejemplo "venía dañado", y hacer clic en Registrar devolución.',
       'La venta queda Con devolución y la devolución aparece al final de la venta, con la fecha, quién la registró, el monto y el motivo. Se pueden registrar varias devoluciones hasta devolver todo.',
@@ -253,9 +253,12 @@ export const HELP_PAGES = [
     messages: [
       '"Escribir la cantidad de al menos un producto."',
       '"Se pueden devolver hasta ..." Escribir esa cantidad o menos.',
+      '"La cantidad tiene que ser mayor que 0." Escribir una cantidad mayor que 0 o dejar el campo en blanco.',
       '"Este producto se maneja por unidad: la cantidad tiene que ser entera." Escribir una cantidad sin decimales.',
+      '"La cantidad quedaría con más de 3 decimales en la unidad del producto." Escribir una cantidad con menos decimales.',
       '"Escribir el motivo de la devolución."',
       '"Esta venta solo tiene servicios: no hay productos para devolver."',
+      '"No se guardó nada: la venta ... cambió en otra sesión." Otra persona la anuló o le registró una devolución mientras estaba abierta. La ventana se cierra y la venta se muestra como está ahora.',
       '"Devolución registrada en la venta ..." La existencia volvió y el monto ya se restó de lo vendido hoy.',
     ],
   },

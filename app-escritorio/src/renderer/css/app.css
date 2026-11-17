@@ -1995,7 +1995,20 @@ kbd {
   padding: 0;
   list-style: none;
 }
-.is-voided {
+/* Segunda línea de una celda: lo devuelto, el precio sugerido o el porcentaje del descuento. Puede partirse en dos
+   líneas, para que la columna no empuje el importe fuera de la tabla. */
+.cell-note {
+  display: block;
+  margin-top: var(--space-1);
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-sm);
+  white-space: normal;
+}
+/* Una cantidad con su unidad larga ("1.5 Sacos de 100 libras") se parte antes de esconder el importe. */
+.num.cell-wrap {
+  white-space: normal;
+}
+.sale-total-voided {
   color: var(--color-ink-muted);
   text-decoration: line-through;
 }

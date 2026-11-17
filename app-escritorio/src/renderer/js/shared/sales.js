@@ -1,7 +1,8 @@
 // Ventas: cuentas, límites y avisos, los mismos en la pantalla y en la capa de datos (RD-32).
 // Dinero en centavos y cantidades en milésimas (RD-26). Las cuentas que multiplican van en BigInt.
 import { MAX_MONEY_CENTS } from './money.js';
-import { QUANTITY_SCALE } from './quantity.js';
+import { parseQuantity, QUANTITY_SCALE } from './quantity.js';
+import { formatQuantityWithUnit } from './format.js';
 import { withoutThousands } from './number-text.js';
 import { cleanText } from './items.js';
 import { normalizeText } from './text.js';
@@ -16,6 +17,8 @@ export const REASON_MAX = 300;
 // 100 % en centésimas de porcentaje: 12.5 % es 1250.
 export const FULL_RATE = 10_000;
 
+// Código del error cuando la venta cambió en otra sesión (anulada o devuelta): la pantalla la vuelve a cargar.
+export const SALE_CHANGED = 'sale_changed';
 export const SALE_REPEATED = 'Esta venta ya se registró con otros datos. Abrir Ventas registradas para revisarla.';
 export const VOID_WITH_RETURNS =
   'Esta venta ya tiene una devolución y no se puede anular. Para deshacer el resto, registrar la devolución de lo que queda.';
@@ -23,6 +26,7 @@ export const ALREADY_VOIDED = 'Esta venta ya está anulada. Volver a abrirla par
 export const NOTHING_TO_RETURN = 'De esta venta ya no queda nada por devolver.';
 export const SERVICE_WHOLE = 'La cantidad de un servicio tiene que ser entera.';
 export const SALE_TOO_LARGE = 'El total de la venta pasa de L 999,999,999,999.99. Revisar las cantidades y los precios.';
+export const RETURN_TOO_PRECISE = 'La cantidad quedaría con más de 3 decimales en la unidad del producto. Escribir otra.';
 export const LINE_ROUNDS_TO_ZERO = 'La cantidad es tan pequeña que el importe queda en L 0.00. Escribir una cantidad mayor.';
 
 const RATE_PATTERN = /^(\d*)(?:\.(\d*))?$/;
@@ -133,6 +137,21 @@ export function computeSale(lines, totalDiscount) {
 export function refundFor({ net, qtySold, done, qty }) {
   const part = (q) => Number(roundDiv(BigInt(net) * BigInt(q), BigInt(qtySold)));
   return part(done + qty) - part(done);
+}
+
+// Lo que se devuelve por qty más de una línea de getSale.
+export const lineRefund = (line, qty) => refundFor({ net: line.netCents, qtySold: line.qtyMilli, done: line.returnedQtyMilli, qty });
+
+// Cantidad a devolver de una línea de getSale, escrita en la pantalla: { qty } (0 si está vacía) o { error }, con los
+// mismos límites que la capa de datos.
+export function parseReturnQuantity(input, line) {
+  const q = parseQuantity(input, { required: false, allowFraction: line.allowsFraction });
+  if (!q.ok) return { error: q.error };
+  if (q.value === null) return { qty: 0 };
+  if (q.value > line.returnableQtyMilli)
+    return { error: `Se pueden devolver hasta ${formatQuantityWithUnit(line.returnableQtyMilli, line.unitName)}.` };
+  if (baseQuantity(q.value, line.factorMilli) === null) return { error: RETURN_TOO_PRECISE };
+  return { qty: q.value };
 }
 
 // Cuántas milésimas de la unidad del producto son qtyMilli de una unidad con ese factor; null si quedan más de 3 decimales.

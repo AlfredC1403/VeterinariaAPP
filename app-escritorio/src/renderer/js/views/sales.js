@@ -12,10 +12,18 @@ import { toast } from '../ui/toast.js';
 import { ApiError, call } from '../api.js';
 import { reportError } from '../errors.js';
 import { formatCount, formatDateTime, formatMoney, formatQuantity, formatQuantityWithUnit, todayLocal } from '../shared/format.js';
-import { parseQuantity } from '../shared/quantity.js';
 import { listMemory } from '../shared/pagination.js';
 import { can } from '../shared/permissions.js';
-import { formatRate, PAYMENT_METHODS, reasonProblem, REASON_MAX, refundFor, SALE_STATUS_LABELS } from '../shared/sales.js';
+import {
+  formatRate,
+  lineRefund,
+  parseReturnQuantity,
+  PAYMENT_METHODS,
+  reasonProblem,
+  REASON_MAX,
+  SALE_CHANGED,
+  SALE_STATUS_LABELS,
+} from '../shared/sales.js';
 
 const LIST_KEY = 'ventas';
 const SEARCH_DELAY_MS = 250;
@@ -70,6 +78,7 @@ export function renderSales(main, { user }) {
       if (mine !== token) return;
       if (error instanceof ApiError && error.field === 'date') {
         dateField.setError(error.message);
+        summary.textContent = '';
         results.replaceChildren(emptyState({ message: FIX_DATE }));
         return;
       }
@@ -89,7 +98,8 @@ export function renderSales(main, { user }) {
   function draw(data) {
     const { activeCount, soldCents } = data.totals;
     const when = state.filters.date ? `el ${state.filters.date}` : 'en todas las fechas';
-    summary.textContent = `${activeCount === 1 ? '1 venta' : `${formatCount(activeCount)} ventas`} ${when}, sin contar las anuladas. Vendido: ${formatMoney(soldCents)}, ya restadas las devoluciones.`;
+    const matching = state.search ? ' que coinciden con la búsqueda' : '';
+    summary.textContent = `${activeCount === 1 ? '1 venta' : `${formatCount(activeCount)} ventas`} ${when}${matching}, sin contar las anuladas. Vendido: ${formatMoney(soldCents)}, ya restadas las devoluciones.`;
     if (data.total === 0) {
       const today = state.filters.date === todayLocal() && !state.search;
       results.replaceChildren(
@@ -115,8 +125,15 @@ export function renderSales(main, { user }) {
         h('td', { class: 'nowrap' }, formatDateTime(s.createdAt)),
         h('td', {}, s.userName),
         h('td', {}, saleStatusChip(s.status)),
-        h('td', { class: 'num nowrap' }, s.refundedCents ? `-${formatMoney(s.refundedCents)}` : ''),
-        h('td', { class: 'num nowrap' }, h('span', { class: s.status === 'voided' ? 'is-voided' : null }, formatMoney(s.totalCents))),
+        // Lo devuelto va debajo del total, no en su propia columna: así el total cabe a 1024 px sin desplazar.
+        h(
+          'td',
+          { class: 'num nowrap' },
+          h('span', { class: s.status === 'voided' ? 'sale-total-voided' : null }, formatMoney(s.totalCents)),
+          s.refundedCents
+            ? h('span', { class: 'cell-note' }, 'Devuelto ', h('span', { class: 'nowrap' }, `-${formatMoney(s.refundedCents)}`))
+            : null,
+        ),
       ),
     );
     results.replaceChildren(
@@ -133,8 +150,8 @@ export function renderSales(main, { user }) {
             h(
               'tr',
               {},
-              ['Número', 'Fecha y hora', 'Atendió', 'Estado', 'Devuelto', 'Total'].map((t) =>
-                h('th', { scope: 'col', class: ['Devuelto', 'Total'].includes(t) ? 'num' : null }, t),
+              ['Número', 'Fecha y hora', 'Atendió', 'Estado', 'Total'].map((t) =>
+                h('th', { scope: 'col', class: t === 'Total' ? 'num' : null }, t),
               ),
             ),
           ),
@@ -194,9 +211,10 @@ export function renderSaleDetail(main, { user, id }) {
     }
   }
 
-  function afterChange(message) {
-    toast(message);
-    load().then(() => main.querySelector('h1')?.focus());
+  // draw pone el foco en el título. Con stale, la venta cambió en otra sesión y no se guardó nada.
+  function afterChange(message, { stale = false } = {}) {
+    toast(message, stale ? { type: 'error' } : {});
+    load();
   }
 
   function draw(sale) {
@@ -221,22 +239,30 @@ export function renderSaleDetail(main, { user, id }) {
           h('span', { class: 'cell-name' }, l.name),
           l.kind === 'service' ? h('span', { class: 'muted small' }, ' Servicio') : null,
         ),
+        // Las notas (devuelto, sugerido, porcentaje) van en una segunda línea para que el importe quepa a 1024 px.
         h(
           'td',
-          { class: 'num nowrap' },
+          { class: 'num cell-wrap' },
           l.kind === 'service' ? formatQuantity(l.qtyMilli) : formatQuantityWithUnit(l.qtyMilli, l.unitName),
+          l.returnedQtyMilli
+            ? h('span', { class: 'cell-note' }, `Devuelto ${formatQuantityWithUnit(l.returnedQtyMilli, l.unitName)}`)
+            : null,
         ),
         h(
           'td',
           { class: 'num nowrap' },
           formatMoney(l.priceCents),
           l.suggestedPriceCents !== null && l.suggestedPriceCents !== l.priceCents
-            ? h('span', { class: 'field-hint' }, ` Sugerido ${formatMoney(l.suggestedPriceCents)}`)
+            ? h('span', { class: 'cell-note' }, `Sugerido ${formatMoney(l.suggestedPriceCents)}`)
             : null,
         ),
-        h('td', { class: 'num nowrap' }, discountText(l.discountCents, l.discountRate)),
+        h(
+          'td',
+          { class: 'num nowrap' },
+          l.discountCents ? `-${formatMoney(l.discountCents)}` : '',
+          l.discountRate ? h('span', { class: 'cell-note' }, formatRate(l.discountRate)) : null,
+        ),
         h('td', { class: 'num nowrap' }, h('strong', {}, formatMoney(l.grossCents - l.discountCents))),
-        h('td', { class: 'num nowrap' }, l.returnedQtyMilli ? formatQuantityWithUnit(l.returnedQtyMilli, l.unitName) : ''),
       ),
     );
     // Las secciones que no aplican a esta venta llegan como null.
@@ -278,7 +304,7 @@ export function renderSaleDetail(main, { user, id }) {
               h(
                 'tr',
                 {},
-                ['Producto o servicio', 'Cantidad', 'Precio', 'Descuento', 'Importe', 'Devuelto'].map((t) =>
+                ['Producto o servicio', 'Cantidad', 'Precio', 'Descuento', 'Importe'].map((t) =>
                   h('th', { scope: 'col', class: t === 'Producto o servicio' ? null : 'num' }, t),
                 ),
               ),
@@ -312,7 +338,7 @@ export function renderSaleDetail(main, { user, id }) {
                 sale.cashReceivedCents !== null ? ['Efectivo recibido', formatMoney(sale.cashReceivedCents)] : null,
                 sale.cashReceivedCents !== null ? ['Cambio', formatMoney(sale.changeCents)] : null,
               ])
-            : h('p', { class: 'muted' }, 'Venta de L 0.00, sin pago.'),
+            : h('p', { class: 'muted' }, `Venta de ${formatMoney(0)}, sin pago.`),
         ),
       ),
       sale.returns.length
@@ -343,6 +369,9 @@ export function renderSaleDetail(main, { user, id }) {
   load();
 }
 
+const staleMessage = (sale) => `No se guardó nada: la venta ${sale.code} cambió en otra sesión. Se muestra su estado actual.`;
+const isStale = (error) => error instanceof ApiError && error.code === SALE_CHANGED;
+
 function openVoid(sale, done) {
   const id = crypto.randomUUID();
   openFormModal({
@@ -359,8 +388,15 @@ function openVoid(sale, done) {
         check: (value) => reasonProblem(value, 'anulación'),
       },
     ],
-    send: (v) => call('sales.void', { id, saleId: sale.id, reason: v.reason }),
-    done: () => done(`Venta ${sale.code} anulada.`),
+    send: (v) =>
+      call('sales.void', { id, saleId: sale.id, reason: v.reason }).then(
+        () => false,
+        (error) => {
+          if (isStale(error)) return true;
+          throw error;
+        },
+      ),
+    done: (stale) => (stale ? done(staleMessage(sale), { stale }) : done(`Venta ${sale.code} anulada.`)),
   });
 }
 
@@ -377,35 +413,25 @@ function openReturn(sale, done) {
     });
   const reason = textInput({ maxlength: REASON_MAX + 10 });
   const reasonField = field({ label: 'Motivo de la devolución', control: reason });
-  const total = h('p', { class: 'sale-total checkout-total' }, h('span', {}, 'Se devuelve'), h('strong', { class: 'num' }, formatMoney(0)));
+  const totalAmount = h('strong', { class: 'num' }, formatMoney(0));
+  const total = h('p', { class: 'sale-total checkout-total' }, h('span', {}, 'Se devuelve'), totalAmount);
 
-  for (const row of rows)
-    row.input.addEventListener('input', () => {
-      for (const r of rows) setError(r, '');
-      update();
-    });
+  // El aviso de cada cantidad sale al escribir (RD-22); el de "al menos un producto" se quita al escribir cualquiera.
+  for (const row of rows) row.input.addEventListener('input', update);
   reason.addEventListener('input', () => reasonField.setError(''));
 
-  function parsed(row) {
-    const q = parseQuantity(row.input.value, { required: false });
-    if (!q.ok) return { error: q.error };
-    if (q.value === null) return { qty: 0 };
-    if (q.value > row.line.returnableQtyMilli)
-      return { error: `Se pueden devolver hasta ${formatQuantityWithUnit(row.line.returnableQtyMilli, row.line.unitName)}.` };
-    return { qty: q.value };
-  }
-
-  const refundOf = (row, qty) => refundFor({ net: row.line.netCents, qtySold: row.line.qtyMilli, done: row.line.returnedQtyMilli, qty });
+  const parsed = (row) => parseReturnQuantity(row.input.value, row.line);
 
   function update() {
     let sum = 0;
     for (const row of rows) {
       const p = parsed(row);
-      const cents = p.qty ? refundOf(row, p.qty) : 0;
+      setError(row, p.error ?? '');
+      const cents = p.qty ? lineRefund(row.line, p.qty) : 0;
       row.refund.textContent = cents ? formatMoney(cents) : '';
       sum += cents;
     }
-    total.lastChild.textContent = formatMoney(sum);
+    totalAmount.textContent = formatMoney(sum);
   }
 
   const setError = (row, message) => {
@@ -415,6 +441,7 @@ function openReturn(sale, done) {
   };
 
   let saved = false;
+  let stale = false;
   openModal({
     title: `Devolución de la venta ${sale.code}`,
     size: 'lg',
@@ -492,6 +519,10 @@ function openReturn(sale, done) {
       try {
         await call('sales.return', { id, saleId: sale.id, lines, reason: reason.value });
       } catch (error) {
+        if (isStale(error)) {
+          stale = true;
+          return true;
+        }
         const match = error instanceof ApiError && /^lines\.(\d+)\.quantityMilli$/.exec(error.field ?? '');
         if (match && sent[Number(match[1])]) {
           setError(sent[Number(match[1])], error.message);
@@ -508,7 +539,10 @@ function openReturn(sale, done) {
       saved = true;
       return true;
     },
-    onClose: () => saved && done(`Devolución registrada en la venta ${sale.code}.`),
+    onClose: () => {
+      if (saved) done(`Devolución registrada en la venta ${sale.code}.`);
+      else if (stale) done(staleMessage(sale), { stale });
+    },
   });
   rows[0]?.input.focus();
 }

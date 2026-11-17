@@ -8,10 +8,13 @@ import {
   discountShares,
   formatRate,
   lineGross,
+  lineRefund,
   parseRate,
+  parseReturnQuantity,
   reasonProblem,
   refundFor,
   LINE_ROUNDS_TO_ZERO,
+  RETURN_TOO_PRECISE,
   SALE_TOO_LARGE,
   saleCode,
 } from '../../src/renderer/js/shared/sales.js';
@@ -150,4 +153,60 @@ test('el porcentaje se escribe con hasta 2 decimales, de más de 0 a 100', () =>
   assert.equal(formatRate(1250), '12.5 %');
   assert.equal(formatRate(1000), '10 %');
   assert.equal(formatRate(75), '0.75 %');
+});
+
+// Una línea como la devuelve getSale: 3 pastillas por L 8.90 netos, ya devuelta 1.
+const pills = {
+  allowsFraction: false,
+  factorMilli: 1000,
+  unitName: 'pastilla',
+  netCents: 890,
+  qtyMilli: 3000,
+  returnedQtyMilli: 1000,
+  returnableQtyMilli: 2000,
+};
+// 2.5 libras por L 26.25, nada devuelto.
+const pounds = {
+  allowsFraction: true,
+  factorMilli: 1000,
+  unitName: 'libra',
+  netCents: 2625,
+  qtyMilli: 2500,
+  returnedQtyMilli: 0,
+  returnableQtyMilli: 2500,
+};
+
+test('la cantidad a devolver se revisa al escribir, con los mismos avisos que la capa de datos', () => {
+  assert.deepEqual(parseReturnQuantity('', pills), { qty: 0 });
+  assert.deepEqual(parseReturnQuantity('  ', pills), { qty: 0 });
+  assert.deepEqual(parseReturnQuantity('2', pills), { qty: 2000 });
+  assert.deepEqual(parseReturnQuantity('3', pills), { error: 'Se pueden devolver hasta 2 pastillas.' });
+  assert.deepEqual(parseReturnQuantity('0', pills), { error: 'La cantidad tiene que ser mayor que 0.' });
+  assert.deepEqual(parseReturnQuantity('-1', pills), { error: 'La cantidad tiene que ser mayor que 0.' });
+  assert.deepEqual(parseReturnQuantity('abc', pills), { error: 'La cantidad tiene que ser un número entero.' });
+  assert.deepEqual(parseReturnQuantity('0.5', pills), { error: 'Este producto se maneja por unidad: la cantidad tiene que ser entera.' });
+  assert.deepEqual(parseReturnQuantity('1.0', pills), { qty: 1000 });
+  assert.deepEqual(parseReturnQuantity('1.25', pounds), { qty: 1250 });
+  assert.deepEqual(parseReturnQuantity('2.501', pounds), { error: 'Se pueden devolver hasta 2.5 libras.' });
+  assert.deepEqual(parseReturnQuantity('0.0001', pounds), {
+    error: 'La cantidad lleva como máximo 3 decimales, por ejemplo 2.125.',
+  });
+  // Una unidad de venta de 1.5 libras: 0.001 de ella serían 1.5 milésimas de libra.
+  const bag = { ...pounds, factorMilli: 1500, returnableQtyMilli: 2000 };
+  assert.deepEqual(parseReturnQuantity('0.001', bag), { error: RETURN_TOO_PRECISE });
+  assert.deepEqual(parseReturnQuantity('0.002', bag), { qty: 2 });
+});
+
+test('el monto de una devolución sale de lo cobrado, con decimales y redondeo', () => {
+  // 1 de las 2 pastillas que quedan: 8.90 * 2/3 - 8.90 * 1/3, redondeados al centavo, son 5.93 - 2.97.
+  assert.equal(lineRefund(pills, 1000), 296);
+  assert.equal(lineRefund(pills, 2000), 593);
+  // Las dos devoluciones de la misma línea suman lo cobrado: 2.97 + 2.96 + 2.97.
+  assert.equal(
+    lineRefund({ ...pills, returnedQtyMilli: 0 }, 1000) + lineRefund(pills, 1000) + lineRefund({ ...pills, returnedQtyMilli: 2000 }, 1000),
+    890,
+  );
+  // 1.25 de 2.5 libras: la mitad de 26.25 es 13.125, que sube a 13.13; la otra mitad devuelve 13.12.
+  assert.equal(lineRefund(pounds, 1250), 1313);
+  assert.equal(lineRefund({ ...pounds, returnedQtyMilli: 1250 }, 1250), 1312);
 });

@@ -6,12 +6,13 @@ import { ApiError, call } from '../api.js';
 import { reportError } from '../errors.js';
 import { alertSummaryItems } from '../shared/inventory.js';
 import { rememberAlertFilter } from './inventory.js';
-import { formatCount, formatMoney } from '../shared/format.js';
+import { formatCount, splitMoney } from '../shared/format.js';
 
-// "L" pequeña y la cifra grande, como en los bocetos: la cifra es lo que se lee primero.
+// "L" pequeña y la cifra grande, como en los bocetos: la cifra es lo que se lee primero. El signo va delante, como en
+// formatMoney: hoy puede quedar en negativo si se devuelve una venta de otro día.
 function bigMoney(cents) {
-  const text = formatMoney(cents);
-  return [h('small', {}, 'L'), text.replace('L ', '')];
+  const { sign, amount } = splitMoney(cents);
+  return [sign, h('small', {}, 'L'), amount];
 }
 
 // Vendido hoy: ventas no anuladas de hoy menos lo devuelto hoy. Abre Ventas registradas.
@@ -22,7 +23,7 @@ function soldTile(summary) {
     h(
       'span',
       { class: 'stat-head' },
-      h('span', { class: 'tile-icon', 'aria-hidden': 'true' }, icon('cart')),
+      h('span', { class: 'tile-icon', 'aria-hidden': 'true' }, icon('receipt')),
       h('span', { class: 'stat-label' }, 'Vendido hoy'),
     ),
     h('span', { class: 'stat-value' }, bigMoney(summary.soldCents)),
