@@ -1361,6 +1361,11 @@ tbody tr:hover {
 .filters-labeled .select {
   width: 100%;
 }
+/* Dentro de un campo con etiqueta, el flex de .filters .input estiraría la altura del campo. */
+.filters-labeled .input {
+  flex: none;
+  max-width: none;
+}
 
 /* Categorías y unidades */
 
@@ -1892,4 +1897,118 @@ kbd {
 }
 .search-empty:not(:empty) {
   padding: var(--space-3);
+}
+
+/* Inicio: Vendido hoy es la cifra que se mira primero; va en el color de la marca, con un anillo claro como único adorno. */
+.dash-top {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--dash-tile-min)), 1fr));
+  gap: var(--dash-gap);
+  margin-bottom: var(--dash-gap);
+  max-width: var(--form-max);
+}
+.stat-tile {
+  display: flex;
+  flex-direction: column;
+  min-height: var(--dash-tile-min-height);
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  text-decoration: none;
+}
+.stat-tile.is-hero {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(150deg, var(--stat-hero-from), var(--stat-hero-to));
+  color: var(--stat-hero-ink);
+}
+.stat-tile.is-hero::after {
+  content: '';
+  position: absolute;
+  right: calc(-0.4 * var(--stat-hero-ring-size));
+  bottom: calc(-0.55 * var(--stat-hero-ring-size));
+  width: var(--stat-hero-ring-size);
+  height: var(--stat-hero-ring-size);
+  border: var(--stat-hero-ring-width) solid var(--stat-hero-ring);
+  border-radius: var(--radius-round);
+}
+.stat-tile.is-hero > * {
+  position: relative;
+  z-index: 1;
+}
+.stat-tile.is-hero:hover {
+  box-shadow: var(--shadow-raised);
+}
+.stat-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.stat-label {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+}
+.tile-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--tile-icon-size);
+  height: var(--tile-icon-size);
+  border-radius: var(--radius-md);
+}
+.tile-icon .icon {
+  width: var(--tile-icon-glyph);
+  height: var(--tile-icon-glyph);
+}
+.stat-tile.is-hero .tile-icon {
+  background: var(--stat-hero-ring);
+}
+.stat-value {
+  margin: var(--space-5) 0 var(--space-2);
+  font-family: var(--font-family-display);
+  font-size: var(--font-size-stat);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--letter-spacing-number);
+  line-height: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.stat-value small {
+  margin-right: var(--space-1);
+  font-size: var(--stat-currency-scale);
+}
+.stat-note {
+  font-size: var(--font-size-sm);
+}
+.stat-tile.is-hero .stat-note {
+  color: var(--stat-hero-muted);
+}
+
+/* Detalle de una venta */
+.detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--detail-col-min)), 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+.plain-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* Segunda línea de una celda: lo devuelto, el precio sugerido o el porcentaje del descuento. Puede partirse en dos
+   líneas, para que la columna no empuje el importe fuera de la tabla. */
+.cell-note {
+  display: block;
+  margin-top: var(--space-1);
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-sm);
+  white-space: normal;
+}
+/* Una cantidad con su unidad larga ("1.5 Sacos de 100 libras") se parte antes de esconder el importe. */
+.num.cell-wrap {
+  white-space: normal;
+}
+.sale-total-voided {
+  color: var(--color-ink-muted);
+  text-decoration: line-through;
 }

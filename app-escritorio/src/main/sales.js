@@ -22,6 +22,8 @@ import {
   PAYMENT_METHODS,
   reasonProblem,
   refundFor,
+  RETURN_TOO_PRECISE,
+  SALE_CHANGED,
   SALE_LINES_MAX,
   SALE_REPEATED,
   saleCode,
@@ -410,7 +412,7 @@ export function getSale(db, args = {}) {
   const row = findSale(db, args.id);
   const returned = returnedByLine(db, row.id);
   const lines = db
-    .prepare('SELECT * FROM sale_lines WHERE sale_id = ? ORDER BY position')
+    .prepare('SELECT l.*, i.allows_fraction FROM sale_lines l JOIN items i ON i.id = l.item_id WHERE l.sale_id = ? ORDER BY l.position')
     .all(row.id)
     .map((l) => {
       const done = returned.get(l.id)?.qty ?? 0;
@@ -421,6 +423,7 @@ export function getSale(db, args = {}) {
         name: l.item_name,
         unitName: l.unit_name,
         factorMilli: l.factor_milli,
+        allowsFraction: l.allows_fraction === 1,
         qtyMilli: l.qty_milli,
         baseQtyMilli: l.base_qty_milli,
         priceCents: l.unit_price_cents,
@@ -495,10 +498,14 @@ export function listSales(db, args = {}) {
   const range = dayRange(args.date, 'date');
   const text = typeof args.search === 'string' ? args.search.trim().slice(0, 20) : '';
   if (text) {
-    const digits = text.replace(/\D/g, '').replace(/^0+/, '');
-    where.push(`(lower(s.code) LIKE ? ESCAPE '\\'${digits ? ' OR s.number = ?' : ''})`);
+    // "12" busca la venta 12 de cualquier sucursal; "P-12" o "p12", solo la de la sucursal P. "1.5" no es un número.
+    const number = /^(?:([a-z])-?)?(\d+)$/i.exec(text);
+    const digits = number ? number[2].replace(/^0+/, '') : '';
+    const prefix = number?.[1] ? ' AND substr(lower(s.code), 1, 1) = ?' : '';
+    where.push(`(lower(s.code) LIKE ? ESCAPE '\\'${digits ? ` OR (s.number = ?${prefix})` : ''})`);
     params.push(`%${text.toLowerCase().replace(LIKE_ESCAPE, (c) => `\\${c}`)}%`);
     if (digits) params.push(Number(digits.slice(0, 15)));
+    if (digits && prefix) params.push(number[1].toLowerCase());
   }
   // Las devoluciones restan el día en que se hicieron, como en Inicio, no el día de la venta.
   const searchWhere = where.join(' AND ');
@@ -593,8 +600,9 @@ export function voidSale(db, actor, args = {}, { now = () => new Date() } = {}) 
       if (previous.sale_id !== sale.id || previous.user_id !== actor.id) throw new UserError(VOID_REPEATED);
       return { duplicate: true, sale: getSale(db, { id: sale.id }) };
     }
-    if (sale.void_reason !== null) throw new UserError(ALREADY_VOIDED);
-    if (db.prepare('SELECT 1 FROM sale_returns WHERE sale_id = ?').get(sale.id)) throw new UserError(VOID_WITH_RETURNS);
+    if (sale.void_reason !== null) throw new UserError(ALREADY_VOIDED, { code: SALE_CHANGED });
+    if (db.prepare('SELECT 1 FROM sale_returns WHERE sale_id = ?').get(sale.id))
+      throw new UserError(VOID_WITH_RETURNS, { code: SALE_CHANGED });
     const problem = reasonProblem(args.reason, 'anulación');
     if (problem) throw new UserError(problem, { field: 'reason' });
     const reason = cleanText(args.reason);
@@ -677,11 +685,11 @@ export function registerReturn(db, actor, args = {}, { now = () => new Date() } 
       if (!same) throw new UserError(RETURN_REPEATED);
       return { duplicate: true, sale: getSale(db, { id: sale.id }) };
     }
-    if (sale.void_reason !== null) throw new UserError('Esta venta está anulada: ya no tiene nada que devolver.');
+    if (sale.void_reason !== null) throw new UserError('Esta venta está anulada: ya no tiene nada que devolver.', { code: SALE_CHANGED });
     const returned = returnedByLine(db, sale.id);
     const products = db.prepare("SELECT id, qty_milli FROM sale_lines WHERE sale_id = ? AND item_kind = 'product'").all(sale.id);
     if (products.length === 0) throw new UserError(ONLY_SERVICES);
-    if (!products.some((l) => l.qty_milli > (returned.get(l.id)?.qty ?? 0))) throw new UserError(NOTHING_TO_RETURN);
+    if (!products.some((l) => l.qty_milli > (returned.get(l.id)?.qty ?? 0))) throw new UserError(NOTHING_TO_RETURN, { code: SALE_CHANGED });
     if (!Array.isArray(args.lines) || args.lines.length === 0)
       throw new UserError('Marcar al menos un producto para devolver.', { field: 'lines' });
     const seen = new Set();
@@ -701,8 +709,7 @@ export function registerReturn(db, actor, args = {}, { now = () => new Date() } 
       if (item.quantityMilli > left)
         throw new UserError(`De ${line.item_name} se pueden devolver hasta ${formatQuantityWithUnit(left, line.unit_name)}.`, { field });
       const base = baseQuantity(item.quantityMilli, line.factor_milli);
-      if (base === null)
-        throw new UserError('La cantidad quedaría con más de 3 decimales en la unidad del producto. Escribir otra.', { field });
+      if (base === null) throw new UserError(RETURN_TOO_PRECISE, { field });
       return {
         line,
         qty: item.quantityMilli,

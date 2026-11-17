@@ -13,6 +13,12 @@ export function formatMoney(cents) {
   return `${sign}L ${whole}.${fraction}`;
 }
 
+// Signo y cifra sin la "L", para mostrar la "L" aparte: -297 da { sign: '-', amount: '2.97' }.
+export function splitMoney(cents) {
+  const { sign, whole, fraction } = splitScaled(cents, 100, 2);
+  return { sign, amount: `${whole}.${fraction}` };
+}
+
 export function formatQuantity(milli) {
   if (milli === null || milli === undefined) return NO_DATA;
   const { sign, whole, fraction } = splitScaled(milli, QUANTITY_SCALE, 3);

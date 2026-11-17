@@ -13,6 +13,7 @@ import {
   formatQuantityWithUnit,
   formatTime,
   pluralUnit,
+  splitMoney,
   quantityToPlain,
   todayLocal,
 } from '../../src/renderer/js/shared/format.js';
@@ -300,4 +301,17 @@ test('cantidades: negativos, números a medias, máximo y productos por unidad',
   assert.match(parseQuantity('1,5', { allowFraction: false }).error, /por unidad/);
   assert.deepEqual(parseQuantity('3.000', { allowFraction: false }), { ok: true, value: 3000 });
   assert.equal(parseQuantity('abc', { allowFraction: false }).error, 'La cantidad tiene que ser un número entero.');
+});
+
+test('splitMoney separa el signo y la cifra para mostrar la L aparte, también en negativo', () => {
+  assert.deepEqual(splitMoney(25893), { sign: '', amount: '258.93' });
+  assert.deepEqual(splitMoney(-297), { sign: '-', amount: '2.97' });
+  assert.deepEqual(splitMoney(-5), { sign: '-', amount: '0.05' });
+  assert.deepEqual(splitMoney(0), { sign: '', amount: '0.00' });
+  assert.deepEqual(splitMoney(-123456789), { sign: '-', amount: '1,234,567.89' });
+  // Junta da lo mismo que formatMoney.
+  for (const cents of [-297, 0, 125000]) {
+    const { sign, amount } = splitMoney(cents);
+    assert.equal(`${sign}L ${amount}`, formatMoney(cents));
+  }
 });
