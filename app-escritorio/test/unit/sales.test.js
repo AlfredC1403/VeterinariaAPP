@@ -79,7 +79,11 @@ test('computeSale junta líneas, descuentos y total, y dice qué línea no cuadr
     index: 0,
     field: 'discount',
   });
-  assert.deepEqual(computeSale([{ priceCents: 100, qtyMilli: 1000, discount: null }], { kind: 'amount', value: 101 }).index, null);
+  assert.deepEqual(computeSale([{ priceCents: 100, qtyMilli: 1000, discount: null }], { kind: 'amount', value: 101 }), {
+    problem: 'El descuento no puede pasar del total. Escribir un monto menor.',
+    index: null,
+    field: null,
+  });
   assert.deepEqual(computeSale([{ priceCents: MAX_MONEY_CENTS, qtyMilli: 2000, discount: null }], null), {
     problem: SALE_TOO_LARGE,
     index: 0,
@@ -140,7 +144,8 @@ test('el porcentaje se escribe con hasta 2 decimales, de más de 0 a 100', () =>
   assert.equal(parseRate('100.01').error, 'El porcentaje tiene que ser 100 o menos.');
   assert.equal(parseRate('1000').error, 'El porcentaje tiene que ser 100 o menos.');
   assert.equal(parseRate('12.345').error, 'El porcentaje lleva como máximo 2 decimales, por ejemplo 12.75.');
-  assert.equal(parseRate('-5').error, 'El porcentaje tiene que ser un número, por ejemplo 10 o 12.5.');
+  assert.equal(parseRate('-5').error, 'El porcentaje no puede ser negativo. Escribir un número mayor que 0 y hasta 100.');
+  assert.equal(parseRate('abc').error, 'El porcentaje tiene que ser un número, por ejemplo 10 o 12.5.');
   assert.equal(parseRate('1,5').error, 'El porcentaje tiene que ser un número, por ejemplo 10 o 12.5.');
   assert.equal(formatRate(1250), '12.5 %');
   assert.equal(formatRate(1000), '10 %');

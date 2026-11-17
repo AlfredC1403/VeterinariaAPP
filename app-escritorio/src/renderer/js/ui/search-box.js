@@ -23,10 +23,13 @@ export function createSearchBox({ id = uid('search'), placeholder, search, onPic
     maxlength,
   });
   const list = h('ul', { class: 'search-list', id: listId, role: 'listbox', hidden: true });
+  // El aviso va fuera de la lista: un listbox solo admite opciones.
+  const note = h('p', { class: 'search-empty', 'aria-live': 'polite' });
   let results = [];
   let active = -1;
   let token = 0;
   let timer = null;
+  let pending = null;
   let message = '';
 
   function paint() {
@@ -55,8 +58,9 @@ export function createSearchBox({ id = uid('search'), placeholder, search, onPic
         ),
       ),
     );
-    if (message) list.append(h('li', { class: 'search-empty', role: 'presentation' }, message));
-    list.hidden = !results.length && !message;
+    note.textContent = message;
+    note.hidden = !message;
+    list.hidden = !results.length;
     input.setAttribute('aria-expanded', String(!list.hidden));
     if (active >= 0) input.setAttribute('aria-activedescendant', `${listId}-${active}`);
     else input.removeAttribute('aria-activedescendant');
@@ -65,6 +69,8 @@ export function createSearchBox({ id = uid('search'), placeholder, search, onPic
 
   function close() {
     clearTimeout(timer);
+    timer = null;
+    pending = null;
     token += 1;
     results = [];
     active = -1;
@@ -72,7 +78,12 @@ export function createSearchBox({ id = uid('search'), placeholder, search, onPic
     paint();
   }
 
-  async function run(text) {
+  function run(text) {
+    pending = load(text);
+    return pending;
+  }
+
+  async function load(text) {
     const mine = (token += 1);
     try {
       const found = await search(text);
@@ -87,6 +98,7 @@ export function createSearchBox({ id = uid('search'), placeholder, search, onPic
       active = -1;
       message = FAILED;
     }
+    pending = null;
     paint();
   }
 
@@ -105,10 +117,14 @@ export function createSearchBox({ id = uid('search'), placeholder, search, onPic
       close();
       return;
     }
-    timer = setTimeout(() => run(text), DELAY_MS);
+    timer = setTimeout(() => {
+      timer = null;
+      run(text);
+    }, DELAY_MS);
   });
   input.addEventListener('blur', () => {
     list.hidden = true;
+    note.hidden = true;
     input.setAttribute('aria-expanded', 'false');
   });
   input.addEventListener('focus', () => {
@@ -122,12 +138,13 @@ export function createSearchBox({ id = uid('search'), placeholder, search, onPic
       paint();
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      // Enter antes de que llegue la búsqueda la corre de una vez y elige el primero.
+      // Enter antes de que llegue la búsqueda la corre de una vez, o la espera, y elige el primero.
       if (timer && input.value.trim()) {
         clearTimeout(timer);
         timer = null;
         run(input.value.trim()).then(() => pick(active));
-      } else pick(active);
+      } else if (pending) pending.then(() => pick(active));
+      else pick(active);
     } else if (event.key === 'Escape' && input.value) {
       event.preventDefault();
       event.stopPropagation();
@@ -137,7 +154,7 @@ export function createSearchBox({ id = uid('search'), placeholder, search, onPic
   });
 
   return {
-    el: h('div', { class: 'search-box' }, input, list),
+    el: h('div', { class: 'search-box' }, input, list, note),
     input,
     focus: () => input.focus(),
   };

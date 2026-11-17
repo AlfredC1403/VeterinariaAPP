@@ -25,6 +25,7 @@ import {
   SALE_LINES_MAX,
   SALE_REPEATED,
   saleCode,
+  SERVICE_WHOLE,
   VOID_WITH_RETURNS,
 } from '../renderer/js/shared/sales.js';
 
@@ -34,7 +35,6 @@ const SEARCH_MAX = 80;
 const LIKE_ESCAPE = /[\\%_]/g;
 const RETURN_REPEATED = 'Esta devolución ya se registró con otros datos. Volver a abrir la venta para ver su estado.';
 const VOID_REPEATED = 'Esta anulación ya se registró para otra venta. Volver a abrir la venta para ver su estado.';
-const SERVICE_WHOLE = 'La cantidad de un servicio tiene que ser entera.';
 const ONLY_SERVICES = 'Esta venta solo tiene servicios: no hay productos para devolver.';
 
 // El aviso de una línea lleva su número en field, "lines.1.quantityMilli", para mostrarlo junto a su campo.

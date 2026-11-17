@@ -484,6 +484,8 @@ function showFor(status, { expired = false, message = '', remember = true } = {}
   closeOpenModal();
   const previous = user;
   user = status.user;
+  // La venta en curso es de quien la armó: otra persona, o nadie, empieza con la venta vacía.
+  if (previous?.id !== user?.id) clearSaleDraft();
   // Solo una pantalla con menú vale para volver; la de entrar y la del cambio obligatorio, no.
   if (previous && !previous.mustChangePassword && (!user || user.mustChangePassword)) {
     resume = remember && findRoute(location.hash) ? { userId: previous.id, hash: location.hash } : NO_RESUME;
@@ -492,7 +494,6 @@ function showFor(status, { expired = false, message = '', remember = true } = {}
     idle.stop();
     // Quien entre después empieza con las listas en la primera página y sin filtros.
     listMemory.clear();
-    clearSaleDraft();
     renderSignedOut(expired ? SESSION_EXPIRED : message);
     return;
   }

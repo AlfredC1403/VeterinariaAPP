@@ -7,8 +7,22 @@ import { formatMoney } from '../shared/format.js';
 import { centsToPlain, parseMoney } from '../shared/money.js';
 import { METHOD_ORDER, PAYMENT_METHODS } from '../shared/sales.js';
 
+// Cada monto lleva su método en la etiqueta: con varias filas, el lector de pantalla las distingue.
+export const AMOUNT_LABELS = { cash: 'Monto en efectivo (L)', transfer: 'Monto por transferencia (L)', card: 'Monto con tarjeta (L)' };
+const METHOD_WORDS = { cash: 'efectivo', transfer: 'transferencia', card: 'tarjeta' };
+
+const amountOf = (row) => parseMoney(row.amount.value, { required: false });
+const sumOf = (rows) =>
+  rows.reduce((sum, r) => {
+    const a = amountOf(r);
+    return sum + (a.ok && a.value ? a.value : 0);
+  }, 0);
+const shortBy = (received, amount) => `El efectivo recibido no alcanza: faltan ${formatMoney(amount - received)}.`;
+
 export function createPaymentsEditor({ total }) {
   const rows = [];
+  // Filas en el orden de los pagos que se mandaron, para ubicar un aviso "payments.N" de la capa de datos.
+  let sent = [];
   const list = h('div', { class: 'stack' });
   const status = h('p', { class: 'checkout-status', 'aria-live': 'polite' });
   const change = h('p', { class: 'sale-change', 'aria-live': 'polite' });
@@ -27,9 +41,10 @@ export function createPaymentsEditor({ total }) {
     });
     row.amount = textInput({ inputmode: 'decimal', maxlength: 18, value: amount });
     row.received = textInput({ inputmode: 'decimal', maxlength: 18 });
-    row.amountField = field({ label: 'Monto (L)', control: row.amount });
+    row.amountField = field({ label: AMOUNT_LABELS[method], control: row.amount });
     row.receivedField = field({ label: 'Efectivo recibido (L)', control: row.received, hint: 'Opcional, para calcular el cambio.' });
     row.methodField = field({ label: 'Método', control: row.method });
+    row.removeName = h('span', { class: 'visually-hidden' });
     row.remove = h(
       'button',
       {
@@ -43,6 +58,7 @@ export function createPaymentsEditor({ total }) {
         },
       },
       'Quitar método',
+      row.removeName,
     );
     row.el = h('div', { class: 'pay-row' }, row.methodField.el, row.amountField.el, row.receivedField.el, row.remove);
     row.amount.addEventListener('input', () => {
@@ -57,11 +73,14 @@ export function createPaymentsEditor({ total }) {
   }
 
   function render() {
-    for (const row of rows) {
+    rows.forEach((row, i) => {
       row.method.setOptions(free(row.method.value).map((m) => ({ value: m, label: PAYMENT_METHODS[m] })));
+      row.method.trigger.setAttribute('aria-label', `Método del pago ${i + 1}`);
+      row.amountField.setLabel(AMOUNT_LABELS[row.method.value]);
+      row.removeName.textContent = ` ${METHOD_WORDS[row.method.value]}`;
       row.receivedField.el.hidden = row.method.value !== 'cash';
       row.remove.hidden = rows.length === 1;
-    }
+    });
     list.replaceChildren(...rows.map((r) => r.el));
     add.hidden = rows.length >= METHOD_ORDER.length;
     update();
@@ -71,21 +90,14 @@ export function createPaymentsEditor({ total }) {
   function fillFirst() {
     const first = rows[0];
     if (first.typed) return;
-    const others = rows.slice(1).reduce((sum, r) => {
-      const a = amountOf(r);
-      return sum + (a.ok && a.value ? a.value : 0);
-    }, 0);
+    const others = sumOf(rows.slice(1));
     first.amount.value = total > others ? centsToPlain(total - others) : '';
   }
 
-  const amountOf = (row) => parseMoney(row.amount.value, { required: false });
   const cashRow = () => rows.find((r) => r.method.value === 'cash');
 
   function update() {
-    const paid = rows.reduce((sum, r) => {
-      const a = amountOf(r);
-      return sum + (a.ok && a.value ? a.value : 0);
-    }, 0);
+    const paid = sumOf(rows);
     status.textContent =
       paid < total
         ? `Faltan ${formatMoney(total - paid)} para completar el total.`
@@ -95,9 +107,13 @@ export function createPaymentsEditor({ total }) {
     const cash = cashRow();
     const amount = cash ? amountOf(cash) : null;
     const received = cash ? parseMoney(cash.received.value, { required: false }) : null;
-    const ready = amount?.ok && received?.ok && amount.value !== null && received.value !== null && received.value >= amount.value;
+    const both = amount?.ok && received?.ok && amount.value !== null && received.value !== null;
+    // Lo recibido que no alcanza se avisa mientras se escribe, antes de confirmar.
+    if (cash) cash.receivedField.setError(both && received.value < amount.value ? shortBy(received.value, amount.value) : '');
     change.replaceChildren(
-      ...(ready ? [h('span', {}, 'Cambio'), h('strong', { class: 'num' }, formatMoney(received.value - amount.value))] : []),
+      ...(both && received.value >= amount.value
+        ? [h('span', {}, 'Cambio'), h('strong', { class: 'num' }, formatMoney(received.value - amount.value))]
+        : []),
     );
   }
 
@@ -109,6 +125,7 @@ export function createPaymentsEditor({ total }) {
       if (message && !first) first = input;
     };
     const payments = [];
+    sent = [];
     for (const row of rows) {
       const amount = amountOf(row);
       const problem = !amount.ok
@@ -119,7 +136,10 @@ export function createPaymentsEditor({ total }) {
             : 'Ingresar el monto.'
           : '';
       mark(row.amountField, row.amount, problem);
-      if (!problem && amount.value) payments.push({ method: row.method.value, amountCents: amount.value });
+      if (!problem && amount.value) {
+        payments.push({ method: row.method.value, amountCents: amount.value });
+        sent.push(row);
+      }
       row.receivedField.setError('');
     }
     let cashReceivedCents = null;
@@ -129,7 +149,7 @@ export function createPaymentsEditor({ total }) {
       const amount = amountOf(cash);
       if (!received.ok) mark(cash.receivedField, cash.received, received.error);
       else if (amount.ok && amount.value && received.value < amount.value) {
-        mark(cash.receivedField, cash.received, `El efectivo recibido no alcanza: faltan ${formatMoney(amount.value - received.value)}.`);
+        mark(cash.receivedField, cash.received, shortBy(received.value, amount.value));
       } else cashReceivedCents = received.value;
     }
     const paid = payments.reduce((sum, p) => sum + p.amountCents, 0);
@@ -144,12 +164,11 @@ export function createPaymentsEditor({ total }) {
   // Un aviso de la capa de datos que nombra un pago, o el efectivo recibido, va junto a ese campo.
   function showError(error) {
     const match = /^payments\.(\d+)\.amountCents$/.exec(error.field ?? '');
+    const row = match ? sent[Number(match[1])] : error.field === 'payments' ? rows[0] : null;
     const target =
       error.field === 'cashReceivedCents'
         ? cashRow() && { f: cashRow().receivedField, input: cashRow().received }
-        : error.field === 'payments'
-          ? { f: rows[0].amountField, input: rows[0].amount }
-          : match && rows[Number(match[1])] && { f: rows[Number(match[1])].amountField, input: rows[Number(match[1])].amount };
+        : row && { f: row.amountField, input: row.amount };
     if (!target) return false;
     target.f.setError(error.message);
     target.input.focus();

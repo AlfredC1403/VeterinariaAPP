@@ -7,7 +7,7 @@ import { createSearchBox } from '../ui/search-box.js';
 import { createRadioGroup } from '../ui/radio.js';
 import { confirmDialog, openModal } from '../ui/modal.js';
 import { emptyState } from '../ui/states.js';
-import { toast } from '../ui/toast.js';
+import { dismissToast, toast } from '../ui/toast.js';
 import { attentionChanged } from '../ui/attention.js';
 import { ApiError, call } from '../api.js';
 import { formatMoney, formatQuantityWithUnit, quantityToPlain, todayLocal } from '../shared/format.js';
@@ -18,10 +18,12 @@ import {
   computeSale,
   DISCOUNT_KINDS,
   formatRate,
+  lineGross,
   METHOD_ORDER,
   parseRate,
   PAYMENT_METHODS,
   SALE_LINES_MAX,
+  SERVICE_WHOLE,
 } from '../shared/sales.js';
 import { createPaymentsEditor } from './payments.js';
 
@@ -38,16 +40,23 @@ export const SALE_SHORTCUTS = [
   ['Enter', 'En el cobro: confirmar'],
 ];
 const LINES_FULL = `La venta ya tiene ${SALE_LINES_MAX} líneas. Cobrar esta venta y registrar el resto en otra.`;
+const LINES_FULL_KEY = 'sale-full';
+// Un Enter repetido tras confirmar el cobro no cierra la ventana del cambio antes de que el cajero la vea.
+const SAVED_HOLD_MS = 800;
+const LINE_FIELD = /^lines\.(\d+)\.(\w+)$/;
 
 // La venta en curso sobrevive a ir a otra pantalla y volver; se descarta al cerrar la sesión.
 let draft = null;
+// Los atajos de la pantalla dibujada: al volver a dibujarla se quitan los anteriores, para que no se acumulen.
+let keys = null;
 
 export function clearSaleDraft() {
   draft = null;
 }
 
 function newDraft() {
-  return { id: crypto.randomUUID(), lines: [], totalDiscount: null };
+  // confirmed: productos cuya existencia 0 o lote vencido ya se aceptó en esta venta, para no preguntar otra vez.
+  return { id: crypto.randomUUID(), lines: [], totalDiscount: null, totalError: '', confirmed: new Set() };
 }
 
 const unitOf = (line) => (line.unit === BASE ? null : line.item.saleUnits.find((u) => u.id === line.unit));
@@ -55,16 +64,20 @@ const unitOf = (line) => (line.unit === BASE ? null : line.item.saleUnits.find((
 const allowsFraction = (line) => line.item.kind === 'product' && line.item.allowsFraction;
 
 function parseLine(line) {
-  const qty = parseQuantity(line.qtyText, { allowFraction: allowsFraction(line) });
+  const service = line.item.kind === 'service';
+  // Un servicio se revisa aparte para que el aviso diga servicio y no producto.
+  const qty = parseQuantity(line.qtyText, { allowFraction: service || allowsFraction(line) });
   let qtyError = qty.ok ? '' : qty.error;
-  if (qty.ok && line.item.kind === 'product' && baseQuantity(qty.value, unitOf(line)?.factorMilli ?? 1000) === null) {
+  if (qty.ok && service && qty.value % 1000 !== 0) qtyError = SERVICE_WHOLE;
+  if (qty.ok && !service && baseQuantity(qty.value, unitOf(line)?.factorMilli ?? 1000) === null) {
     qtyError = `En ${line.item.unitName} quedaría con más de 3 decimales. Escribir otra cantidad.`;
   }
   let priceCents = unitOf(line)?.priceCents ?? line.item.priceCents;
   let priceError = '';
-  if (line.item.kind === 'service') {
+  if (service) {
     const price = parseMoney(line.priceText);
-    if (!price.ok) priceError = price.error;
+    if (!line.priceText.trim()) priceError = 'Ingresar el precio.';
+    else if (!price.ok) priceError = price.error;
     else if (price.value === 0) priceError = 'El precio tiene que ser mayor que 0.';
     else priceCents = price.value;
   }
@@ -85,7 +98,7 @@ function linePayload(line) {
 // Cuentas de la pantalla: una línea con un dato mal escrito no cuenta hasta corregirla.
 function totals(lines, totalDiscount) {
   const parsed = lines.map(parseLine);
-  const ready = lines.map((_, i) => i).filter((i) => parsed[i].qtyMilli);
+  const ready = lines.map((_, i) => i).filter((i) => parsed[i].qtyMilli && !parsed[i].priceError);
   const sums = computeSale(
     ready.map((i) => ({ priceCents: parsed[i].priceCents, qtyMilli: parsed[i].qtyMilli, discount: lines[i].discount })),
     totalDiscount,
@@ -101,6 +114,18 @@ function discountText(discount, cents) {
   return discount.kind === 'percent' ? `-${formatMoney(cents)} (${formatRate(discount.value)})` : `-${formatMoney(cents)}`;
 }
 
+// El descuento al total se muestra aunque ya no quepa: cents es null cuando no se pudo calcular.
+function totalDiscountText(discount, cents) {
+  if (!discount) return formatMoney(0);
+  if (cents !== null) return discountText(discount, cents);
+  return discount.kind === 'percent' ? formatRate(discount.value) : `-${formatMoney(discount.value)}`;
+}
+
+// Un aviso de la capa de datos se quita al cambiar el dato que nombra.
+function clearServerError(line, ...fields) {
+  if (fields.includes(line.serverError?.field)) line.serverError = null;
+}
+
 // Descuento por porcentaje o monto, de una línea o del total. onApply(null) lo quita.
 function openDiscount({ title, base, current, onApply }) {
   let kind = current?.kind ?? 'percent';
@@ -109,18 +134,18 @@ function openDiscount({ title, base, current, onApply }) {
     maxlength: 18,
     value: current ? (current.kind === 'percent' ? formatRate(current.value).replace(' %', '') : centsToPlain(current.value)) : '',
   });
-  const valueField = field({ label: 'Porcentaje', control: value, hint: `Sobre ${formatMoney(base)}.` });
+  const label = () => (kind === 'percent' ? 'Porcentaje' : 'Monto (L)');
+  const valueField = field({ label: label(), control: value, hint: `Sobre ${formatMoney(base)}.` });
   const kinds = createRadioGroup({
     label: 'Tipo de descuento',
     options: Object.entries(DISCOUNT_KINDS).map(([v, label]) => ({ value: v, label })),
     value: kind,
     onChange: (next) => {
       kind = next;
-      valueField.el.querySelector('.field-label').textContent = kind === 'percent' ? 'Porcentaje' : 'Monto (L)';
+      valueField.setLabel(label());
       valueField.setError('');
     },
   });
-  valueField.el.querySelector('.field-label').textContent = kind === 'percent' ? 'Porcentaje' : 'Monto (L)';
   const remove = current
     ? h(
         'button',
@@ -172,12 +197,13 @@ function openDiscount({ title, base, current, onApply }) {
       return true;
     },
   });
-  return modal;
 }
+
+const asksToConfirm = (item) => item.kind === 'product' && (item.stockMilli <= 0 || Boolean(item.expiredLot));
 
 // Antes de agregar: un producto sin existencia o con el primer lote vencido pide confirmar.
 async function confirmAdd(item) {
-  if (item.kind !== 'product') return true;
+  if (!asksToConfirm(item)) return true;
   if (item.stockMilli <= 0) {
     return confirmDialog({
       title: 'Sin existencia registrada',
@@ -211,7 +237,8 @@ async function findSellable(text) {
 
 // Lo guardado, para dar el cambio: el número, el total, los pagos y el cambio en grande.
 function showSaved(sale, onClose) {
-  openModal({
+  const openedAt = Date.now();
+  const modal = openModal({
     title: `Venta ${sale.code} guardada`,
     size: 'sm',
     onClose,
@@ -239,20 +266,35 @@ function showSaved(sale, onClose) {
         : null,
     ),
   });
+  // Clic o Enter en Cerrar no cuenta los primeros instantes; Esc sí cierra.
+  modal?.root.addEventListener(
+    'click',
+    (event) => {
+      if (Date.now() - openedAt < SAVED_HOLD_MS && event.target.closest('.modal-foot')) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    },
+    { capture: true },
+  );
 }
 
 export function renderSell(main) {
   draft ??= newDraft();
   const sale = draft;
+  const controller = new AbortController();
+  keys?.abort();
+  keys = controller;
   const search = createSearchBox({
     placeholder: 'Nombre o código, por ejemplo meloxicam o MED-001',
     search: findSellable,
     onPick: (option) => addItem(option.item),
   });
   const searchField = field({ label: 'Buscar producto o servicio (F2)', control: search });
+  searchField.el.classList.add('sale-search');
   const linesHolder = h('div', {});
-  const summary = h('div', { class: 'stack', 'aria-live': 'polite' });
-  const problem = h('p', { class: 'field-error', 'aria-live': 'polite' });
+  const summary = h('div', { class: 'stack sale-figures', 'aria-live': 'polite' });
+  const problem = h('p', { class: 'field-error sale-problem', 'aria-live': 'polite' });
   const charge = h('button', { type: 'button', class: 'btn btn-primary sale-charge', onclick: () => checkout() }, 'Cobrar (F8)');
   const totalDiscountButton = h(
     'button',
@@ -261,59 +303,116 @@ export function renderSell(main) {
   );
   const clear = h('button', { type: 'button', class: 'btn btn-small', onclick: () => clearSale() }, 'Vaciar venta');
   let refs = [];
+  const refOf = (line) => refs.find((r) => r.line === line);
+
+  // Lo que trae la búsqueda es lo de ahora: precio, existencia y formas de venta pasan a las líneas de ese producto.
+  function refreshItem(item) {
+    for (const line of sale.lines) {
+      if (line.item.id !== item.id) continue;
+      line.item = item;
+      line.serverError = null;
+      if (line.unit !== BASE && !unitOf(line)) {
+        line.unit = BASE;
+        line.discount = null;
+        toast(`La forma de venta de ${item.name} ya no está disponible: la línea pasó a ${item.unitName}.`);
+      }
+    }
+  }
 
   async function addItem(item) {
     const existing = sale.lines.find((l) => l.item.id === item.id && l.unit === BASE && l.item.kind === 'product');
     if (!existing && sale.lines.length >= SALE_LINES_MAX) {
-      toast(LINES_FULL, { type: 'error' });
+      toast(LINES_FULL, { type: 'error', key: LINES_FULL_KEY });
       return;
     }
-    if (!(await confirmAdd(item))) {
-      search.focus();
-      return;
+    if (!sale.confirmed.has(item.id) && asksToConfirm(item)) {
+      if (!(await confirmAdd(item))) {
+        search.focus();
+        return;
+      }
+      sale.confirmed.add(item.id);
     }
+    refreshItem(item);
+    let line = existing;
+    let typo = false;
     if (existing) {
       const parsed = parseQuantity(existing.qtyText, { allowFraction: allowsFraction(existing) });
-      existing.qtyText = quantityToPlain((parsed.ok ? parsed.value : 0) + 1000);
+      // Una cantidad mal escrita no se reemplaza por 1: queda marcada para corregirla.
+      if (parsed.ok) existing.qtyText = quantityToPlain(parsed.value + 1000);
+      else typo = true;
     } else {
-      sale.lines.push({
+      line = {
         key: uid('line'),
         item,
         unit: BASE,
         qtyText: '1',
         priceText: item.kind === 'service' ? centsToPlain(item.priceCents) : '',
         discount: null,
-      });
+        serverError: null,
+      };
+      sale.lines.push(line);
     }
     paint();
+    const ref = refOf(line);
+    ref.row.scrollIntoView({ block: 'nearest' });
+    if (typo) {
+      update({ show: true });
+      ref.qty.focus();
+      return;
+    }
     toast(`Agregado a la venta: ${item.name}.`, { key: 'sale-added' });
     search.focus();
   }
 
   function removeLine(index) {
     const [removed] = sale.lines.splice(index, 1);
+    dismissToast(LINES_FULL_KEY);
     paint();
     toast(`Quitado de la venta: ${removed.item.name}.`, { key: 'sale-added' });
     search.focus();
   }
 
-  function clearSale() {
-    sale.lines.length = 0;
-    sale.totalDiscount = null;
-    paint();
-    search.focus();
+  async function clearSale() {
+    if (!sale.lines.length) return;
+    const confirmed = await confirmDialog({
+      title: 'Vaciar la venta',
+      message: 'Se quitan todas las líneas y los descuentos de esta venta.',
+      confirmLabel: 'Vaciar venta',
+      danger: true,
+    });
+    if (!confirmed || draft !== sale || !main.contains(charge)) return;
+    // Otra venta, con su propio identificador: la vaciada no se guardó y no debe confundirse con la nueva (RD-30).
+    draft = newDraft();
+    dismissToast(LINES_FULL_KEY);
+    renderSell(main);
+    toast('Venta vaciada.');
+  }
+
+  // Lleva el foco al primer dato que impide seguir y devuelve true; false si no hay ninguno.
+  function focusProblem(sums) {
+    const { parsed } = update({ show: true });
+    const bad = parsed.findIndex((p) => p.qtyError || p.priceError);
+    if (bad >= 0) {
+      (parsed[bad].qtyError ? refs[bad].qty : refs[bad].price).focus();
+      return true;
+    }
+    if (!sums.problem) return false;
+    if (sums.index === null) (sale.totalDiscount ? totalDiscountButton : refs.at(-1).qty).focus();
+    else (sums.field === 'discount' ? refs[sums.index].discount : refs[sums.index].qty).focus();
+    return true;
   }
 
   function discountTotal() {
     if (!sale.lines.length) return;
     const { sums } = totals(sale.lines, null);
-    if (sums.problem) return;
+    if (focusProblem(sums)) return;
     openDiscount({
       title: 'Descuento al total',
       base: sums.total,
       current: sale.totalDiscount,
       onApply: (discount) => {
         sale.totalDiscount = discount;
+        sale.totalError = '';
         paint();
       },
     });
@@ -325,14 +424,16 @@ export function renderSell(main) {
     ref.qty = textInput({ value: line.qtyText, inputmode: 'decimal', maxlength: 18, 'aria-label': `Cantidad de ${name}` });
     ref.qtyError = h('p', { class: 'field-error', 'aria-live': 'polite' });
     ref.stockHint = h('p', { class: 'field-hint' });
+    ref.lineError = h('p', { class: 'field-error', 'aria-live': 'polite' });
     ref.amount = h('strong', { class: 'num' });
     ref.discountNote = h('span', { class: 'field-hint' });
     ref.qty.addEventListener('input', () => {
       line.qtyText = ref.qty.value;
+      clearServerError(line, 'quantityMilli');
       update();
     });
     ref.qty.addEventListener('change', () => update({ show: true }));
-    let unitCell = h('span', {}, line.item.kind === 'service' ? 'Servicio' : line.item.unitName);
+    let unitCell = h('span', { class: 'field-hint' }, line.item.kind === 'service' ? 'Servicio' : line.item.unitName);
     if (line.item.kind === 'product' && line.item.saleUnits.length) {
       ref.unit = createSelect({
         ariaLabel: `Unidad de ${name}`,
@@ -347,9 +448,14 @@ export function renderSell(main) {
         value: line.unit,
         onChange: (value) => {
           line.unit = value;
-          line.discount = null;
+          clearServerError(line, 'saleUnitId', 'quantityMilli');
+          // El importe cambia con la unidad, así que el descuento ya no corresponde.
+          if (line.discount) {
+            line.discount = null;
+            toast(`Descuento quitado de ${name}: cambió la unidad.`, { key: 'sale-added' });
+          }
           paint();
-          refs[index]?.qty.focus();
+          refOf(line)?.qty.focus();
         },
       });
       unitCell = ref.unit.el;
@@ -360,6 +466,7 @@ export function renderSell(main) {
       ref.priceError = h('p', { class: 'field-error', 'aria-live': 'polite' });
       ref.price.addEventListener('input', () => {
         line.priceText = ref.price.value;
+        clearServerError(line, 'priceCents');
         update();
       });
       ref.price.addEventListener('change', () => update({ show: true }));
@@ -371,55 +478,51 @@ export function renderSell(main) {
         ref.priceError,
       );
     }
+    ref.discount = h(
+      'button',
+      {
+        type: 'button',
+        class: 'btn btn-small',
+        onclick: () => {
+          const p = parseLine(line);
+          const gross = p.qtyMilli && !p.priceError ? lineGross(p.priceCents, p.qtyMilli) : null;
+          if (!gross) {
+            update({ show: true });
+            (p.priceError ? ref.price : ref.qty).focus();
+            return;
+          }
+          openDiscount({
+            title: `Descuento a ${name}`,
+            base: gross,
+            current: line.discount,
+            onApply: (discount) => {
+              line.discount = discount;
+              clearServerError(line, 'discount');
+              paint();
+              // El botón se dibujó de nuevo: el foco vuelve al de esta línea y no se pierde.
+              refOf(line)?.discount.focus();
+            },
+          });
+        },
+      },
+      'Descuento',
+      h('span', { class: 'visually-hidden' }, ` a ${name}`),
+    );
+    ref.remove = h(
+      'button',
+      { type: 'button', class: 'btn btn-small', onclick: () => removeLine(index) },
+      'Quitar',
+      h('span', { class: 'visually-hidden' }, ` ${name}`),
+    );
     ref.row = h(
       'tr',
       { dataset: { line: line.key } },
-      h('td', {}, h('span', { class: 'cell-name' }, name), h('span', { class: 'muted small' }, ` ${line.item.code}`)),
-      h('td', {}, h('div', { class: 'sale-cell sale-qty' }, ref.qty, ref.qtyError, ref.stockHint)),
-      h('td', {}, unitCell),
+      h('td', {}, h('span', { class: 'cell-name' }, name), h('span', { class: 'muted small sale-code' }, line.item.code), ref.lineError),
+      // La unidad va debajo de la cantidad: se leen juntas y la tabla cabe sin desplazarse de lado.
+      h('td', {}, h('div', { class: 'sale-cell sale-qty' }, ref.qty, unitCell, ref.qtyError, ref.stockHint)),
       h('td', { class: 'num' }, priceCell),
       h('td', { class: 'num' }, h('div', { class: 'sale-cell' }, ref.amount, ref.discountNote)),
-      h(
-        'td',
-        {},
-        h(
-          'div',
-          { class: 'row-actions row-actions-compact' },
-          h(
-            'button',
-            {
-              type: 'button',
-              class: 'btn btn-small',
-              onclick: () => {
-                const { sums, parsed } = totals(sale.lines, null);
-                const gross = sums.lines?.[index]?.gross ?? 0;
-                if (!parsed[index].qtyMilli) {
-                  update({ show: true });
-                  ref.qty.focus();
-                  return;
-                }
-                openDiscount({
-                  title: `Descuento a ${name}`,
-                  base: gross,
-                  current: line.discount,
-                  onApply: (discount) => {
-                    line.discount = discount;
-                    paint();
-                  },
-                });
-              },
-            },
-            line.discount ? 'Cambiar descuento' : 'Descuento',
-            h('span', { class: 'visually-hidden' }, ` a ${name}`),
-          ),
-          h(
-            'button',
-            { type: 'button', class: 'btn btn-small', onclick: () => removeLine(index) },
-            'Quitar',
-            h('span', { class: 'visually-hidden' }, ` ${name}`),
-          ),
-        ),
-      ),
+      h('td', {}, h('div', { class: 'row-actions row-actions-compact' }, ref.discount, ref.remove)),
     );
     return ref;
   }
@@ -428,19 +531,27 @@ export function renderSell(main) {
   // show marca los datos mal escritos; mientras se escribe solo se recalcula.
   function update({ show = false } = {}) {
     const { parsed, sums } = totals(sale.lines, sale.totalDiscount);
+    // Si lo único que no cabe es el descuento al total, el resumen se arma sin él.
+    const withoutTotal = sums.problem && sums.index === null && sale.totalDiscount ? totals(sale.lines, null).sums : null;
+    const base = sums.problem ? (withoutTotal?.problem ? null : withoutTotal) : sums;
     const requested = new Map();
     sale.lines.forEach((line, i) => {
       if (line.item.kind !== 'product' || !parsed[i].qtyMilli) return;
-      const base = Number(baseQuantity(parsed[i].qtyMilli, unitOf(line)?.factorMilli ?? 1000) ?? 0n);
-      requested.set(line.item.id, (requested.get(line.item.id) ?? 0) + base);
+      const qty = Number(baseQuantity(parsed[i].qtyMilli, unitOf(line)?.factorMilli ?? 1000) ?? 0n);
+      requested.set(line.item.id, (requested.get(line.item.id) ?? 0) + qty);
     });
     refs.forEach((ref, i) => {
       const p = parsed[i];
       const line = ref.line;
-      const lineProblem = sums.index === i && sums.field === 'quantityMilli' ? sums.problem : '';
-      if (show || !p.qtyError) setError(ref.qty, ref.qtyError, p.qtyError || lineProblem);
-      if (ref.price && (show || !p.priceError)) setError(ref.price, ref.priceError, p.priceError);
-      const l = sums.lines?.[i];
+      const server = line.serverError;
+      const own = (f) => (sums.index === i && sums.field === f ? sums.problem : '') || (server?.field === f ? server.message : '');
+      if (show || !p.qtyError) setError(ref.qty, ref.qtyError, p.qtyError || own('quantityMilli'));
+      if (ref.price && (show || !p.priceError)) setError(ref.price, ref.priceError, p.priceError || own('priceCents'));
+      // Lo que no tiene campo propio (producto desactivado, unidad que ya no está, descuento) va debajo del nombre.
+      const hasInput = server?.field === 'quantityMilli' || (server?.field === 'priceCents' && ref.price);
+      ref.lineError.textContent = own('discount') || (server && !hasInput && server.field !== 'discount' ? server.message : '');
+      ref.unit?.setInvalid(server?.field === 'saleUnitId');
+      const l = base?.lines?.[i];
       ref.amount.textContent = l ? formatMoney(l.gross - l.discount) : '';
       ref.discountNote.textContent = l && line.discount ? discountText(line.discount, l.discount) : '';
       const wanted = requested.get(line.item.id) ?? 0;
@@ -449,13 +560,13 @@ export function renderSell(main) {
           ? `Hay ${formatQuantityWithUnit(Math.max(line.item.stockMilli, 0), line.item.unitName)}. Lo que falta se registra como venta sin existencia.`
           : '';
     });
-    // Un problema de la cantidad va junto a la línea; los demás, encima de Cobrar.
-    problem.textContent = sums.problem && sums.field !== 'quantityMilli' ? sums.problem : '';
+    // Un problema de una línea va junto a ella; el del total, encima de Cobrar.
+    problem.textContent = sums.problem && sums.index === null ? sums.problem : sale.totalError;
     const s = sums.problem ? null : sums;
     summary.replaceChildren(
-      row('Subtotal', s ? formatMoney(s.subtotal) : ''),
-      row('Descuentos de las líneas', s && s.linesDiscount ? `-${formatMoney(s.linesDiscount)}` : formatMoney(0)),
-      row('Descuento al total', s && sale.totalDiscount ? discountText(sale.totalDiscount, s.totalDiscount) : formatMoney(0)),
+      row('Subtotal', base ? formatMoney(base.subtotal) : ''),
+      row('Descuentos de las líneas', base?.linesDiscount ? `-${formatMoney(base.linesDiscount)}` : formatMoney(0)),
+      row('Descuento al total', totalDiscountText(sale.totalDiscount, s ? s.totalDiscount : null)),
       h('p', { class: 'sale-total' }, h('span', {}, 'Total'), h('strong', { class: 'num' }, s ? formatMoney(s.total) : '')),
     );
     const empty = !sale.lines.length;
@@ -477,6 +588,7 @@ export function renderSell(main) {
   function paint() {
     if (!sale.lines.length) {
       sale.totalDiscount = null;
+      sale.totalError = '';
       refs = [];
       linesHolder.replaceChildren(
         emptyState({ message: 'La venta está vacía. Buscar un producto o servicio por nombre o código para agregarlo.' }),
@@ -492,12 +604,17 @@ export function renderSell(main) {
             { class: 'sale-lines' },
             h('caption', { class: 'visually-hidden' }, 'Líneas de la venta'),
             h(
+              'colgroup',
+              {},
+              ['name', 'qty', 'money', 'money', 'actions'].map((c) => h('col', { class: `sale-col-${c}` })),
+            ),
+            h(
               'thead',
               {},
               h(
                 'tr',
                 {},
-                ['Producto o servicio', 'Cantidad', 'Unidad', 'Precio', 'Importe', 'Acciones'].map((t) =>
+                ['Producto o servicio', 'Cantidad y unidad', 'Precio', 'Importe', 'Acciones'].map((t) =>
                   h('th', { scope: 'col', class: ['Precio', 'Importe'].includes(t) ? 'num' : null }, t),
                 ),
               ),
@@ -514,19 +631,28 @@ export function renderSell(main) {
     update();
   }
 
+  // Un aviso de la capa de datos sobre una línea o el descuento al total va junto a ese dato, con el foco ahí.
+  function showServerError(error) {
+    if (draft !== sale || !main.contains(charge)) return;
+    const match = LINE_FIELD.exec(error.field ?? '');
+    const line = match ? sale.lines[Number(match[1])] : null;
+    if (line) line.serverError = { field: match[2], message: error.message };
+    else sale.totalError = error.message;
+    paint();
+    if (!line) {
+      totalDiscountButton.focus();
+      return;
+    }
+    const ref = refOf(line);
+    const target = { quantityMilli: ref.qty, priceCents: ref.price, saleUnitId: ref.unit, discount: ref.discount }[match[2]];
+    (target ?? ref.remove).focus();
+    ref.row.scrollIntoView({ block: 'nearest' });
+  }
+
   function checkout() {
     if (!sale.lines.length) return;
-    const { parsed, sums } = update({ show: true });
-    const bad = refs.find((r, i) => parsed[i].qtyError || parsed[i].priceError);
-    if (bad) {
-      (parsed[refs.indexOf(bad)].qtyError ? bad.qty : bad.price).focus();
-      return;
-    }
-    if (sums.problem) {
-      if (sums.field === 'quantityMilli') refs[sums.index].qty.focus();
-      else toast(sums.problem, { type: 'error' });
-      return;
-    }
+    const { sums } = totals(sale.lines, sale.totalDiscount);
+    if (focusProblem(sums)) return;
     openCheckout({
       total: sums.total,
       send: (payments) =>
@@ -543,6 +669,7 @@ export function renderSell(main) {
         renderSell(main);
         showSaved(saved, () => main.querySelector('.search-box input')?.focus());
       },
+      fail: showServerError,
     });
   }
 
@@ -554,7 +681,7 @@ export function renderSell(main) {
 
   function onKeys(event) {
     if (!main.contains(charge)) {
-      document.removeEventListener('keydown', onKeys);
+      controller.abort();
       return;
     }
     if (document.querySelector('.modal-backdrop')) return;
@@ -571,7 +698,8 @@ export function renderSell(main) {
     } else if (event.key === 'F8') {
       event.preventDefault();
       checkout();
-    } else if (event.key === 'Delete' && event.ctrlKey && sale.lines.length) {
+    } else if (event.key === 'Delete' && event.ctrlKey && sale.lines.length && document.activeElement !== search.input) {
+      // En la búsqueda Ctrl+Supr borra palabras del texto, no una línea de la venta.
       event.preventDefault();
       removeLine(lineIndexWithFocus());
     }
@@ -582,18 +710,18 @@ export function renderSell(main) {
       'div',
       { class: 'page-head' },
       h('div', {}, h('h1', { tabindex: '-1' }, 'Vender'), h('p', { class: 'muted' }, `Hoy ${todayLocal()}`)),
-      h('a', { href: '#/ventas', class: 'btn' }, 'Ventas registradas'),
     ),
     h(
       'div',
       { class: 'sale-grid' },
-      h('section', { class: 'panel stack', 'aria-label': 'Líneas de la venta' }, searchField.el, linesHolder),
+      h('div', { class: 'panel sale-find' }, searchField.el),
+      h('section', { class: 'panel sale-lines-panel', 'aria-label': 'Líneas de la venta' }, linesHolder),
       h(
         'aside',
         { class: 'sale-side' },
         h(
           'section',
-          { class: 'panel', 'aria-labelledby': 'sale-total-title' },
+          { class: 'panel stack sale-summary', 'aria-labelledby': 'sale-total-title' },
           h('h2', { id: 'sale-total-title' }, 'Total de la venta'),
           summary,
           problem,
@@ -602,7 +730,7 @@ export function renderSell(main) {
         ),
         h(
           'section',
-          { class: 'panel', 'aria-labelledby': 'sale-keys-title' },
+          { class: 'panel sale-keys', 'aria-labelledby': 'sale-keys-title' },
           h('h2', { id: 'sale-keys-title' }, 'Atajos de teclado'),
           h(
             'dl',
@@ -615,13 +743,15 @@ export function renderSell(main) {
   );
   paint();
   search.focus();
-  document.addEventListener('keydown', onKeys);
+  document.addEventListener('keydown', onKeys, { signal: controller.signal });
 }
 
 // Cobro: uno o varios métodos que suman el total, con el efectivo recibido y el cambio.
-function openCheckout({ total, send, done }) {
+// Un aviso de la capa de datos sobre una línea o el descuento al total cierra el cobro y pasa a fail.
+function openCheckout({ total, send, done, fail }) {
   const payments = createPaymentsEditor({ total });
   let saved = null;
+  let failed = null;
   const modal = openModal({
     title: 'Cobrar',
     size: 'lg',
@@ -640,6 +770,10 @@ function openCheckout({ total, send, done }) {
       try {
         saved = (await send(values)).sale;
       } catch (error) {
+        if (error instanceof ApiError && (LINE_FIELD.test(error.field ?? '') || error.field === 'totalDiscount')) {
+          failed = error;
+          return true;
+        }
         if (error instanceof ApiError && payments.showError(error)) return false;
         throw error;
       }
@@ -647,6 +781,7 @@ function openCheckout({ total, send, done }) {
     },
     onClose: () => {
       if (saved) setTimeout(() => done(saved));
+      else if (failed) setTimeout(() => fail(failed));
     },
   });
   if (!modal) return;

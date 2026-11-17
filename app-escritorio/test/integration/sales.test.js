@@ -198,7 +198,7 @@ test('los descuentos y las cantidades se revisan en la capa de datos', async (t)
   fails(
     sell(c, [line(c.consulta, 1000)], { totalDiscount: { kind: 'amount', value: 30001 } }),
     'totalDiscount',
-    'El descuento no puede pasar del importe. Escribir un monto menor.',
+    'El descuento no puede pasar del total. Escribir un monto menor.',
   );
   fails(
     sell(c, [line(c.meloxicam, 1500)]),

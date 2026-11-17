@@ -121,7 +121,7 @@ test('Vender sin el mouse: producto, saco y servicio con precio cambiado, descue
   await checkout
     .locator('.pay-row')
     .first()
-    .getByRole('textbox', { name: 'Monto (L)' })
+    .getByRole('textbox', { name: 'Monto en efectivo (L)' })
     .evaluate((el) => el.value === '576.69' || Promise.reject(el.value));
   await main.keyboard.press('Alt+1');
   await main.keyboard.press('Tab');
@@ -132,18 +132,31 @@ test('Vender sin el mouse: producto, saco y servicio con precio cambiado, descue
   await main.keyboard.press('Enter');
   const saved = main.getByRole('dialog', { name: 'Venta P-000001 guardada' });
   await saved.locator('.checkout-total', { hasText: 'L 23.31' }).waitFor();
+  // Dos Enter más, separados por 150 ms, no cierran la ventana del cambio antes de verla.
   await main.keyboard.press('Enter');
+  await main.waitForTimeout(150);
+  await main.keyboard.press('Enter');
+  assert.equal(await saved.isVisible(), true);
+  await main.waitForTimeout(800);
+  await main.keyboard.press('Enter');
+  await saved.waitFor({ state: 'detached' });
   await main.locator('.search-box input').evaluate((el) => document.activeElement === el || Promise.reject(new Error('sin foco')));
   await main.getByText('La venta está vacía.', { exact: false }).waitFor();
 
-  const sales = readDb(dataDir, 'SELECT code, total_cents AS total, cash_received_cents AS cash_received, change_cents AS change FROM sales');
+  const sales = readDb(
+    dataDir,
+    'SELECT code, total_cents AS total, cash_received_cents AS cash_received, change_cents AS change FROM sales',
+  );
   assert.deepEqual(sales, [{ code: 'P-000001', total: 157669, cash_received: 60000, change: 2331 }]);
   const payments = readDb(dataDir, 'SELECT method, amount_cents AS amount FROM sale_payments ORDER BY method');
   assert.deepEqual(payments, [
     { method: 'cash', amount: 57669 },
     { method: 'transfer', amount: 100000 },
   ]);
-  const service = readDb(dataDir, "SELECT unit_price_cents AS unit_price, suggested_price_cents AS suggested_price FROM sale_lines WHERE item_kind = 'service'");
+  const service = readDb(
+    dataDir,
+    "SELECT unit_price_cents AS unit_price, suggested_price_cents AS suggested_price FROM sale_lines WHERE item_kind = 'service'",
+  );
   assert.deepEqual(service, [{ unit_price: 20000, suggested_price: 25000 }]);
   assert.equal(stockOf(dataDir, meloxicam.id), 28000);
   assert.equal(stockOf(dataDir, concentrado.id), 150000);
@@ -216,11 +229,11 @@ test('Vender: sin existencia y lote vencido piden confirmar, lo desactivado no a
   await page.keyboard.press('F8');
   const checkout = page.getByRole('dialog', { name: 'Cobrar' });
   const cash = checkout.locator('.pay-row').first();
-  await cash.getByRole('textbox', { name: 'Monto (L)' }).fill('5');
+  await cash.getByRole('textbox', { name: 'Monto en efectivo (L)' }).fill('5');
   await checkout.getByText('Faltan L 2.00 para completar el total.').waitFor();
   await checkout.getByRole('button', { name: 'Confirmar cobro' }).click();
   await cash.getByText('Faltan L 2.00 para completar el total.').waitFor();
-  await cash.getByRole('textbox', { name: 'Monto (L)' }).fill('7');
+  await cash.getByRole('textbox', { name: 'Monto en efectivo (L)' }).fill('7');
   await cash.getByRole('textbox', { name: 'Efectivo recibido (L)' }).fill('4');
   await checkout.getByRole('button', { name: 'Confirmar cobro' }).click();
   await cash.getByText('El efectivo recibido no alcanza: faltan L 3.00.').waitFor();
@@ -233,4 +246,236 @@ test('Vender: sin existencia y lote vencido piden confirmar, lo desactivado no a
     (r) => r.action,
   );
   assert.deepEqual(audit, ['sale_without_stock']);
+});
+
+// Guarda el id de cada sales.create que llega a la capa de datos.
+async function recordSaleIds(app) {
+  await app.evaluate(({ ipcMain }) => {
+    globalThis.saleIds = [];
+    const original = ipcMain._invokeHandlers.get('api');
+    ipcMain._invokeHandlers.set('api', (event, name, args) => {
+      if (name === 'sales.create') globalThis.saleIds.push(args.id);
+      return original(event, name, args);
+    });
+  });
+  return () => app.evaluate(() => globalThis.saleIds);
+}
+
+const lineNames = (page) => page.locator('.sale-lines .cell-name').allTextContents();
+const focused = (page) => page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent);
+
+test('Vender: flechas y Enter, servicio mal escrito, Ctrl+Supr en la búsqueda y Vaciar venta con confirmación y otro id', async (t) => {
+  const dataDir = tempDataDir(t);
+  const { app, page } = await launchApp(dataDir);
+  t.after(() => app.close().catch(() => {}));
+  await catalog(page);
+  await page.getByRole('link', { name: 'Vender' }).click();
+  await waitForScreen(page, '#/vender', 'Vender');
+
+  // Con la flecha se marca el segundo resultado y Enter agrega ese, no el primero.
+  await page.keyboard.type('co');
+  await page.locator('.search-option', { hasText: 'Consulta general' }).waitFor();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.getByRole('textbox', { name: 'Cantidad de Consulta general' }).waitFor();
+  assert.deepEqual(await lineNames(page), ['Consulta general']);
+  await addByKeyboard(page, 'MED-001');
+  await page.getByRole('textbox', { name: 'Cantidad de Meloxicam 15 mg' }).waitFor();
+
+  const qty = page.getByRole('textbox', { name: 'Cantidad de Consulta general' });
+  await qty.fill('1.5');
+  await page.keyboard.press('F8');
+  await page.getByText('La cantidad de un servicio tiene que ser entera.').waitFor();
+  assert.equal(await page.getByRole('dialog').count(), 0);
+  assert.equal(await focused(page), 'Cantidad de Consulta general');
+  await qty.fill('1');
+  // Un precio de servicio vacío no cuenta en el total: solo queda el Meloxicam.
+  const price = page.getByRole('textbox', { name: 'Precio de Consulta general' });
+  await price.fill('');
+  await page.keyboard.press('F8');
+  await page.getByText('Ingresar el precio.').waitFor();
+  await page.locator('.sale-summary .sale-total', { hasText: 'L 3.00' }).waitFor();
+  await price.fill('200');
+  await page.locator('.sale-summary .sale-total', { hasText: 'L 203.00' }).waitFor();
+
+  // En la búsqueda, Ctrl+Supr no quita líneas.
+  await page.keyboard.press('F2');
+  await page.keyboard.press('Control+Delete');
+  assert.equal((await lineNames(page)).length, 2);
+
+  // Un cobro rechazado se lleva el id de esta venta. El registro va por fuera de la respuesta simulada.
+  await fakeApiResponses(app, {});
+  const saleIds = await recordSaleIds(app);
+  await fakeApiResponses(app, { 'sales.create': { ok: false, message: 'Revisar el monto.', field: 'payments' } });
+  await page.keyboard.press('F8');
+  const checkout = page.getByRole('dialog', { name: 'Cobrar' });
+  await checkout.getByRole('button', { name: 'Confirmar cobro' }).click();
+  await checkout.getByText('Revisar el monto.').waitFor();
+  await page.keyboard.press('Escape');
+  await checkout.waitFor({ state: 'detached' });
+  await fakeApiResponses(app, {});
+
+  await page.getByRole('button', { name: 'Vaciar venta' }).click();
+  const confirm = page.getByRole('dialog', { name: 'Vaciar la venta' });
+  await confirm.getByRole('button', { name: 'Cancelar' }).click();
+  assert.equal((await lineNames(page)).length, 2);
+  await page.getByRole('button', { name: 'Vaciar venta' }).click();
+  await confirm.getByRole('button', { name: 'Vaciar venta' }).click();
+  await page.getByText('La venta está vacía.', { exact: false }).waitFor();
+  await page.getByText('Venta vaciada.').waitFor();
+
+  await addByKeyboard(page, 'MED-001');
+  await page.getByRole('textbox', { name: 'Cantidad de Meloxicam 15 mg' }).waitFor();
+  await page.keyboard.press('F8');
+  await page.keyboard.press('Enter');
+  await page.getByRole('dialog', { name: 'Venta P-000001 guardada' }).waitFor();
+  const ids = await saleIds();
+  assert.equal(ids.length, 2);
+  assert.notEqual(ids[0], ids[1]);
+});
+
+test('Vender: avisos de la capa de datos en su línea, descuentos que ya no caben, Sin existencia una vez y efectivo que no alcanza', async (t) => {
+  const dataDir = tempDataDir(t);
+  const { app, page } = await launchApp(dataDir);
+  t.after(() => app.close().catch(() => {}));
+  const { meloxicam } = await catalog(page);
+  const gasa = await api(page, 'products.create', {
+    code: 'CUR-001',
+    name: 'Gasa estéril',
+    categoryId: meloxicam.categoryId,
+    unitId: meloxicam.unitId,
+    allowsFraction: false,
+    tracksExpiry: false,
+    costCents: 100,
+    priceCents: 200,
+  });
+  await page.getByRole('link', { name: 'Vender' }).click();
+  await waitForScreen(page, '#/vender', 'Vender');
+
+  // Sin existencia pregunta una vez por venta.
+  await addByKeyboard(page, 'CUR-001');
+  await page.getByRole('dialog', { name: 'Sin existencia registrada' }).getByRole('button', { name: 'Vender sin existencia' }).click();
+  await page.getByRole('textbox', { name: 'Cantidad de Gasa estéril' }).waitFor();
+  await addByKeyboard(page, 'CUR-001');
+  await page.waitForFunction(() => document.querySelector('[aria-label="Cantidad de Gasa estéril"]')?.value === '2');
+  assert.equal(await page.getByRole('dialog').count(), 0);
+  await page.getByRole('button', { name: 'Quitar Gasa estéril' }).click();
+
+  // El precio cambió con la venta abierta: Cobrar se cierra y el aviso queda en la línea, con el cursor en Quitar.
+  await addByKeyboard(page, 'MED-001');
+  await page.getByRole('textbox', { name: 'Cantidad de Meloxicam 15 mg' }).waitFor();
+  await api(page, 'products.update', { ...meloxicam, id: meloxicam.id, priceCents: 350 });
+  await page.keyboard.press('F8');
+  await page.keyboard.press('Enter');
+  const row = page.locator('tr[data-line]', { hasText: 'Meloxicam 15 mg' });
+  await row.getByText('El precio de Meloxicam 15 mg cambió. Quitar la línea y volver a agregarla.').waitFor();
+  assert.equal(await page.getByRole('dialog').count(), 0);
+  assert.equal(await focused(page), 'Quitar Meloxicam 15 mg');
+  // Agregarlo de nuevo toma el precio de ahora y quita el aviso.
+  await addByKeyboard(page, 'MED-001');
+  await row.getByText('L 7.00').waitFor();
+  assert.equal(await row.locator('.field-error:not(:empty)').count(), 0);
+
+  // Un descuento de la línea que ya no cabe se marca en ella y F8 lleva a su botón Descuento.
+  await page.getByRole('button', { name: 'Descuento a Meloxicam 15 mg' }).click();
+  const discount = page.getByRole('dialog', { name: 'Descuento a Meloxicam 15 mg' });
+  await page.keyboard.press('ArrowDown');
+  await discount.getByLabel('Monto (L)').fill('6');
+  await page.keyboard.press('Enter');
+  await discount.waitFor({ state: 'detached' });
+  await page.getByRole('textbox', { name: 'Cantidad de Meloxicam 15 mg' }).fill('1');
+  await row.getByText('El descuento no puede pasar del importe. Escribir un monto menor.').waitFor();
+  await page.keyboard.press('F8');
+  assert.equal(await page.getByRole('dialog').count(), 0);
+  assert.equal(await focused(page), 'Descuento a Meloxicam 15 mg');
+  await page.keyboard.press('Enter');
+  await discount.getByRole('button', { name: 'Quitar el descuento' }).click();
+
+  // El descuento al total que ya no cabe se avisa encima de Cobrar y el resumen lo sigue mostrando.
+  await page.getByRole('textbox', { name: 'Cantidad de Meloxicam 15 mg' }).fill('3');
+  await page.keyboard.press('F6');
+  const total = page.getByRole('dialog', { name: 'Descuento al total' });
+  await page.keyboard.press('ArrowDown');
+  await total.getByLabel('Monto (L)').fill('8');
+  await page.keyboard.press('Enter');
+  await total.waitFor({ state: 'detached' });
+  await page.getByRole('textbox', { name: 'Cantidad de Meloxicam 15 mg' }).fill('2');
+  await page.locator('.sale-problem', { hasText: 'El descuento no puede pasar del total. Escribir un monto menor.' }).waitFor();
+  await page.locator('.sale-row', { hasText: 'Descuento al total' }).getByText('-L 8.00').waitFor();
+  await page.keyboard.press('F8');
+  assert.equal(await page.getByRole('dialog').count(), 0);
+  assert.equal(await focused(page), 'Cambiar descuento al total (F6)');
+  await page.getByRole('textbox', { name: 'Cantidad de Meloxicam 15 mg' }).fill('3');
+
+  // Un aviso de la capa de datos sobre el descuento al total cierra Cobrar y queda encima de Cobrar.
+  await fakeApiResponses(app, {
+    'sales.create': { ok: false, message: 'El descuento no puede pasar del total. Escribir un monto menor.', field: 'totalDiscount' },
+  });
+  await page.keyboard.press('F8');
+  await page.keyboard.press('Enter');
+  await page.locator('.sale-problem', { hasText: 'El descuento no puede pasar del total.' }).waitFor();
+  assert.equal(await page.getByRole('dialog').count(), 0);
+  assert.equal(await focused(page), 'Cambiar descuento al total (F6)');
+  await fakeApiResponses(app, {});
+
+  // Cambiar la unidad quita el descuento de la línea y lo dice.
+  await addByKeyboard(page, 'ALI-001');
+  await page.getByRole('button', { name: 'Descuento a Concentrado para cerdo' }).click();
+  await page.getByRole('dialog', { name: 'Descuento a Concentrado para cerdo' }).getByLabel('Porcentaje').fill('10');
+  await page.keyboard.press('Enter');
+  await page.getByRole('combobox', { name: 'Unidad de Concentrado para cerdo' }).click();
+  await page.getByRole('option', { name: /Saco de 100 libras/ }).click();
+  await page.getByText('Descuento quitado de Concentrado para cerdo: cambió la unidad.').waitFor();
+
+  // El efectivo recibido que no alcanza se avisa mientras se escribe.
+  await page.keyboard.press('F8');
+  const checkout = page.getByRole('dialog', { name: 'Cobrar' });
+  await checkout.getByRole('textbox', { name: 'Efectivo recibido (L)' }).fill('5');
+  await checkout.getByText(/El efectivo recibido no alcanza: faltan L /).waitFor();
+  await checkout.getByRole('textbox', { name: 'Efectivo recibido (L)' }).fill('');
+  await checkout.getByRole('button', { name: 'Confirmar cobro' }).click();
+  await page.getByRole('dialog', { name: 'Venta P-000001 guardada' }).waitFor();
+  assert.equal(stockOf(dataDir, gasa.id), 0);
+});
+
+test('Vender: a 1366x768 y a 1024x640 la tabla cabe sin desplazarse de lado, y a 1024x640 el total y Cobrar se ven', async (t) => {
+  const dataDir = tempDataDir(t);
+  const { app, page } = await launchApp(dataDir);
+  t.after(() => app.close().catch(() => {}));
+  const { meloxicam } = await catalog(page);
+  const largo = await api(page, 'products.create', {
+    code: 'LARGO-0000000001',
+    name: 'Suplemento vitamínico y mineral para bovinos de engorde, cubeta grande',
+    categoryId: meloxicam.categoryId,
+    unitId: meloxicam.unitId,
+    allowsFraction: false,
+    tracksExpiry: false,
+    costCents: 100,
+    priceCents: 12345,
+  });
+  await api(page, 'inventory.entry', { id: crypto.randomUUID(), itemId: largo.id, quantityMilli: 5000, unitCostCents: 100 });
+  await page.getByRole('link', { name: 'Vender' }).click();
+  await waitForScreen(page, '#/vender', 'Vender');
+  for (const [i, code] of ['LARGO', 'ALI-001', 'consulta', 'MED-001'].entries()) {
+    await addByKeyboard(page, code);
+    await page.locator('.sale-lines tbody tr').nth(i).waitFor();
+  }
+  await page.getByRole('combobox', { name: 'Unidad de Concentrado para cerdo' }).click();
+  await page.getByRole('option', { name: /Saco de 100 libras/ }).click();
+  for (const [width, height] of [
+    [1366, 768],
+    [1024, 640],
+  ]) {
+    await app.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setContentSize(w, h), [width, height]);
+    await page.waitForFunction((w) => window.innerWidth === w, width);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const box = await page.evaluate(() => {
+      const wrap = document.querySelector('.sale-lines').closest('.table-wrap');
+      const charge = document.querySelector('.sale-charge').getBoundingClientRect();
+      const total = document.querySelector('.sale-summary .sale-total').getBoundingClientRect();
+      return { scroll: wrap.scrollWidth, client: wrap.clientWidth, bottom: Math.max(charge.bottom, total.bottom), height: innerHeight };
+    });
+    assert.ok(box.scroll <= box.client, `${width}: la tabla mide ${box.scroll} y caben ${box.client}`);
+    assert.ok(box.bottom <= box.height, `${width}: Cobrar termina en ${box.bottom} de ${box.height}`);
+  }
 });

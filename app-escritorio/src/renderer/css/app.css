@@ -1630,32 +1630,111 @@ tr.is-voided td:not(:last-child) {
   color: var(--color-ink-muted);
 }
 
-/* Venta: líneas a la izquierda, total y atajos a la derecha. */
+/* Venta: búsqueda y líneas a la izquierda, total y atajos a la derecha. */
 .sale-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--sale-side-width);
+  /* La segunda fila es flexible: el panel lateral alto no separa la búsqueda de las líneas. */
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    'find side'
+    'lines side';
   gap: var(--space-5);
   align-items: start;
 }
+.sale-find {
+  grid-area: find;
+}
+.sale-lines-panel {
+  grid-area: lines;
+}
 .sale-side {
+  grid-area: side;
   position: sticky;
   top: var(--space-4);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
 }
-@media (max-width: 64rem) {
+/* Hasta 1280 de ancho, el total y Cobrar quedan entre la búsqueda y las líneas, en dos columnas, siempre a la vista. */
+@media (max-width: 80rem) {
   .sale-grid {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas:
+      'find'
+      'summary'
+      'lines'
+      'keys';
   }
   .sale-side {
-    position: static;
+    display: contents;
   }
+  .sale-summary {
+    grid-area: summary;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--sale-charge-column);
+    grid-template-areas:
+      'title title'
+      'figures charge'
+      'figures actions'
+      'problem problem';
+    gap: var(--space-2) var(--space-5);
+  }
+  .sale-summary > * + * {
+    margin-top: 0;
+  }
+  .sale-summary > h2 {
+    grid-area: title;
+  }
+  .sale-figures {
+    grid-area: figures;
+  }
+  .sale-summary > .sale-charge {
+    grid-area: charge;
+  }
+  .sale-summary > .sale-actions {
+    grid-area: actions;
+  }
+  .sale-problem {
+    grid-area: problem;
+  }
+  .sale-keys {
+    grid-area: keys;
+  }
+}
+.sale-search {
+  max-width: none;
+}
+/* Anchos fijos: el nombre toma lo que queda y se parte en líneas, así la tabla no se desplaza de lado. */
+.sale-lines {
+  table-layout: fixed;
+}
+.sale-col-qty {
+  width: var(--sale-col-qty);
+}
+.sale-col-money {
+  width: var(--sale-col-money);
+}
+.sale-col-actions {
+  width: var(--sale-col-actions);
 }
 .sale-lines th,
 .sale-lines td {
   padding-inline: var(--space-2);
   vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.sale-lines thead th {
+  white-space: normal;
+}
+.sale-code {
+  display: block;
+}
+/* La forma de venta se lee entera, en dos renglones si hace falta: "Saco de 100 libras" no se corta. */
+.sale-qty .select-value {
+  white-space: normal;
+  text-align: left;
 }
 .sale-lines .row-actions {
   flex-direction: column;
@@ -1703,7 +1782,7 @@ tr.is-voided td:not(:last-child) {
 }
 .sale-charge {
   width: 100%;
-  min-height: calc(var(--control-height) * 1.3);
+  min-height: var(--sale-charge-height);
   font-size: var(--font-size-lg);
 }
 .sale-actions {
@@ -1771,7 +1850,8 @@ kbd {
 .search-box {
   position: relative;
 }
-.search-list {
+.search-list,
+.search-empty:not(:empty) {
   position: absolute;
   z-index: var(--z-popover);
   left: 0;
@@ -1808,5 +1888,8 @@ kbd {
   color: var(--color-ink-muted);
 }
 .search-empty {
-  padding: var(--space-2) var(--space-3);
+  margin: 0;
+}
+.search-empty:not(:empty) {
+  padding: var(--space-3);
 }
