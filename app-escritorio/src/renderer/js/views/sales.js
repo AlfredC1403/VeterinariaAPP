@@ -98,7 +98,7 @@ export function renderSales(main, { user }) {
   function draw(data) {
     const { activeCount, soldCents } = data.totals;
     const when = state.filters.date ? `el ${state.filters.date}` : 'en todas las fechas';
-    const matching = state.search ? ' que coinciden con la búsqueda' : '';
+    const matching = state.search ? ` que ${activeCount === 1 ? 'coincide' : 'coinciden'} con la búsqueda` : '';
     summary.textContent = `${activeCount === 1 ? '1 venta' : `${formatCount(activeCount)} ventas`} ${when}${matching}, sin contar las anuladas. Vendido: ${formatMoney(soldCents)}, ya restadas las devoluciones.`;
     if (data.total === 0) {
       const today = state.filters.date === todayLocal() && !state.search;

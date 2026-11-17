@@ -1,27 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import path from 'node:path';
-import Database from 'better-sqlite3';
-import { fakeApiResponses, launchTemp, signIn, signOut, waitForScreen } from './helpers.js';
-
-const api = (page, name, args) =>
-  page.evaluate(
-    async ([n, a]) => {
-      const response = await window.api.call(n, a);
-      if (!response.ok) throw new Error(response.message);
-      return response.value;
-    },
-    [name, args],
-  );
-
-function readDb(dataDir, sql, ...params) {
-  const db = new Database(path.join(dataDir, 'veterinaria.db'), { readonly: true });
-  try {
-    return db.prepare(sql).all(...params);
-  } finally {
-    db.close();
-  }
-}
+import { api, apiCalls, fakeApiResponses, launchTemp, readDb, signIn, signOut, waitForScreen } from './helpers.js';
 
 async function catalog(page) {
   const category = await api(page, 'categories.create', { name: 'Medicinas' });
@@ -74,7 +53,7 @@ const stockOf = (dataDir, itemId) =>
   )[0].total;
 
 test('Vender sin el mouse: producto, saco y servicio con precio cambiado, descuento al total y pago mixto con cambio', async (t) => {
-  const { page: main, dataDir } = await launchTemp(t);
+  const { app, page: main, dataDir } = await launchTemp(t);
   const { meloxicam, concentrado } = await catalog(main);
   // Vende el cajero.
   await signOut(main, 'Administrador');
@@ -125,9 +104,12 @@ test('Vender sin el mouse: producto, saco y servicio con precio cambiado, descue
   await main.keyboard.press('Tab');
   await main.keyboard.type('600');
   await checkout.locator('.sale-change', { hasText: 'L 23.31' }).waitFor();
-  // Dos Enter seguidos guardan una sola venta (RD-30).
+  // Con el guardado retenido, el segundo Enter llega mientras procesa y no manda otra venta (RD-30).
+  await fakeApiResponses(app, { 'sales.create': { hold: true } });
   await main.keyboard.press('Enter');
+  await checkout.getByRole('button', { name: 'Guardando...' }).waitFor();
   await main.keyboard.press('Enter');
+  await fakeApiResponses(app, {});
   const saved = main.getByRole('dialog', { name: 'Venta P-000001 guardada' });
   await saved.locator('.checkout-total', { hasText: 'L 23.31' }).waitFor();
   // Dos Enter más, separados por 150 ms, no cierran la ventana del cambio antes de verla.
@@ -146,6 +128,7 @@ test('Vender sin el mouse: producto, saco y servicio con precio cambiado, descue
     'SELECT code, total_cents AS total, cash_received_cents AS cash_received, change_cents AS change FROM sales',
   );
   assert.deepEqual(sales, [{ code: 'P-000001', total: 157669, cash_received: 60000, change: 2331 }]);
+  assert.equal(await apiCalls(app, 'sales.create'), 1);
   const payments = readDb(dataDir, 'SELECT method, amount_cents AS amount FROM sale_payments ORDER BY method');
   assert.deepEqual(payments, [
     { method: 'cash', amount: 57669 },

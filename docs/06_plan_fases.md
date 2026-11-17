@@ -333,6 +333,14 @@ Pruebas integrales: venta completa sin tocar el mouse; un producto desactivado n
 
 Ayudas: "Vender", "Cobrar y pago mixto", "Descuentos", "Ventas del día", "Anular una venta", "Devoluciones", "Atajos de teclado". Guías: hacer una venta, registrar una devolución.
 
+**Estado:** terminada.
+
+**Pruebas:** la prueba integral (`app-escritorio/test/e2e/fase5.test.js`) corre en el CI de Windows y de Linux con las demás pruebas de punta a punta. Cubre una venta hecha solo con el teclado con un producto por unidad, una fracción y un servicio con precio cambiado, el producto desactivado que no aparece, el descuento al total redondeado al centavo con las líneas que suman el total en la base, el pago mixto con cambio, la salida que toma dos lotes (pendiente desde la Fase 4), la devolución parcial y la anulación con la existencia de cada lote, Vendido hoy y las ayudas. El doble Enter en Cobrar está en `app-escritorio/test/e2e/vender.test.js`: con el guardado retenido, el segundo Enter llega mientras procesa y la app manda una sola venta. Los avisos de cada pantalla están en `app-escritorio/test/e2e/vender.test.js` y `app-escritorio/test/e2e/ventas.test.js`, y el proceso que muere a mitad del guardado, en `app-escritorio/test/integration/sales-interrupted.test.js`.
+
+**Decisiones:** la página "Ventas del día" se llama "Ventas registradas" en la app, porque también muestra otras fechas. El descuento al total se calcula después de los descuentos de las líneas y se reparte entre ellas según su importe; medio centavo o más sube al centavo siguiente. Lo devuelto sale de lo cobrado por cada línea, con sus descuentos, y vuelve primero al último lote del que salió. Una venta con devoluciones ya no se anula, y la que se devuelve completa queda como "Con devolución". Al anular una venta sin existencia registrada también se quita la existencia que se sumó al venderla. Sin existencia registrada y Lote vencido preguntan una vez por producto en cada venta.
+
+**Pendiente:** un doble Enter al agregar un producto sin existencia puede aceptar la confirmación "Sin existencia registrada" sin que el cajero la lea ([#62](https://github.com/AlfredC1403/VeterinariaAPP/issues/62)). En `app-escritorio/src/renderer/js/ui/modal.js`, la confirmación roja de una acción como Anular venta sale antes de revisar los campos, por ejemplo que el motivo esté escrito ([#63](https://github.com/AlfredC1403/VeterinariaAPP/issues/63)). La prueba con la app instalada en una computadora de sucursal queda para la Fase 13.
+
 ### Fase 6. Ventas a crédito (1.5 semanas)
 
 **Objetivo:** saber cuánto debe cada cliente y cobrarlo.
