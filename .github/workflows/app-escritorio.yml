@@ -13,6 +13,8 @@ permissions:
 jobs:
   linux:
     runs-on: ubuntu-latest
+    # Una prueba trabada no deja el CI corriendo seis horas.
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: app-escritorio
@@ -35,6 +37,7 @@ jobs:
 
   windows:
     runs-on: windows-latest
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: app-escritorio

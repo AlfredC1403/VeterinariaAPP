@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import Database from 'better-sqlite3';
-import { fakeApiResponses, launchApp, signIn, signOut, tempDataDir, waitForScreen } from './helpers.js';
+import { fakeApiResponses, launchTemp, signIn, signOut, waitForScreen } from './helpers.js';
 
 const api = (page, name, args) =>
   page.evaluate(
@@ -74,9 +74,7 @@ const stockOf = (dataDir, itemId) =>
   )[0].total;
 
 test('Vender sin el mouse: producto, saco y servicio con precio cambiado, descuento al total y pago mixto con cambio', async (t) => {
-  const dataDir = tempDataDir(t);
-  const { app, page: main } = await launchApp(dataDir);
-  t.after(() => app.close().catch(() => {}));
+  const { page: main, dataDir } = await launchTemp(t);
   const { meloxicam, concentrado } = await catalog(main);
   // Vende el cajero.
   await signOut(main, 'Administrador');
@@ -163,9 +161,7 @@ test('Vender sin el mouse: producto, saco y servicio con precio cambiado, descue
 });
 
 test('Vender: sin existencia y lote vencido piden confirmar, lo desactivado no aparece y los pagos se revisan', async (t) => {
-  const dataDir = tempDataDir(t);
-  const { app, page } = await launchApp(dataDir);
-  t.after(() => app.close().catch(() => {}));
+  const { app, page, dataDir } = await launchTemp(t);
   const { meloxicam } = await catalog(page);
   const gasa = await api(page, 'products.create', {
     code: 'CUR-001',
@@ -265,9 +261,7 @@ const lineNames = (page) => page.locator('.sale-lines .cell-name').allTextConten
 const focused = (page) => page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent);
 
 test('Vender: flechas y Enter, servicio mal escrito, Ctrl+Supr en la búsqueda y Vaciar venta con confirmación y otro id', async (t) => {
-  const dataDir = tempDataDir(t);
-  const { app, page } = await launchApp(dataDir);
-  t.after(() => app.close().catch(() => {}));
+  const { app, page } = await launchTemp(t);
   await catalog(page);
   await page.getByRole('link', { name: 'Vender' }).click();
   await waitForScreen(page, '#/vender', 'Vender');
@@ -335,9 +329,7 @@ test('Vender: flechas y Enter, servicio mal escrito, Ctrl+Supr en la búsqueda y
 });
 
 test('Vender: avisos de la capa de datos en su línea, descuentos que ya no caben, Sin existencia una vez y efectivo que no alcanza', async (t) => {
-  const dataDir = tempDataDir(t);
-  const { app, page } = await launchApp(dataDir);
-  t.after(() => app.close().catch(() => {}));
+  const { app, page, dataDir } = await launchTemp(t);
   const { meloxicam } = await catalog(page);
   const gasa = await api(page, 'products.create', {
     code: 'CUR-001',
@@ -439,9 +431,7 @@ test('Vender: avisos de la capa de datos en su línea, descuentos que ya no cabe
 });
 
 test('Vender: a 1366x768 y a 1024x640 la tabla cabe sin desplazarse de lado, y a 1024x640 el total y Cobrar se ven', async (t) => {
-  const dataDir = tempDataDir(t);
-  const { app, page } = await launchApp(dataDir);
-  t.after(() => app.close().catch(() => {}));
+  const { app, page } = await launchTemp(t);
   const { meloxicam } = await catalog(page);
   const largo = await api(page, 'products.create', {
     code: 'LARGO-0000000001',
@@ -462,10 +452,17 @@ test('Vender: a 1366x768 y a 1024x640 la tabla cabe sin desplazarse de lado, y a
   }
   await page.getByRole('combobox', { name: 'Unidad de Concentrado para cerdo' }).click();
   await page.getByRole('option', { name: /Saco de 100 libras/ }).click();
-  for (const [width, height] of [
+  // La pantalla de la computadora de pruebas de Windows no admite 1366 px: ahí se prueba solo 1024x640.
+  const screenWidth = await app.evaluate(({ screen }) => screen.getPrimaryDisplay().workAreaSize.width);
+  const sizes = [
     [1366, 768],
     [1024, 640],
-  ]) {
+  ].filter(([width]) => width <= screenWidth);
+  assert.ok(
+    sizes.some(([width]) => width === 1024),
+    `la pantalla mide ${screenWidth} px`,
+  );
+  for (const [width, height] of sizes) {
     await app.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setContentSize(w, h), [width, height]);
     await page.waitForFunction((w) => window.innerWidth === w, width);
     await page.evaluate(() => window.scrollTo(0, 0));
