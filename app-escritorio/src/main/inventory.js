@@ -11,11 +11,13 @@ import {
   ADJUSTMENT_REASONS,
   ALERT_FILTERS,
   ALREADY_VOIDED,
+  ENTRY_LINES_MAX,
   daysBetween,
   expiryDateProblem,
   expiryStatus,
   IN_ONLY_COUNT,
   noteProblem,
+  NOT_EXPIRED_LOT,
   OPERATION_REPEATED,
   OUT_ONLY_REASONS,
   VOIDABLE_KINDS,
@@ -496,6 +498,7 @@ function outflow(db, product, qty, { lotId, onlyExpired, today }) {
   if (lotId !== null && lotId !== undefined) {
     const lot = Number.isSafeInteger(lotId) ? lots.find((l) => l.id === lotId && l.stock > 0) : null;
     if (!lot) throw new UserError('Seleccionar el lote de la lista.', { field: 'lotId' });
+    if (onlyExpired && !(lot.expiresOn && lot.expiresOn < today)) throw new UserError(NOT_EXPIRED_LOT, { field: 'lotId' });
     if (qty > lot.stock)
       throw new UserError(`Ese lote solo tiene ${amount(lot.stock)}. Escribir esa cantidad o menos.`, { field: 'quantityMilli' });
     return [{ lotId: lot.id, qtyMilli: -qty }];
@@ -580,4 +583,25 @@ export function voidOperation(db, actor, args = {}, { now = () => new Date() } =
     });
     return { duplicate: false, ...getInventoryItem(db, { id: product.id }, { now }) };
   })();
+}
+
+// Entrada de varios productos a la vez, desde la pantalla Entrada de mercadería: todas o ninguna (RD-29).
+// Un aviso de un producto lleva su número de línea en field, "lines.1.expiresOn", para mostrarlo junto a su campo.
+export function registerEntries(db, actor, args = {}, { now = () => new Date() } = {}) {
+  const lines = args.lines;
+  if (!Array.isArray(lines) || lines.length === 0) throw new UserError('Agregar al menos un producto a la entrada.');
+  if (lines.length > ENTRY_LINES_MAX)
+    throw new UserError(`Una entrada admite hasta ${ENTRY_LINES_MAX} productos. Guardar estos y registrar el resto en otra.`);
+  return db.transaction(() =>
+    lines.map((line, index) => {
+      try {
+        return registerEntry(db, actor, line ?? {}, { now });
+      } catch (error) {
+        if (error instanceof UserError) {
+          throw new UserError(error.message, { code: error.code, field: `lines.${index}.${error.field ?? 'itemId'}` });
+        }
+        throw error;
+      }
+    }),
+  )();
 }

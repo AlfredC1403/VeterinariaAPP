@@ -1,6 +1,7 @@
 import { h } from '../ui/dom.js';
 import { textInput } from '../ui/list-filters.js';
 import { createListScreen } from '../ui/list-screen.js';
+import { catalogLabel, createCategoryFilter } from '../ui/category-filter.js';
 import { createSelect } from '../ui/select.js';
 import { createCheckbox } from '../ui/checkbox.js';
 import { openModal } from '../ui/modal.js';
@@ -33,16 +34,14 @@ import {
   FACTOR_LOCKED,
   ZERO_PRICE,
 } from '../shared/items.js';
+import { createHistory, openAdjustModal, stockPanel } from './product-stock.js';
 
 const LIST_KEY = 'productos';
-const ALL_CATEGORIES = 'all';
-const ALL_OPTION = { value: ALL_CATEGORIES, label: 'Todas las categorías' };
 
 const priceFor = (cents, unitName) => `${formatMoney(cents)} por ${unitName}`;
 const saleUnitPrice = (s) => `${formatMoney(s.priceCents)} por ${s.name.toLowerCase()}`;
 const moneyText = (cents) => centsToPlain(cents);
 // Una categoría o unidad desactivada se sigue mostrando donde ya está, con la nota.
-const catalogLabel = (name, active) => (active ? name : `${name} (desactivada)`);
 
 // Una casilla que el formulario lee como cualquier campo: value es verdadero o falso.
 function checkboxControl(label, checked) {
@@ -156,7 +155,7 @@ function sameProduct(p, v) {
 }
 
 // Antes de abrir el formulario se piden las categorías y unidades para elegir. Sin ninguna, se dice dónde agregarlas.
-async function openProductForm({ product = null, done }) {
+export async function openProductForm({ product = null, done }) {
   let options;
   try {
     options = await call('products.options', { categoryId: product?.categoryId, unitId: product?.unitId });
@@ -197,44 +196,20 @@ function priceSummary(p) {
 
 export function renderProducts(main, { user }) {
   const manage = can(user, 'products.manage');
-  const category = createSelect({
-    ariaLabel: 'Categoría',
-    options: [ALL_OPTION],
-    value: ALL_CATEGORIES,
-    onChange: () => list.reload({ page: 1 }),
-  });
-  category.el.classList.add('select-wide');
+  const category = createCategoryFilter({ onChange: () => list.reload({ page: 1 }) });
   const title = h('h1', { tabindex: '-1' }, 'Productos');
   const list = createListScreen({
     listKey: LIST_KEY,
     api: 'products.list',
     loadingText: 'Cargando productos...',
     search: ITEM_SEARCH,
-    filters: [{ key: 'categoryId', select: category, initial: ALL_CATEGORIES }],
-    extraArgs: (state) => ({ categoryId: state.filters.categoryId === ALL_CATEGORIES ? null : state.filters.categoryId }),
+    filters: [category.filter],
+    extraArgs: (state) => ({ categoryId: category.categoryId(state) }),
     table,
     empty: emptyContent,
     focusFallback: title,
   });
-  // Hasta que lleguen las categorías, la guardada queda elegida con un nombre provisional (RD-19).
-  const saved = list.savedFilter('categoryId');
-  if (saved !== ALL_CATEGORIES) {
-    category.setOptions([ALL_OPTION, { value: saved, label: 'Cargando categoría...' }]);
-    category.setValue(saved);
-  }
-
-  async function loadCategories() {
-    try {
-      const { categories } = await call('products.options', { allCategories: true });
-      category.setOptions([ALL_OPTION, ...categories.map((c) => ({ value: c.id, label: catalogLabel(c.name, c.active) }))]);
-    } catch (error) {
-      // Sin la lista, el filtro queda en Todas las categorías y la lista de productos se ve igual.
-      if (!(error instanceof ApiError)) reportError(error);
-      category.setOptions([ALL_OPTION]);
-    }
-    // Una categoría guardada que ya no está en la lista vuelve a Todas.
-    if (category.value === null) category.setValue(ALL_CATEGORIES);
-  }
+  category.restore(list.savedFilter('categoryId'));
 
   function emptyContent({ filtered, clear }) {
     if (filtered) return { message: 'Ningún producto coincide con la búsqueda o los filtros. Probar con otra palabra.', action: clear };
@@ -298,7 +273,7 @@ export function renderProducts(main, { user }) {
   );
   list.showLoading();
   // La lista se pide con el filtro ya puesto en la categoría guardada.
-  loadCategories().then(() => list.reload());
+  category.load().then(() => list.reload());
 }
 
 function fact(label, value) {
@@ -347,23 +322,36 @@ function saleUnitDefs(product, unit = null) {
   ];
 }
 
-export function renderProduct(main, { user, id }) {
+// from: lista desde la que se abrió, Productos o Inventario; Volver regresa a ella con su página y filtros (RD-19).
+export function renderProduct(main, { user, id, from = 'productos' }) {
   const manage = can(user, 'products.manage');
+  const back =
+    from === 'inventario' ? { href: '#/inventario', label: 'Volver a Inventario' } : { href: '#/productos', label: 'Volver a Productos' };
   let product = null;
+  let stock = null;
+  let history = null;
   // Siempre el mismo elemento: restoreRowFocus reconoce la lista por él.
   const unitsList = h('div', { class: 'list-results' });
 
   async function load() {
     main.replaceChildren(backLink(), loadingState('Cargando el producto...'));
     try {
-      product = await call('products.get', { id });
+      [product, stock] = await Promise.all([call('products.get', { id }), call('inventory.get', { id })]);
+      history = createHistory({
+        user,
+        itemId: product.id,
+        unitName: product.unitName,
+        active: product.active,
+        onVoided: (next) => operationSaved(next, 'Operación anulada.'),
+      });
       draw();
+      history.reload();
     } catch (error) {
       if (error instanceof ApiError && error.code === PRODUCT_NOT_FOUND) {
         main.replaceChildren(
           backLink(),
           h('div', { class: 'page-head' }, h('h1', {}, 'Producto no encontrado')),
-          emptyState({ message: error.message, action: h('a', { href: '#/productos', class: 'btn' }, 'Volver a Productos') }),
+          emptyState({ message: error.message, action: h('a', { href: back.href, class: 'btn' }, back.label) }),
         );
         return;
       }
@@ -374,13 +362,36 @@ export function renderProduct(main, { user, id }) {
   }
 
   function backLink() {
-    return h('a', { href: '#/productos', class: 'back-link' }, 'Volver a Productos');
+    return h('a', { href: back.href, class: 'back-link' }, back.label);
+  }
+
+  // Un cambio del producto (activarlo, por ejemplo) cambia lo que muestra la existencia: se vuelve a pedir.
+  async function refreshStock() {
+    try {
+      stock = await call('inventory.get', { id: product.id });
+    } catch (error) {
+      if (!(error instanceof ApiError)) reportError(error);
+    }
+  }
+
+  // Un ajuste o una anulación devuelven la existencia nueva; el historial se vuelve a pedir desde la primera página.
+  function operationSaved(next, message) {
+    stock = next;
+    toast(message);
+    draw();
+    history.reload({ page: 1 });
+    setTimeout(() => main.querySelector('#product-stock')?.focus());
+  }
+
+  function adjust() {
+    openAdjustModal(stock, (next) => operationSaved(next, 'Ajuste registrado.'));
   }
 
   // La pantalla se dibuja de nuevo al guardar: focus dice qué botón recibe el foco, para no dejarlo en la página.
-  function saved(next, message, focus) {
+  async function saved(next, message, focus) {
     product = next;
     toast(message);
+    await refreshStock();
     draw();
     // Espera a que se cierre el modal, si el cambio vino de uno: al cerrarse, el modal mueve el foco.
     setTimeout(() => {
@@ -537,6 +548,7 @@ export function renderProduct(main, { user, id }) {
       h(
         'div',
         { class: 'wide-panels' },
+        stockPanel(stock, { user, onAdjust: adjust }),
         h(
           'section',
           { class: 'panel', 'aria-labelledby': 'product-data' },
@@ -575,6 +587,7 @@ export function renderProduct(main, { user, id }) {
           ),
           unitsList,
         ),
+        history.el,
         manage
           ? h(
               'section',

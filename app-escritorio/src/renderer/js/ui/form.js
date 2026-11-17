@@ -39,12 +39,19 @@ export function formFields(defs) {
   const focus = (item) => (item.control ?? item.input).focus();
   return {
     els: items.map((item) => item.ui.el),
+    // Muestra u oculta un campo. Uno oculto no se revisa ni marca error.
+    show(name, visible) {
+      const item = items.find((i) => i.name === name);
+      item.ui.el.hidden = !visible;
+      if (!visible) item.ui.setError('');
+    },
     values: () => Object.fromEntries(items.map((item) => [item.name, valueOf(item)])),
     // Marca cada campo y pone el foco en el primero con problema. Devuelve true si todo está bien.
     validate() {
       const values = this.values();
       let first = null;
       for (const item of items) {
+        if (item.ui.el.hidden) continue;
         const problem = item.check?.(valueOf(item), values) ?? '';
         item.ui.setError(problem);
         if (problem && !first) first = item;
@@ -76,13 +83,15 @@ function plainField(control, hint) {
 
 // Modal con campos: valida en la pantalla, y lo que rechaza la capa de datos aparece junto al campo (RD-22, RD-32).
 // send recibe los valores y lo que devuelve pasa a done, que corre al cerrar el modal.
-// grid pone los campos en dos columnas, para los modales grandes.
-export function openFormModal({ title, size, defs, submitLabel, intro = null, grid = false, send, done }) {
+// grid pone los campos en dos columnas, para los modales grandes. danger: la acción anula y va en rojo, con confirmación.
+// onReady recibe los campos ya dibujados, para mostrar u ocultar uno según lo que se elige en otro.
+export function openFormModal({ title, size, defs, submitLabel, intro = null, grid = false, danger = false, onReady, send, done }) {
   const fields = formFields(defs);
-  openModal({
+  const modal = openModal({
     title,
     size,
     submitLabel,
+    danger,
     body: h('div', { class: 'stack' }, intro ? h('p', {}, intro) : null, grid ? h('div', { class: 'form-grid' }, fields.els) : fields.els),
     onSubmit: async () => {
       if (!fields.validate()) return false;
@@ -97,4 +106,5 @@ export function openFormModal({ title, size, defs, submitLabel, intro = null, gr
       return true;
     },
   });
+  if (modal) onReady?.(fields);
 }

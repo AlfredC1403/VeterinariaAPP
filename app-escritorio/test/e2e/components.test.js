@@ -297,7 +297,7 @@ test('tooltip: aparece al llegar con Tab y al pasar el mouse, y Esc lo oculta', 
   await page.evaluate(() => document.querySelector('.skip-link').focus());
   // La cantidad de Tab depende de las entradas del menú que ve el usuario.
   const onHelp = () => help.evaluate((el) => el === document.activeElement);
-  for (let i = 0; i < 10 && !(await onHelp()); i += 1) await page.keyboard.press('Tab');
+  for (let i = 0; i < 20 && !(await onHelp()); i += 1) await page.keyboard.press('Tab');
   assert.equal(await onHelp(), true);
   await tip.waitFor();
   const describedBy = await help.getAttribute('aria-describedby');

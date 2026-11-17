@@ -1,10 +1,12 @@
 // Inventario: motivos, alertas y avisos, los mismos en la pantalla y en la capa de datos (RD-32).
 import { cleanText } from './items.js';
 import { dateTextError, fromIso } from './calendar.js';
+import { formatDays, formatQuantity } from './format.js';
 
 // Motivos de un ajuste. Dañado, perdido y vencido solo restan; el conteo suma o resta.
 export const ADJUSTMENT_REASONS = { damaged: 'Dañado', lost: 'Perdido', expired: 'Vencido', count: 'Conteo' };
 export const OUT_ONLY_REASONS = ['damaged', 'lost', 'expired'];
+export const DIRECTIONS = { out: 'Restar', in: 'Sumar' };
 
 export const OPERATION_LABELS = {
   entry: 'Entrada de mercadería',
@@ -19,11 +21,14 @@ export const OPERATION_LABELS = {
 export const VOIDABLE_KINDS = ['entry', 'adjustment'];
 
 export const NOTE_MAX = 300;
+// Productos de una sola entrada de mercadería: la pantalla no crece sin límite.
+export const ENTRY_LINES_MAX = 20;
 export const NO_EXPIRY = 'Sin vencimiento';
 export const IN_ONLY_COUNT = 'Un producto dañado, perdido o vencido sale del inventario. Para sumar, elegir el motivo Conteo.';
 export const OPERATION_REPEATED =
   'Esta operación ya se registró con otros datos. Volver a abrir el producto para ver la existencia actual.';
 // La pantalla del producto distingue con este código que la operación a anular ya no se puede anular.
+export const NOT_EXPIRED_LOT = 'Ese lote todavía no está vencido. Elegir un lote vencido o cambiar el motivo.';
 export const ALREADY_VOIDED = 'Esta operación ya se anuló. Volver a abrir el producto para ver el historial actual.';
 
 export function noteProblem(value) {
@@ -64,5 +69,40 @@ export function expiryStatus(expiresOn, today, { warningDays, urgentDays }) {
   return 'ok';
 }
 
+export const EXPIRY_LABELS = {
+  expired: 'Vencido',
+  red: 'Vence pronto',
+  yellow: 'Por vencer',
+  ok: 'Vigente',
+  none: NO_EXPIRY,
+};
+export const LOW_LABEL = 'Por acabarse';
+export const OUT_OF_STOCK_LABEL = 'Agotado';
+
+// "Vence hoy", "Falta 1 día", "Faltan 12 días", "Venció hace 1 día".
+export function daysLeftText(days) {
+  if (days === 0) return 'Vence hoy';
+  if (days === 1) return 'Falta 1 día';
+  if (days > 0) return `Faltan ${formatDays(days)}`;
+  return `Venció hace ${formatDays(-days)}`;
+}
+
+// Opciones del filtro Alerta de la lista de inventario; los valores son los que acepta la capa de datos.
+export function alertFilterOptions({ warningDays, urgentDays, minQuantityMilli }) {
+  const firstYellow = urgentDays + 1;
+  return [
+    { value: 'all', label: 'Todas las existencias' },
+    { value: 'any', label: 'Con alguna alerta' },
+    { value: 'expired', label: 'Vencidos' },
+    { value: 'red', label: `Vencen en ${formatDays(urgentDays)} o menos` },
+    {
+      value: 'yellow',
+      label: firstYellow === warningDays ? `Vencen en ${formatDays(warningDays)}` : `Vencen en ${firstYellow} a ${formatDays(warningDays)}`,
+    },
+    minQuantityMilli === null
+      ? { value: 'low', label: 'Agotados (falta la cantidad mínima en Configuración)' }
+      : { value: 'low', label: `Por acabarse: ${formatQuantity(minQuantityMilli)} o menos` },
+  ];
+}
 // Filtros de alerta de la lista de inventario.
 export const ALERT_FILTERS = ['all', 'any', 'expired', 'red', 'yellow', 'low'];

@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { fakeClock, loginReady, preparedDb } from './helpers.js';
 import { FORBIDDEN } from '../../src/main/auth/sessions.js';
 import { auditDetail } from '../../src/renderer/js/shared/audit-detail.js';
-import { ALREADY_VOIDED, IN_ONLY_COUNT, OPERATION_REPEATED } from '../../src/renderer/js/shared/inventory.js';
+import { ALREADY_VOIDED, IN_ONLY_COUNT, NOT_EXPIRED_LOT, OPERATION_REPEATED } from '../../src/renderer/js/shared/inventory.js';
 import { EXPIRY_STOCK, FACTOR_LOCKED, FRACTION_STOCK } from '../../src/renderer/js/shared/items.js';
 import { MAX_QUANTITY_MILLI } from '../../src/renderer/js/shared/quantity.js';
 
@@ -107,7 +107,7 @@ test('entradas en tres lotes, salida que cruza dos, ajuste y anulación: la exis
   ]);
   // Una salida de un lote elegido, aunque no sea el que vence primero.
   const lotJune = item.lots[1].id;
-  ok(adjust(c, id, 1000, { lotId: lotJune, reason: 'expired' }));
+  ok(adjust(c, id, 1000, { lotId: lotJune, reason: 'damaged' }));
   assert.deepEqual(lotsOf(assertStock(c, id, 9000)), [
     ['2027-03-01', 8000],
     ['2027-06-30', 1000],
@@ -638,6 +638,9 @@ test('un ajuste Vencido sin lote elegido sale solo de los lotes vencidos', async
     'quantityMilli',
     'Los lotes vencidos solo tienen 3 pastillas. Escribir esa cantidad o menos, o elegir el lote.',
   );
+  // Un lote elegido con el motivo Vencido tiene que estar vencido.
+  const vigente = ok(c.call('inventory.get', { id })).lots.find((l) => l.expiresOn === '2027-01-01');
+  fails(adjust(c, id, 1000, { reason: 'expired', lotId: vigente.id }), 'lotId', NOT_EXPIRED_LOT);
   ok(adjust(c, id, 2500 - 500, { reason: 'expired' }));
   assert.deepEqual(lotsOf(assertStock(c, id, 6000)), [
     ['2026-11-14', 1000],
@@ -876,4 +879,44 @@ test('la existencia por producto se calcula con el índice de lotes, sin leer la
     .map((r) => r.detail)
     .join(' | ');
   assert.match(plan, /USING COVERING INDEX inventory_movements_lot_qty/);
+});
+
+test('una entrada de varios productos se guarda toda junta o nada, con el aviso en la línea y el campo (RD-29)', async (t) => {
+  const c = await withProducts(t);
+  const line = (itemId, quantityMilli, expiresOn, extra = {}) => ({
+    id: uuid(),
+    itemId,
+    quantityMilli,
+    unitCostCents: 100,
+    expiresOn,
+    ...extra,
+  });
+  fails(c.call('inventory.entries', { lines: [] }), null, 'Agregar al menos un producto a la entrada.');
+  fails(
+    c.call('inventory.entries', { lines: Array.from({ length: 21 }, () => line(c.meloxicam.id, 1000, '2027-01-01')) }),
+    null,
+    'Una entrada admite hasta 20 productos. Guardar estos y registrar el resto en otra.',
+  );
+  fails(
+    c.call('inventory.entries', { lines: [line(c.concentrado.id, 2500, null), line(c.meloxicam.id, 1000, '')] }),
+    'lines.1.expiresOn',
+    'Este producto lleva vencimiento: ingresar la fecha del lote.',
+  );
+  fails(
+    c.call('inventory.entries', { lines: [line(999, 1000, null)] }),
+    'lines.0.itemId',
+    'No se encontró el producto. Volver a la lista de inventario.',
+  );
+  assertStock(c, c.concentrado.id, 0);
+  const lines = [line(c.concentrado.id, 2500, null), line(c.meloxicam.id, 1000, '2027-01-01'), line(c.meloxicam.id, 2000, '2027-01-01')];
+  const saved = ok(c.call('inventory.entries', { lines }));
+  assert.equal(saved.length, 3);
+  assertStock(c, c.concentrado.id, 2500);
+  assert.equal(assertStock(c, c.meloxicam.id, 3000).lots.length, 2);
+  // Reintentar la misma entrada no duplica nada.
+  assert.deepEqual(
+    ok(c.call('inventory.entries', { lines })).map((r) => r.duplicate),
+    [true, true, true],
+  );
+  assertStock(c, c.meloxicam.id, 3000);
 });
