@@ -76,7 +76,7 @@ function alertsOf(stockMilli, nextExpiry, ctx) {
   };
 }
 
-function lotsOf(db, itemId) {
+export function lotsOf(db, itemId) {
   return db
     .prepare(
       `SELECT l.id, l.expires_on, l.created_at, coalesce(sum(m.qty_milli), 0) AS stock
@@ -245,7 +245,7 @@ export function listKardex(db, args = {}) {
 }
 
 // El UUID lo genera la pantalla: otra cosa es un error del programa, como en flag().
-function operationId(value) {
+export function operationId(value) {
   if (typeof value !== 'string' || !UUID.test(value)) throw new TypeError('id tiene que ser un UUID');
   return value.toLowerCase();
 }
@@ -266,7 +266,7 @@ function previousOperation(db, id, actor, { kind, itemId, voidsOperationId = nul
   return true;
 }
 
-function quantity(value, field, { allowsFraction }) {
+export function quantity(value, field, { allowsFraction }) {
   if (value === null || value === undefined) throw new UserError('Ingresar la cantidad.', { field });
   if (!Number.isSafeInteger(value)) throw new TypeError(`${field} tiene que ser un entero de milésimas`);
   if (value < 1) throw new UserError(QUANTITY_NOT_POSITIVE, { field });
@@ -275,7 +275,7 @@ function quantity(value, field, { allowsFraction }) {
   return value;
 }
 
-function stockOf(db, itemId) {
+export function stockOf(db, itemId) {
   return db.prepare('SELECT coalesce(sum(qty_milli), 0) FROM inventory_movements WHERE item_id = ?').pluck().get(itemId);
 }
 
@@ -311,7 +311,7 @@ function lotDate(product, value, { today, allowPast }) {
   return value.trim();
 }
 
-function insertLot(db, { itemId, expiresOn, unitCostCents, costFactorMilli, createdAt }) {
+export function insertLot(db, { itemId, expiresOn, unitCostCents, costFactorMilli, createdAt }) {
   return Number(
     db
       .prepare('INSERT INTO lots (item_id, expires_on, unit_cost_cents, cost_factor_milli, created_at) VALUES (?, ?, ?, ?, ?)')
@@ -319,12 +319,12 @@ function insertLot(db, { itemId, expiresOn, unitCostCents, costFactorMilli, crea
   );
 }
 
-function insertOperation(db, values) {
+export function insertOperation(db, values) {
   db.prepare(
     `INSERT INTO inventory_operations (id, item_id, kind, reason, note, entered_unit_name, entered_factor_milli, entered_qty_milli,
-       unit_cost_cents, voids_operation_id, user_id, created_at)
+       unit_cost_cents, voids_operation_id, reference_id, user_id, created_at)
      VALUES (@id, @itemId, @kind, @reason, @note, @enteredUnitName, @enteredFactorMilli, @enteredQtyMilli, @unitCostCents,
-       @voidsOperationId, @userId, @createdAt)`,
+       @voidsOperationId, @referenceId, @userId, @createdAt)`,
   ).run({
     reason: null,
     note: null,
@@ -333,11 +333,12 @@ function insertOperation(db, values) {
     enteredQtyMilli: null,
     unitCostCents: null,
     voidsOperationId: null,
+    referenceId: null,
     ...values,
   });
 }
 
-function insertMovements(db, { operationId: id, itemId, moves, at }) {
+export function insertMovements(db, { operationId: id, itemId, moves, at }) {
   const insert = db.prepare(
     'INSERT INTO inventory_movements (operation_id, item_id, lot_id, qty_milli, created_at) VALUES (?, ?, ?, ?, ?)',
   );

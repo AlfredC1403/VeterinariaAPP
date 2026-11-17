@@ -1,13 +1,18 @@
 import { ROLE_LABELS } from './permissions.js';
 import { formatDateTime, formatDays, formatMillimeters, formatMoney, formatQuantity, formatQuantityWithUnit, NOT_SET } from './format.js';
 import { ADJUSTMENT_REASONS, NO_EXPIRY, OPERATION_LABELS } from './inventory.js';
+import { formatRate } from './sales.js';
 
 const yesNo = (v) => (v ? 'sí' : 'no');
+// "L 25.00 (10 %)" con porcentaje; solo el monto sin él.
+const withRate = (cents, rate) => (rate ? `${formatMoney(cents)} (${formatRate(rate)})` : formatMoney(cents));
 
 // Nombre y forma de mostrar cada dato que guarda la auditoría en valor anterior y nuevo.
 const FIELDS = {
   // Siempre se nombra la unidad de venta, aunque no haya cambiado: dice a cuál se refiere el resto.
   saleUnitName: { label: 'Unidad de venta', always: true },
+  // Ventas: el número dice de qué venta habla el resto.
+  saleCode: { label: 'Venta', always: true },
   fullName: { label: 'Nombre' },
   name: { label: 'Nombre' },
   code: { label: 'Código' },
@@ -56,6 +61,22 @@ const FIELDS = {
   },
   note: { label: 'Nota', always: true },
   voidReason: { label: 'Motivo de la anulación', always: true },
+  suggestedPriceCents: { label: 'Precio sugerido', always: true, show: formatMoney },
+  chargedPriceCents: { label: 'Precio cobrado', always: true, show: formatMoney },
+  lineDiscounts: {
+    label: 'Descuentos por línea',
+    always: true,
+    show: (v) => (v.length ? v.map((d) => `${d.itemName} ${withRate(d.cents, d.rate)}`).join(', ') : 'ninguno'),
+  },
+  totalDiscountCents: { label: 'Descuento al total', always: true, show: (v, values) => withRate(v, values.totalDiscountRate) },
+  totalCents: { label: 'Total de la venta', always: true, show: formatMoney },
+  returnedLines: {
+    label: 'Productos devueltos',
+    always: true,
+    show: (v) => v.map((l) => `${l.itemName}: ${formatQuantityWithUnit(l.qtyMilli, l.unitName)}`).join(', '),
+  },
+  refundCents: { label: 'Monto devuelto', always: true, show: formatMoney },
+  returnReason: { label: 'Motivo de la devolución', always: true },
   stockMilli: { label: 'Existencia', show: (v, values) => formatQuantityWithUnit(v, values.productUnitName) },
 };
 

@@ -404,7 +404,7 @@ export const HELP_PAGES = [
     key: 'auditoria',
     title: 'Auditoría',
     purpose:
-      'Registro de quién hizo cada acción y cuándo: inicios y cierres de sesión, intentos fallidos, cambios de clave, cambios de usuarios, de la configuración de la sucursal, de las categorías y unidades, de los productos y de los servicios, con sus precios y costos, y las entradas de mercadería, los ajustes y las anulaciones del inventario con su motivo. Los registros no se pueden cambiar ni borrar. La ve el administrador.',
+      'Registro de quién hizo cada acción y cuándo: inicios y cierres de sesión, intentos fallidos, cambios de clave, cambios de usuarios, de la configuración de la sucursal, de las categorías y unidades, de los productos y de los servicios, con sus precios y costos, las entradas de mercadería, los ajustes y las anulaciones del inventario con su motivo, y en las ventas los descuentos, los precios cambiados al cobrar, lo vendido sin existencia registrada, las anulaciones y las devoluciones. Los registros no se pueden cambiar ni borrar. La ve el administrador.',
     capture: 'Pantalla de Auditoría con los filtros arriba y la lista de registros',
     steps: [
       'Hacer clic en Auditoría, en el menú de la izquierda. La lista empieza por lo más reciente.',
