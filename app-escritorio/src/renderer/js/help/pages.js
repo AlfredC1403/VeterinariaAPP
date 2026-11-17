@@ -8,9 +8,9 @@ export const HELP_PAGES = [
     capture: 'Encabezado con el botón Ayuda (signo de pregunta) y la página de ayuda de Inicio abierta',
     steps: [
       'Hacer clic en el botón Ayuda, el del signo de pregunta arriba a la derecha, o presionar F1. Se abre la página de la pantalla en la que se está. Al pasar el mouse sobre el botón aparece qué hace.',
-      'Leer la página. Volver regresa a la pantalla de antes, o al índice si la página se abrió desde ahí.',
-      'Para ver todas las páginas, hacer clic en Ayuda, al pie del menú de la izquierda. Ahí está el índice.',
-      'En el índice, escribir en Buscar en la ayuda una palabra, por ejemplo "oscuro". La lista deja solo las páginas que la mencionan.',
+      'Leer la página. Volver regresa a la pantalla de antes, o al índice si la página se abrió desde ahí. En una página abierta desde Pantallas que recorre de una guía, Volver regresa a la guía.',
+      'Para ver todas las páginas, hacer clic en Ayuda, al pie del menú de la izquierda. Ahí está el índice, con las páginas de las pantallas y, debajo, las Guías de las tareas diarias, que siguen una tarea completa aunque pase por varias pantallas.',
+      'En el índice, escribir en Buscar en la ayuda una palabra, por ejemplo "oscuro". Las listas dejan solo las páginas y las guías que la mencionan.',
       'Teclas de los controles, iguales en todas las pantallas. Tab y Shift+Tab pasan al control siguiente o al anterior.',
       'Lista desplegable: Enter, Espacio o Flecha abajo la abren. Las flechas recorren las opciones, escribir filtra la lista, Enter elige y Esc cierra sin cambiar nada.',
       'Menú de acciones: Enter o Flecha abajo lo abren. Las flechas recorren las acciones, Enter ejecuta la elegida y Esc cierra.',
@@ -22,7 +22,7 @@ export const HELP_PAGES = [
     ],
     fields: [],
     messages: [
-      'Ninguna página menciona esa búsqueda. Probar con otra palabra.',
+      'Ninguna página ni guía menciona esa búsqueda. Probar con otra palabra.',
       'Ninguna opción coincide. Probar con otra palabra: aparece en una lista desplegable cuando nada coincide con lo escrito.',
       'No hay opciones para elegir: la lista desplegable está vacía. Primero hay que registrar lo que va en ella.',
       'No se pudo buscar. Escribir de nuevo para reintentar.',
@@ -507,6 +507,60 @@ export const HELP_PAGES = [
   },
 ];
 
+// Guías de las tareas diarias: la tarea completa aunque pase por varias pantallas. screens enlaza la página de cada una;
+// solo las guías lo tienen.
+export const HELP_GUIDES = [
+  {
+    key: 'guia-registrar-mercaderia',
+    title: 'Registrar mercadería',
+    purpose: 'Desde que llega el pedido hasta que la mercadería queda en el inventario, con el costo y el vencimiento de cada lote.',
+    capture: 'Entrada de mercadería con un producto recién creado en una línea',
+    screens: [
+      { key: 'registrar-mercaderia', title: 'Entrada de mercadería' },
+      { key: 'historial-de-un-producto', title: 'Página del producto, para revisar o anular' },
+    ],
+    steps: [
+      'Tener a mano la factura o la nota del proveedor: dice la cantidad, el costo y, en lo que vence, la fecha del empaque.',
+      'Hacer clic en Entrada de mercadería, en el grupo Inventario del menú.',
+      'Por cada producto de la factura, elegirlo en Producto, elegir la unidad en la que llegó, escribir la cantidad y el costo por esa unidad. Si vence, escribir la fecha del lote.',
+      'Si un producto de la factura todavía no está registrado, hacer clic en Producto nuevo, llenar la ventana y guardar. El producto queda en la primera línea sin producto, o en una línea nueva si todas tienen uno. Completar la unidad, la cantidad, el costo y, si vence, la fecha del lote.',
+      'Comparar el costo total de la entrada con el total de la factura.',
+      'Hacer clic en Guardar entrada. Si aparece un aviso junto a un campo, corregirlo y guardar de nuevo: hasta entonces no se guarda ninguna línea.',
+      'Para revisar lo que entró, abrir el producto desde Inventario. El lote nuevo aparece en el panel Existencia y la entrada en el historial.',
+      'Si una línea se registró mal, por ejemplo en el producto equivocado, anularla desde el historial del producto con su motivo y registrarla de nuevo.',
+    ],
+    fields: [],
+    messages: [],
+  },
+  {
+    key: 'guia-ajuste-de-inventario',
+    title: 'Hacer un ajuste de inventario',
+    purpose:
+      'Cuando lo que hay en el estante no coincide con la existencia, o algo se dañó, se perdió o venció, el ajuste corrige la existencia y deja el motivo en el historial.',
+    capture: 'Página de un producto con la ventana Ajustar inventario abierta',
+    screens: [
+      { key: 'inventario', title: 'Inventario' },
+      { key: 'historial-de-un-producto', title: 'Página del producto' },
+      { key: 'ajustar-inventario', title: 'Ventana Ajustar inventario' },
+    ],
+    steps: [
+      'Hacer clic en Inventario, en el grupo Inventario del menú, y buscar el producto por su nombre o su código.',
+      'Para revisar lo vencido, elegir Vencidos en el filtro Alerta: quedan solo los productos con lotes vencidos.',
+      'Abrir el producto. El panel Existencia dice cuánto hay en cada lote, para comparar con lo que se contó.',
+      'Hacer clic en Ajustar inventario. Elegir Restar o Sumar, el motivo y la cantidad, en la unidad del producto.',
+      'Lo dañado, perdido o vencido se resta. Si al contar falta, restar con Conteo; si sobra, sumar con Conteo.',
+      'Escribir en la nota lo que pasó, por ejemplo "se mojaron dos sacos", y hacer clic en Registrar ajuste.',
+      'Revisar el historial: el ajuste aparece arriba con el saldo nuevo. Si la cantidad quedó mal, anular el ajuste con su motivo y hacerlo de nuevo.',
+    ],
+    fields: [],
+    messages: [],
+  },
+];
+
 export function helpPage(key) {
-  return HELP_PAGES.find((page) => page.key === key) ?? null;
+  return [...HELP_PAGES, ...HELP_GUIDES].find((page) => page.key === key) ?? null;
+}
+
+export function isGuide(key) {
+  return HELP_GUIDES.some((guide) => guide.key === key);
 }

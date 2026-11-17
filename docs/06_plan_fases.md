@@ -311,6 +311,8 @@ Pruebas integrales: entradas en tres lotes con fechas distintas, salida que cruz
 
 Ayudas: "Inventario", "Registrar mercadería", "Ajustar inventario", "Historial de un producto", "Qué significa cada alerta". Guías paso a paso: registrar mercadería, hacer un ajuste.
 
+**Estado:** terminada. La prueba integral (`app-escritorio/test/e2e/fase4.test.js`) corre en el CI de Windows y de Linux con las demás pruebas de punta a punta, y las alertas en los bordes, alrededor de la medianoche de Honduras, están en `app-escritorio/test/integration/inventory.test.js`. La cantidad mínima es la general de la sucursal: vale para cada producto en su propia unidad, y un producto sin existencia siempre cuenta como agotado. El motivo Vencido solo saca lotes vencidos. La salida que cruza dos lotes se prueba con un ajuste por Conteo y se vuelve a probar con una venta en la Fase 5. Mientras un producto tiene existencia no se cambia si vence. La fracción no se quita si algún lote guarda una cantidad no entera o si una unidad de venta activa equivale a una cantidad con decimales. Desde el primer movimiento del producto, aunque su existencia vuelva a 0, no se cambian su unidad ni la equivalencia de sus unidades de venta; la unidad tampoco cambia mientras tenga unidades de venta. La ayuda tiene la sección Guías de las tareas diarias con las dos guías de la fase. La prueba con la app instalada en una computadora de sucursal queda para la Fase 13.
+
 ### Fase 5. Ventas (2.5 semanas)
 
 **Objetivo:** la pantalla que más se usa, rápida y entera con teclado.
