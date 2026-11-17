@@ -8,6 +8,7 @@ import {
   discountShares,
   formatRate,
   lineGross,
+  parseRate,
   reasonProblem,
   refundFor,
   LINE_ROUNDS_TO_ZERO,
@@ -127,4 +128,21 @@ test('cantidad en la unidad del producto, letra de la sucursal y motivo', () => 
   // Un emoji ocupa dos unidades de UTF-16 pero cuenta como un carácter.
   assert.equal(reasonProblem('🐶'.repeat(300), 'devolución'), '');
   assert.equal(reasonProblem('🐶'.repeat(301), 'devolución'), 'El motivo admite hasta 300 caracteres.');
+});
+
+test('el porcentaje se escribe con hasta 2 decimales, de más de 0 a 100', () => {
+  assert.deepEqual(parseRate('10'), { ok: true, value: 1000 });
+  assert.deepEqual(parseRate(' 12.5 % '), { ok: true, value: 1250 });
+  assert.deepEqual(parseRate('.75'), { ok: true, value: 75 });
+  assert.deepEqual(parseRate('100'), { ok: true, value: 10000 });
+  assert.equal(parseRate('').error, 'Ingresar el porcentaje del descuento.');
+  assert.equal(parseRate('0').error, 'El descuento tiene que ser mayor que 0.');
+  assert.equal(parseRate('100.01').error, 'El porcentaje tiene que ser 100 o menos.');
+  assert.equal(parseRate('1000').error, 'El porcentaje tiene que ser 100 o menos.');
+  assert.equal(parseRate('12.345').error, 'El porcentaje lleva como máximo 2 decimales, por ejemplo 12.75.');
+  assert.equal(parseRate('-5').error, 'El porcentaje tiene que ser un número, por ejemplo 10 o 12.5.');
+  assert.equal(parseRate('1,5').error, 'El porcentaje tiene que ser un número, por ejemplo 10 o 12.5.');
+  assert.equal(formatRate(1250), '12.5 %');
+  assert.equal(formatRate(1000), '10 %');
+  assert.equal(formatRate(75), '0.75 %');
 });

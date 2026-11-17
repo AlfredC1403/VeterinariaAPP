@@ -158,11 +158,11 @@ test('Fase 4 de punta a punta: tres lotes, una salida que toma dos, la anulació
     assert.match(rows[0], /Concentrado para cerdo.*192\.5 libras/);
     assert.match(rows[1], /Meloxicam 15 mg.*30 pastillas/);
 
-    // Las dos guías de la fase están en el índice y enlazan las páginas de sus pantallas.
+    // Las guías de la fase están en el índice y enlazan las páginas de sus pantallas.
     await page.evaluate(() => (location.hash = '#/ayuda'));
     await waitForScreen(page, '#/ayuda', 'Ayuda');
     const guides = page.locator('#help-guides li');
-    assert.deepEqual(await guides.allTextContents(), ['Registrar mercadería', 'Hacer un ajuste de inventario']);
+    assert.deepEqual(await guides.allTextContents(), ['Hacer una venta', 'Registrar mercadería', 'Hacer un ajuste de inventario']);
     await page.getByLabel('Buscar en la ayuda').fill('factura');
     assert.deepEqual(await guides.allTextContents(), ['Registrar mercadería']);
     await page.getByLabel('Buscar en la ayuda').fill('');

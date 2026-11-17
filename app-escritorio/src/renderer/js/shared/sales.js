@@ -2,6 +2,7 @@
 // Dinero en centavos y cantidades en milésimas (RD-26). Las cuentas que multiplican van en BigInt.
 import { MAX_MONEY_CENTS } from './money.js';
 import { QUANTITY_SCALE } from './quantity.js';
+import { withoutThousands } from './number-text.js';
 import { cleanText } from './items.js';
 import { normalizeText } from './text.js';
 
@@ -21,6 +22,27 @@ export const ALREADY_VOIDED = 'Esta venta ya está anulada. Volver a abrirla par
 export const NOTHING_TO_RETURN = 'De esta venta ya no queda nada por devolver.';
 export const SALE_TOO_LARGE = 'El total de la venta pasa de L 999,999,999,999.99. Revisar las cantidades y los precios.';
 export const LINE_ROUNDS_TO_ZERO = 'La cantidad es tan pequeña que el importe queda en L 0.00. Escribir una cantidad mayor.';
+
+const RATE_PATTERN = /^(\d*)(?:\.(\d*))?$/;
+
+// Porcentaje escrito ("12.5", "10 %") en centésimas de porcentaje, de más de 0 a 100.
+export function parseRate(input) {
+  const raw = String(input ?? '')
+    .trim()
+    .replace(/\s*%$/, '');
+  if (raw === '') return { ok: false, error: 'Ingresar el porcentaje del descuento.' };
+  const text = withoutThousands(raw);
+  const match = text === null ? null : RATE_PATTERN.exec(text);
+  if (!match || (match[1] === '' && !match[2]))
+    return { ok: false, error: 'El porcentaje tiene que ser un número, por ejemplo 10 o 12.5.' };
+  const [, whole, fraction = ''] = match;
+  if (fraction.length > 2) return { ok: false, error: 'El porcentaje lleva como máximo 2 decimales, por ejemplo 12.75.' };
+  if (whole.replace(/^0+/, '').length > 3) return { ok: false, error: 'El porcentaje tiene que ser 100 o menos.' };
+  const value = Number(whole || 0) * 100 + Number(fraction.padEnd(2, '0'));
+  if (value === 0) return { ok: false, error: 'El descuento tiene que ser mayor que 0.' };
+  if (value > FULL_RATE) return { ok: false, error: 'El porcentaje tiene que ser 100 o menos.' };
+  return { ok: true, value };
+}
 
 // "12.5 %", "10 %".
 export function formatRate(rate) {
