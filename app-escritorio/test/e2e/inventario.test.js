@@ -25,6 +25,9 @@ async function pickProduct(page, line, text, option) {
   await line.getByRole('combobox', { name: 'Unidad', exact: true }).waitFor();
 }
 
+// El enlace del menú lleva, si hay alertas, el número de productos que requieren atención.
+const inventoryLink = (page) => page.locator('.nav a[data-nav="inventario"]');
+
 async function catalog(page) {
   const medicinas = await api(page, 'categories.create', { name: 'Medicinas' });
   const alimento = await api(page, 'categories.create', { name: 'Alimento' });
@@ -89,7 +92,7 @@ test('el cajero registra una entrada de dos productos, uno en sacos, y la ve en 
     assert.equal(await lines.count(), 1);
     assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Entrada de mercadería');
 
-    await page.getByRole('link', { name: 'Inventario', exact: true }).click();
+    await inventoryLink(page).click();
     await waitForScreen(page, '#/inventario', 'Inventario');
     await page.locator('tbody tr', { hasText: 'Meloxicam 15 mg' }).waitFor();
     const rows = (await page.locator('tbody tr').allTextContents()).map((r) => r.replace(/\s+/g, ' '));
@@ -116,7 +119,7 @@ test('desde Inventario se ajusta un producto, se anula el ajuste y la lista cons
       unitCostCents: 150,
       expiresOn: soon,
     });
-    await page.getByRole('link', { name: 'Inventario', exact: true }).click();
+    await inventoryLink(page).click();
     await waitForScreen(page, '#/inventario', 'Inventario');
     // El concentrado no tiene existencia: está agotado aunque no haya cantidad mínima.
     await page.locator('tbody tr', { hasText: 'Concentrado para cerdo' }).getByText('Agotado').waitFor();
@@ -167,6 +170,76 @@ test('desde Inventario se ajusta un producto, se anula el ajuste y la lista cons
     await waitForScreen(page, '#/inventario', 'Inventario');
     await page.waitForFunction(() => document.querySelectorAll('tbody tr').length === 1);
     assert.equal(await page.getByRole('combobox', { name: 'Alerta' }).textContent(), 'Vencen en 30 días o menos');
+  } finally {
+    await app.close();
+  }
+});
+
+test('Inicio dice qué productos requieren atención, el menú cuenta cada uno una vez y cada recuadro abre Inventario filtrado', async (t) => {
+  const dataDir = tempDataDir(t);
+  const { app, page } = await launchApp(dataDir, { user: 'cajero' });
+  try {
+    const { meloxicam } = await catalog(page);
+    const soon = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+    await api(page, 'inventory.entry', {
+      id: crypto.randomUUID(),
+      itemId: meloxicam.id,
+      quantityMilli: 30000,
+      unitCostCents: 150,
+      expiresOn: soon,
+    });
+    await page.evaluate(() => (location.hash = '#/servicios'));
+    await waitForScreen(page, '#/servicios', 'Servicios');
+    await page.evaluate(() => (location.hash = '#/inicio'));
+    await waitForScreen(page, '#/inicio', 'Inicio');
+    const panel = page.locator('section', { has: page.getByRole('heading', { name: 'Requiere atención' }) });
+    await panel.locator('.alert-item').first().waitFor();
+    const items = (await panel.locator('.alert-item').allTextContents()).map((t) => t.replace(/\s+/g, ' ').trim());
+    assert.deepEqual(items, [
+      '0 productos con lotes vencidos',
+      '1 producto vence en 30 días o menos',
+      '0 productos vencen en 31 a 90 días',
+      '1 producto agotado',
+    ]);
+    assert.deepEqual(await panel.locator('.alert-item.has-items').evaluateAll((els) => els.map((el) => el.className)), [
+      'alert-item tone-danger has-items',
+      'alert-item tone-warning has-items',
+    ]);
+    // El meloxicam vence pronto y el concentrado está agotado: 2 productos.
+    await page.waitForFunction(() => document.querySelector('.nav-badge')?.textContent === '2 productos requieren atención');
+    assert.equal(await inventoryLink(page).getAttribute('aria-current'), null);
+
+    await panel.getByRole('link', { name: /vence en 30 días o menos/ }).click();
+    await waitForScreen(page, '#/inventario', 'Inventario');
+    await page.waitForFunction(() => document.querySelectorAll('tbody tr').length === 1);
+    assert.match(await page.locator('tbody tr').textContent(), /Meloxicam 15 mg/);
+    assert.equal(await page.getByRole('combobox', { name: 'Alerta' }).textContent(), 'Vencen en 30 días o menos');
+
+    // Al restar todo el meloxicam queda agotado: sigue contando una vez.
+    await api(page, 'inventory.adjust', {
+      id: crypto.randomUUID(),
+      itemId: meloxicam.id,
+      quantityMilli: 30000,
+      direction: 'out',
+      reason: 'lost',
+    });
+    await page.evaluate(() => (location.hash = '#/inicio'));
+    await waitForScreen(page, '#/inicio', 'Inicio');
+    await panel.getByRole('link', { name: /2 productos agotados/ }).waitFor();
+    await page.waitForFunction(() => document.querySelector('.nav-badge')?.textContent === '2 productos requieren atención');
+
+    // Un ajuste guardado pone el número al día sin cambiar de pantalla.
+    await page.evaluate((id) => (location.hash = `#/inventario/${id}`), meloxicam.id);
+    await waitForScreen(page, `#/inventario/${meloxicam.id}`, 'Meloxicam 15 mg');
+    await page.getByRole('button', { name: 'Ajustar inventario' }).click();
+    const form = page.getByRole('dialog', { name: 'Ajustar inventario: Meloxicam 15 mg' });
+    await form.getByRole('radio', { name: 'Sumar' }).click();
+    await choose(page, form, 'Motivo', 'Conteo');
+    await form.getByLabel('Cantidad, en pastillas').fill('5');
+    await form.getByLabel('Vencimiento del lote nuevo', { exact: true }).fill('2099-01-01');
+    await form.getByRole('button', { name: 'Registrar ajuste' }).click();
+    await page.locator('.toast', { hasText: 'Ajuste registrado.' }).waitFor();
+    await page.waitForFunction(() => document.querySelector('.nav-badge')?.textContent === '1 producto requiere atención');
   } finally {
     await app.close();
   }

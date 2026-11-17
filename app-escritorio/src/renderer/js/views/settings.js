@@ -2,6 +2,7 @@ import { h } from '../ui/dom.js';
 import { openFormModal, required } from '../ui/form.js';
 import { errorState, loadingState } from '../ui/states.js';
 import { toast } from '../ui/toast.js';
+import { attentionChanged } from '../ui/attention.js';
 import { ApiError, call } from '../api.js';
 import { reportError } from '../errors.js';
 import { formatDays, formatMillimeters, formatMoney, formatQuantity, NO_DATA, NOT_SET, quantityToPlain } from '../shared/format.js';
@@ -44,7 +45,7 @@ function settingsDefs(s) {
       name: 'minQuantityMilli',
       label: 'Cantidad mínima',
       input: h('input', { class: 'input', inputmode: 'decimal', maxlength: 15, value: quantityToPlain(s.minQuantityMilli) }),
-      hint: 'Un producto con esta cantidad o menos se marcará como por acabarse. Admite decimales, por ejemplo 2.5. Se puede dejar vacío: queda Sin definir.',
+      hint: 'Un producto con esta cantidad o menos se marca como por acabarse. Admite decimales, por ejemplo 2.5. Se puede dejar vacío: queda Sin definir.',
       check: (v) => parseQuantity(v, { required: false }).error ?? '',
     },
     {
@@ -134,6 +135,7 @@ export function renderSettings(main, { onBranchNameChanged }) {
         if (JSON.stringify(saved) === JSON.stringify(current)) return;
         const renamed = saved.branchName !== current.branchName;
         current = saved;
+        attentionChanged();
         toast('Configuración guardada.');
         draw();
         if (renamed) onBranchNameChanged(saved.branchName);

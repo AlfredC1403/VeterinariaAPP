@@ -476,6 +476,7 @@ test('alertas en los bordes: 91, 90, 31, 30, 0 y -1 días, con la fecha de Hondu
     red: 2,
     yellow: 2,
     low: 2,
+    attention: 7,
     settings: { warningDays: 90, urgentDays: 30, minQuantityMilli: null },
   });
   // Un minuto después ya es 2026-11-16 en Honduras: todo corre un día.
@@ -513,6 +514,10 @@ test('por acabarse usa la cantidad mínima general de la sucursal, con decimales
   assert.equal(low.settings.minQuantityMilli, 2500);
   ok(adjust(c, c.meloxicam.id, 1000));
   assert.equal(ok(c.call('inventory.summary', {})).low, 3);
+  // Un producto que vence pronto y está por acabarse cuenta en las dos alertas, y una sola vez en attention.
+  ok(entry(c, third.id, 1000, '2026-12-01'));
+  const summary = ok(c.call('inventory.summary', {}));
+  assert.deepEqual([summary.red, summary.low, summary.attention], [1, 3, 3]);
   // Un producto desactivado no cuenta en Inicio.
   ok(c.call('products.setActive', { id: third.id, active: false }));
   assert.equal(ok(c.call('inventory.summary', {})).low, 2);

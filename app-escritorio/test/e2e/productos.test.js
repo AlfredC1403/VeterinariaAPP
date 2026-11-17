@@ -27,7 +27,7 @@ test('el cajero crea un producto, le agrega un saco con su precio, cambia el pre
   const dataDir = tempDataDir(t);
   const { app, page } = await launchApp(dataDir, { user: 'cajero' });
   try {
-    await page.getByRole('link', { name: 'Productos' }).click();
+    await page.getByRole('link', { name: 'Productos', exact: true }).click();
     await waitForScreen(page, '#/productos', 'Productos');
     await page.getByText('Todavía no hay productos.').waitFor();
 
@@ -230,7 +230,7 @@ test('al volver del detalle, la lista conserva la categoría y la página; el fi
   const { app, page } = await launchApp(dataDir, { user: 'cajero' });
   try {
     await seedProducts(page, 30);
-    await page.getByRole('link', { name: 'Productos' }).click();
+    await page.getByRole('link', { name: 'Productos', exact: true }).click();
     await waitForScreen(page, '#/productos', 'Productos');
     const category = page.getByRole('combobox', { name: 'Categoría' });
     await page.locator('tbody tr').nth(24).waitFor();

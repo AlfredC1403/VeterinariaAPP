@@ -149,7 +149,7 @@ test('Fase 3: crear, cambiar y desactivar categorías, unidades, productos y ser
       costCents: 1000,
       priceCents: 1500,
     });
-    await page.getByRole('link', { name: 'Productos' }).click();
+    await page.getByRole('link', { name: 'Productos', exact: true }).click();
     await waitForScreen(page, '#/productos', 'Productos');
     await page.getByLabel('Buscar por nombre o código').fill('cerdo');
     await page.locator('tbody tr', { hasText: 'ALI-002' }).waitFor({ state: 'detached' });
@@ -320,7 +320,7 @@ test('Fase 3: con 500 productos, la búsqueda por nombre y por código responde 
     }
 
     // La pantalla encuentra por código uno de los 500.
-    await page.getByRole('link', { name: 'Productos' }).click();
+    await page.getByRole('link', { name: 'Productos', exact: true }).click();
     await waitForScreen(page, '#/productos', 'Productos');
     await page.getByText('1 a 25 de 500').waitFor();
     await page.getByLabel('Buscar por nombre o código').fill('P-0437');

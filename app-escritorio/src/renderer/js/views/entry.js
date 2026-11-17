@@ -5,6 +5,7 @@ import { textInput } from '../ui/list-filters.js';
 import { createSelect } from '../ui/select.js';
 import { createDatePicker } from '../ui/datepicker.js';
 import { toast } from '../ui/toast.js';
+import { attentionChanged } from '../ui/attention.js';
 import { errorState, loadingState } from '../ui/states.js';
 import { ApiError, call } from '../api.js';
 import { reportError, showError } from '../errors.js';
@@ -275,6 +276,7 @@ export function renderEntry(main, { user, productId = null }) {
       save.textContent = 'Guardar entrada';
     }
     if (!saved) return;
+    attentionChanged();
     toast(values.length === 1 ? 'Entrada registrada.' : `Entrada registrada: ${values.length} productos.`);
     // La pantalla nueva trae su propio título: el foco va ahí para empezar otra entrada con el teclado.
     renderEntry(main, { user });

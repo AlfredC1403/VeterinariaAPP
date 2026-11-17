@@ -37,9 +37,12 @@ export const HELP_PAGES = [
     key: 'inicio',
     title: 'Inicio',
     purpose:
-      'Es la primera pantalla al abrir la aplicación. Por ahora solo dice que la base está lista; el resumen del día llega con el inventario.',
-    capture: 'Pantalla de Inicio con el menú de la izquierda y el encabezado',
+      'Es la primera pantalla al abrir la aplicación. Dice qué productos requieren atención: los que tienen lotes vencidos, los que vencen pronto y los que se están acabando. Las ventas y la caja del día llegan en las próximas versiones.',
+    capture: 'Pantalla de Inicio con el panel Requiere atención, el menú de la izquierda y el encabezado',
     steps: [
+      'El panel Requiere atención tiene un recuadro por alerta, con cuántos productos activos la tienen: con lotes vencidos, los que vencen en los días de la alerta roja, los que vencen en los de la amarilla, y los agotados o con la cantidad mínima o menos. Un recuadro con productos lleva el color de su alerta; con 0 queda en gris.',
+      'Hacer clic en un recuadro para abrir Inventario con esa alerta en el filtro. Ver todo el inventario abre la lista sin filtros.',
+      'En el menú, junto a Inventario, un número dice cuántos productos tienen alguna alerta. Un producto con dos alertas cuenta una vez. Sin alertas, no hay número. Se pone al día al cambiar de pantalla y al guardar una entrada, un ajuste, una anulación o la configuración.',
       'Usar el menú de la izquierda para ir a cada sección. Las secciones van agrupadas: General para el trabajo del día, Inventario para existencias y entradas de mercadería, Catálogo para lo que se vende y Administración para usuarios, auditoría y configuración. La sección abierta queda marcada en rojo con una raya a la izquierda.',
       'El nombre de la sucursal está en la franja de arriba, junto al menú, dentro de un recuadro con el ícono de una tienda. Si el nombre es largo, ocupa dos líneas.',
       'Hacer clic en Modo oscuro, el botón de la luna arriba a la derecha, para cambiar a colores oscuros. El botón queda marcado mientras el modo oscuro está activo. Otro clic vuelve a los colores claros. La computadora recuerda la elección al cerrar y volver a abrir.',
@@ -79,6 +82,25 @@ export const HELP_PAGES = [
       '"Agotados (falta la cantidad mínima en Configuración)." Aparece en el filtro Alerta mientras no hay cantidad mínima: solo muestra los productos con existencia 0. El administrador la define en Configuración.',
       '"No se pudo cargar la información." Intentar de nuevo vuelve a pedir la lista. Si se repite, avisar al administrador.',
     ],
+  },
+  {
+    key: 'que-significa-cada-alerta',
+    title: 'Qué significa cada alerta',
+    purpose:
+      'Las alertas avisan de lo que hay que mirar en el inventario: lo vencido, lo que vence pronto y lo que se está acabando. Aparecen en Inicio, en el menú junto a Inventario y en la columna Alertas de Inventario.',
+    capture: 'Columna Alertas de Inventario con un producto de cada alerta',
+    steps: [
+      'Vencido: el producto tiene un lote con existencia cuya fecha ya pasó. Sacarlo de la venta y restarlo con un ajuste de motivo Vencido.',
+      'Vence pronto (alerta roja): el lote que vence antes llega a su fecha dentro de los días de la alerta roja de Configuración, 30 al instalar. Un lote que vence hoy cuenta aquí.',
+      'Por vencer (alerta amarilla): el lote que vence antes llega a su fecha dentro de los días de la alerta amarilla, 90 al instalar, pero después de los de la roja.',
+      'Agotado: la existencia es 0. Aparece aunque no haya cantidad mínima en Configuración.',
+      'Por acabarse: la existencia está en la cantidad mínima de Configuración o debajo. La cantidad mínima es una sola para la sucursal y vale para cada producto en su unidad.',
+      'Las alertas de vencimiento miran solo los lotes con existencia y usan la fecha de hoy en Honduras. La de un producto es la de su lote que vence antes, y al dejar el mouse sobre ella aparece cuántos días faltan.',
+      'Un producto puede tener dos alertas, por ejemplo Vence pronto y Por acabarse. En el número del menú cuenta una sola vez.',
+      'Los productos desactivados no cuentan en Inicio ni en el menú.',
+    ],
+    fields: [],
+    messages: [],
   },
   {
     key: 'registrar-mercaderia',
@@ -413,13 +435,13 @@ export const HELP_PAGES = [
     key: 'configuracion',
     title: 'Configuración de la sucursal',
     purpose:
-      'Los valores de esta sucursal: el nombre, cuándo avisar que un producto está por vencer o por acabarse, el fondo fijo de la caja y el ancho del papel del ticket. El nombre ya aparece arriba en la pantalla; los demás valores se usarán cuando la aplicación tenga productos, alertas, caja y ticket. Solo el administrador los cambia.',
+      'Los valores de esta sucursal: el nombre, cuándo avisar que un producto está por vencer o por acabarse, el fondo fijo de la caja y el ancho del papel del ticket. El nombre ya aparece arriba en la pantalla; las alertas ya usan los días y la cantidad mínima; el fondo fijo y el ancho del ticket se usarán cuando la aplicación tenga caja y ticket. Solo el administrador los cambia.',
     capture: 'Pantalla de Configuración de la sucursal con sus tres grupos de datos',
     steps: [
       'Hacer clic en Configuración, en el menú de la izquierda. La pantalla muestra los valores que se usan ahora.',
       'Para cambiarlos, hacer clic en Cambiar la configuración, corregir los campos y hacer clic en Guardar. Cada cambio queda en la auditoría con el valor anterior y el nuevo.',
-      'La alerta amarilla marcará los productos que vencen dentro de esos días, y la roja los que están más cerca. La roja siempre tiene menos días que la amarilla.',
-      'La cantidad mínima será la misma para todos los productos. Mientras diga Sin definir, no habrá aviso de producto por acabarse.',
+      'La alerta amarilla marca los productos que vencen dentro de esos días, y la roja los que están más cerca. La roja siempre tiene menos días que la amarilla. Inicio, Inventario y su filtro Alerta usan estos días.',
+      'La cantidad mínima es una sola para la sucursal y vale para cada producto en su unidad: con 5, avisa con 5 libras de concentrado y con 5 pastillas. Mientras diga Sin definir, solo se avisa de los productos agotados.',
       'El fondo fijo será el efectivo con que se abre la caja cada día. Mientras diga Sin definir, habrá que escribirlo antes de abrir la caja.',
       'La cantidad mínima y el fondo fijo se pueden dejar vacíos, o borrar el valor que tenían: quedan como Sin definir.',
     ],

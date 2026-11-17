@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { allocateOutput, sortForOutput } from '../../src/main/fefo.js';
 import {
   alertFilterOptions,
+  alertSummaryItems,
+  attentionLabel,
   daysBetween,
   daysLeftText,
   expiryDateProblem,
@@ -109,4 +111,21 @@ test('textos de los días que faltan y de las opciones de alerta', () => {
   ]);
   const short = labels(alertFilterOptions({ warningDays: 2, urgentDays: 1, minQuantityMilli: null }));
   assert.deepEqual(short.slice(3), ['Vencen en 1 día o menos', 'Vencen en 2 días', 'Agotados (falta la cantidad mínima en Configuración)']);
+});
+
+test('alertas de Inicio: texto en singular con 1 y la cantidad mínima en el de agotados', () => {
+  const items = (counts, settings) =>
+    alertSummaryItems({ ...counts, settings }).map((i) => `${i.count} ${i.label} (${i.alert}, ${i.tone})`);
+  assert.deepEqual(items({ expired: 0, red: 1, yellow: 2, low: 1 }, { urgentDays: 30, warningDays: 90, minQuantityMilli: 2500 }), [
+    '0 con lotes vencidos (expired, danger)',
+    '1 vence en 30 días o menos (red, danger)',
+    '2 vencen en 31 a 90 días (yellow, warning)',
+    '1 agotado o con 2.5 o menos (low, warning)',
+  ]);
+  assert.deepEqual(items({ expired: 3, red: 0, yellow: 1, low: 2 }, { urgentDays: 1, warningDays: 2, minQuantityMilli: null }).slice(1), [
+    '0 vencen en 1 día o menos (red, danger)',
+    '1 vence en 2 días (yellow, warning)',
+    '2 agotados (low, warning)',
+  ]);
+  assert.deepEqual([attentionLabel(1), attentionLabel(4)], ['producto requiere atención', 'productos requieren atención']);
 });
