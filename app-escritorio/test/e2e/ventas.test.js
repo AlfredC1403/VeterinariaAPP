@@ -1,30 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import path from 'node:path';
-import Database from 'better-sqlite3';
-import { launchTemp, waitForScreen } from './helpers.js';
+import { api, launchTemp, readDb, waitForScreen } from './helpers.js';
 
-const api = (page, name, args) =>
-  page.evaluate(
-    async ([n, a]) => {
-      const response = await window.api.call(n, a);
-      if (!response.ok) throw new Error(response.message);
-      return response.value;
-    },
-    [name, args],
-  );
-
-function stockOf(dataDir, itemId) {
-  const db = new Database(path.join(dataDir, 'veterinaria.db'), { readonly: true });
-  try {
-    return db
-      .prepare('SELECT coalesce(sum(m.qty_milli), 0) FROM inventory_movements m JOIN lots l ON l.id = m.lot_id WHERE l.item_id = ?')
-      .pluck()
-      .get(itemId);
-  } finally {
-    db.close();
-  }
-}
+const stockOf = (dataDir, itemId) =>
+  readDb(
+    dataDir,
+    'SELECT coalesce(sum(m.qty_milli), 0) AS total FROM inventory_movements m JOIN lots l ON l.id = m.lot_id WHERE l.item_id = ?',
+    itemId,
+  )[0].total;
 
 const sell = (page, lines, payments) =>
   api(page, 'sales.create', { id: crypto.randomUUID(), lines, totalDiscount: null, payments, cashReceivedCents: null });
@@ -84,6 +67,7 @@ test('Ventas registradas: lista del día, detalle, devolución parcial, anulaci�
   assert.deepEqual(await page.locator('tbody tr td:first-child').allTextContents(), ['P-000002', 'P-000001']);
   await page.getByLabel('Buscar por número').fill('1');
   await page.waitForFunction(() => document.querySelectorAll('tbody tr').length === 1);
+  await page.getByText(/^1 venta el \S+ que coincide con la búsqueda,/).waitFor();
 
   // Detalle: devolver 1 de las 3 pastillas. Lo cobrado por ellas fue 8.90, así que se devuelven 2.97.
   await page.getByRole('link', { name: 'P-000001' }).click();
@@ -124,14 +108,14 @@ test('Ventas registradas: lista del día, detalle, devolución parcial, anulaci�
   await page.getByRole('button', { name: 'Anular venta' }).click();
   const voidForm = page.getByRole('dialog', { name: 'Anular la venta P-000002' });
   // Anular pide confirmar antes de revisar el motivo.
-  await voidForm.getByRole('button', { name: 'Anular venta' }).last().click();
+  await voidForm.locator('.modal-foot').getByRole('button', { name: 'Anular venta' }).click();
   await voidForm.getByText('Esta acción no se puede deshacer.').waitFor();
-  await voidForm.getByRole('button', { name: 'Anular venta' }).first().click();
+  await voidForm.locator('.modal-bar').getByRole('button', { name: 'Anular venta' }).click();
   await voidForm.getByText('Escribir el motivo de la anulación.').waitFor();
   await voidForm.getByLabel('Motivo de la anulación').fill('Se cobró dos veces');
-  await voidForm.getByRole('button', { name: 'Anular venta' }).last().click();
+  await voidForm.locator('.modal-foot').getByRole('button', { name: 'Anular venta' }).click();
   await voidForm.getByText('Esta acción no se puede deshacer.').waitFor();
-  await voidForm.getByRole('button', { name: 'Anular venta' }).first().click();
+  await voidForm.locator('.modal-bar').getByRole('button', { name: 'Anular venta' }).click();
   await page.locator('.toast', { hasText: 'Venta P-000002 anulada.' }).waitFor();
   await page.getByRole('heading', { name: 'Venta anulada' }).waitFor();
   assert.equal(stockOf(dataDir, meloxicam.id), 18000);
@@ -208,8 +192,8 @@ test('Devoluciones con decimales, dos de la misma línea, venta que cambió en o
   await page.getByRole('button', { name: 'Anular venta' }).click();
   const voidForm = page.getByRole('dialog', { name: 'Anular la venta P-000002' });
   await voidForm.getByLabel('Motivo de la anulación').fill('Error');
-  await voidForm.getByRole('button', { name: 'Anular venta' }).last().click();
-  await voidForm.getByRole('button', { name: 'Anular venta' }).first().click();
+  await voidForm.locator('.modal-foot').getByRole('button', { name: 'Anular venta' }).click();
+  await voidForm.locator('.modal-bar').getByRole('button', { name: 'Anular venta' }).click();
   await voidForm.waitFor({ state: 'detached' });
   await page.locator('.toast', { hasText: 'No se guardó nada: la venta P-000002 cambió en otra sesión.' }).waitFor();
   await page.getByRole('heading', { name: 'Venta anulada' }).waitFor();

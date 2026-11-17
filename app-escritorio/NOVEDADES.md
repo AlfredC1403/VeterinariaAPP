@@ -1,5 +1,21 @@
 # Novedades
 
+## Versión 0.5.0
+
+- Nueva pantalla Vender, en el grupo General del menú. Se busca el producto o servicio por nombre o código y se agrega con Enter. Toda la venta se hace con el teclado: F2 vuelve a la búsqueda, F4 cambia la cantidad, F6 da un descuento al total y F8 cobra. Las teclas están en el panel Atajos de teclado de la pantalla.
+- Un producto desactivado no aparece al buscar.
+- Un producto con fracción se vende con decimales, por ejemplo 2.5 libras, o en otra forma de venta, como un saco.
+- En un servicio se puede cobrar otro precio, y el detalle de la venta muestra el precio sugerido junto al cobrado.
+- Descuentos por porcentaje o por monto, a una línea o al total. Al redondear, medio centavo o más sube al centavo siguiente, y cada descuento queda en la Auditoría con quién lo dio.
+- Cobro en efectivo, por transferencia, con tarjeta o con varios métodos a la vez. Con el efectivo recibido, la ventana calcula el cambio y lo muestra en grande al guardar. Un segundo Enter en Cobrar no registra la venta dos veces.
+- La venta, el pago y la rebaja del inventario se guardan juntos: si algo falla, no queda nada a medias. La existencia sale primero del lote que vence antes y, si no alcanza, completa con el siguiente.
+- Un producto con existencia 0 en el sistema se puede vender si está en el estante: la venta registra lo que faltaba y queda en la Auditoría. Si el lote que sale primero ya venció, la pantalla avisa antes de agregarlo.
+- Nueva pantalla Ventas registradas, también en el grupo General. Muestra las ventas de hoy o de otra fecha, se buscan por número, y cada una se abre con sus productos, descuentos, pagos y cambio.
+- Anular una venta con su motivo: lo vendido vuelve a los lotes de los que salió y la venta queda como Anulada. Si se vendió sin existencia registrada, la anulación también quita esa existencia y el inventario queda como antes de la venta.
+- Devoluciones de una parte de la venta, con su motivo: lo devuelto vuelve al inventario y el monto se resta de lo vendido del día. La venta queda como Con devolución, también cuando se devuelve todo.
+- Inicio muestra Vendido hoy, con lo vendido menos lo devuelto y sin las ventas anuladas. El recuadro abre Ventas registradas.
+- En la Ayuda, nuevas páginas de Vender, Cobrar y pago mixto, Descuentos, Atajos de teclado, Ventas registradas, Anular una venta y Devoluciones, y las guías Hacer una venta y Registrar una devolución.
+
 ## Versión 0.4.0
 
 - Nuevo grupo Inventario en el menú de la izquierda, con Inventario y Entrada de mercadería.

@@ -79,6 +79,26 @@ export async function launchApp(dataDir, { executablePath, user = 'administrador
   return { app, page };
 }
 
+// Llama a la API desde la ventana, como lo hace una pantalla, y falla con el mensaje si la respuesta no es ok.
+export const api = (page, name, args) =>
+  page.evaluate(
+    async ([n, a]) => {
+      const response = await window.api.call(n, a);
+      if (!response.ok) throw new Error(response.message);
+      return response.value;
+    },
+    [name, args],
+  );
+
+export function readDb(dataDir, sql, ...params) {
+  const db = new Database(path.join(dataDir, 'veterinaria.db'), { readonly: true });
+  try {
+    return db.prepare(sql).all(...params);
+  } finally {
+    db.close();
+  }
+}
+
 export const heading = (page, text, timeout = 5000) =>
   page.waitForFunction((expected) => document.querySelector('main h1')?.textContent === expected, text, { timeout });
 
@@ -132,6 +152,7 @@ export function auditLog(dataDir) {
 
 // Hace que los pedidos nombrados respondan lo que se pasa, para ver los avisos de la pantalla; {} quita los cambios.
 // { hold: true } retiene el pedido hasta la siguiente llamada, que lo deja seguir con la respuesta real.
+// Desde la primera llamada cuenta los pedidos que llegan, para leerlos con apiCalls.
 // Envuelve el handle ya registrado con el mapa interno de ipcMain: Electron no tiene otra forma de hacerlo.
 export async function fakeApiResponses(app, responses) {
   await app.evaluate(({ ipcMain }, fakes) => {
@@ -141,7 +162,9 @@ export async function fakeApiResponses(app, responses) {
     if (globalThis.fakeApiInstalled) return;
     globalThis.fakeApiInstalled = true;
     const original = ipcMain._invokeHandlers.get('api');
+    globalThis.apiCalls = {};
     ipcMain._invokeHandlers.set('api', async (event, name, args) => {
+      globalThis.apiCalls[name] = (globalThis.apiCalls[name] ?? 0) + 1;
       const fake = globalThis.fakeApi[name];
       if (fake?.hold) await globalThis.held;
       else if (fake) return fake;
@@ -149,6 +172,8 @@ export async function fakeApiResponses(app, responses) {
     });
   }, responses);
 }
+
+export const apiCalls = (app, name) => app.evaluate((_, n) => globalThis.apiCalls?.[n] ?? 0, name);
 
 // Contraste WCAG entre dos colores rgb(r, g, b).
 export function contrast(a, b) {
