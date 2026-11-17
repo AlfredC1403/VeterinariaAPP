@@ -40,6 +40,11 @@ export const AUDIT_ACTIONS = {
   inventory_entry: 'Entrada de mercadería',
   inventory_adjustment: 'Ajuste de inventario',
   inventory_void: 'Anulación en el inventario',
+  sale_discount: 'Descuento en una venta',
+  sale_price_changed: 'Precio cambiado al cobrar',
+  sale_without_stock: 'Venta sin existencia registrada',
+  sale_voided: 'Venta anulada',
+  sale_returned: 'Devolución de una venta',
 };
 
 // Lo escrito como usuario que no cumple el formato puede ser una clave: no se guarda en ninguna tabla.

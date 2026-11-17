@@ -1,0 +1,133 @@
+// Ventas: cuentas, límites y avisos, los mismos en la pantalla y en la capa de datos (RD-32).
+// Dinero en centavos y cantidades en milésimas (RD-26). Las cuentas que multiplican van en BigInt.
+import { MAX_MONEY_CENTS } from './money.js';
+import { QUANTITY_SCALE } from './quantity.js';
+import { cleanText } from './items.js';
+import { normalizeText } from './text.js';
+
+export const PAYMENT_METHODS = { cash: 'Efectivo', transfer: 'Transferencia', card: 'Tarjeta' };
+export const METHOD_ORDER = ['cash', 'transfer', 'card'];
+export const DISCOUNT_KINDS = { percent: 'Porcentaje', amount: 'Monto en lempiras' };
+// Líneas de una venta: la pantalla no crece sin límite.
+export const SALE_LINES_MAX = 50;
+export const REASON_MAX = 300;
+// 100 % en centésimas de porcentaje: 12.5 % es 1250.
+export const FULL_RATE = 10_000;
+
+export const SALE_REPEATED = 'Esta venta ya se registró con otros datos. Abrir Ventas registradas para revisarla.';
+export const VOID_WITH_RETURNS =
+  'Esta venta ya tiene una devolución y no se puede anular. Para deshacer el resto, registrar la devolución de lo que queda.';
+export const ALREADY_VOIDED = 'Esta venta ya está anulada. Volver a abrirla para ver su estado.';
+export const NOTHING_TO_RETURN = 'De esta venta ya no queda nada por devolver.';
+export const SALE_TOO_LARGE = 'El total de la venta pasa de L 999,999,999,999.99. Revisar las cantidades y los precios.';
+export const LINE_ROUNDS_TO_ZERO = 'La cantidad es tan pequeña que el importe queda en L 0.00. Escribir una cantidad mayor.';
+
+// "12.5 %", "10 %".
+export function formatRate(rate) {
+  const whole = Math.floor(rate / 100);
+  const fraction = String(rate % 100)
+    .padStart(2, '0')
+    .replace(/0+$/, '');
+  return `${whole}${fraction ? `.${fraction}` : ''} %`;
+}
+
+// Redondeo al entero más cercano, la mitad hacia arriba, de a / b con a y b positivos.
+const roundDiv = (a, b) => (a * 2n + b) / (b * 2n);
+
+// Importe de una línea antes de descuentos: precio por cantidad, redondeado al centavo. null si pasa del máximo.
+export function lineGross(priceCents, qtyMilli) {
+  const value = roundDiv(BigInt(priceCents) * BigInt(qtyMilli), BigInt(QUANTITY_SCALE));
+  return value > BigInt(MAX_MONEY_CENTS) ? null : Number(value);
+}
+
+// Centavos que descuenta { kind, value } sobre base: el porcentaje se redondea al centavo y el monto va tal cual.
+export function discountAmount(base, discount) {
+  if (!discount) return 0;
+  if (discount.kind === 'percent') return Number(roundDiv(BigInt(base) * BigInt(discount.value), BigInt(FULL_RATE)));
+  return discount.value;
+}
+
+// Aviso si el descuento no cabe en base; vacío si está bien. El valor ya viene validado como entero positivo.
+export function discountProblem(base, discount) {
+  if (!discount) return '';
+  if (discount.kind === 'percent') return discount.value > FULL_RATE ? 'El porcentaje tiene que ser 100 o menos.' : '';
+  return discount.value > base ? `El descuento no puede pasar del importe. Escribir un monto menor.` : '';
+}
+
+// Parte de cada línea en el descuento al total, proporcional a lo que queda de cada una. El residuo del redondeo va a
+// las líneas con mayor fracción, para que las partes sumen exacto el descuento y una devolución completa devuelva lo cobrado.
+export function discountShares(amounts, discount) {
+  const base = amounts.reduce((a, b) => a + b, 0);
+  if (!discount || !base) return amounts.map(() => 0);
+  const big = BigInt(discount);
+  const shares = amounts.map((a) => Number((big * BigInt(a)) / BigInt(base)));
+  let left = discount - shares.reduce((a, b) => a + b, 0);
+  const order = amounts
+    .map((a, i) => [(big * BigInt(a)) % BigInt(base), i])
+    .sort((x, y) => (x[0] === y[0] ? x[1] - y[1] : x[0] > y[0] ? -1 : 1));
+  for (const [, i] of order) {
+    if (left === 0) break;
+    shares[i] += 1;
+    left -= 1;
+  }
+  return shares;
+}
+
+// Cuentas de una venta. lines: [{ priceCents, qtyMilli, discount }]; totalDiscount: { kind, value } o null.
+// Devuelve el detalle de cada línea y los totales, o { problem, index, field } con el primer dato que no cuadra (index
+// null es el descuento al total; field, el campo de la línea).
+export function computeSale(lines, totalDiscount) {
+  const out = [];
+  for (const [index, line] of lines.entries()) {
+    const gross = lineGross(line.priceCents, line.qtyMilli);
+    if (gross === null) return { problem: SALE_TOO_LARGE, index, field: 'quantityMilli' };
+    if (gross === 0) return { problem: LINE_ROUNDS_TO_ZERO, index, field: 'quantityMilli' };
+    const problem = discountProblem(gross, line.discount);
+    if (problem) return { problem, index, field: 'discount' };
+    out.push({ gross, discount: discountAmount(gross, line.discount) });
+  }
+  const afterLines = out.map((l) => l.gross - l.discount);
+  const base = afterLines.reduce((a, b) => a + b, 0);
+  if (base > MAX_MONEY_CENTS) return { problem: SALE_TOO_LARGE, index: null, field: null };
+  const totalProblem = discountProblem(base, totalDiscount);
+  if (totalProblem) return { problem: totalProblem, index: null, field: null };
+  const total = discountAmount(base, totalDiscount);
+  const shares = discountShares(afterLines, total);
+  return {
+    lines: out.map((l, i) => ({ ...l, share: shares[i], net: afterLines[i] - shares[i] })),
+    subtotal: out.reduce((sum, l) => sum + l.gross, 0),
+    linesDiscount: out.reduce((sum, l) => sum + l.discount, 0),
+    totalDiscount: total,
+    total: base - total,
+  };
+}
+
+// Lo que se devuelve por qty más de una línea que cobró net por qtySold, cuando ya se devolvió done.
+// Diferencia de acumulados: varias devoluciones parciales suman lo mismo que una sola.
+export function refundFor({ net, qtySold, done, qty }) {
+  const part = (q) => Number(roundDiv(BigInt(net) * BigInt(q), BigInt(qtySold)));
+  return part(done + qty) - part(done);
+}
+
+// Cuántas milésimas de la unidad del producto son qtyMilli de una unidad con ese factor; null si quedan más de 3 decimales.
+export function baseQuantity(qtyMilli, factorMilli) {
+  const scaled = BigInt(qtyMilli) * BigInt(factorMilli);
+  if (scaled % BigInt(QUANTITY_SCALE) !== 0n) return null;
+  return scaled / BigInt(QUANTITY_SCALE);
+}
+
+// Letra de la sucursal para el número de venta: Principal P, Culuco C, El Carbón E.
+export function branchPrefix(branchName) {
+  const letter = normalizeText(branchName).replace(/[^a-z]/g, '')[0];
+  return letter ? letter.toUpperCase() : 'V';
+}
+
+export const saleCode = (prefix, number) => `${prefix}-${String(number).padStart(6, '0')}`;
+
+export function reasonProblem(value, what) {
+  const text = cleanText(value);
+  if (!text) return `Escribir el motivo de la ${what}.`;
+  // Por caracteres, como length() de SQLite: un emoji cuenta uno.
+  if ([...text].length > REASON_MAX) return `El motivo admite hasta ${REASON_MAX} caracteres.`;
+  return '';
+}

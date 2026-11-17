@@ -24,6 +24,7 @@ import {
   registerEntry,
   voidOperation,
 } from './inventory.js';
+import { getSale, listSales, registerReturn, registerSale, salesSummary, searchSellable, voidSale } from './sales.js';
 import { createService, listServices, setServiceActive, updateService } from './services.js';
 import { createUser, listUsers, resetPassword, setUserActive, updateUser } from './users.js';
 
@@ -98,6 +99,13 @@ export function createApi({ db, version, logError, sessions, now = () => new Dat
     'inventory.entries': { access: 'inventory.entry', run: (args, user) => registerEntries(db, user, args, clock) },
     'inventory.adjust': { access: 'inventory.adjust', run: (args, user) => registerAdjustment(db, user, args, clock) },
     'inventory.void': { access: 'inventory.void', run: (args, user) => voidOperation(db, user, args, clock) },
+    'sales.search': { access: 'business.view', run: (args) => searchSellable(db, args, clock) },
+    'sales.list': { access: 'business.view', run: (args) => listSales(db, args) },
+    'sales.get': { access: 'business.view', run: (args) => getSale(db, args) },
+    'sales.summary': { access: 'business.view', run: (args) => salesSummary(db, args, clock) },
+    'sales.create': { access: 'sales.create', run: (args, user) => registerSale(db, user, args, clock) },
+    'sales.void': { access: 'sales.void', run: (args, user) => voidSale(db, user, args, clock) },
+    'sales.return': { access: 'sales.return', run: (args, user) => registerReturn(db, user, args, clock) },
   };
 
   return {
