@@ -162,7 +162,12 @@ test('Fase 4 de punta a punta: tres lotes, una salida que toma dos, la anulació
     await page.evaluate(() => (location.hash = '#/ayuda'));
     await waitForScreen(page, '#/ayuda', 'Ayuda');
     const guides = page.locator('#help-guides li');
-    assert.deepEqual(await guides.allTextContents(), ['Hacer una venta', 'Registrar mercadería', 'Hacer un ajuste de inventario']);
+    assert.deepEqual(await guides.allTextContents(), [
+      'Hacer una venta',
+      'Registrar una devolución',
+      'Registrar mercadería',
+      'Hacer un ajuste de inventario',
+    ]);
     await page.getByLabel('Buscar en la ayuda').fill('factura');
     assert.deepEqual(await guides.allTextContents(), ['Registrar mercadería']);
     await page.getByLabel('Buscar en la ayuda').fill('');

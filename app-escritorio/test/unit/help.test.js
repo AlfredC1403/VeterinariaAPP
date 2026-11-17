@@ -90,7 +90,7 @@ test('cada guía enlaza páginas que existen y la Fase 4 tiene sus páginas y su
   }
   assert.deepEqual(
     HELP_GUIDES.map((g) => g.title),
-    ['Hacer una venta', 'Registrar mercadería', 'Hacer un ajuste de inventario'],
+    ['Hacer una venta', 'Registrar una devolución', 'Registrar mercadería', 'Hacer un ajuste de inventario'],
   );
   assert.equal(helpPage('guia-ajuste-de-inventario').title, 'Hacer un ajuste de inventario');
   for (const key of ['inventario', 'que-significa-cada-alerta', 'registrar-mercaderia', 'ajustar-inventario', 'historial-de-un-producto']) {
@@ -124,5 +124,14 @@ test('la venta tiene sus páginas, la guía y todos los atajos de la pantalla', 
   assert.deepEqual(
     searchHelp(HELP_GUIDES, 'cambio').map((g) => g.key),
     ['guia-hacer-una-venta'],
+  );
+});
+
+test('las ventas registradas tienen sus páginas y la guía de la devolución', () => {
+  for (const key of ['ventas-del-dia', 'anular-una-venta', 'devoluciones']) assert.ok(helpPage(key)?.messages.length, key);
+  assert.equal(helpPage('guia-registrar-una-devolucion').screens[1].key, 'devoluciones');
+  assert.deepEqual(
+    searchHelp(HELP_GUIDES, 'Se devuelve').map((g) => g.key),
+    ['guia-registrar-una-devolucion'],
   );
 });

@@ -6,6 +6,33 @@ import { ApiError, call } from '../api.js';
 import { reportError } from '../errors.js';
 import { alertSummaryItems } from '../shared/inventory.js';
 import { rememberAlertFilter } from './inventory.js';
+import { formatCount, formatMoney } from '../shared/format.js';
+
+// "L" pequeña y la cifra grande, como en los bocetos: la cifra es lo que se lee primero.
+function bigMoney(cents) {
+  const text = formatMoney(cents);
+  return [h('small', {}, 'L'), text.replace('L ', '')];
+}
+
+// Vendido hoy: ventas no anuladas de hoy menos lo devuelto hoy. Abre Ventas registradas.
+function soldTile(summary) {
+  return h(
+    'a',
+    { class: 'stat-tile is-hero', href: '#/ventas' },
+    h(
+      'span',
+      { class: 'stat-head' },
+      h('span', { class: 'tile-icon', 'aria-hidden': 'true' }, icon('cart')),
+      h('span', { class: 'stat-label' }, 'Vendido hoy'),
+    ),
+    h('span', { class: 'stat-value' }, bigMoney(summary.soldCents)),
+    h(
+      'span',
+      { class: 'stat-note' },
+      `${summary.count === 1 ? '1 venta' : `${formatCount(summary.count)} ventas`}. Ya restadas las anuladas y las devoluciones.`,
+    ),
+  );
+}
 
 // Cada alerta lleva a Inventario con su filtro puesto. Con 0 queda en gris: no pide atención.
 function alertItem({ alert, count, label, tone }) {
@@ -25,6 +52,16 @@ function alertItem({ alert, count, label, tone }) {
 
 export function renderHome(main) {
   const alerts = h('div', {}, loadingState('Cargando las alertas...'));
+  const sold = h('div', { class: 'dash-top' }, loadingState('Cargando lo vendido hoy...'));
+
+  async function loadSales() {
+    try {
+      sold.replaceChildren(soldTile(await call('sales.summary', {})));
+    } catch (error) {
+      if (!(error instanceof ApiError)) reportError(error);
+      sold.replaceChildren(errorState({ retry: loadSales }));
+    }
+  }
 
   async function load() {
     try {
@@ -39,6 +76,7 @@ export function renderHome(main) {
 
   main.replaceChildren(
     h('div', { class: 'page-head' }, h('h1', {}, 'Inicio')),
+    sold,
     h(
       'section',
       { class: 'panel', 'aria-labelledby': 'home-alerts' },
@@ -56,8 +94,9 @@ export function renderHome(main) {
       { class: 'panel', 'aria-labelledby': 'home-status' },
       h('h2', { id: 'home-status' }, 'Base de la aplicación lista'),
       h('p', {}, 'Los datos se guardan en esta computadora y la aplicación funciona sin internet.'),
-      h('p', { class: 'muted' }, 'Venta, caja y reportes se agregan en las próximas versiones.'),
+      h('p', { class: 'muted' }, 'Caja, clientes y reportes se agregan en las próximas versiones.'),
     ),
   );
   load();
+  loadSales();
 }

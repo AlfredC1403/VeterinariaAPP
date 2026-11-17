@@ -22,6 +22,7 @@ import { renderServices } from './views/services.js';
 import { renderInventory } from './views/inventory.js';
 import { renderEntry } from './views/entry.js';
 import { clearSaleDraft, renderSell } from './views/sell.js';
+import { renderSaleDetail, renderSales } from './views/sales.js';
 import { ApiError, call, handleSessionClosed } from './api.js';
 import { attentionLabel } from './shared/inventory.js';
 import { can } from './shared/permissions.js';
@@ -35,6 +36,7 @@ import { installErrorHandlers, reportError, showError } from './errors.js';
 const NAV = [
   { key: 'inicio', group: 'General', href: '#/inicio', icon: 'home', label: 'Inicio' },
   { key: 'vender', group: 'General', href: '#/vender', icon: 'cart', label: 'Vender', permission: 'sales.create' },
+  { key: 'ventas', group: 'General', href: '#/ventas', icon: 'receipt', label: 'Ventas registradas', permission: 'business.view' },
   {
     key: 'inventario',
     group: 'Inventario',
@@ -78,6 +80,20 @@ const FOOT_NAV = [{ key: 'ayuda', href: '#/ayuda', icon: 'help', label: 'Ayuda' 
 const ROUTES = [
   { pattern: /^#\/inicio$/, nav: 'inicio', help: 'inicio', render: renderHome },
   { pattern: /^#\/vender$/, nav: 'vender', help: 'vender', permission: 'sales.create', render: renderSell },
+  {
+    pattern: /^#\/ventas$/,
+    nav: 'ventas',
+    help: 'ventas-del-dia',
+    permission: 'business.view',
+    render: (main) => renderSales(main, { user }),
+  },
+  {
+    pattern: /^#\/ventas\/([0-9a-f-]{36})$/,
+    nav: 'ventas',
+    help: 'ventas-del-dia',
+    permission: 'business.view',
+    render: (main, [id]) => renderSaleDetail(main, { user, id }),
+  },
   {
     pattern: /^#\/usuarios$/,
     nav: 'usuarios',

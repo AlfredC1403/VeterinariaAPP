@@ -362,6 +362,8 @@
   --swatch-size: 0.75rem;
   --stat-hero-ring-size: 17.5rem;
   --stat-hero-ring-width: 2.4rem;
+  /* Columnas del detalle de una venta: total y pago lado a lado mientras quepan. */
+  --detail-col-min: 18rem;
 }
 
 :root[data-theme='dark'] {

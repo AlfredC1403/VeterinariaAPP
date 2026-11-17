@@ -8,6 +8,7 @@ import { normalizeText } from './text.js';
 
 export const PAYMENT_METHODS = { cash: 'Efectivo', transfer: 'Transferencia', card: 'Tarjeta' };
 export const METHOD_ORDER = ['cash', 'transfer', 'card'];
+export const SALE_STATUS_LABELS = { active: 'Pagada', returned: 'Con devolución', voided: 'Anulada' };
 export const DISCOUNT_KINDS = { percent: 'Porcentaje', amount: 'Monto en lempiras' };
 // Líneas de una venta: la pantalla no crece sin límite.
 export const SALE_LINES_MAX = 50;
