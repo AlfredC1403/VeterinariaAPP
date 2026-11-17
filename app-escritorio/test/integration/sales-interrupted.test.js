@@ -18,7 +18,8 @@ const CHILD = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures'
 
 test('matar el proceso a mitad del guardado de una venta no deja nada a medias', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vetcastro-venta-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  // Windows suelta el archivo un momento después de matar el proceso.
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   const file = path.join(dir, 'veterinaria.db');
   const db = new Database(file);
   db.pragma('journal_mode = WAL');
@@ -67,11 +68,14 @@ test('matar el proceso a mitad del guardado de una venta no deja nada a medias',
   await exited;
 
   const after = new Database(file);
-  t.after(() => after.close());
-  for (const table of ['sales', 'sale_lines', 'sale_payments'])
-    assert.equal(after.prepare(`SELECT count(*) FROM ${table}`).pluck().get(), 0, table);
-  assert.equal(after.prepare("SELECT count(*) FROM inventory_operations WHERE kind != 'entry'").pluck().get(), 0);
-  assert.equal(after.prepare('SELECT count(*) FROM lots').pluck().get(), 1);
-  assert.equal(after.prepare('SELECT sum(qty_milli) FROM inventory_movements').pluck().get(), 1000);
-  assert.equal(after.pragma('integrity_check', { simple: true }), 'ok');
+  try {
+    for (const table of ['sales', 'sale_lines', 'sale_payments'])
+      assert.equal(after.prepare(`SELECT count(*) FROM ${table}`).pluck().get(), 0, table);
+    assert.equal(after.prepare("SELECT count(*) FROM inventory_operations WHERE kind != 'entry'").pluck().get(), 0);
+    assert.equal(after.prepare('SELECT count(*) FROM lots').pluck().get(), 1);
+    assert.equal(after.prepare('SELECT sum(qty_milli) FROM inventory_movements').pluck().get(), 1000);
+    assert.equal(after.pragma('integrity_check', { simple: true }), 'ok');
+  } finally {
+    after.close();
+  }
 });
