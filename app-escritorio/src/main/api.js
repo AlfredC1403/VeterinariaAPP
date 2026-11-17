@@ -20,6 +20,7 @@ import {
   listInventory,
   listKardex,
   registerAdjustment,
+  registerEntries,
   registerEntry,
   voidOperation,
 } from './inventory.js';
@@ -94,6 +95,7 @@ export function createApi({ db, version, logError, sessions, now = () => new Dat
     'inventory.summary': { access: 'business.view', run: (args) => inventoryAlertSummary(db, args, clock) },
     'inventory.kardex': { access: 'business.view', run: (args) => listKardex(db, args) },
     'inventory.entry': { access: 'inventory.entry', run: (args, user) => registerEntry(db, user, args, clock) },
+    'inventory.entries': { access: 'inventory.entry', run: (args, user) => registerEntries(db, user, args, clock) },
     'inventory.adjust': { access: 'inventory.adjust', run: (args, user) => registerAdjustment(db, user, args, clock) },
     'inventory.void': { access: 'inventory.void', run: (args, user) => voidOperation(db, user, args, clock) },
   };

@@ -17,6 +17,8 @@ import { renderSettings } from './views/settings.js';
 import { renderCatalogs } from './views/catalogs.js';
 import { renderProduct, renderProducts } from './views/products.js';
 import { renderServices } from './views/services.js';
+import { renderInventory } from './views/inventory.js';
+import { renderEntry } from './views/entry.js';
 import { call, handleSessionClosed } from './api.js';
 import { can } from './shared/permissions.js';
 import { listMemory } from './shared/pagination.js';
@@ -28,6 +30,22 @@ import { installErrorHandlers, reportError, showError } from './errors.js';
 // group: sección del menú bajo la que va la entrada.
 const NAV = [
   { key: 'inicio', group: 'General', href: '#/inicio', icon: 'home', label: 'Inicio' },
+  {
+    key: 'inventario',
+    group: 'Inventario',
+    href: '#/inventario',
+    icon: 'inventory',
+    label: 'Inventario',
+    permission: 'business.view',
+  },
+  {
+    key: 'entrada',
+    group: 'Inventario',
+    href: '#/entrada',
+    icon: 'entry',
+    label: 'Entrada de mercadería',
+    permission: 'inventory.entry',
+  },
   { key: 'productos', group: 'Catálogo', href: '#/productos', icon: 'box', label: 'Productos', permission: 'business.view' },
   { key: 'servicios', group: 'Catálogo', href: '#/servicios', icon: 'service', label: 'Servicios', permission: 'business.view' },
   {
@@ -66,6 +84,27 @@ const ROUTES = [
     help: 'productos',
     permission: 'business.view',
     render: (main) => renderProducts(main, { user }),
+  },
+  {
+    pattern: /^#\/inventario$/,
+    nav: 'inventario',
+    help: 'inventario',
+    permission: 'business.view',
+    render: (main) => renderInventory(main, { user }),
+  },
+  {
+    pattern: /^#\/inventario\/(\d+)$/,
+    nav: 'inventario',
+    help: 'historial-de-un-producto',
+    permission: 'business.view',
+    render: (main, [id]) => renderProduct(main, { user, id: Number(id), from: 'inventario' }),
+  },
+  {
+    pattern: /^#\/entrada(?:\/(\d+))?$/,
+    nav: 'entrada',
+    help: 'registrar-mercaderia',
+    permission: 'inventory.entry',
+    render: (main, [id]) => renderEntry(main, { user, productId: id ? Number(id) : null }),
   },
   {
     pattern: /^#\/productos\/(\d+)$/,

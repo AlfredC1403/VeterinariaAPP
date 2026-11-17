@@ -1416,3 +1416,141 @@ tbody tr:hover {
 .wide-panels .panel + .panel {
   margin-top: var(--space-4);
 }
+
+/* Alertas del inventario, portadas de la web temporal: la forma y el texto dicen el estado; el color solo refuerza. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-2);
+  min-height: var(--chip-height);
+  border: var(--border-width) solid currentColor;
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+}
+.chip::before {
+  content: '';
+  width: var(--chip-mark-size);
+  height: var(--chip-mark-size);
+  flex: none;
+}
+.chip-expired {
+  background: var(--color-danger);
+  border-color: var(--color-danger);
+  color: var(--color-on-primary);
+}
+.chip-expired::before {
+  background: var(--color-on-primary);
+  clip-path: polygon(20% 0, 50% 30%, 80% 0, 100% 20%, 70% 50%, 100% 80%, 80% 100%, 50% 70%, 20% 100%, 0 80%, 30% 50%, 0 20%);
+}
+.chip-red {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+.chip-red::before {
+  background: var(--color-danger);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.chip-yellow,
+.chip-low {
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+}
+.chip-yellow::before {
+  background: var(--color-warning);
+  transform: rotate(45deg);
+}
+.chip-ok {
+  background: var(--color-success-soft);
+  color: var(--color-success);
+}
+.chip-ok::before {
+  background: var(--color-success);
+  border-radius: 50%;
+}
+.chip-none {
+  background: var(--color-neutral-soft);
+  color: var(--color-ink-muted);
+}
+.chip-none::before,
+.chip-low::before {
+  display: none;
+}
+
+/* Existencia del producto: la cifra que se mira primero. */
+.stock-figure {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-black);
+}
+.void-note {
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-sm);
+}
+tr.is-voided td:not(:last-child) {
+  color: var(--color-ink-muted);
+}
+
+/* Entrada de mercadería: una tarjeta por producto, con sus campos en cuadrícula. */
+.entry-line-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.entry-line-title {
+  font-size: var(--font-size-md);
+}
+.entry-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+.entry-grid .entry-product {
+  grid-column: span 2;
+}
+.field-static {
+  min-height: var(--control-height);
+  display: flex;
+  align-items: center;
+  color: var(--color-ink-muted);
+}
+.entry-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.entry-foot-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+.entry-total {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+}
+@media (max-width: 60rem) {
+  .entry-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 40rem) {
+  .entry-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .entry-grid .entry-product {
+    grid-column: auto;
+  }
+}

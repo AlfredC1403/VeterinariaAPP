@@ -1,7 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { allocateOutput, sortForOutput } from '../../src/main/fefo.js';
-import { daysBetween, expiryDateProblem, expiryStatus, noteProblem, voidReasonProblem } from '../../src/renderer/js/shared/inventory.js';
+import {
+  alertFilterOptions,
+  daysBetween,
+  daysLeftText,
+  expiryDateProblem,
+  expiryStatus,
+  noteProblem,
+  voidReasonProblem,
+} from '../../src/renderer/js/shared/inventory.js';
 
 const lots = [
   { id: 3, expiresOn: null, stock: 5000 },
@@ -79,4 +87,26 @@ test('avisos de fecha, nota y motivo', () => {
   assert.match(voidReasonProblem('   '), /Escribir el motivo/);
   assert.equal(voidReasonProblem(' Error de factura '), '');
   assert.equal(voidReasonProblem('x'.repeat(301)), 'El motivo admite hasta 300 caracteres.');
+});
+
+test('textos de los días que faltan y de las opciones de alerta', () => {
+  assert.deepEqual([0, 1, 12, 1250, -1, -3].map(daysLeftText), [
+    'Vence hoy',
+    'Falta 1 día',
+    'Faltan 12 días',
+    'Faltan 1,250 días',
+    'Venció hace 1 día',
+    'Venció hace 3 días',
+  ]);
+  const labels = (options) => options.map((o) => o.label);
+  assert.deepEqual(labels(alertFilterOptions({ warningDays: 90, urgentDays: 30, minQuantityMilli: 2500 })), [
+    'Todas las existencias',
+    'Con alguna alerta',
+    'Vencidos',
+    'Vencen en 30 días o menos',
+    'Vencen en 31 a 90 días',
+    'Por acabarse: 2.5 o menos',
+  ]);
+  const short = labels(alertFilterOptions({ warningDays: 2, urgentDays: 1, minQuantityMilli: null }));
+  assert.deepEqual(short.slice(3), ['Vencen en 1 día o menos', 'Vencen en 2 días', 'Agotados (falta la cantidad mínima en Configuración)']);
 });
