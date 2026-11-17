@@ -29,6 +29,8 @@ import {
   saleUnitNameProblem,
   singleUnitProblem,
   unitLockedProblem,
+  unitMovedProblem,
+  FACTOR_LOCKED,
   ZERO_PRICE,
 } from '../shared/items.js';
 
@@ -63,7 +65,8 @@ function catalogSelect(label, items, value) {
 }
 
 function productDefs(options, product = null) {
-  const unitLocked = Boolean(product?.saleUnits.length);
+  const moved = Boolean(product?.hasMovements);
+  const unitLocked = moved || Boolean(product?.saleUnits.length);
   return [
     {
       name: 'code',
@@ -90,11 +93,12 @@ function productDefs(options, product = null) {
       label: 'Unidad',
       control: catalogSelect('Unidad', options.units, product?.unitId ?? null),
       hint: unitLocked
-        ? 'No se puede cambiar: el producto ya tiene unidades de venta.'
+        ? `No se puede cambiar: el producto ya tiene ${moved ? 'movimientos de inventario' : 'unidades de venta'}.`
         : 'En la que se cuenta la existencia, por ejemplo libra o pastilla.',
       check: (v) => {
         if (!v) return 'Seleccionar la unidad.';
-        return unitLocked && v !== product.unitId ? unitLockedProblem(product.unitName) : '';
+        if (!unitLocked || v === product.unitId) return '';
+        return moved ? unitMovedProblem(product.unitName) : unitLockedProblem(product.unitName);
       },
     },
     {
@@ -303,6 +307,7 @@ function fact(label, value) {
 
 function saleUnitDefs(product, unit = null) {
   const plural = pluralUnit(product.unitName);
+  const factorLocked = Boolean(unit && product.hasMovements);
   return [
     {
       name: 'name',
@@ -314,11 +319,21 @@ function saleUnitDefs(product, unit = null) {
     {
       name: 'factor',
       label: `Equivale a, en ${plural}`,
-      input: textInput({ inputmode: 'decimal', maxlength: 18, value: unit ? quantityToPlain(unit.factorMilli) : '' }),
-      hint: product.allowsFraction ? `Cuántas ${plural} trae. Admite hasta 3 decimales.` : `Cuántas ${plural} trae, en número entero.`,
+      input: textInput({
+        inputmode: 'decimal',
+        maxlength: 18,
+        value: unit ? quantityToPlain(unit.factorMilli) : '',
+        readonly: factorLocked || null,
+      }),
+      hint: factorLocked
+        ? 'No se puede cambiar: el producto ya tiene movimientos de inventario.'
+        : product.allowsFraction
+          ? `Cuántas ${plural} trae. Admite hasta 3 decimales.`
+          : `Cuántas ${plural} trae, en número entero.`,
       check: (v) => {
         const parsed = parseQuantity(v, { allowFraction: product.allowsFraction });
         if (!parsed.ok) return parsed.error;
+        if (factorLocked && parsed.value !== unit.factorMilli) return FACTOR_LOCKED;
         return parsed.value === QUANTITY_SCALE ? singleUnitProblem(product.unitName) : '';
       },
     },

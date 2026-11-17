@@ -37,6 +37,9 @@ export const AUDIT_ACTIONS = {
   service_updated: 'Servicio cambiado',
   service_deactivated: 'Servicio desactivado',
   service_activated: 'Servicio activado',
+  inventory_entry: 'Entrada de mercadería',
+  inventory_adjustment: 'Ajuste de inventario',
+  inventory_void: 'Anulación en el inventario',
 };
 
 // Lo escrito como usuario que no cumple el formato puede ser una clave: no se guarda en ninguna tabla.
