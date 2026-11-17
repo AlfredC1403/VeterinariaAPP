@@ -63,3 +63,11 @@ export function unitLockedProblem(unitName) {
 export function singleUnitProblem(unitName) {
   return `Para vender ${formatQuantityWithUnit(QUANTITY_SCALE, unitName)} se usa el precio del producto, que se cambia en Cambiar datos. Escribir otra cantidad.`;
 }
+
+// La existencia se cuenta en la unidad del producto: con movimientos, cambiarla cambiaría lo ya registrado (plan, Fase 4).
+export function unitMovedProblem(unitName) {
+  return `Este producto ya tiene movimientos de inventario contados en ${pluralUnit(unitName)}. La unidad no se puede cambiar: dejar ${unitName} o crear otro producto con la unidad nueva.`;
+}
+
+export const FACTOR_LOCKED =
+  'Este producto ya tiene movimientos de inventario, así que la equivalencia no se puede cambiar. Para venderlo con otra equivalencia, agregar otra unidad de venta.';

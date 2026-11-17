@@ -14,6 +14,15 @@ import {
   updateProduct,
   updateSaleUnit,
 } from './items.js';
+import {
+  getInventoryItem,
+  inventoryAlertSummary,
+  listInventory,
+  listKardex,
+  registerAdjustment,
+  registerEntry,
+  voidOperation,
+} from './inventory.js';
 import { createService, listServices, setServiceActive, updateService } from './services.js';
 import { createUser, listUsers, resetPassword, setUserActive, updateUser } from './users.js';
 
@@ -80,6 +89,13 @@ export function createApi({ db, version, logError, sessions, now = () => new Dat
     'services.create': { access: 'products.manage', run: (args, user) => createService(db, user, args, clock) },
     'services.update': { access: 'products.manage', run: (args, user) => updateService(db, user, args, clock) },
     'services.setActive': { access: 'products.manage', run: (args, user) => setServiceActive(db, user, args, clock) },
+    'inventory.list': { access: 'business.view', run: (args) => listInventory(db, args, clock) },
+    'inventory.get': { access: 'business.view', run: (args) => getInventoryItem(db, args, clock) },
+    'inventory.summary': { access: 'business.view', run: (args) => inventoryAlertSummary(db, args, clock) },
+    'inventory.kardex': { access: 'business.view', run: (args) => listKardex(db, args) },
+    'inventory.entry': { access: 'inventory.entry', run: (args, user) => registerEntry(db, user, args, clock) },
+    'inventory.adjust': { access: 'inventory.adjust', run: (args, user) => registerAdjustment(db, user, args, clock) },
+    'inventory.void': { access: 'inventory.void', run: (args, user) => voidOperation(db, user, args, clock) },
   };
 
   return {

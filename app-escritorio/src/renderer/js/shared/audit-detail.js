@@ -1,5 +1,6 @@
 import { ROLE_LABELS } from './permissions.js';
-import { formatDays, formatMillimeters, formatMoney, formatQuantity, formatQuantityWithUnit, NOT_SET } from './format.js';
+import { formatDateTime, formatDays, formatMillimeters, formatMoney, formatQuantity, formatQuantityWithUnit, NOT_SET } from './format.js';
+import { ADJUSTMENT_REASONS, NO_EXPIRY, OPERATION_LABELS } from './inventory.js';
 
 const yesNo = (v) => (v ? 'sí' : 'no');
 
@@ -30,6 +31,31 @@ const FIELDS = {
   minQuantityMilli: { label: 'Cantidad mínima', show: formatQuantity, empty: NOT_SET },
   fixedFundCents: { label: 'Fondo fijo', show: formatMoney, empty: NOT_SET },
   ticketWidthMm: { label: 'Ancho del ticket', show: formatMillimeters },
+  // Inventario: la unidad del producto viene en el mismo registro para leer las cantidades.
+  voidedKind: {
+    label: 'Operación anulada',
+    always: true,
+    show: (v, values) => `${OPERATION_LABELS[v] ?? v} del ${formatDateTime(values.voidedAt)}`,
+  },
+  reason: { label: 'Motivo', always: true, show: (v) => ADJUSTMENT_REASONS[v] ?? v },
+  quantityMilli: { label: 'Cantidad', always: true, show: (v, values) => formatQuantityWithUnit(v, values.productUnitName) },
+  enteredQtyMilli: { label: 'Se registró como', always: true, show: (v, values) => `${formatQuantity(v)} × ${values.enteredUnitName}` },
+  unitCostCents: {
+    label: 'Costo',
+    always: true,
+    show: (v, values) => `${formatMoney(v)} por ${String(values.costUnitName).toLowerCase()}`,
+  },
+  expiresOn: { label: 'Vencimiento del lote', always: true, empty: NO_EXPIRY },
+  lots: {
+    label: 'Lotes',
+    always: true,
+    show: (v, values) =>
+      v
+        .map((lot) => `${lot.expiresOn ?? NO_EXPIRY.toLowerCase()}: ${formatQuantityWithUnit(lot.qtyMilli, values.productUnitName)}`)
+        .join(', '),
+  },
+  note: { label: 'Nota', always: true },
+  voidReason: { label: 'Motivo de la anulación', always: true },
 };
 
 const TARGET_LABELS = { category: 'Categoría', unit: 'Unidad', product: 'Producto', service: 'Servicio' };

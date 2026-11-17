@@ -17,6 +17,8 @@ import {
   saleUnitNameProblem,
   singleUnitProblem,
   unitLockedProblem,
+  unitMovedProblem,
+  FACTOR_LOCKED,
   ZERO_PRICE,
 } from '../renderer/js/shared/items.js';
 
@@ -93,6 +95,10 @@ function findProduct(db, id) {
   const row = db.prepare(`${PRODUCT_SQL} WHERE i.id = ? AND i.kind = 'product'`).get(checkId(id, PRODUCT_MISSING, PRODUCT_NOT_FOUND));
   if (!row) throw new UserError(PRODUCT_MISSING, { code: PRODUCT_NOT_FOUND });
   return productFromRow(row);
+}
+
+function hasMovements(db, itemId) {
+  return Boolean(db.prepare('SELECT 1 FROM inventory_operations WHERE item_id = ? LIMIT 1').get(itemId));
 }
 
 function findSaleUnit(db, id) {
@@ -232,7 +238,7 @@ export function getProduct(db, args = {}) {
     .prepare('SELECT * FROM item_sale_units WHERE item_id = ? ORDER BY active DESC, factor_milli, name_key, id')
     .all(product.id)
     .map(saleUnitFromRow);
-  return { ...product, saleUnits };
+  return { ...product, saleUnits, hasMovements: hasMovements(db, product.id) };
 }
 
 // Categorías y unidades para elegir: las activas, y la del producto que se está cambiando aunque esté desactivada.
@@ -275,7 +281,7 @@ export function createProduct(db, actor, args = {}, { now = () => new Date() } =
       ).lastInsertRowid;
     const created = findProduct(db, Number(id));
     recordAudit(db, { actor, action: 'product_created', entity: 'product', entityId: created.id, after: productSnapshot(created), at });
-    return { ...created, saleUnits: [] };
+    return { ...created, saleUnits: [], hasMovements: false };
   })();
 }
 
@@ -286,6 +292,9 @@ export function updateProduct(db, actor, args = {}, { now = () => new Date() } =
     const before = findProduct(db, args.id);
     const v = checkProduct(db, args, before);
     // Las unidades de venta equivalen a una cantidad de la unidad: cambiarla cambiaría en silencio lo que vale cada una.
+    if (v.unitId !== before.unitId && hasMovements(db, before.id)) {
+      throw new UserError(unitMovedProblem(before.unitName), { field: 'unitId' });
+    }
     if (v.unitId !== before.unitId && db.prepare('SELECT 1 FROM item_sale_units WHERE item_id = ?').get(before.id)) {
       throw new UserError(unitLockedProblem(before.unitName), { field: 'unitId' });
     }
@@ -427,6 +436,7 @@ export function updateSaleUnit(db, actor, args = {}, { now = () => new Date() } 
     const before = findSaleUnit(db, args.id);
     const product = findProduct(db, before.itemId);
     const v = checkSaleUnit(db, product, args, before.id);
+    if (v.factorMilli !== before.factorMilli && hasMovements(db, product.id)) throw new UserError(FACTOR_LOCKED, { field: 'factorMilli' });
     if (v.name !== before.name || v.factorMilli !== before.factorMilli || v.priceCents !== before.priceCents) {
       db.prepare(
         `UPDATE item_sale_units SET name = ?, name_key = ?, factor_milli = ?, price_cents = ?, updated_at = ?,
