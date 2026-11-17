@@ -11,14 +11,8 @@ export function field({ label, control, hint }) {
   const hintId = hint ? `${id}-hint` : null;
   const error = h('p', { class: 'field-error', id: errorId, 'aria-live': 'polite' });
   target.setAttribute('aria-describedby', [target.getAttribute('aria-describedby'), hintId, errorId].filter(Boolean).join(' '));
-  const wrapper = h(
-    'div',
-    { class: 'field' },
-    h('label', { class: 'field-label', for: id }, label),
-    element,
-    hint ? h('p', { class: 'field-hint', id: hintId }, hint) : null,
-    error,
-  );
+  const labelEl = h('label', { class: 'field-label', for: id }, label);
+  const wrapper = h('div', { class: 'field' }, labelEl, element, hint ? h('p', { class: 'field-hint', id: hintId }, hint) : null, error);
   return {
     el: wrapper,
     // Mensaje que dice cómo corregir el dato; vacío lo quita.
@@ -27,6 +21,9 @@ export function field({ label, control, hint }) {
       if (control.setInvalid) control.setInvalid(Boolean(message));
       else if (message) target.setAttribute('aria-invalid', 'true');
       else target.removeAttribute('aria-invalid');
+    },
+    setLabel(text) {
+      labelEl.textContent = text;
     },
   };
 }

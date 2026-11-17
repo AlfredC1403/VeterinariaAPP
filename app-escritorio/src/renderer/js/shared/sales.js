@@ -2,6 +2,7 @@
 // Dinero en centavos y cantidades en milésimas (RD-26). Las cuentas que multiplican van en BigInt.
 import { MAX_MONEY_CENTS } from './money.js';
 import { QUANTITY_SCALE } from './quantity.js';
+import { withoutThousands } from './number-text.js';
 import { cleanText } from './items.js';
 import { normalizeText } from './text.js';
 
@@ -19,8 +20,31 @@ export const VOID_WITH_RETURNS =
   'Esta venta ya tiene una devolución y no se puede anular. Para deshacer el resto, registrar la devolución de lo que queda.';
 export const ALREADY_VOIDED = 'Esta venta ya está anulada. Volver a abrirla para ver su estado.';
 export const NOTHING_TO_RETURN = 'De esta venta ya no queda nada por devolver.';
+export const SERVICE_WHOLE = 'La cantidad de un servicio tiene que ser entera.';
 export const SALE_TOO_LARGE = 'El total de la venta pasa de L 999,999,999,999.99. Revisar las cantidades y los precios.';
 export const LINE_ROUNDS_TO_ZERO = 'La cantidad es tan pequeña que el importe queda en L 0.00. Escribir una cantidad mayor.';
+
+const RATE_PATTERN = /^(\d*)(?:\.(\d*))?$/;
+
+// Porcentaje escrito ("12.5", "10 %") en centésimas de porcentaje, de más de 0 a 100.
+export function parseRate(input) {
+  const raw = String(input ?? '')
+    .trim()
+    .replace(/\s*%$/, '');
+  if (raw === '') return { ok: false, error: 'Ingresar el porcentaje del descuento.' };
+  if (raw.startsWith('-')) return { ok: false, error: 'El porcentaje no puede ser negativo. Escribir un número mayor que 0 y hasta 100.' };
+  const text = withoutThousands(raw);
+  const match = text === null ? null : RATE_PATTERN.exec(text);
+  if (!match || (match[1] === '' && !match[2]))
+    return { ok: false, error: 'El porcentaje tiene que ser un número, por ejemplo 10 o 12.5.' };
+  const [, whole, fraction = ''] = match;
+  if (fraction.length > 2) return { ok: false, error: 'El porcentaje lleva como máximo 2 decimales, por ejemplo 12.75.' };
+  if (whole.replace(/^0+/, '').length > 3) return { ok: false, error: 'El porcentaje tiene que ser 100 o menos.' };
+  const value = Number(whole || 0) * 100 + Number(fraction.padEnd(2, '0'));
+  if (value === 0) return { ok: false, error: 'El descuento tiene que ser mayor que 0.' };
+  if (value > FULL_RATE) return { ok: false, error: 'El porcentaje tiene que ser 100 o menos.' };
+  return { ok: true, value };
+}
 
 // "12.5 %", "10 %".
 export function formatRate(rate) {
@@ -48,10 +72,11 @@ export function discountAmount(base, discount) {
 }
 
 // Aviso si el descuento no cabe en base; vacío si está bien. El valor ya viene validado como entero positivo.
-export function discountProblem(base, discount) {
+// of nombra la base en el aviso: "del importe" en una línea, "del total" en el descuento al total.
+export function discountProblem(base, discount, of = 'del importe') {
   if (!discount) return '';
   if (discount.kind === 'percent') return discount.value > FULL_RATE ? 'El porcentaje tiene que ser 100 o menos.' : '';
-  return discount.value > base ? `El descuento no puede pasar del importe. Escribir un monto menor.` : '';
+  return discount.value > base ? `El descuento no puede pasar ${of}. Escribir un monto menor.` : '';
 }
 
 // Parte de cada línea en el descuento al total, proporcional a lo que queda de cada una. El residuo del redondeo va a
@@ -89,7 +114,7 @@ export function computeSale(lines, totalDiscount) {
   const afterLines = out.map((l) => l.gross - l.discount);
   const base = afterLines.reduce((a, b) => a + b, 0);
   if (base > MAX_MONEY_CENTS) return { problem: SALE_TOO_LARGE, index: null, field: null };
-  const totalProblem = discountProblem(base, totalDiscount);
+  const totalProblem = discountProblem(base, totalDiscount, 'del total');
   if (totalProblem) return { problem: totalProblem, index: null, field: null };
   const total = discountAmount(base, totalDiscount);
   const shares = discountShares(afterLines, total);

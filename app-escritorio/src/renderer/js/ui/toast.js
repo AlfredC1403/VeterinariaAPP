@@ -28,7 +28,7 @@ export function moveToastsOut(container) {
 // vez de apilarse.
 export function toast(message, { type = 'info', duration = 4000, key = null } = {}) {
   const container = getRegion();
-  if (key) document.querySelector(`.toast[data-key="${CSS.escape(key)}"]`)?.remove();
+  if (key) dismissToast(key);
   const item = h(
     'div',
     { class: `toast${type === 'error' ? ' toast-error' : ''}`, dataset: key ? { key } : {} },
@@ -37,4 +37,9 @@ export function toast(message, { type = 'info', duration = 4000, key = null } = 
   );
   container.append(item);
   if (type !== 'error') setTimeout(() => item.remove(), duration);
+}
+
+// Quita el aviso con esa clave, si sigue a la vista: el problema que nombraba ya se resolvió.
+export function dismissToast(key) {
+  document.querySelector(`.toast[data-key="${CSS.escape(key)}"]`)?.remove();
 }

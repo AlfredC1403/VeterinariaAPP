@@ -21,6 +21,7 @@ import { renderProduct, renderProducts } from './views/products.js';
 import { renderServices } from './views/services.js';
 import { renderInventory } from './views/inventory.js';
 import { renderEntry } from './views/entry.js';
+import { clearSaleDraft, renderSell } from './views/sell.js';
 import { ApiError, call, handleSessionClosed } from './api.js';
 import { attentionLabel } from './shared/inventory.js';
 import { can } from './shared/permissions.js';
@@ -33,6 +34,7 @@ import { installErrorHandlers, reportError, showError } from './errors.js';
 // group: sección del menú bajo la que va la entrada.
 const NAV = [
   { key: 'inicio', group: 'General', href: '#/inicio', icon: 'home', label: 'Inicio' },
+  { key: 'vender', group: 'General', href: '#/vender', icon: 'cart', label: 'Vender', permission: 'sales.create' },
   {
     key: 'inventario',
     group: 'Inventario',
@@ -75,6 +77,7 @@ const FOOT_NAV = [{ key: 'ayuda', href: '#/ayuda', icon: 'help', label: 'Ayuda' 
 // help: página de ayuda que abre el botón Ayuda (o F1) desde esa pantalla.
 const ROUTES = [
   { pattern: /^#\/inicio$/, nav: 'inicio', help: 'inicio', render: renderHome },
+  { pattern: /^#\/vender$/, nav: 'vender', help: 'vender', permission: 'sales.create', render: renderSell },
   {
     pattern: /^#\/usuarios$/,
     nav: 'usuarios',
@@ -438,8 +441,8 @@ function route({ focus = false } = {}) {
   window.scrollTo(0, 0);
   // Inicio ya pide el resumen para su panel y le pasa el número al menú.
   if (match.nav !== 'inicio') updateAttention();
-  // Al cambiar de pantalla el foco pasa al contenido nuevo, para el teclado y el lector de pantalla.
-  if (focus) main.focus({ preventScroll: true });
+  // Al cambiar de pantalla el foco pasa al contenido nuevo, salvo que la pantalla ya lo puso en un campo, como Vender.
+  if (focus && !main.contains(document.activeElement)) main.focus({ preventScroll: true });
 }
 
 // La ayuda para entrar, sin el menú: lo único que se abre sin sesión o antes del cambio obligatorio de la clave.
@@ -481,6 +484,8 @@ function showFor(status, { expired = false, message = '', remember = true } = {}
   closeOpenModal();
   const previous = user;
   user = status.user;
+  // La venta en curso es de quien la armó: otra persona, o nadie, empieza con la venta vacía.
+  if (previous?.id !== user?.id) clearSaleDraft();
   // Solo una pantalla con menú vale para volver; la de entrar y la del cambio obligatorio, no.
   if (previous && !previous.mustChangePassword && (!user || user.mustChangePassword)) {
     resume = remember && findRoute(location.hash) ? { userId: previous.id, hash: location.hash } : NO_RESUME;

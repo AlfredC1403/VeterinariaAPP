@@ -90,7 +90,7 @@ test('cada guía enlaza páginas que existen y la Fase 4 tiene sus páginas y su
   }
   assert.deepEqual(
     HELP_GUIDES.map((g) => g.title),
-    ['Registrar mercadería', 'Hacer un ajuste de inventario'],
+    ['Hacer una venta', 'Registrar mercadería', 'Hacer un ajuste de inventario'],
   );
   assert.equal(helpPage('guia-ajuste-de-inventario').title, 'Hacer un ajuste de inventario');
   for (const key of ['inventario', 'que-significa-cada-alerta', 'registrar-mercaderia', 'ajustar-inventario', 'historial-de-un-producto']) {
@@ -114,4 +114,15 @@ test('la ayuda que abre F1 desde cada pantalla existe', () => {
   const keys = [...main.matchAll(/help: '([a-z-]+)'/g)].map((m) => m[1]);
   assert.ok(keys.length >= 10);
   for (const key of keys) assert.ok(helpPage(key), key);
+});
+
+test('la venta tiene sus páginas, la guía y todos los atajos de la pantalla', async () => {
+  const { SALE_SHORTCUTS } = await import('../../src/renderer/js/views/sell.js');
+  for (const key of ['vender', 'cobrar-y-pago-mixto', 'descuentos', 'atajos-de-teclado']) assert.ok(helpPage(key)?.steps.length, key);
+  const keysPage = helpPage('atajos-de-teclado').steps.join(' ');
+  for (const [key] of SALE_SHORTCUTS) assert.ok(keysPage.includes(key), key);
+  assert.deepEqual(
+    searchHelp(HELP_GUIDES, 'cambio').map((g) => g.key),
+    ['guia-hacer-una-venta'],
+  );
 });

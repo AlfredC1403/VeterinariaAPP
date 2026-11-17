@@ -18,6 +18,21 @@ export function tempDataDir(t) {
   return dir;
 }
 
+// Abre la app con datos propios. La app se cierra antes de borrar la carpeta: en Windows no se borra un archivo abierto.
+export async function launchTemp(t, options) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vetcastro-e2e-'));
+  const dataDir = path.join(root, 'datos');
+  fs.mkdirSync(dataDir);
+  let app;
+  t.after(async () => {
+    await app?.close().catch(() => {});
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  });
+  const launched = await launchApp(dataDir, options);
+  app = launched.app;
+  return { ...launched, dataDir };
+}
+
 export const PASSWORDS = { moises: 'clave-super-1', administrador: 'clave-admin-1', cajero: 'clave-cajero-1' };
 
 // Deja la computadora preparada, como después del primer arranque, con las claves ya cambiadas.

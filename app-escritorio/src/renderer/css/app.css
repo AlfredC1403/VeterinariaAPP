@@ -1629,3 +1629,267 @@ tr.is-voided td:not(:last-child) {
   margin-left: auto;
   color: var(--color-ink-muted);
 }
+
+/* Venta: búsqueda y líneas a la izquierda, total y atajos a la derecha. */
+.sale-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--sale-side-width);
+  /* La segunda fila es flexible: el panel lateral alto no separa la búsqueda de las líneas. */
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    'find side'
+    'lines side';
+  gap: var(--space-5);
+  align-items: start;
+}
+.sale-find {
+  grid-area: find;
+}
+.sale-lines-panel {
+  grid-area: lines;
+}
+.sale-side {
+  grid-area: side;
+  position: sticky;
+  top: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+/* Hasta 1280 de ancho, el total y Cobrar quedan entre la búsqueda y las líneas, en dos columnas, siempre a la vista. */
+@media (max-width: 80rem) {
+  .sale-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas:
+      'find'
+      'summary'
+      'lines'
+      'keys';
+  }
+  .sale-side {
+    display: contents;
+  }
+  .sale-summary {
+    grid-area: summary;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--sale-charge-column);
+    grid-template-areas:
+      'title title'
+      'figures charge'
+      'figures actions'
+      'problem problem';
+    gap: var(--space-2) var(--space-5);
+  }
+  .sale-summary > * + * {
+    margin-top: 0;
+  }
+  .sale-summary > h2 {
+    grid-area: title;
+  }
+  .sale-figures {
+    grid-area: figures;
+  }
+  .sale-summary > .sale-charge {
+    grid-area: charge;
+  }
+  .sale-summary > .sale-actions {
+    grid-area: actions;
+  }
+  .sale-problem {
+    grid-area: problem;
+  }
+  .sale-keys {
+    grid-area: keys;
+  }
+}
+.sale-search {
+  max-width: none;
+}
+/* Anchos fijos: el nombre toma lo que queda y se parte en líneas, así la tabla no se desplaza de lado. */
+.sale-lines {
+  table-layout: fixed;
+}
+.sale-col-qty {
+  width: var(--sale-col-qty);
+}
+.sale-col-money {
+  width: var(--sale-col-money);
+}
+.sale-col-actions {
+  width: var(--sale-col-actions);
+}
+.sale-lines th,
+.sale-lines td {
+  padding-inline: var(--space-2);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.sale-lines thead th {
+  white-space: normal;
+}
+.sale-code {
+  display: block;
+}
+/* La forma de venta se lee entera, en dos renglones si hace falta: "Saco de 100 libras" no se corta. */
+.sale-qty .select-value {
+  white-space: normal;
+  text-align: left;
+}
+.sale-lines .row-actions {
+  flex-direction: column;
+  align-items: stretch;
+}
+.sale-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.sale-qty .input {
+  width: var(--sale-qty-width);
+}
+.sale-lines td.num .input {
+  width: var(--sale-price-width);
+  text-align: right;
+}
+.sale-row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0;
+}
+.sale-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3);
+  margin: 0;
+  padding-top: var(--space-3);
+  border-top: var(--border-width) solid var(--color-border);
+  color: var(--color-brand-text);
+  font-weight: var(--font-weight-bold);
+}
+.sale-total strong {
+  color: var(--color-primary);
+  font-size: var(--total-font-size);
+  font-weight: var(--font-weight-black);
+}
+.checkout-total {
+  padding: var(--space-4);
+  border-top: 0;
+  border-radius: var(--radius-md);
+  background: var(--color-primary-soft);
+}
+.sale-charge {
+  width: 100%;
+  min-height: var(--sale-charge-height);
+  font-size: var(--font-size-lg);
+}
+.sale-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.sale-change {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0;
+  font-weight: var(--font-weight-bold);
+}
+.sale-change:empty,
+.checkout-status:empty {
+  display: none;
+}
+.checkout-status {
+  margin: 0;
+  color: var(--color-warning);
+  font-weight: var(--font-weight-semibold);
+}
+.pay-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  gap: var(--space-3);
+  align-items: start;
+}
+.pay-row > .btn {
+  grid-column: 4;
+  margin-top: var(--pay-remove-offset);
+}
+@media (max-width: 40rem) {
+  .pay-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pay-row > .btn {
+    grid-column: auto;
+    margin-top: 0;
+  }
+}
+.shortcuts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+}
+.shortcuts dd {
+  margin: 0;
+}
+kbd {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken);
+  white-space: nowrap;
+}
+
+/* Buscador con su lista de resultados, encima del contenido que sigue. */
+.search-box {
+  position: relative;
+}
+.search-list,
+.search-empty:not(:empty) {
+  position: absolute;
+  z-index: var(--z-popover);
+  left: 0;
+  right: 0;
+  margin: var(--space-1) 0 0;
+  padding: var(--space-1);
+  list-style: none;
+  max-height: var(--search-list-max-height);
+  overflow: auto;
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-raised);
+}
+.search-option {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.search-option[aria-selected='true'] {
+  background: var(--color-primary-soft);
+  outline: var(--active-outline-width) solid var(--color-primary);
+}
+.search-name {
+  font-weight: var(--font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+.search-meta,
+.search-empty {
+  color: var(--color-ink-muted);
+}
+.search-empty {
+  margin: 0;
+}
+.search-empty:not(:empty) {
+  padding: var(--space-3);
+}
