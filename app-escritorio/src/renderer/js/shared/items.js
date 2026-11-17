@@ -69,5 +69,13 @@ export function unitMovedProblem(unitName) {
   return `Este producto ya tiene movimientos de inventario contados en ${pluralUnit(unitName)}. La unidad no se puede cambiar: dejar ${unitName} o crear otro producto con la unidad nueva.`;
 }
 
+// Sin fracción, la existencia tiene que ser entera en cada lote, o quedaría algo que no se puede vender.
+export const FRACTION_STOCK =
+  'Este producto tiene existencia con decimales. Hacer un ajuste para dejar cada lote en cantidades enteras antes de quitar la fracción.';
+
+// Los lotes con existencia tienen fecha o no según cómo estaba el producto al registrarlos.
+export const EXPIRY_STOCK =
+  'Este producto tiene existencia. Para cambiar si lleva vencimiento, la existencia tiene que estar en 0: hacer antes un ajuste o crear otro producto.';
+
 export const FACTOR_LOCKED =
   'Este producto ya tiene movimientos de inventario, así que la equivalencia no se puede cambiar. Para venderlo con otra equivalencia, agregar otra unidad de venta.';

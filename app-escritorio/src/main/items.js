@@ -18,7 +18,9 @@ import {
   singleUnitProblem,
   unitLockedProblem,
   unitMovedProblem,
+  EXPIRY_STOCK,
   FACTOR_LOCKED,
+  FRACTION_STOCK,
   ZERO_PRICE,
 } from '../renderer/js/shared/items.js';
 
@@ -91,13 +93,14 @@ export function checkId(value, message, code = null) {
 }
 
 // El código le dice a la pantalla del producto que no existe, distinto de un fallo al leerlo.
-function findProduct(db, id) {
-  const row = db.prepare(`${PRODUCT_SQL} WHERE i.id = ? AND i.kind = 'product'`).get(checkId(id, PRODUCT_MISSING, PRODUCT_NOT_FOUND));
-  if (!row) throw new UserError(PRODUCT_MISSING, { code: PRODUCT_NOT_FOUND });
+// missing: el aviso dice a qué lista volver, Productos o Inventario.
+export function findProduct(db, id, missing = PRODUCT_MISSING) {
+  const row = db.prepare(`${PRODUCT_SQL} WHERE i.id = ? AND i.kind = 'product'`).get(checkId(id, missing, PRODUCT_NOT_FOUND));
+  if (!row) throw new UserError(missing, { code: PRODUCT_NOT_FOUND });
   return productFromRow(row);
 }
 
-function hasMovements(db, itemId) {
+export function hasMovements(db, itemId) {
   return Boolean(db.prepare('SELECT 1 FROM inventory_operations WHERE item_id = ? LIMIT 1').get(itemId));
 }
 
@@ -298,17 +301,31 @@ export function updateProduct(db, actor, args = {}, { now = () => new Date() } =
     if (v.unitId !== before.unitId && db.prepare('SELECT 1 FROM item_sale_units WHERE item_id = ?').get(before.id)) {
       throw new UserError(unitLockedProblem(before.unitName), { field: 'unitId' });
     }
-    if (!v.allowsFraction) {
+    if (!v.allowsFraction && before.allowsFraction) {
       const fractional = db
         .prepare('SELECT name FROM item_sale_units WHERE item_id = ? AND active = 1 AND factor_milli % ? != 0')
         .pluck()
         .get(before.id, QUANTITY_SCALE);
       if (fractional) {
-        throw new UserError(
-          `La unidad de venta ${fractional} equivale a una cantidad con decimales. Cambiarla o desactivarla antes de quitar la fracción.`,
-          { field: 'allowsFraction' },
-        );
+        // Con movimientos la equivalencia ya no se cambia: solo queda desactivarla.
+        const fix = hasMovements(db, before.id) ? 'Desactivarla' : 'Cambiarla o desactivarla';
+        throw new UserError(`La unidad de venta ${fractional} equivale a una cantidad con decimales. ${fix} antes de quitar la fracción.`, {
+          field: 'allowsFraction',
+        });
       }
+      if (
+        db
+          .prepare('SELECT 1 FROM inventory_movements WHERE item_id = ? GROUP BY lot_id HAVING sum(qty_milli) % ? != 0')
+          .get(before.id, QUANTITY_SCALE)
+      ) {
+        throw new UserError(FRACTION_STOCK, { field: 'allowsFraction' });
+      }
+    }
+    if (
+      v.tracksExpiry !== before.tracksExpiry &&
+      db.prepare('SELECT sum(qty_milli) FROM inventory_movements WHERE item_id = ?').pluck().get(before.id) > 0
+    ) {
+      throw new UserError(EXPIRY_STOCK, { field: 'tracksExpiry' });
     }
     const same = ['code', 'name', 'categoryId', 'unitId', 'allowsFraction', 'tracksExpiry', 'costCents', 'priceCents'].every(
       (key) => v[key] === before[key],

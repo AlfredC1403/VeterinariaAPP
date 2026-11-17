@@ -1,15 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { allocateOutput, sortForOutput } from '../../src/main/fefo.js';
-import {
-  alertFilterOptions,
-  daysBetween,
-  daysLeftText,
-  expiryDateProblem,
-  expiryStatus,
-  noteProblem,
-  voidReasonProblem,
-} from '../../src/renderer/js/shared/inventory.js';
+import { daysBetween, expiryDateProblem, expiryStatus, noteProblem, voidReasonProblem } from '../../src/renderer/js/shared/inventory.js';
 
 const lots = [
   { id: 3, expiresOn: null, stock: 5000 },
@@ -71,32 +63,6 @@ test('semáforo de vencimiento en los bordes de 90 y 30 días', () => {
   assert.equal(daysBetween('2028-02-28', '2028-03-01'), 2);
 });
 
-test('textos de los días que faltan y de las opciones de alerta', () => {
-  assert.deepEqual([0, 1, 12, 1250, -1, -3].map(daysLeftText), [
-    'Vence hoy',
-    'Faltan 1 día',
-    'Faltan 12 días',
-    'Faltan 1,250 días',
-    'Venció hace 1 día',
-    'Venció hace 3 días',
-  ]);
-  const labels = (options) => options.map((o) => o.label);
-  assert.deepEqual(labels(alertFilterOptions({ warningDays: 90, urgentDays: 30, minQuantityMilli: 2500 })), [
-    'Todas las existencias',
-    'Con alguna alerta',
-    'Vencidos',
-    'Vencen en 30 días o menos',
-    'Vencen en 31 a 90 días',
-    'Por acabarse: 2.5 o menos',
-  ]);
-  const short = labels(alertFilterOptions({ warningDays: 2, urgentDays: 1, minQuantityMilli: null }));
-  assert.deepEqual(short.slice(3), [
-    'Vencen en 1 día o menos',
-    'Vencen en 2 días',
-    'Por acabarse (falta la cantidad mínima en Configuración)',
-  ]);
-});
-
 test('avisos de fecha, nota y motivo', () => {
   const today = '2026-11-15';
   assert.equal(expiryDateProblem('2026-11-15', { today }), '');
@@ -105,7 +71,8 @@ test('avisos de fecha, nota y motivo', () => {
   assert.equal(expiryDateProblem('2026-11-14', { today, allowPast: true }), '');
   assert.match(expiryDateProblem('', { today }), /ingresar la fecha del lote/);
   assert.match(expiryDateProblem('15/11/2026', { today }), /aaaa-mm-dd/);
-  assert.match(expiryDateProblem('2101-01-01', { today }), /anterior a 2101-01-01/);
+  assert.match(expiryDateProblem('2101-01-01', { today }), /entre \d{4}-01-01 y 2100-12-31/);
+  assert.equal(expiryDateProblem('2027-02-30', { today }), 'La fecha 2027-02-30 no existe. Revisar el día y el mes.');
   assert.equal(noteProblem('x'.repeat(300)), '');
   assert.equal(noteProblem(`${'x'.repeat(301)}`), 'La nota admite hasta 300 caracteres.');
   assert.equal(noteProblem(null), '');

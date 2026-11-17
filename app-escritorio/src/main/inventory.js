@@ -1,12 +1,12 @@
 import { UserError } from './errors.js';
 import { recordAudit } from './audit.js';
-import { allocateOutput } from './fefo.js';
-import { checkId, ITEM_ORDER, itemFilter, money } from './items.js';
+import { allocateOutput, sortForOutput } from './fefo.js';
+import { findProduct as findItem, hasMovements, ITEM_ORDER, itemFilter, money } from './items.js';
 import { getBranchSettings } from './settings.js';
 import { pageInfo } from '../renderer/js/shared/pagination.js';
 import { DEFAULT_TIME_ZONE, formatQuantityWithUnit, pluralUnit, todayLocal } from '../renderer/js/shared/format.js';
 import { MAX_QUANTITY_MILLI, QUANTITY_NOT_POSITIVE, QUANTITY_SCALE, QUANTITY_TOO_LARGE } from '../renderer/js/shared/quantity.js';
-import { cleanText, PRODUCT_NOT_FOUND } from '../renderer/js/shared/items.js';
+import { cleanText } from '../renderer/js/shared/items.js';
 import {
   ADJUSTMENT_REASONS,
   ALERT_FILTERS,
@@ -15,7 +15,6 @@ import {
   expiryDateProblem,
   expiryStatus,
   IN_ONLY_COUNT,
-  NO_EXPIRY,
   noteProblem,
   OPERATION_REPEATED,
   OUT_ONLY_REASONS,
@@ -26,12 +25,8 @@ import {
 const PRODUCT_MISSING = 'No se encontró el producto. Volver a la lista de inventario.';
 const OPERATION_MISSING = 'No se encontró la operación. Volver a abrir el producto para ver el historial actual.';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const VOID_OF_VOID = 'Una anulación no se anula. Para volver a sumar o restar, registrar una entrada o hacer un ajuste.';
 const WHOLE_ONLY = 'Este producto se maneja por unidad: la cantidad tiene que ser entera.';
-
-const PRODUCT_SQL = `
-  SELECT i.id, i.code, i.name, i.unit_id, i.allows_fraction, i.tracks_expiry, i.cost_cents, i.price_cents, i.active,
-    c.name AS category_name, u.name AS unit_name
-  FROM items i JOIN categories c ON c.id = i.category_id JOIN units u ON u.id = i.unit_id`;
 
 // Existencia por lote y, por producto, la suma y el vencimiento más cercano de los lotes que todavía tienen algo.
 // Recorre los índices (lot_id, qty_milli) sin leer la tabla (plan, sección 2).
@@ -42,26 +37,7 @@ const STOCK_CTE = `
     FROM lot_stock ls JOIN lots l ON l.id = ls.lot_id GROUP BY l.item_id
   )`;
 
-function productFromRow(row) {
-  return {
-    id: row.id,
-    code: row.code,
-    name: row.name,
-    categoryName: row.category_name,
-    unitName: row.unit_name,
-    allowsFraction: row.allows_fraction === 1,
-    tracksExpiry: row.tracks_expiry === 1,
-    costCents: row.cost_cents,
-    priceCents: row.price_cents,
-    active: row.active === 1,
-  };
-}
-
-function findProduct(db, id) {
-  const row = db.prepare(`${PRODUCT_SQL} WHERE i.id = ? AND i.kind = 'product'`).get(checkId(id, PRODUCT_MISSING, PRODUCT_NOT_FOUND));
-  if (!row) throw new UserError(PRODUCT_MISSING, { code: PRODUCT_NOT_FOUND });
-  return productFromRow(row);
-}
+const findProduct = (db, id) => findItem(db, id, PRODUCT_MISSING);
 
 // Lo que usan las alertas: los días de la configuración y la fecha de hoy en Honduras (RD-36).
 function alertContext(db, now) {
@@ -74,74 +50,67 @@ function alertContext(db, now) {
   };
 }
 
+// Por acabarse: en la cantidad mínima de la sucursal o debajo. Sin existencia es Agotado aunque falte la cantidad mínima.
+const isLow = (stockMilli, ctx) => stockMilli <= 0 || (ctx.minQuantityMilli !== null && stockMilli <= ctx.minQuantityMilli);
+
+// Condición SQL de cada alerta sobre las columnas stock y days_left, con sus parámetros; la misma para la lista y para Inicio.
+function alertConditions(ctx) {
+  const low =
+    ctx.minQuantityMilli === null ? { sql: 'stock <= 0', params: [] } : { sql: 'stock <= ?', params: [Math.max(ctx.minQuantityMilli, 0)] };
+  return {
+    expired: { sql: 'days_left < 0', params: [] },
+    red: { sql: 'days_left BETWEEN 0 AND ?', params: [ctx.urgentDays] },
+    yellow: { sql: 'days_left BETWEEN ? AND ?', params: [ctx.urgentDays + 1, ctx.warningDays] },
+    low,
+    any: { sql: `(days_left <= ? OR ${low.sql})`, params: [ctx.warningDays, ...low.params] },
+  };
+}
+
 function alertsOf(stockMilli, nextExpiry, ctx) {
   return {
     expiryStatus: expiryStatus(nextExpiry, ctx.today, ctx),
     daysLeft: nextExpiry ? daysBetween(ctx.today, nextExpiry) : null,
-    low: ctx.minQuantityMilli !== null && stockMilli <= ctx.minQuantityMilli,
+    low: isLow(stockMilli, ctx),
   };
 }
 
 function lotsOf(db, itemId) {
   return db
     .prepare(
-      `SELECT l.id, l.expires_on, coalesce(sum(m.qty_milli), 0) AS stock
+      `SELECT l.id, l.expires_on, l.created_at, coalesce(sum(m.qty_milli), 0) AS stock
        FROM lots l LEFT JOIN inventory_movements m ON m.lot_id = l.id
        WHERE l.item_id = ? GROUP BY l.id`,
     )
     .all(itemId)
-    .map((r) => ({ id: r.id, expiresOn: r.expires_on, stock: r.stock }));
+    .map((r) => ({ id: r.id, expiresOn: r.expires_on, createdAt: r.created_at, stock: r.stock }));
 }
-
-const byExpiry = (a, b) => {
-  if (a.expiresOn === b.expiresOn) return a.id - b.id;
-  if (!a.expiresOn) return 1;
-  if (!b.expiresOn) return -1;
-  return a.expiresOn < b.expiresOn ? -1 : 1;
-};
 
 // Un producto con su existencia, sus lotes con algo (primero el que vence antes) y sus alertas.
 export function getInventoryItem(db, args = {}, { now = () => new Date() } = {}) {
   const product = findProduct(db, args.id);
   const ctx = alertContext(db, now);
-  const lots = lotsOf(db, product.id)
-    .filter((lot) => lot.stock > 0)
-    .sort(byExpiry)
-    .map((lot) => ({
-      id: lot.id,
-      expiresOn: lot.expiresOn,
-      stockMilli: lot.stock,
-      expiryStatus: expiryStatus(lot.expiresOn, ctx.today, ctx),
-      daysLeft: lot.expiresOn ? daysBetween(ctx.today, lot.expiresOn) : null,
-    }));
+  const lots = sortForOutput(lotsOf(db, product.id).filter((lot) => lot.stock > 0)).map((lot) => ({
+    id: lot.id,
+    expiresOn: lot.expiresOn,
+    createdAt: lot.createdAt,
+    stockMilli: lot.stock,
+    expiryStatus: expiryStatus(lot.expiresOn, ctx.today, ctx),
+    daysLeft: lot.expiresOn ? daysBetween(ctx.today, lot.expiresOn) : null,
+  }));
   const stockMilli = lots.reduce((sum, lot) => sum + lot.stockMilli, 0);
   const saleUnits = db
     .prepare('SELECT id, name, factor_milli FROM item_sale_units WHERE item_id = ? AND active = 1 ORDER BY factor_milli, name_key, id')
     .all(product.id)
     .map((r) => ({ id: r.id, name: r.name, factorMilli: r.factor_milli }));
-  const hasMovements = Boolean(db.prepare('SELECT 1 FROM inventory_operations WHERE item_id = ? LIMIT 1').get(product.id));
   return {
     ...product,
     stockMilli,
     lots,
     saleUnits,
-    hasMovements,
+    hasMovements: hasMovements(db, product.id),
     today: ctx.today,
     ...alertsOf(stockMilli, lots.find((l) => l.expiresOn)?.expiresOn ?? null, ctx),
   };
-}
-
-// Condición SQL de cada filtro de alerta, sobre las columnas stock y days_left de la consulta de la lista.
-function alertCondition(alert, ctx) {
-  const low = ctx.minQuantityMilli === null ? '0' : `coalesce(s.stock, 0) <= ${ctx.minQuantityMilli}`;
-  const conditions = {
-    expired: 'days_left < 0',
-    red: `days_left BETWEEN 0 AND ${ctx.urgentDays}`,
-    yellow: `days_left BETWEEN ${ctx.urgentDays + 1} AND ${ctx.warningDays}`,
-    low,
-    any: `(days_left <= ${ctx.warningDays} OR ${low})`,
-  };
-  return conditions[alert] ?? null;
 }
 
 // Lista de inventario: existencia de cada producto, con búsqueda, filtros por categoría, estado y alerta, y paginación (RD-18).
@@ -155,24 +124,24 @@ export function listInventory(db, args = {}, { now = () => new Date() } = {}) {
     params.push(args.categoryId);
   }
   const alert = ALERT_FILTERS.includes(args.alert) ? args.alert : 'all';
-  const condition = alertCondition(alert, ctx);
-  if (condition) where.push(condition);
-  const expiryOrder = ['any', 'expired', 'red', 'yellow'].includes(alert) ? 's.next_expiry IS NULL, s.next_expiry, ' : '';
-  // julianday da días enteros entre dos fechas aaaa-mm-dd.
-  const from = `${STOCK_CTE}
-    SELECT i.id, i.code, i.name, i.active, i.allows_fraction, c.name AS category_name, u.name AS unit_name,
-      coalesce(s.stock, 0) AS stock, s.next_expiry, CAST(julianday(s.next_expiry) - julianday(?) AS INTEGER) AS days_left
-    FROM items i JOIN categories c ON c.id = i.category_id JOIN units u ON u.id = i.unit_id
-    LEFT JOIN item_stock s ON s.item_id = i.id`;
-  const whereSql = where.join(' AND ');
+  const condition = alertConditions(ctx)[alert] ?? { sql: '1', params: [] };
+  const expiryOrder = ['any', 'expired', 'red', 'yellow'].includes(alert) ? 'i.next_expiry IS NULL, i.next_expiry, ' : '';
+  // julianday da días enteros entre dos fechas aaaa-mm-dd. La lista se llama i como items para ordenar con ITEM_ORDER.
+  const from = `${STOCK_CTE}, listed AS (
+      SELECT i.id, i.code, i.name, i.name_key, i.active, c.name AS category_name, u.name AS unit_name,
+        coalesce(s.stock, 0) AS stock, s.next_expiry, CAST(julianday(s.next_expiry) - julianday(?) AS INTEGER) AS days_left
+      FROM items i JOIN categories c ON c.id = i.category_id JOIN units u ON u.id = i.unit_id
+      LEFT JOIN item_stock s ON s.item_id = i.id
+      WHERE ${where.join(' AND ')}
+    )
+    SELECT * FROM listed i WHERE ${condition.sql}`;
+  const allParams = [ctx.today, ...params, ...condition.params];
   const total = db
-    .prepare(`SELECT count(*) FROM (${from} WHERE ${whereSql})`)
+    .prepare(`SELECT count(*) FROM (${from})`)
     .pluck()
-    .get(ctx.today, ...params);
+    .get(...allParams);
   const info = pageInfo({ total, page: args.page, pageSize: args.pageSize });
-  const rows = db
-    .prepare(`${from} WHERE ${whereSql} ORDER BY ${expiryOrder}${ITEM_ORDER} LIMIT ? OFFSET ?`)
-    .all(ctx.today, ...params, info.pageSize, info.offset);
+  const rows = db.prepare(`${from} ORDER BY ${expiryOrder}${ITEM_ORDER} LIMIT ? OFFSET ?`).all(...allParams, info.pageSize, info.offset);
   return {
     rows: rows.map((r) => ({
       id: r.id,
@@ -195,20 +164,18 @@ export function listInventory(db, args = {}, { now = () => new Date() } = {}) {
 // Cuántos productos activos tienen cada alerta, para Inicio. Un producto vencido y por acabarse cuenta en los dos.
 export function inventoryAlertSummary(db, _args = {}, { now = () => new Date() } = {}) {
   const ctx = alertContext(db, now);
-  const low = ctx.minQuantityMilli === null ? '0' : `coalesce(s.stock, 0) <= ${ctx.minQuantityMilli}`;
+  const c = alertConditions(ctx);
   const row = db
     .prepare(
       `${STOCK_CTE}, alerts AS (
-         SELECT CAST(julianday(s.next_expiry) - julianday(?) AS INTEGER) AS days_left, ${low} AS low
+         SELECT coalesce(s.stock, 0) AS stock, CAST(julianday(s.next_expiry) - julianday(?) AS INTEGER) AS days_left
          FROM items i LEFT JOIN item_stock s ON s.item_id = i.id WHERE i.kind = 'product' AND i.active = 1
        )
-       SELECT coalesce(sum(days_left < 0), 0) AS expired,
-         coalesce(sum(days_left BETWEEN 0 AND ?), 0) AS red,
-         coalesce(sum(days_left BETWEEN ? AND ?), 0) AS yellow,
-         coalesce(sum(low), 0) AS low
+       SELECT coalesce(sum(${c.expired.sql}), 0) AS expired, coalesce(sum(${c.red.sql}), 0) AS red,
+         coalesce(sum(${c.yellow.sql}), 0) AS yellow, coalesce(sum(${c.low.sql}), 0) AS low
        FROM alerts`,
     )
-    .get(ctx.today, ctx.urgentDays, ctx.urgentDays + 1, ctx.warningDays);
+    .get(ctx.today, ...c.expired.params, ...c.red.params, ...c.yellow.params, ...c.low.params);
   return { ...row, settings: { warningDays: ctx.warningDays, urgentDays: ctx.urgentDays, minQuantityMilli: ctx.minQuantityMilli } };
 }
 
@@ -230,14 +197,21 @@ export function listKardex(db, args = {}) {
     )
     .all(product.id, info.pageSize, info.offset);
   const lotsByOperation = new Map(rows.map((r) => [r.id, []]));
+  // Lo que entró y ya salió de su lote no se puede anular: la existencia del lote quedaría negativa.
+  const consumed = new Set();
   if (rows.length) {
     const moves = db
       .prepare(
-        `SELECT m.operation_id, m.qty_milli, l.expires_on FROM inventory_movements m JOIN lots l ON l.id = m.lot_id
+        `SELECT m.operation_id, m.qty_milli, l.expires_on,
+           (SELECT sum(qty_milli) FROM inventory_movements s WHERE s.lot_id = m.lot_id) AS lot_stock
+         FROM inventory_movements m JOIN lots l ON l.id = m.lot_id
          WHERE m.operation_id IN (${rows.map(() => '?').join(', ')}) ORDER BY m.id`,
       )
       .all(...rows.map((r) => r.id));
-    for (const m of moves) lotsByOperation.get(m.operation_id).push({ expiresOn: m.expires_on, qtyMilli: m.qty_milli });
+    for (const m of moves) {
+      lotsByOperation.get(m.operation_id).push({ expiresOn: m.expires_on, qtyMilli: m.qty_milli });
+      if (m.qty_milli > m.lot_stock) consumed.add(m.operation_id);
+    }
   }
   return {
     product: { id: product.id, name: product.name, unitName: product.unitName },
@@ -257,7 +231,7 @@ export function listKardex(db, args = {}) {
       voided: r.voided_by !== null,
       voidedAt: r.voided_at,
       voidReason: r.void_reason,
-      voidable: VOIDABLE_KINDS.includes(r.kind) && r.voided_by === null,
+      voidable: VOIDABLE_KINDS.includes(r.kind) && r.voided_by === null && !consumed.has(r.id),
       lots: lotsByOperation.get(r.id),
     })),
     total: info.total,
@@ -266,21 +240,25 @@ export function listKardex(db, args = {}) {
   };
 }
 
-// --- Operaciones -------------------------------------------------------------------------------------------------
-
 // El UUID lo genera la pantalla: otra cosa es un error del programa, como en flag().
 function operationId(value) {
   if (typeof value !== 'string' || !UUID.test(value)) throw new TypeError('id tiene que ser un UUID');
   return value.toLowerCase();
 }
 
-// Un id repetido es un reintento solo si es del mismo usuario, del mismo tipo y sobre lo mismo; si no, se rechaza (RD-30).
-function previousOperation(db, id, actor, { kind, itemId, voidsOperationId = null }) {
-  const row = db.prepare('SELECT kind, item_id, user_id, voids_operation_id FROM inventory_operations WHERE id = ?').get(id);
+// Un id repetido es un reintento solo si es del mismo usuario, del mismo tipo y con los mismos datos; si no, se rechaza (RD-30).
+// same(row) compara lo propio de cada operación: la cantidad y el costo de una entrada, o el motivo y la cantidad de un ajuste.
+function previousOperation(db, id, actor, { kind, itemId, voidsOperationId = null, same = () => true }) {
+  const row = db
+    .prepare(
+      `SELECT o.*, (SELECT sum(qty_milli) FROM inventory_movements m WHERE m.operation_id = o.id) AS qty
+       FROM inventory_operations o WHERE o.id = ?`,
+    )
+    .get(id);
   if (!row) return false;
-  if (row.kind !== kind || row.item_id !== itemId || row.user_id !== actor.id || row.voids_operation_id !== voidsOperationId) {
-    throw new UserError(OPERATION_REPEATED);
-  }
+  const matches =
+    row.kind === kind && row.item_id === itemId && row.user_id === actor.id && row.voids_operation_id === voidsOperationId && same(row);
+  if (!matches) throw new UserError(OPERATION_REPEATED);
   return true;
 }
 
@@ -291,6 +269,21 @@ function quantity(value, field, { allowsFraction }) {
   if (value > MAX_QUANTITY_MILLI) throw new UserError(QUANTITY_TOO_LARGE, { field });
   if (!allowsFraction && value % QUANTITY_SCALE !== 0) throw new UserError(WHOLE_ONLY, { field });
   return value;
+}
+
+function stockOf(db, itemId) {
+  return db.prepare('SELECT coalesce(sum(qty_milli), 0) FROM inventory_movements WHERE item_id = ?').pluck().get(itemId);
+}
+
+// La existencia también tiene el tope de una cantidad, para que sumarla nunca pase del entero exacto.
+function checkRoom(product, stockMilli, adding) {
+  if (stockMilli + adding > MAX_QUANTITY_MILLI) {
+    const room = Math.max(MAX_QUANTITY_MILLI - stockMilli, 0);
+    throw new UserError(
+      `La existencia pasaría del máximo. Caben ${formatQuantityWithUnit(room, product.unitName)} más: escribir esa cantidad o menos.`,
+      { field: 'quantityMilli' },
+    );
+  }
 }
 
 function optionalNote(value) {
@@ -314,14 +307,11 @@ function lotDate(product, value, { today, allowPast }) {
   return value.trim();
 }
 
-function lotFor(db, itemId, expiresOn, at) {
-  const found = db
-    .prepare("SELECT id FROM lots WHERE item_id = ? AND coalesce(expires_on, '') = ?")
-    .pluck()
-    .get(itemId, expiresOn ?? '');
-  if (found) return found;
+function insertLot(db, { itemId, expiresOn, unitCostCents, costFactorMilli, createdAt }) {
   return Number(
-    db.prepare('INSERT INTO lots (item_id, expires_on, created_at) VALUES (?, ?, ?)').run(itemId, expiresOn, at).lastInsertRowid,
+    db
+      .prepare('INSERT INTO lots (item_id, expires_on, unit_cost_cents, cost_factor_milli, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run(itemId, expiresOn, unitCostCents, costFactorMilli, createdAt).lastInsertRowid,
   );
 }
 
@@ -354,14 +344,29 @@ function insertMovements(db, { operationId: id, itemId, moves, at }) {
 const lotsSnapshot = (db, moves) =>
   moves.map((m) => ({ expiresOn: db.prepare('SELECT expires_on FROM lots WHERE id = ?').pluck().get(m.lotId), qtyMilli: m.qtyMilli }));
 
+// Registro de auditoría de una operación: la existencia antes y después, y en after lo propio de la operación (RD-33).
+function auditOperation(db, actor, { action, product, operationId: id, stockBefore, after, at }) {
+  const unit = { productUnitName: product.unitName };
+  recordAudit(db, {
+    actor,
+    action,
+    entity: 'product',
+    entityId: product.id,
+    before: { stockMilli: stockBefore, ...unit },
+    after: { operationId: id, ...after, ...unit, stockMilli: stockOf(db, product.id) },
+    at,
+  });
+}
+
 // Entrada de mercadería (RD-28): la cantidad se escribe en la unidad del producto o en una de sus unidades de venta
-// (2 sacos de 100 libras suman 200 libras) y va al lote de su fecha de vencimiento.
+// (2 sacos de 100 libras suman 200 libras) y va a un lote nuevo con su vencimiento y su costo.
 export function registerEntry(db, actor, args = {}, { now = () => new Date() } = {}) {
   const id = operationId(args.id);
   const at = now();
   return db.transaction(() => {
     const product = findProduct(db, args.itemId);
-    if (previousOperation(db, id, actor, { kind: 'entry', itemId: product.id }))
+    const same = (row) => row.entered_qty_milli === args.quantityMilli && row.unit_cost_cents === args.unitCostCents;
+    if (previousOperation(db, id, actor, { kind: 'entry', itemId: product.id, same }))
       return { duplicate: true, ...getInventoryItem(db, { id: product.id }, { now }) };
     if (!product.active) throw new UserError('El producto está desactivado. Activarlo en Productos antes de registrar mercadería.');
     let unit = { name: product.unitName, factorMilli: QUANTITY_SCALE };
@@ -385,11 +390,13 @@ export function registerEntry(db, actor, args = {}, { now = () => new Date() } =
     const baseMilli = scaled / BigInt(QUANTITY_SCALE);
     if (baseMilli > BigInt(MAX_QUANTITY_MILLI)) throw new UserError(QUANTITY_TOO_LARGE, { field: 'quantityMilli' });
     const qtyMilli = Number(baseMilli);
+    const stockBefore = stockOf(db, product.id);
+    checkRoom(product, stockBefore, qtyMilli);
     const unitCostCents = money(args.unitCostCents, 'unitCostCents', { empty: 'Ingresar el costo. Puede ser 0.' });
     const today = todayLocal(DEFAULT_TIME_ZONE, at);
     const expiresOn = lotDate(product, args.expiresOn, { today, allowPast: false });
     const createdAt = at.toISOString();
-    const lotId = lotFor(db, product.id, expiresOn, createdAt);
+    const lotId = insertLot(db, { itemId: product.id, expiresOn, unitCostCents, costFactorMilli: unit.factorMilli, createdAt });
     insertOperation(db, {
       id,
       itemId: product.id,
@@ -402,14 +409,13 @@ export function registerEntry(db, actor, args = {}, { now = () => new Date() } =
       createdAt,
     });
     insertMovements(db, { operationId: id, itemId: product.id, moves: [{ lotId, qtyMilli }], at: createdAt });
-    recordAudit(db, {
-      actor,
+    auditOperation(db, actor, {
       action: 'inventory_entry',
-      entity: 'product',
-      entityId: product.id,
+      product,
+      operationId: id,
+      stockBefore,
       after: {
         quantityMilli: qtyMilli,
-        productUnitName: product.unitName,
         ...(unit.factorMilli === QUANTITY_SCALE && unit.name === product.unitName
           ? {}
           : { enteredQtyMilli: entered, enteredUnitName: unit.name }),
@@ -424,38 +430,45 @@ export function registerEntry(db, actor, args = {}, { now = () => new Date() } =
 }
 
 // Ajuste con motivo (RD-28): resta lo dañado, perdido o vencido, o corrige un conteo hacia arriba o hacia abajo.
-// Lo que se resta sale del lote elegido o, sin lote, del que vence primero (FEFO).
+// Lo que se resta sale del lote elegido o, sin lote, del que vence primero (FEFO). Lo que se suma va al lote elegido
+// o a uno nuevo, con el costo actual del producto.
 export function registerAdjustment(db, actor, args = {}, { now = () => new Date() } = {}) {
   const id = operationId(args.id);
   const at = now();
   return db.transaction(() => {
     const product = findProduct(db, args.itemId);
-    if (previousOperation(db, id, actor, { kind: 'adjustment', itemId: product.id }))
+    const signed = args.direction === 'out' ? -args.quantityMilli : args.quantityMilli;
+    const same = (row) => row.reason === args.reason && row.qty === signed;
+    if (previousOperation(db, id, actor, { kind: 'adjustment', itemId: product.id, same }))
       return { duplicate: true, ...getInventoryItem(db, { id: product.id }, { now }) };
     if (!['in', 'out'].includes(args.direction)) throw new UserError('Elegir si el ajuste suma o resta.', { field: 'direction' });
     if (!Object.hasOwn(ADJUSTMENT_REASONS, args.reason)) throw new UserError('Seleccionar el motivo del ajuste.', { field: 'reason' });
     if (args.direction === 'in' && OUT_ONLY_REASONS.includes(args.reason)) throw new UserError(IN_ONLY_COUNT, { field: 'reason' });
+    if (args.direction === 'in' && !product.active) {
+      throw new UserError('El producto está desactivado. Activarlo en Productos antes de sumar existencia.', { field: 'direction' });
+    }
     const qty = quantity(args.quantityMilli, 'quantityMilli', { allowsFraction: product.allowsFraction });
     const note = optionalNote(args.note);
     const createdAt = at.toISOString();
+    const today = todayLocal(DEFAULT_TIME_ZONE, at);
+    const stockBefore = stockOf(db, product.id);
     let moves;
     if (args.direction === 'in') {
-      const expiresOn = lotDate(product, args.expiresOn, { today: todayLocal(DEFAULT_TIME_ZONE, at), allowPast: true });
-      moves = [{ lotId: lotFor(db, product.id, expiresOn, createdAt), qtyMilli: qty }];
+      checkRoom(product, stockBefore, qty);
+      moves = [{ lotId: inflowLot(db, product, args, { today, createdAt }), qtyMilli: qty }];
     } else {
-      moves = outflow(db, product, qty, args.lotId);
+      moves = outflow(db, product, qty, { lotId: args.lotId, onlyExpired: args.reason === 'expired', today });
     }
     insertOperation(db, { id, itemId: product.id, kind: 'adjustment', reason: args.reason, note, userId: actor.id, createdAt });
     insertMovements(db, { operationId: id, itemId: product.id, moves, at: createdAt });
-    recordAudit(db, {
-      actor,
+    auditOperation(db, actor, {
       action: 'inventory_adjustment',
-      entity: 'product',
-      entityId: product.id,
+      product,
+      operationId: id,
+      stockBefore,
       after: {
         reason: args.reason,
         quantityMilli: args.direction === 'in' ? qty : -qty,
-        productUnitName: product.unitName,
         lots: lotsSnapshot(db, moves),
         ...(note ? { note } : {}),
       },
@@ -465,7 +478,19 @@ export function registerAdjustment(db, actor, args = {}, { now = () => new Date(
   })();
 }
 
-function outflow(db, product, qty, lotId) {
+// Lote de lo que suma un conteo: uno que todavía tiene existencia, o uno nuevo con la fecha escrita.
+function inflowLot(db, product, args, { today, createdAt }) {
+  if (args.lotId !== null && args.lotId !== undefined) {
+    const lot = Number.isSafeInteger(args.lotId) ? lotsOf(db, product.id).find((l) => l.id === args.lotId && l.stock > 0) : null;
+    if (!lot) throw new UserError('Seleccionar el lote de la lista.', { field: 'lotId' });
+    return lot.id;
+  }
+  const expiresOn = lotDate(product, args.expiresOn, { today, allowPast: true });
+  return insertLot(db, { itemId: product.id, expiresOn, unitCostCents: product.costCents, costFactorMilli: QUANTITY_SCALE, createdAt });
+}
+
+// Lo vencido sin lote elegido sale solo de los lotes ya vencidos, primero el que venció antes.
+function outflow(db, product, qty, { lotId, onlyExpired, today }) {
   const lots = lotsOf(db, product.id);
   const amount = (milli) => formatQuantityWithUnit(milli, product.unitName);
   if (lotId !== null && lotId !== undefined) {
@@ -474,6 +499,17 @@ function outflow(db, product, qty, lotId) {
     if (qty > lot.stock)
       throw new UserError(`Ese lote solo tiene ${amount(lot.stock)}. Escribir esa cantidad o menos.`, { field: 'quantityMilli' });
     return [{ lotId: lot.id, qtyMilli: -qty }];
+  }
+  if (onlyExpired) {
+    const expired = lots.filter((l) => l.expiresOn && l.expiresOn < today);
+    const result = allocateOutput(expired, qty);
+    if (result.ok) return result.allocations.map((a) => ({ lotId: a.lotId, qtyMilli: -a.quantity }));
+    throw new UserError(
+      result.available > 0
+        ? `Los lotes vencidos solo tienen ${amount(result.available)}. Escribir esa cantidad o menos, o elegir el lote.`
+        : 'Este producto no tiene lotes vencidos. Elegir el lote de donde sale o cambiar el motivo.',
+      { field: 'quantityMilli' },
+    );
   }
   const result = allocateOutput(lots, qty);
   if (!result.ok) {
@@ -485,6 +521,14 @@ function outflow(db, product, qty, lotId) {
     );
   }
   return result.allocations.map((a) => ({ lotId: a.lotId, qtyMilli: -a.quantity }));
+}
+
+// Por qué no se anula lo que entró a un lote del que ya salió algo: "queda 1 pastilla", "quedan 2.5 libras".
+function consumedProblem(lot, unitName) {
+  const which = lot.expiresOn ? `que vence el ${lot.expiresOn}` : 'sin vencimiento';
+  if (lot.stock <= 0) return `No se puede anular: todo lo que entró al lote ${which} ya salió. Para corregir, hacer un ajuste.`;
+  const left = `${lot.stock === QUANTITY_SCALE ? 'queda' : 'quedan'} ${formatQuantityWithUnit(lot.stock, unitName)}`;
+  return `No se puede anular: del lote ${which} ya salió parte de lo que entró y solo ${left}. Para corregir, hacer un ajuste.`;
 }
 
 // Anula una entrada o un ajuste con su motivo (RD-27): agrega los movimientos contrarios en los mismos lotes.
@@ -500,6 +544,7 @@ export function voidOperation(db, actor, args = {}, { now = () => new Date() } =
     if (previousOperation(db, id, actor, { kind: 'void', itemId: product.id, voidsOperationId: target })) {
       return { duplicate: true, ...getInventoryItem(db, { id: product.id }, { now }) };
     }
+    if (original.kind === 'void') throw new UserError(VOID_OF_VOID);
     if (!VOIDABLE_KINDS.includes(original.kind)) throw new UserError('Esta operación no se anula desde el inventario.');
     if (db.prepare('SELECT 1 FROM inventory_operations WHERE voids_operation_id = ?').get(target)) throw new UserError(ALREADY_VOIDED);
     const reasonProblem = voidReasonProblem(args.reason);
@@ -509,27 +554,25 @@ export function voidOperation(db, actor, args = {}, { now = () => new Date() } =
     const stock = new Map(lotsOf(db, product.id).map((l) => [l.id, l]));
     for (const m of originalMoves) {
       const lot = stock.get(m.lot_id);
-      if (m.qty_milli > 0 && lot.stock < m.qty_milli) {
-        const left = formatQuantityWithUnit(lot.stock, product.unitName);
-        throw new UserError(
-          `No se puede anular: del lote ${lot.expiresOn ?? NO_EXPIRY.toLowerCase()} ya salió parte de lo que entró y solo quedan ${left}. Para corregir, hacer un ajuste.`,
-        );
-      }
+      if (m.qty_milli > 0 && lot.stock < m.qty_milli) throw new UserError(consumedProblem(lot, product.unitName));
     }
-    const createdAt = at.toISOString();
     const moves = originalMoves.map((m) => ({ lotId: m.lot_id, qtyMilli: -m.qty_milli }));
+    const total = moves.reduce((sum, m) => sum + m.qtyMilli, 0);
+    const stockBefore = stockOf(db, product.id);
+    if (stockBefore + total > MAX_QUANTITY_MILLI) throw new UserError('No se puede anular: la existencia pasaría del máximo.');
+    const createdAt = at.toISOString();
     insertOperation(db, { id, itemId: product.id, kind: 'void', note: reason, voidsOperationId: target, userId: actor.id, createdAt });
     insertMovements(db, { operationId: id, itemId: product.id, moves, at: createdAt });
-    recordAudit(db, {
-      actor,
+    auditOperation(db, actor, {
       action: 'inventory_void',
-      entity: 'product',
-      entityId: product.id,
+      product,
+      operationId: id,
+      stockBefore,
       after: {
+        voidsOperationId: target,
         voidedKind: original.kind,
         voidedAt: original.created_at,
-        quantityMilli: moves.reduce((sum, m) => sum + m.qtyMilli, 0),
-        productUnitName: product.unitName,
+        quantityMilli: total,
         lots: lotsSnapshot(db, moves),
         voidReason: reason,
       },

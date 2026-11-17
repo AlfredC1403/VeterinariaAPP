@@ -1,12 +1,10 @@
 // Inventario: motivos, alertas y avisos, los mismos en la pantalla y en la capa de datos (RD-32).
 import { cleanText } from './items.js';
-import { fromIso, MAX_YEAR } from './calendar.js';
-import { formatDays, formatQuantity } from './format.js';
+import { dateTextError, fromIso } from './calendar.js';
 
 // Motivos de un ajuste. Dañado, perdido y vencido solo restan; el conteo suma o resta.
 export const ADJUSTMENT_REASONS = { damaged: 'Dañado', lost: 'Perdido', expired: 'Vencido', count: 'Conteo' };
 export const OUT_ONLY_REASONS = ['damaged', 'lost', 'expired'];
-export const DIRECTIONS = { out: 'Restar', in: 'Sumar' };
 
 export const OPERATION_LABELS = {
   entry: 'Entrada de mercadería',
@@ -43,9 +41,8 @@ export function voidReasonProblem(value) {
 export function expiryDateProblem(value, { today, allowPast = false }) {
   const text = String(value ?? '').trim();
   if (!text) return 'Este producto lleva vencimiento: ingresar la fecha del lote.';
-  const date = fromIso(text);
-  if (!date) return 'Escribir la fecha como aaaa-mm-dd o elegirla en el calendario.';
-  if (date.getUTCFullYear() > MAX_YEAR) return `La fecha tiene que ser anterior a ${MAX_YEAR + 1}-01-01.`;
+  const problem = dateTextError(text);
+  if (problem) return problem;
   if (!allowPast && text < today) return `La fecha de vencimiento ya pasó (hoy es ${today}). Revisar la fecha del lote.`;
   return '';
 }
@@ -67,37 +64,5 @@ export function expiryStatus(expiresOn, today, { warningDays, urgentDays }) {
   return 'ok';
 }
 
-export const EXPIRY_LABELS = {
-  expired: 'Vencido',
-  red: 'Vence pronto',
-  yellow: 'Por vencer',
-  ok: 'Vigente',
-  none: NO_EXPIRY,
-};
-export const LOW_LABEL = 'Por acabarse';
-
-// "Vence hoy", "Faltan 12 días", "Venció hace 1 día".
-export function daysLeftText(days) {
-  if (days === 0) return 'Vence hoy';
-  if (days > 0) return `Faltan ${formatDays(days)}`;
-  return `Venció hace ${formatDays(-days)}`;
-}
-
-// Opciones del filtro Alerta de la lista de inventario; los valores son los que acepta la capa de datos.
-export function alertFilterOptions({ warningDays, urgentDays, minQuantityMilli }) {
-  const firstYellow = urgentDays + 1;
-  return [
-    { value: 'all', label: 'Todas las existencias' },
-    { value: 'any', label: 'Con alguna alerta' },
-    { value: 'expired', label: 'Vencidos' },
-    { value: 'red', label: `Vencen en ${formatDays(urgentDays)} o menos` },
-    {
-      value: 'yellow',
-      label: firstYellow === warningDays ? `Vencen en ${formatDays(warningDays)}` : `Vencen en ${firstYellow} a ${formatDays(warningDays)}`,
-    },
-    minQuantityMilli === null
-      ? { value: 'low', label: 'Por acabarse (falta la cantidad mínima en Configuración)' }
-      : { value: 'low', label: `Por acabarse: ${formatQuantity(minQuantityMilli)} o menos` },
-  ];
-}
+// Filtros de alerta de la lista de inventario.
 export const ALERT_FILTERS = ['all', 'any', 'expired', 'red', 'yellow', 'low'];

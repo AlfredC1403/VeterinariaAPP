@@ -5,7 +5,8 @@ import { fakeClock, loginReady, preparedDb } from './helpers.js';
 import { FORBIDDEN } from '../../src/main/auth/sessions.js';
 import { auditDetail } from '../../src/renderer/js/shared/audit-detail.js';
 import { ALREADY_VOIDED, IN_ONLY_COUNT, OPERATION_REPEATED } from '../../src/renderer/js/shared/inventory.js';
-import { FACTOR_LOCKED } from '../../src/renderer/js/shared/items.js';
+import { EXPIRY_STOCK, FACTOR_LOCKED, FRACTION_STOCK } from '../../src/renderer/js/shared/items.js';
+import { MAX_QUANTITY_MILLI } from '../../src/renderer/js/shared/quantity.js';
 
 const ok = (response) => {
   assert.equal(response.ok, true, response.message);
@@ -154,9 +155,10 @@ test('cada dato inválido de una entrada se rechaza junto a su campo (RD-22, RD-
   fails(entry(c, id, 1000, '2027-01-01', { unitCostCents: null }), 'unitCostCents', 'Ingresar el costo. Puede ser 0.');
   fails(entry(c, id, 1000, '2027-01-01', { unitCostCents: -1 }), 'unitCostCents', 'El monto no puede ser negativo.');
   fails(entry(c, id, 1000, ''), 'expiresOn', 'Este producto lleva vencimiento: ingresar la fecha del lote.');
-  fails(entry(c, id, 1000, '2027-02-30'), 'expiresOn', 'Escribir la fecha como aaaa-mm-dd o elegirla en el calendario.');
+  fails(entry(c, id, 1000, '2027-02-30'), 'expiresOn', 'La fecha 2027-02-30 no existe. Revisar el día y el mes.');
+  fails(entry(c, id, 1000, '30/02/2027'), 'expiresOn', 'Escribir la fecha como aaaa-mm-dd o elegirla en el calendario.');
   fails(entry(c, id, 1000, '2026-11-14'), 'expiresOn', 'La fecha de vencimiento ya pasó (hoy es 2026-11-15). Revisar la fecha del lote.');
-  fails(entry(c, id, 1000, '2101-01-01'), 'expiresOn', 'La fecha tiene que ser anterior a 2101-01-01.');
+  assert.match(entry(c, id, 1000, '2101-01-01').message, /^La fecha tiene que estar entre \d{4}-01-01 y 2100-12-31\.$/);
   fails(entry(c, c.concentrado.id, 1000, '2027-01-01'), 'expiresOn', 'Este producto no lleva vencimiento. Dejar la fecha vacía.');
   fails(entry(c, id, 1000, '2027-01-01', { saleUnitId: 999 }), 'saleUnitId', 'Seleccionar la unidad de la lista.');
   // Hoy vale: vence hoy, todavía no está vencido.
@@ -204,7 +206,7 @@ test('cada dato inválido de un ajuste o una anulación se rechaza junto a su ca
   fails(
     c.call('inventory.void', { id: uuid(), operationId: voidRow.id, reason: 'x' }),
     null,
-    'Esta operación no se anula desde el inventario.',
+    'Una anulación no se anula. Para volver a sumar o restar, registrar una entrada o hacer un ajuste.',
   );
   fails(
     c.call('inventory.void', { id: uuid(), operationId: uuid(), reason: 'x' }),
@@ -222,7 +224,7 @@ test('una entrada de la que ya salió algo no se anula: la existencia quedaría 
   fails(
     c.call('inventory.void', { id: uuid(), operationId: first.id, reason: 'Error' }),
     null,
-    'No se puede anular: del lote 2027-01-01 ya salió parte de lo que entró y solo quedan 3 pastillas. Para corregir, hacer un ajuste.',
+    'No se puede anular: del lote que vence el 2027-01-01 ya salió parte de lo que entró y solo quedan 3 pastillas. Para corregir, hacer un ajuste.',
   );
   assertStock(c, id, 3000);
   // Anular la salida primero devuelve las 2 al lote, y entonces la entrada sí se anula.
@@ -372,20 +374,23 @@ test('la auditoría guarda cada entrada, ajuste y anulación con su motivo (RD-3
     [
       [
         'Anulación en el inventario',
-        'Producto: Meloxicam 15 mg. Operación anulada: Entrada de mercadería del 2026-11-15 09:00. Cantidad: -3 pastillas. Lotes: 2027-01-05: -3 pastillas. Motivo de la anulación: Factura de otra sucursal',
+        'Producto: Meloxicam 15 mg. Operación anulada: Entrada de mercadería del 2026-11-15 09:00. Cantidad: -3 pastillas. Lotes: 2027-01-05: -3 pastillas. Motivo de la anulación: Factura de otra sucursal. Existencia: de 5 pastillas a 2 pastillas',
       ],
       [
         'Entrada de mercadería',
-        'Producto: Meloxicam 15 mg. Cantidad: 3 pastillas. Costo: L 1.50 por pastilla. Vencimiento del lote: 2027-01-05',
+        'Producto: Meloxicam 15 mg. Cantidad: 3 pastillas. Costo: L 1.50 por pastilla. Vencimiento del lote: 2027-01-05. Existencia: de 2 pastillas a 5 pastillas',
       ],
-      ['Ajuste de inventario', 'Producto: Meloxicam 15 mg. Motivo: Conteo. Cantidad: 2 pastillas. Lotes: 2027-01-05: 2 pastillas'],
       [
         'Ajuste de inventario',
-        'Producto: Concentrado para cerdo. Motivo: Dañado. Cantidad: -7.5 libras. Lotes: sin vencimiento: -7.5 libras. Nota: Se mojó un saco',
+        'Producto: Meloxicam 15 mg. Motivo: Conteo. Cantidad: 2 pastillas. Lotes: 2027-01-05: 2 pastillas. Existencia: de 0 pastillas a 2 pastillas',
+      ],
+      [
+        'Ajuste de inventario',
+        'Producto: Concentrado para cerdo. Motivo: Dañado. Cantidad: -7.5 libras. Lotes: sin vencimiento: -7.5 libras. Nota: Se mojó un saco. Existencia: de 200 libras a 192.5 libras',
       ],
       [
         'Entrada de mercadería',
-        'Producto: Concentrado para cerdo. Cantidad: 200 libras. Se registró como: 2 × Saco de 100 libras. Costo: L 800.00 por saco de 100 libras. Vencimiento del lote: Sin vencimiento',
+        'Producto: Concentrado para cerdo. Cantidad: 200 libras. Se registró como: 2 × Saco de 100 libras. Costo: L 800.00 por saco de 100 libras. Vencimiento del lote: Sin vencimiento. Existencia: de 0 libras a 200 libras',
       ],
     ],
   );
@@ -463,13 +468,14 @@ test('alertas en los bordes: 91, 90, 31, 30, 0 y -1 días, con la fecha de Hondu
   // Con un filtro de vencimiento, primero el que vence antes.
   assert.equal(filter('red'), 'D0 D30');
   assert.equal(filter('yellow'), 'D31 D90');
-  assert.equal(filter('any'), 'D-1 D0 D30 D31 D90');
-  assert.equal(filter('low'), '');
+  // Los dos productos sin existencia están agotados aunque falte la cantidad mínima.
+  assert.equal(filter('any'), 'D-1 D0 D30 D31 D90 ALI-001 MED-001');
+  assert.equal(filter('low'), 'ALI-001 MED-001');
   assert.deepEqual(ok(c.call('inventory.summary', {})), {
     expired: 1,
     red: 2,
     yellow: 2,
-    low: 0,
+    low: 2,
     settings: { warningDays: 90, urgentDays: 30, minQuantityMilli: null },
   });
   // Un minuto después ya es 2026-11-16 en Honduras: todo corre un día.
@@ -489,8 +495,11 @@ test('por acabarse usa la cantidad mínima general de la sucursal, con decimales
   ok(entry(c, c.concentrado.id, 2500, null));
   ok(entry(c, c.meloxicam.id, 3000, '2028-01-01'));
   const third = c.product({ code: 'MED-002', name: 'Sin existencia' });
-  // Sin cantidad mínima no hay aviso de por acabarse, ni con existencia 0.
-  assert.equal(ok(c.call('inventory.list', { alert: 'low' })).total, 0);
+  // Sin cantidad mínima, solo lo agotado está por acabarse.
+  assert.deepEqual(
+    ok(c.call('inventory.list', { alert: 'low' })).rows.map((r) => r.code),
+    ['MED-002'],
+  );
   const settings = ok(c.call('settings.branch'));
   ok(c.call('settings.update', { ...settings, minQuantityMilli: 2500 }));
   const low = ok(c.call('inventory.list', { alert: 'low' }));
@@ -543,7 +552,9 @@ test('la existencia de 500 productos con 200,000 movimientos sale en milisegundo
       `INSERT INTO items (kind, code, code_key, name, name_key, category_id, unit_id, allows_fraction, tracks_expiry, cost_cents,
          price_cents, created_at, updated_at) VALUES ('product', ?, ?, ?, ?, ?, ?, 0, 1, 1, 2, ?, ?)`,
     );
-    const lot = c.db.prepare('INSERT INTO lots (item_id, expires_on, created_at) VALUES (?, ?, ?)');
+    const lot = c.db.prepare(
+      'INSERT INTO lots (item_id, expires_on, unit_cost_cents, cost_factor_milli, created_at) VALUES (?, ?, 1, 1000, ?)',
+    );
     const op = c.db.prepare(
       "INSERT INTO inventory_operations (id, item_id, kind, reason, user_id, created_at) VALUES (?, ?, 'adjustment', 'count', ?, ?)",
     );
@@ -575,4 +586,294 @@ test('la existencia de 500 productos con 200,000 movimientos sale en milisegundo
   ok(c.call('inventory.kardex', { itemId: 10 }));
   assert.ok(performance.now() - start < 500);
   assert.equal(ok(c.call('inventory.get', { id: 10 })).stockMilli, 400_000);
+});
+
+test('cada entrada es un lote con su costo; un conteo suma al lote elegido o a uno nuevo con el costo del producto', async (t) => {
+  const c = await withProducts(t);
+  const id = c.concentrado.id;
+  const saco = ok(c.call('saleUnits.create', { itemId: id, name: 'Saco de 100 libras', factorMilli: 100000, priceCents: 95000 }))
+    .saleUnits[0];
+  ok(entry(c, id, 1000, null, { saleUnitId: saco.id, unitCostCents: 80000 }));
+  ok(entry(c, id, 10000, null, { unitCostCents: 850 }));
+  const lots = () =>
+    c.db.prepare('SELECT expires_on, unit_cost_cents, cost_factor_milli FROM lots WHERE item_id = ? ORDER BY id').raw().all(id);
+  // Lo que vale cada lote: existencia × costo / equivalencia. 100 libras a L 800.00 el saco y 10 libras a L 8.50.
+  assert.deepEqual(lots(), [
+    [null, 80000, 100000],
+    [null, 850, 1000],
+  ]);
+  // El costo del producto no cambia con una entrada.
+  assert.equal(ok(c.call('products.get', { id })).costCents, 100);
+  const item = ok(c.call('inventory.get', { id }));
+  ok(adjust(c, id, 500, { direction: 'in', reason: 'count', lotId: item.lots[1].id }));
+  ok(adjust(c, id, 2500, { direction: 'in', reason: 'count' }));
+  assert.deepEqual(lots().at(-1), [null, 100, 1000]);
+  assert.equal(lots().length, 3);
+  // A igual vencimiento sale primero el lote más antiguo.
+  ok(adjust(c, id, 100500, { reason: 'lost' }));
+  assert.deepEqual(lotsOf(assertStock(c, id, 12500)), [
+    [null, 10000],
+    [null, 2500],
+  ]);
+  fails(
+    adjust(c, id, 1000, { direction: 'in', reason: 'count', lotId: ok(c.call('inventory.get', { id })).lots[0].id - 1 }),
+    'lotId',
+    'Seleccionar el lote de la lista.',
+  );
+});
+
+test('un ajuste Vencido sin lote elegido sale solo de los lotes vencidos', async (t) => {
+  const c = await withProducts(t);
+  const id = c.meloxicam.id;
+  ok(entry(c, id, 5000, '2027-01-01'));
+  fails(
+    adjust(c, id, 1000, { reason: 'expired' }),
+    'quantityMilli',
+    'Este producto no tiene lotes vencidos. Elegir el lote de donde sale o cambiar el motivo.',
+  );
+  ok(adjust(c, id, 2000, { direction: 'in', reason: 'count', expiresOn: '2026-10-01' }));
+  ok(adjust(c, id, 1000, { direction: 'in', reason: 'count', expiresOn: '2026-11-14' }));
+  fails(
+    adjust(c, id, 4000, { reason: 'expired' }),
+    'quantityMilli',
+    'Los lotes vencidos solo tienen 3 pastillas. Escribir esa cantidad o menos, o elegir el lote.',
+  );
+  ok(adjust(c, id, 2500 - 500, { reason: 'expired' }));
+  assert.deepEqual(lotsOf(assertStock(c, id, 6000)), [
+    ['2026-11-14', 1000],
+    ['2027-01-01', 5000],
+  ]);
+});
+
+test('un producto desactivado no suma existencia, pero sí se le resta', async (t) => {
+  const c = await withProducts(t);
+  const id = c.meloxicam.id;
+  ok(entry(c, id, 5000, '2027-01-01'));
+  ok(c.call('products.setActive', { id, active: false }));
+  fails(
+    adjust(c, id, 1000, { direction: 'in', reason: 'count', expiresOn: '2027-01-01' }),
+    'direction',
+    'El producto está desactivado. Activarlo en Productos antes de sumar existencia.',
+  );
+  ok(adjust(c, id, 1000));
+  assertStock(c, id, 4000);
+});
+
+test('la existencia no pasa del máximo de una cantidad', async (t) => {
+  const c = await withProducts(t);
+  const id = c.concentrado.id;
+  ok(entry(c, id, MAX_QUANTITY_MILLI - 1000, null));
+  fails(entry(c, id, 1500, null), 'quantityMilli', 'La existencia pasaría del máximo. Caben 1 libra más: escribir esa cantidad o menos.');
+  fails(
+    adjust(c, id, 1500, { direction: 'in', reason: 'count' }),
+    'quantityMilli',
+    'La existencia pasaría del máximo. Caben 1 libra más: escribir esa cantidad o menos.',
+  );
+  const out = { id: uuid(), itemId: id, quantityMilli: 2000, direction: 'out', reason: 'count' };
+  ok(c.call('inventory.adjust', out));
+  ok(entry(c, id, 2000, null));
+  fails(
+    c.call('inventory.void', { id: uuid(), operationId: out.id, reason: 'Error' }),
+    null,
+    'No se puede anular: la existencia pasaría del máximo.',
+  );
+  assertStock(c, id, MAX_QUANTITY_MILLI - 1000);
+});
+
+test('con existencia, la fracción y el vencimiento del producto no cambian si dejarían lotes imposibles', async (t) => {
+  const c = await withProducts(t);
+  const id = c.concentrado.id;
+  const values = {
+    code: 'ALI-001',
+    name: 'Concentrado para cerdo',
+    categoryId: c.alimento.id,
+    unitId: c.libra.id,
+    allowsFraction: true,
+    tracksExpiry: false,
+    costCents: 100,
+    priceCents: 200,
+  };
+  ok(entry(c, id, 2500, null));
+  fails(c.call('products.update', { id, ...values, allowsFraction: false }), 'allowsFraction', FRACTION_STOCK);
+  fails(c.call('products.update', { id, ...values, tracksExpiry: true }), 'tracksExpiry', EXPIRY_STOCK);
+  ok(adjust(c, id, 500, { reason: 'count' }));
+  assert.equal(ok(c.call('products.update', { id, ...values, allowsFraction: false })).allowsFraction, false);
+  ok(adjust(c, id, 2000, { reason: 'count' }));
+  assert.equal(ok(c.call('products.update', { id, ...values, allowsFraction: false, tracksExpiry: true })).tracksExpiry, true);
+  // Con movimientos, una unidad de venta con decimales ya no se cambia: el aviso dice que se desactive.
+  const meloxicam = {
+    ...values,
+    code: 'MED-001',
+    name: 'Meloxicam 15 mg',
+    categoryId: c.medicinas.id,
+    unitId: c.pastilla.id,
+    tracksExpiry: true,
+  };
+  ok(c.call('products.update', { id: c.meloxicam.id, ...meloxicam }));
+  ok(c.call('saleUnits.create', { itemId: c.meloxicam.id, name: 'Media tira', factorMilli: 5500, priceCents: 900 }));
+  ok(entry(c, c.meloxicam.id, 1000, '2027-01-01'));
+  fails(
+    c.call('products.update', { id: c.meloxicam.id, ...meloxicam, allowsFraction: false }),
+    'allowsFraction',
+    'La unidad de venta Media tira equivale a una cantidad con decimales. Desactivarla antes de quitar la fracción.',
+  );
+});
+
+test('un reintento con el mismo id pero otra cantidad, otro costo u otro motivo se rechaza (RD-30)', async (t) => {
+  const c = await withProducts(t);
+  const id = c.meloxicam.id;
+  const args = { id: uuid(), itemId: id, quantityMilli: 5000, unitCostCents: 100, expiresOn: '2027-01-01' };
+  ok(c.call('inventory.entry', args));
+  fails(c.call('inventory.entry', { ...args, quantityMilli: 6000 }), null, OPERATION_REPEATED);
+  fails(c.call('inventory.entry', { ...args, unitCostCents: 90 }), null, OPERATION_REPEATED);
+  const adj = { id: uuid(), itemId: id, quantityMilli: 1000, direction: 'out', reason: 'lost' };
+  ok(c.call('inventory.adjust', adj));
+  fails(c.call('inventory.adjust', { ...adj, reason: 'damaged' }), null, OPERATION_REPEATED);
+  fails(c.call('inventory.adjust', { ...adj, quantityMilli: 2000 }), null, OPERATION_REPEATED);
+  fails(c.call('inventory.adjust', { ...adj, direction: 'in', reason: 'count' }), null, OPERATION_REPEATED);
+  assertStock(c, id, 4000);
+});
+
+test('el historial marca como no anulable lo que ya salió de su lote, y el aviso dice cuánto queda', async (t) => {
+  const c = await withProducts(t);
+  const id = c.meloxicam.id;
+  const first = { id: uuid(), itemId: id, quantityMilli: 5000, unitCostCents: 100, expiresOn: '2027-01-01' };
+  ok(c.call('inventory.entry', first));
+  const counted = { id: uuid(), itemId: id, quantityMilli: 2000, direction: 'in', reason: 'count', expiresOn: '2026-12-01' };
+  ok(c.call('inventory.adjust', counted));
+  // Salen 2 del lote de diciembre (el conteo) y 4 del de enero.
+  ok(adjust(c, id, 6000));
+  const voidable = () => Object.fromEntries(ok(c.call('inventory.kardex', { itemId: id })).rows.map((r) => [r.id, r.voidable]));
+  const flags = voidable();
+  assert.deepEqual([flags[first.id], flags[counted.id]], [false, false]);
+  fails(
+    c.call('inventory.void', { id: uuid(), operationId: first.id, reason: 'Error' }),
+    null,
+    'No se puede anular: del lote que vence el 2027-01-01 ya salió parte de lo que entró y solo queda 1 pastilla. Para corregir, hacer un ajuste.',
+  );
+  fails(
+    c.call('inventory.void', { id: uuid(), operationId: counted.id, reason: 'Error' }),
+    null,
+    'No se puede anular: todo lo que entró al lote que vence el 2026-12-01 ya salió. Para corregir, hacer un ajuste.',
+  );
+  ok(entry(c, c.concentrado.id, 2500, null));
+  ok(adjust(c, c.concentrado.id, 1000));
+  const op = ok(c.call('inventory.kardex', { itemId: c.concentrado.id })).rows.at(-1).id;
+  assert.match(
+    c.call('inventory.void', { id: uuid(), operationId: op, reason: 'x' }).message,
+    /del lote sin vencimiento .* quedan 1.5 libras/,
+  );
+});
+
+test('el historial ordena las operaciones de la misma hora en el orden en que se registraron', async (t) => {
+  const c = await withProducts(t);
+  const id = c.meloxicam.id;
+  ok(entry(c, id, 5000, '2027-01-01'));
+  ok(adjust(c, id, 1000));
+  ok(entry(c, id, 3000, '2027-02-01'));
+  ok(adjust(c, id, 2000));
+  const rows = ok(c.call('inventory.kardex', { itemId: id })).rows;
+  assert.equal(new Set(rows.map((r) => r.createdAt)).size, 1);
+  assert.deepEqual(
+    rows.map((r) => [r.kind, r.qtyMilli, r.balanceMilli]),
+    [
+      ['adjustment', -2000, 5000],
+      ['entry', 3000, 7000],
+      ['adjustment', -1000, 4000],
+      ['entry', 5000, 5000],
+    ],
+  );
+});
+
+test('si la auditoría falla, la operación no deja nada a medias (RD-29)', async (t) => {
+  const c = await withProducts(t);
+  const id = c.meloxicam.id;
+  c.db.exec(
+    "CREATE TEMP TRIGGER audit_fails BEFORE INSERT ON audit_log WHEN NEW.action LIKE 'inventory_%' BEGIN SELECT RAISE(ABORT, 'falla de prueba'); END",
+  );
+  const count = () =>
+    c.db
+      .prepare(
+        'SELECT (SELECT count(*) FROM lots) + (SELECT count(*) FROM inventory_operations) + (SELECT count(*) FROM inventory_movements)',
+      )
+      .pluck()
+      .get();
+  assert.equal(entry(c, id, 5000, '2027-01-01').ok, false);
+  assert.equal(count(), 0);
+  c.db.exec('DROP TRIGGER audit_fails');
+  ok(entry(c, id, 5000, '2027-01-01'));
+  const before = count();
+  c.db.exec(
+    "CREATE TEMP TRIGGER audit_fails BEFORE INSERT ON audit_log WHEN NEW.action LIKE 'inventory_%' BEGIN SELECT RAISE(ABORT, 'falla de prueba'); END",
+  );
+  assert.equal(adjust(c, id, 2000, { direction: 'in', reason: 'count', expiresOn: '2027-03-01' }).ok, false);
+  assert.equal(adjust(c, id, 2000).ok, false);
+  assert.equal(count(), before);
+  assertStock(c, id, 5000);
+});
+
+test('la auditoría guarda el id de cada operación y el de la operación anulada', async (t) => {
+  const c = await withProducts(t);
+  const op = { id: uuid(), itemId: c.meloxicam.id, quantityMilli: 5000, unitCostCents: 100, expiresOn: '2027-01-01' };
+  ok(c.call('inventory.entry', op));
+  const voidId = uuid();
+  ok(c.call('inventory.void', { id: voidId, operationId: op.id, reason: 'Error' }));
+  const after = c.db
+    .prepare("SELECT after_value FROM audit_log WHERE action LIKE 'inventory_%' ORDER BY id")
+    .pluck()
+    .all()
+    .map((v) => JSON.parse(v));
+  assert.deepEqual(
+    after.map((a) => [a.operationId, a.voidsOperationId, a.stockMilli]),
+    [
+      [op.id, undefined, 5000],
+      [voidId, op.id, 0],
+    ],
+  );
+});
+
+test('lotes inmutables y operaciones de venta con su referencia, también desde SQL', async (t) => {
+  const c = await withProducts(t);
+  ok(entry(c, c.meloxicam.id, 5000, '2027-01-01'));
+  assert.throws(() => c.db.prepare("UPDATE lots SET expires_on = '2030-01-01'").run(), /Los lotes no se pueden cambiar/);
+  assert.throws(() => c.db.prepare('DELETE FROM lots').run(), /Los lotes no se pueden borrar/);
+  const insert = c.db.prepare(
+    'INSERT INTO inventory_operations (id, item_id, kind, reference_id, user_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+  );
+  assert.throws(() => insert.run(uuid(), c.meloxicam.id, 'sale', null, c.user.id, 'x'), /CHECK constraint/);
+  assert.throws(() => insert.run(uuid(), c.meloxicam.id, 'initial', 'linea-1', c.user.id, 'x'), /CHECK constraint/);
+  insert.run(uuid(), c.meloxicam.id, 'sale', 'linea-1', c.user.id, 'x');
+});
+
+test('alertas con los días que se eligieron en Configuración', async (t) => {
+  const c = await withProducts(t, { username: 'administrador' });
+  for (const [code, date] of [
+    ['A3', '2026-11-18'],
+    ['A4', '2026-11-19'],
+    ['A10', '2026-11-25'],
+    ['A11', '2026-11-26'],
+  ]) {
+    ok(entry(c, c.product({ code, name: `Vence ${code}` }).id, 1000, date));
+  }
+  const settings = ok(c.call('settings.branch'));
+  ok(c.call('settings.update', { ...settings, expiryWarningDays: 10, expiryUrgentDays: 3 }));
+  const filter = (alert) =>
+    ok(c.call('inventory.list', { alert }))
+      .rows.map((r) => r.code)
+      .join(' ');
+  assert.equal(filter('red'), 'A3');
+  assert.equal(filter('yellow'), 'A4 A10');
+  const summary = ok(c.call('inventory.summary', {}));
+  assert.deepEqual([summary.red, summary.yellow, summary.settings.warningDays], [1, 2, 10]);
+  assert.equal(ok(c.call('inventory.list', {})).settings.urgentDays, 3);
+});
+
+test('la existencia por producto se calcula con el índice de lotes, sin leer la tabla de movimientos', async (t) => {
+  const c = await withProducts(t);
+  const plan = c.db
+    .prepare('EXPLAIN QUERY PLAN SELECT lot_id, sum(qty_milli) FROM inventory_movements GROUP BY lot_id')
+    .all()
+    .map((r) => r.detail)
+    .join(' | ');
+  assert.match(plan, /USING COVERING INDEX inventory_movements_lot_qty/);
 });

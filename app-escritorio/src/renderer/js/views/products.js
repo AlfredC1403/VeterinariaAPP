@@ -319,7 +319,12 @@ function saleUnitDefs(product, unit = null) {
     {
       name: 'factor',
       label: `Equivale a, en ${plural}`,
-      input: textInput({ inputmode: 'decimal', maxlength: 18, value: unit ? quantityToPlain(unit.factorMilli) : '' }),
+      input: textInput({
+        inputmode: 'decimal',
+        maxlength: 18,
+        value: unit ? quantityToPlain(unit.factorMilli) : '',
+        readonly: factorLocked || null,
+      }),
       hint: factorLocked
         ? 'No se puede cambiar: el producto ya tiene movimientos de inventario.'
         : product.allowsFraction

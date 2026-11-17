@@ -56,6 +56,7 @@ const FIELDS = {
   },
   note: { label: 'Nota', always: true },
   voidReason: { label: 'Motivo de la anulación', always: true },
+  stockMilli: { label: 'Existencia', show: (v, values) => formatQuantityWithUnit(v, values.productUnitName) },
 };
 
 const TARGET_LABELS = { category: 'Categoría', unit: 'Unidad', product: 'Producto', service: 'Servicio' };
