@@ -41,7 +41,10 @@ import {
   voidOperation,
 } from './services/inventory.js';
 import {
+  copyProduct,
+  copyTargets,
   createProduct,
+  createProductInBranches,
   getProduct,
   inventoryAlerts,
   listFinishedBatches,
@@ -193,9 +196,31 @@ function buildRoutes() {
   r.post('/api/products', async (ctx) => {
     const user = requirePermission(ctx, 'products.create');
     const body = await ctx.body();
+    if (body.branches !== undefined) {
+      requirePermission(ctx, 'branches.all');
+      const result = await tx(ctx, (db) => createProductInBranches(db, user, body));
+      return { status: result.duplicate ? 200 : 201, body: result };
+    }
     if (can(user, 'branches.all') && !body.branchId) throw new ValidationError({ branchId: 'Seleccionar la sucursal del producto.' });
     const branchId = await writeBranchFor(ctx, user, body.branchId);
     const result = await tx(ctx, (db) => createProduct(db, user, branchId, body));
+    return { status: result.duplicate ? 200 : 201, body: result };
+  });
+
+  // Copiar a otras sucursales es del administrador y el superadmin: son los únicos que ven todas.
+  r.get('/api/products/:id/copy-targets', async (ctx) => {
+    requirePermission(ctx, 'branches.all');
+    const user = requirePermission(ctx, 'products.create');
+    const branchId = await branchFor(ctx, user, ctx.query.get('branchId'));
+    return { body: { items: await copyTargets(ctx.pool, ctx.params.id, branchId) } };
+  });
+
+  r.post('/api/products/:id/copy', async (ctx) => {
+    requirePermission(ctx, 'branches.all');
+    const user = requirePermission(ctx, 'products.create');
+    const body = await ctx.body();
+    const branchId = await branchFor(ctx, user, body.branchId);
+    const result = await tx(ctx, (db) => copyProduct(db, user, branchId, ctx.params.id, body));
     return { status: result.duplicate ? 200 : 201, body: result };
   });
 

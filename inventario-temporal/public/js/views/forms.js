@@ -16,6 +16,7 @@ import { OPERATION_DATE_MAX_DAYS, operationDateError } from '../shared/operation
 import { cachedCatalog, queue, queueItems, refreshCatalog } from '../offline/sync.js';
 import { date, qty, today } from './common.js';
 import { formatQuantity } from '../shared/format.js';
+import { joinNames } from '../shared/text.js';
 
 const SEARCH_LIMIT = 10;
 
@@ -318,15 +319,103 @@ export function openOutputModal({ product = null, onDone }) {
   });
 }
 
+// Una fila por sucursal con su casilla y la cantidad con la que empieza. Las que ya tienen el producto
+// (`existing`) se muestran sin casilla. `fields` va junto a los demás campos para mostrar los errores.
+function branchQuantityPicker({ rows, legend, hint }) {
+  const fields = {};
+  const picks = [];
+  const groupError = h('p', { class: 'field-error', 'aria-live': 'polite' });
+  const list = rows.map((row) => {
+    if (row.existing) {
+      return h(
+        'li',
+        { class: 'branch-row' },
+        h('span', { class: 'branch-row-name' }, row.branchName),
+        h('span', { class: 'branch-row-note' }, `Ya tiene ${row.existing}`),
+      );
+    }
+    const input = textInput({ inputmode: 'decimal', maxlength: 16, placeholder: 'Opcional' });
+    const quantity = field({ label: `Cantidad en ${row.branchName}`, control: input });
+    quantity.el.querySelector('.field-label').classList.add('visually-hidden');
+    const check = createCheckbox({
+      label: row.branchName,
+      checked: true,
+      onChange: (on) => {
+        input.disabled = !on;
+        if (!on) {
+          input.value = '';
+          quantity.setError('');
+        }
+      },
+    });
+    fields[`quantity:${row.branchId}`] = quantity;
+    picks.push({ ...row, check, input });
+    return h('li', { class: 'branch-row' }, check.el, quantity.el);
+  });
+  const el = h(
+    'fieldset',
+    { class: 'branch-picker span-2' },
+    h('legend', { class: 'field-label' }, legend),
+    hint ? h('p', { class: 'field-hint' }, hint) : null,
+    h('ul', { class: 'branch-rows' }, list),
+    groupError,
+  );
+  fields.branches = {
+    el,
+    setError(message) {
+      groupError.textContent = message ?? '';
+    },
+  };
+  return {
+    el,
+    fields,
+    selected: () =>
+      picks.filter((p) => p.check.checked).map((p) => ({ branchId: p.branchId, branchName: p.branchName, quantity: p.input.value.trim() })),
+    // Revisa las cantidades de las sucursales marcadas y devuelve los errores por campo.
+    validate(allowFraction) {
+      const errors = {};
+      const selected = this.selected();
+      if (!selected.length) errors.branches = 'Seleccionar al menos una sucursal.';
+      for (const s of selected) {
+        if (!s.quantity) continue;
+        const q = parseQuantity(s.quantity, { allowFraction });
+        if (!q.ok) errors[`quantity:${s.branchId}`] = q.error;
+      }
+      return errors;
+    },
+  };
+}
+
+// Después de crear o copiar en varias sucursales: el aviso nombra dónde quedó. Si una es la elegida
+// arriba, se abre ahí; si no, el aviso dice cómo verlo.
+function announceCreated(items, productName, verb, onDone) {
+  for (const item of items) refreshCatalog(item.branchId);
+  const names = joinNames(items.map((i) => i.branchName));
+  const here = items.find((i) => i.branchId === session.branchId);
+  if (here) {
+    toast(`Producto ${verb} en ${names}: ${productName}.`);
+    onDone?.(here.id);
+  } else {
+    toast(`Producto ${verb} en ${names}: ${productName}. Para verlo, cambiar la sucursal de arriba.`);
+  }
+}
+
 // Al crear se puede escribir la existencia con la que empieza: el servidor la guarda como una entrada
-// de Inventario inicial. El administrador y el superadmin eligen la sucursal del producto.
+// de Inventario inicial. El administrador y el superadmin marcan en qué sucursales se crea, con la
+// cantidad de cada una; el cajero lo crea en la suya.
 export function openProductModal({ product = null, onDone }) {
   const editing = Boolean(product);
   const newId = editing ? null : newOperationId();
-  const branch =
+  const picker =
     !editing && can('branches.all')
-      ? createSelect({ options: session.me.branches.map((b) => ({ value: b.id, label: b.name })), value: session.branchId })
+      ? branchQuantityPicker({
+          rows: session.me.branches.map((b) => ({ branchId: b.id, branchName: b.name })),
+          legend: 'Sucursales donde se crea',
+          hint: 'La cantidad es la existencia con la que empieza en cada sucursal y se guarda como entrada de Inventario inicial.',
+        })
       : null;
+  // Un id por sucursal, generado una vez: reintentar después de una respuesta perdida no duplica.
+  const branchIds = new Map(session.me.branches.map((b) => [b.id, newOperationId()]));
   const name = textInput({ value: product?.name, maxlength: 120 });
   const code = textInput({ value: product?.code, maxlength: 40, placeholder: 'Opcional' });
   // Una categoría o unidad desactivada se sigue mostrando en el producto que ya la tiene.
@@ -341,7 +430,7 @@ export function openProductModal({ product = null, onDone }) {
   const unit = createSelect({ options: unitOptions, value: product?.unit ?? 'unidad' });
   const cost = textInput({ value: centsToPlain(product?.costCents), inputmode: 'decimal', maxlength: 16, placeholder: 'Opcional' });
   const price = textInput({ value: centsToPlain(product?.salePriceCents), inputmode: 'decimal', maxlength: 16 });
-  const quantity = editing ? null : textInput({ inputmode: 'decimal', maxlength: 16, placeholder: 'Opcional' });
+  const quantity = editing || picker ? null : textInput({ inputmode: 'decimal', maxlength: 16, placeholder: 'Opcional' });
   const past = pastExpiryNotice('form-notice span-2', 'El producto se puede guardar');
   const expires = editing ? null : past.attach(createDatePicker({ label: 'Fecha de vencimiento', today, onChange: () => past.update() }));
   const fraction = createCheckbox({ label: 'Se vende por fracción (libras, pastillas sueltas)', checked: product?.allowsFraction });
@@ -352,7 +441,6 @@ export function openProductModal({ product = null, onDone }) {
   });
   const active = editing ? createCheckbox({ label: 'Producto activo', checked: product.active }) : null;
   const fields = {
-    branchId: branch ? field({ label: 'Sucursal', control: branch, span2: true }) : null,
     name: field({ label: 'Nombre del producto', control: name }),
     code: field({ label: 'Código del producto', control: code }),
     categoryId: field({ label: 'Categoría', control: category }),
@@ -370,9 +458,12 @@ export function openProductModal({ product = null, onDone }) {
           hint: 'Existencia con la que empieza. Se guarda como entrada de Inventario inicial.',
         })
       : null,
-    expiresOn: expires ? field({ label: 'Fecha de vencimiento', control: expires }) : null,
+    expiresOn: expires
+      ? field({ label: 'Fecha de vencimiento', control: expires, hint: picker ? 'La misma en las sucursales con cantidad.' : undefined })
+      : null,
   };
   for (const key of Object.keys(fields)) if (!fields[key]) delete fields[key];
+  const allFields = picker ? { ...fields, ...picker.fields } : fields;
 
   function updateExpiryLabel() {
     if (!fields.expiresOn) return;
@@ -389,7 +480,11 @@ export function openProductModal({ product = null, onDone }) {
     body: h(
       'div',
       { class: 'form-grid' },
-      Object.values(fields).map((f) => f.el),
+      Object.values(fields)
+        .filter((f) => f !== fields.expiresOn)
+        .map((f) => f.el),
+      picker?.el,
+      fields.expiresOn?.el,
       past.el,
       h('div', { class: 'span-2' }, fraction.el),
       h('div', { class: 'span-2' }, expiry.el),
@@ -407,8 +502,7 @@ export function openProductModal({ product = null, onDone }) {
         : null,
     ),
     onSubmit: async (modal) => {
-      const errors = {};
-      if (branch && !branch.value) errors.branchId = 'Seleccionar la sucursal del producto.';
+      const errors = picker ? picker.validate(fraction.checked) : {};
       if (!name.value.trim()) errors.name = 'Ingresar el nombre del producto.';
       if (!category.value) errors.categoryId = 'Seleccionar una categoría.';
       const p = parseMoney(price.value, { required: false });
@@ -419,24 +513,25 @@ export function openProductModal({ product = null, onDone }) {
       if (editing && p.ok && p.value === null && product.salePriceCents !== null) {
         errors.salePrice = 'El precio de venta no se puede dejar vacío. Escribir el precio.';
       }
-      const hasQuantity = Boolean(quantity?.value.trim());
-      if (hasQuantity) {
+      const hasQuantity = picker ? picker.selected().some((b) => b.quantity) : Boolean(quantity?.value.trim());
+      if (quantity && hasQuantity) {
         const q = parseQuantity(quantity.value, { allowFraction: fraction.checked });
         if (!q.ok) errors.quantity = q.error;
       }
       if (expires) {
         if (expires.error()) errors.expiresOn = expires.error();
         else if (expires.value && !hasQuantity) {
-          errors.expiresOn = 'La fecha de vencimiento se guarda con la cantidad: ingresar la cantidad o dejar la fecha vacía.';
+          errors.expiresOn = picker
+            ? 'La fecha de vencimiento se guarda con la cantidad: ingresar la cantidad de alguna sucursal o dejar la fecha vacía.'
+            : 'La fecha de vencimiento se guarda con la cantidad: ingresar la cantidad o dejar la fecha vacía.';
         } else if (hasQuantity && expiry.checked && !expires.value) {
           errors.expiresOn = 'Este producto vence: seleccionar la fecha de vencimiento.';
         }
       }
-      if (applyFieldErrors(fields, errors)) return false;
-      const branchId = branch ? branch.value : session.branchId;
+      if (applyFieldErrors(allFields, errors)) return false;
       const body = {
         id: newId ?? undefined,
-        branchId,
+        branchId: session.branchId,
         name: name.value,
         code: code.value,
         categoryId: category.value,
@@ -448,29 +543,97 @@ export function openProductModal({ product = null, onDone }) {
         active: active ? active.checked : true,
       };
       if (!editing) {
-        body.quantity = quantity.value;
         body.expiresOn = expires.value || null;
+        if (picker) {
+          delete body.id;
+          delete body.branchId;
+          body.branches = picker.selected().map((b) => ({ branchId: b.branchId, id: branchIds.get(b.branchId), quantity: b.quantity }));
+        } else body.quantity = quantity.value;
       }
-      let id = product?.id;
+      let result;
       try {
         if (editing) await api(`/api/products/${product.id}`, { method: 'PUT', body });
-        else id = (await api('/api/products', { method: 'POST', body })).id;
+        else result = await api('/api/products', { method: 'POST', body });
       } catch (error) {
-        return showServerError(modal, fields, error);
+        return showServerError(modal, allFields, error);
       }
       if (editing) {
         toast('Producto actualizado.');
-        return onDone?.(id);
+        return onDone?.(product.id);
       }
-      refreshCatalog(branchId);
-      // Creado en otra sucursal: no se abre, porque la pantalla muestra la sucursal elegida arriba.
-      if (branchId !== session.branchId) {
-        const branchName = session.me.branches.find((b) => b.id === branchId)?.name ?? '';
-        toast(`Producto creado en ${branchName}: ${name.value.trim()}. Para verlo, cambiar la sucursal de arriba.`);
-        return;
-      }
+      if (picker) return announceCreated(result.items, name.value.trim(), 'creado', onDone);
+      refreshCatalog(session.branchId);
       toast(`Producto creado: ${name.value.trim()}.`);
-      onDone?.(id);
+      onDone?.(result.id);
+    },
+  });
+}
+
+// Copia un producto a las sucursales que todavía no lo tienen, con la cantidad con la que empieza en cada una.
+export function openCopyProductModal({ product, targets, onDone }) {
+  const branchIds = new Map(targets.map((t) => [t.branchId, newOperationId()]));
+  const picker = branchQuantityPicker({
+    rows: targets,
+    legend: 'Sucursales donde se copia',
+    hint: `La cantidad (${product.unit}) es la existencia con la que empieza en cada sucursal y se guarda como entrada de Inventario inicial.`,
+  });
+  const past = pastExpiryNotice('form-notice', 'El producto se puede copiar');
+  const expires = past.attach(createDatePicker({ label: 'Fecha de vencimiento', today, onChange: () => past.update() }));
+  const fields = {
+    expiresOn: field({
+      label: product.tracksExpiry ? 'Fecha de vencimiento' : 'Fecha de vencimiento (opcional)',
+      control: expires,
+      hint: 'La misma en las sucursales con cantidad.',
+    }),
+    ...picker.fields,
+  };
+  openModal({
+    title: `Copiar a otras sucursales: ${product.name}`,
+    size: 'md',
+    submitLabel: 'Copiar producto',
+    busyLabel: 'Copiando...',
+    body: h(
+      'div',
+      { class: 'stack' },
+      h(
+        'p',
+        {},
+        'Se crea con el mismo código, categoría, unidad, precio de venta y costo. Después se cambia en cada sucursal si hace falta.',
+      ),
+      picker.el,
+      fields.expiresOn.el,
+      past.el,
+    ),
+    onSubmit: async (modal) => {
+      const errors = picker.validate(product.allowsFraction);
+      const hasQuantity = picker.selected().some((b) => b.quantity);
+      if (expires.error()) errors.expiresOn = expires.error();
+      else if (expires.value && !hasQuantity) {
+        errors.expiresOn =
+          'La fecha de vencimiento se guarda con la cantidad: ingresar la cantidad de alguna sucursal o dejar la fecha vacía.';
+      } else if (hasQuantity && product.tracksExpiry && !expires.value) {
+        errors.expiresOn = 'Este producto vence: seleccionar la fecha de vencimiento.';
+      }
+      if (applyFieldErrors(fields, errors)) return false;
+      let result;
+      try {
+        result = await api(`/api/products/${product.id}/copy`, {
+          method: 'POST',
+          body: {
+            branchId: session.branchId,
+            expiresOn: expires.value || null,
+            branches: picker.selected().map((b) => ({ branchId: b.branchId, id: branchIds.get(b.branchId), quantity: b.quantity })),
+          },
+        });
+      } catch (error) {
+        if (error.offline) {
+          modal.setFormError('Copiar necesita conexión. Volver a intentar cuando regrese el internet.');
+          return false;
+        }
+        return showServerError(modal, fields, error);
+      }
+      announceCreated(result.items, product.name, 'copiado', null);
+      onDone?.();
     },
   });
 }

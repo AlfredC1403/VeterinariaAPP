@@ -488,6 +488,7 @@ const ACTION_LABELS = {
   unit_updated: 'Unidad de medida modificada',
   settings_updated: 'Alertas modificadas',
   product_created: 'Producto creado',
+  product_copied: 'Producto copiado de otra sucursal',
   product_updated: 'Producto modificado',
   product_split: 'Producto copiado a la sucursal (catálogo por sucursal)',
   price_changed: 'Precio cambiado',

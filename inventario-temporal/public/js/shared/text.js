@@ -15,3 +15,9 @@ export function initials(fullName) {
     .map((word) => [...word][0].toUpperCase())
     .join('');
 }
+
+// Une nombres como se leen: "Principal", "Principal y Culuco", "Principal, Culuco y El Carbón".
+export function joinNames(names) {
+  if (names.length <= 1) return names.join('');
+  return `${names.slice(0, -1).join(', ')} y ${names[names.length - 1]}`;
+}

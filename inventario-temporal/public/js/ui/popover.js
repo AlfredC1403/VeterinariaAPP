@@ -1,7 +1,7 @@
 import { popoverAside, popoverLift, popoverShift, popoverSide } from '../shared/popover.js';
 
 // Desplegable de los controles propios (select y calendario): se abre junto a `root`,
-// no se sale de la pantalla ni del contenedor marcado con data-popover-bounds (el modal) y se cierra al hacer clic afuera.
+// no se sale de la pantalla ni del contenedor marcado con data-popover-bounds (el contenido del modal) y se cierra al hacer clic afuera.
 export function createPopover({ root, popup, onOutside }) {
   // Si la pantalla cambió con el desplegable abierto, `root` ya no está en la página y las escuchas se quitan.
   function detached() {
