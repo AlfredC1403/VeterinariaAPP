@@ -19,14 +19,19 @@ export async function renderProduct(container, { params, query }) {
   const back = BACK_LINKS[query?.get('desde')] ?? INVENTORY_LINK;
   const backLink = () => h('p', {}, h('a', { href: back.href }, back.label));
   const reload = () => renderProduct(container, { params, query });
-  // Sucursales a las que se puede copiar: solo las pide quien ve todas.
-  let copyTargets = [];
+  const branchQuery = { branchId: session.branchId };
+  // Sucursales a las que se puede copiar: solo las pide quien ve todas. Si fallan, el detalle se muestra
+  // igual y solo falta el botón Copiar a otras sucursales.
+  const copyTargetsLoad =
+    can('branches.all') && can('products.create')
+      ? api(`/api/products/${params.id}/copy-targets`, { query: branchQuery }).then(
+          (r) => r.items,
+          () => [],
+        )
+      : Promise.resolve([]);
+  let copyTargets;
   try {
-    const query = { branchId: session.branchId };
-    [product, copyTargets] = await Promise.all([
-      api(`/api/products/${params.id}`, { query }),
-      can('branches.all') && can('products.create') ? api(`/api/products/${params.id}/copy-targets`, { query }).then((r) => r.items) : [],
-    ]);
+    [product, copyTargets] = await Promise.all([api(`/api/products/${params.id}`, { query: branchQuery }), copyTargetsLoad]);
   } catch (error) {
     // Un producto de otra sucursal no aparece por reintentar: solo queda volver a la lista.
     container.replaceChildren(backLink(), errorState(error, error.status === 404 ? null : reload));
@@ -112,7 +117,8 @@ export async function renderProduct(container, { params, query }) {
 
   const history = operationsList({ listKey: `product-ops`, productId: product.id, onChanged: reload });
   const actions = [
-    copyTargets.some((t) => !t.existing)
+    // Un producto desactivado no se copia: primero se activa con Editar producto.
+    product.active && copyTargets.some((t) => !t.existing)
       ? h(
           'button',
           { type: 'button', class: 'btn', onclick: () => openCopyProductModal({ product, targets: copyTargets, onDone: reload }) },

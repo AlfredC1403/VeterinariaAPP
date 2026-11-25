@@ -166,7 +166,7 @@ test('el administrador crea un producto en varias sucursales con la cantidad de 
   // Copiar a la que faltó: Sucursal B ya lo tiene y no se ofrece.
   await page.getByRole('button', { name: 'Copiar a otras sucursales' }).click();
   const copy = page.getByRole('dialog', { name: 'Copiar a otras sucursales: Dectomax 500ml' });
-  await copy.getByText('Ya tiene Dectomax 500ml').waitFor();
+  await copy.getByText('Ya lo tiene.').waitFor();
   assert.equal(await copy.getByRole('checkbox', { name: 'Sucursal B' }).count(), 0);
   await copy.getByLabel('Cantidad en Sucursal C').fill('3');
   await copy.getByRole('button', { name: 'Copiar producto' }).click();
@@ -190,6 +190,112 @@ test('el cajero no ve las sucursales al crear un producto ni el botón de copiar
   await page.goto(`${server.baseUrl}/#/producto/${productId}`);
   await page.getByRole('button', { name: 'Registrar entrada' }).waitFor();
   assert.equal(await page.getByRole('button', { name: 'Copiar a otras sucursales' }).count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('sucursales al crear: sin marca la cantidad se ve desactivada, y el aviso de ninguna marcada se ve y se borra', async () => {
+  const { page, context, errors } = await open('dueno', 'dueno12345', { width: 390, height: 640 });
+  await chooseBranch(page, 'Sucursal A');
+  await page.goto(`${server.baseUrl}/#/inventario`);
+  await page.getByRole('button', { name: 'Nuevo producto' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Nuevo producto' });
+  await dialog.getByText('Cantidad inicial', { exact: true }).waitFor();
+  await dialog.getByRole('checkbox', { name: 'Sucursal C' }).click();
+  const background = (label) => dialog.getByLabel(label).evaluate((el) => getComputedStyle(el).backgroundColor);
+  assert.notEqual(await background('Cantidad en Sucursal C'), await background('Cantidad en Sucursal A'));
+
+  await dialog.getByLabel('Nombre del producto').fill('Sin sucursal');
+  await dialog.getByRole('combobox', { name: 'Categoría' }).click();
+  await page.getByRole('option').first().click();
+  await dialog.getByLabel('Precio de venta').fill('10');
+  for (const name of ['Sucursal A', 'Sucursal B']) await dialog.getByRole('checkbox', { name }).click();
+  await dialog.getByRole('button', { name: 'Crear producto' }).click();
+  const message = dialog.getByText('Seleccionar al menos una sucursal.');
+  await message.waitFor();
+  const inView = await message.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const body = el.closest('.modal-body').getBoundingClientRect();
+    return box.top >= body.top && box.bottom <= body.bottom;
+  });
+  assert.ok(inView, 'el aviso queda fuera de la vista');
+  await dialog.getByRole('checkbox', { name: 'Sucursal B' }).click();
+  assert.equal(await message.count(), 0);
+  await closeModal(page);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('un desplegable abierto no queda cortado al desplazar el formulario con la rueda', async () => {
+  const { page, context, errors } = await open('dueno', 'dueno12345', { width: 1366, height: 600 });
+  await chooseBranch(page, 'Sucursal A');
+  await page.goto(`${server.baseUrl}/#/inventario`);
+  await page.getByRole('button', { name: 'Nuevo producto' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Nuevo producto' });
+  await dialog.getByRole('combobox', { name: 'Unidad de medida' }).click();
+  await page.locator('.select-popup:not([hidden])').waitFor();
+  const body = await dialog.locator('.modal-body').boundingBox();
+  await page.mouse.move(body.x + body.width / 2, body.y + body.height - 20);
+  await page.mouse.wheel(0, 200);
+  await page.waitForTimeout(300);
+  const clipped = await page.evaluate(() => {
+    const popup = document.querySelector('.select-popup:not([hidden])');
+    if (!popup) return false;
+    const box = popup.getBoundingClientRect();
+    const area = popup.closest('.modal-body').getBoundingClientRect();
+    return box.top < area.top || box.bottom > area.bottom;
+  });
+  assert.equal(clipped, false);
+  await closeModal(page);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('copiar: el detalle carga aunque fallen las sucursales, y un producto desactivado no ofrece copiar', async () => {
+  const owner = client(server.baseUrl);
+  await owner.login('dueno', 'dueno12345');
+  const inactiveId = newId();
+  const body = { name: 'Producto retirado', categoryId: data.categoryId, unit: 'unidad', salePrice: '10' };
+  await owner.post('/api/products', { ...body, branches: [{ branchId: data.b1, id: inactiveId }] });
+  await owner.put(`/api/products/${inactiveId}`, { ...body, branchId: data.b1, active: false });
+
+  const { page, context, errors } = await open('dueno', 'dueno12345', { width: 1366, height: 600 });
+  await chooseBranch(page, 'Sucursal A');
+  await page.goto(`${server.baseUrl}/#/producto/${inactiveId}`);
+  await page.getByRole('button', { name: 'Editar producto' }).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Copiar a otras sucursales' }).count(), 0);
+
+  await page.route('**/copy-targets*', (route) => route.fulfill({ status: 500, body: '{}' }));
+  await page.goto(`${server.baseUrl}/#/producto/${productId}`);
+  await page.getByRole('heading', { name: 'Ivermectina 1%' }).waitFor();
+  await page.getByRole('button', { name: 'Editar producto' }).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Copiar a otras sucursales' }).count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('el modal de copiar es grande con más de 5 sucursales de destino', async () => {
+  const superadmin = client(server.baseUrl);
+  await superadmin.login('super', 'super12345');
+  for (const name of ['Sucursal D', 'Sucursal E', 'Sucursal F', 'Sucursal G', 'Sucursal H'])
+    await superadmin.post('/api/branches', { name });
+  const owner = client(server.baseUrl);
+  await owner.login('dueno', 'dueno12345');
+  const id = newId();
+  await owner.post('/api/products', {
+    name: 'Producto para copiar',
+    categoryId: data.categoryId,
+    unit: 'unidad',
+    salePrice: '10',
+    branches: [{ branchId: data.b1, id }],
+  });
+  const { page, context, errors } = await open('dueno', 'dueno12345', { width: 1366, height: 600 });
+  await chooseBranch(page, 'Sucursal A');
+  await page.goto(`${server.baseUrl}/#/producto/${id}`);
+  await page.getByRole('button', { name: 'Copiar a otras sucursales' }).click();
+  await assertModalFits(page, 'Copiar a 7 sucursales');
+  assert.equal(await page.locator('.modal').evaluate((el) => el.classList.contains('modal-lg')), true);
+  await closeModal(page);
   assert.deepEqual(errors, []);
   await context.close();
 });

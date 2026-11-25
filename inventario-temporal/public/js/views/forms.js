@@ -319,6 +319,12 @@ export function openOutputModal({ product = null, onDone }) {
   });
 }
 
+// Por qué no se puede copiar a una sucursal: el mismo producto o uno con el mismo código, y si está desactivado.
+function existingNote({ name, sameName, active }) {
+  const note = sameName ? 'Ya lo tiene' : `Ya tiene ${name} con el mismo código`;
+  return active ? `${note}.` : `${note}, desactivado.`;
+}
+
 // Una fila por sucursal con su casilla y la cantidad con la que empieza. Las que ya tienen el producto
 // (`existing`) se muestran sin casilla. `fields` va junto a los demás campos para mostrar los errores.
 function branchQuantityPicker({ rows, legend, hint }) {
@@ -331,7 +337,7 @@ function branchQuantityPicker({ rows, legend, hint }) {
         'li',
         { class: 'branch-row' },
         h('span', { class: 'branch-row-name' }, row.branchName),
-        h('span', { class: 'branch-row-note' }, `Ya tiene ${row.existing}`),
+        h('span', { class: 'branch-row-note' }, existingNote(row.existing)),
       );
     }
     const input = textInput({ inputmode: 'decimal', maxlength: 16, placeholder: 'Opcional' });
@@ -342,7 +348,8 @@ function branchQuantityPicker({ rows, legend, hint }) {
       checked: true,
       onChange: (on) => {
         input.disabled = !on;
-        if (!on) {
+        if (on) groupError.textContent = '';
+        else {
           input.value = '';
           quantity.setError('');
         }
@@ -352,13 +359,18 @@ function branchQuantityPicker({ rows, legend, hint }) {
     picks.push({ ...row, check, input });
     return h('li', { class: 'branch-row' }, check.el, quantity.el);
   });
+  // El error del grupo va arriba de la lista: el foco cae en la primera casilla y así se lee sin desplazar.
+  // El rótulo de la columna es solo visual; cada campo ya tiene su etiqueta "Cantidad en ...".
   const el = h(
     'fieldset',
     { class: 'branch-picker span-2' },
     h('legend', { class: 'field-label' }, legend),
     hint ? h('p', { class: 'field-hint' }, hint) : null,
-    h('ul', { class: 'branch-rows' }, list),
     groupError,
+    picks.length
+      ? h('div', { class: 'branch-row branch-rows-head', 'aria-hidden': 'true' }, h('span'), h('span', {}, 'Cantidad inicial'))
+      : null,
+    h('ul', { class: 'branch-rows' }, list),
   );
   fields.branches = {
     el,
@@ -405,7 +417,6 @@ function announceCreated(items, productName, verb, onDone) {
 // cantidad de cada una; el cajero lo crea en la suya.
 export function openProductModal({ product = null, onDone }) {
   const editing = Boolean(product);
-  const newId = editing ? null : newOperationId();
   const picker =
     !editing && can('branches.all')
       ? branchQuantityPicker({
@@ -414,8 +425,10 @@ export function openProductModal({ product = null, onDone }) {
           hint: 'La cantidad es la existencia con la que empieza en cada sucursal y se guarda como entrada de Inventario inicial.',
         })
       : null;
-  // Un id por sucursal, generado una vez: reintentar después de una respuesta perdida no duplica.
-  const branchIds = new Map(session.me.branches.map((b) => [b.id, newOperationId()]));
+  // Los ids se generan una vez: reintentar después de una respuesta perdida no duplica. Con varias
+  // sucursales va uno por sucursal.
+  const branchIds = picker ? new Map(session.me.branches.map((b) => [b.id, newOperationId()])) : null;
+  const newId = editing || picker ? null : newOperationId();
   const name = textInput({ value: product?.name, maxlength: 120 });
   const code = textInput({ value: product?.code, maxlength: 40, placeholder: 'Opcional' });
   // Una categoría o unidad desactivada se sigue mostrando en el producto que ya la tiene.
@@ -545,7 +558,6 @@ export function openProductModal({ product = null, onDone }) {
       if (!editing) {
         body.expiresOn = expires.value || null;
         if (picker) {
-          delete body.id;
           delete body.branchId;
           body.branches = picker.selected().map((b) => ({ branchId: b.branchId, id: branchIds.get(b.branchId), quantity: b.quantity }));
         } else body.quantity = quantity.value;
@@ -569,6 +581,9 @@ export function openProductModal({ product = null, onDone }) {
   });
 }
 
+// Con más sucursales la lista pasa de 6 campos y el modal es grande (RD-16).
+const COPY_MD_MAX_BRANCHES = 5;
+
 // Copia un producto a las sucursales que todavía no lo tienen, con la cantidad con la que empieza en cada una.
 export function openCopyProductModal({ product, targets, onDone }) {
   const branchIds = new Map(targets.map((t) => [t.branchId, newOperationId()]));
@@ -589,7 +604,7 @@ export function openCopyProductModal({ product, targets, onDone }) {
   };
   openModal({
     title: `Copiar a otras sucursales: ${product.name}`,
-    size: 'md',
+    size: targets.filter((t) => !t.existing).length > COPY_MD_MAX_BRANCHES ? 'lg' : 'md',
     submitLabel: 'Copiar producto',
     busyLabel: 'Copiando...',
     body: h(

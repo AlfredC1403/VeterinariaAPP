@@ -191,7 +191,7 @@ export function renderHelp(container) {
         li('Escribir el precio de costo y el precio de venta.'),
         can('branches.all')
           ? li(
-              'En Sucursales donde se crea vienen marcadas todas. Quitar la marca de las que no lo llevan. Para crearlo con existencia, escribir la cantidad que hay en cada sucursal; la que quede vacía empieza en 0. Cada cantidad queda registrada como una entrada de Inventario inicial en su sucursal.',
+              'En Sucursales donde se crea vienen marcadas todas. Quitar la marca de las que no lo llevan. Para crearlo con existencia, escribir en la columna Cantidad inicial la cantidad que hay en cada sucursal; la que quede vacía empieza en 0. Cada cantidad queda registrada como una entrada de Inventario inicial en su sucursal.',
             )
           : li('Para crearlo con existencia, escribir la cantidad que hay. Queda registrada como una entrada de Inventario inicial.'),
         li(
@@ -217,13 +217,15 @@ export function renderHelp(container) {
               {},
               li('Abrir el detalle del producto y hacer clic en Copiar a otras sucursales.'),
               li(
-                'Vienen marcadas las sucursales que no lo tienen. Las que ya tienen un producto con el mismo nombre o código aparecen con Ya tiene y no se pueden marcar.',
+                'Vienen marcadas las sucursales que no lo tienen. Las que ya lo tienen aparecen sin casilla, con el aviso Ya lo tiene. Si una sucursal tiene otro producto con el mismo código, el aviso dice cuál. Si ese producto está desactivado, el aviso también lo dice.',
               ),
-              li('Escribir la cantidad con la que empieza en cada sucursal y, si vence, la fecha de vencimiento.'),
+              li(
+                'En la columna Cantidad inicial, escribir la cantidad con la que empieza en cada sucursal y, si vence, la fecha de vencimiento.',
+              ),
               li('Hacer clic en Copiar producto.'),
             ),
             p(
-              'La copia lleva el mismo nombre, código, categoría, unidad, precio de venta y precio de costo. La existencia y los movimientos no se copian. Si el producto ya está en todas las sucursales, el botón no aparece.',
+              'La copia lleva el mismo nombre, código, categoría, unidad, precio de venta y precio de costo. La existencia y los movimientos no se copian. Si el producto ya está en todas las sucursales, o está desactivado, el botón no aparece. Un producto desactivado se activa primero con Editar producto.',
             ),
             capture('formulario para copiar un producto a otras sucursales'),
           ]

@@ -641,6 +641,16 @@ textarea.input {
 textarea.input.input-short {
   min-height: var(--textarea-short-min-height);
 }
+/* Un campo desactivado (la cantidad de una sucursal sin marca) se distingue de uno que se puede llenar. */
+.input:disabled {
+  color: var(--color-ink-muted);
+  background: var(--color-surface-sunken);
+  border-color: var(--color-border);
+  cursor: not-allowed;
+}
+.input:disabled::placeholder {
+  color: transparent;
+}
 .input[aria-invalid='true'],
 .select-trigger[aria-invalid='true'] {
   border-color: var(--color-danger);
@@ -1752,9 +1762,10 @@ tr.row-error td {
   gap: var(--space-2);
 }
 /* Sucursales del producto: casilla y cantidad en la misma fila. */
+/* Solo el margen de los lados: el de arriba lo pone .stack cuando va después de otro bloque. */
 .branch-picker {
   border: none;
-  margin: 0;
+  margin-inline: 0;
   padding: 0;
   min-width: 0;
   display: flex;
@@ -1777,6 +1788,12 @@ tr.row-error td {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: center;
   gap: var(--space-3);
+}
+.branch-rows-head {
+  margin-top: var(--space-1);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink-muted);
 }
 .branch-row .checkbox {
   min-width: 0;

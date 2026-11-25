@@ -8,12 +8,13 @@ let data;
 let owner;
 let cashier;
 let b3;
+let superadmin;
 
 before(async () => {
   db = await createTestDatabase();
   data = await seed(db.pool);
   server = await startServer(db.pool);
-  const superadmin = client(server.baseUrl);
+  superadmin = client(server.baseUrl);
   await superadmin.login('super', 'super12345');
   b3 = (await superadmin.post('/api/branches', { name: 'Sucursal C' })).data.id;
   owner = client(server.baseUrl);
@@ -101,7 +102,10 @@ test('si una sucursal falla no se crea en ninguna, y el error dice cuál', async
     }),
   );
   assert.equal(taken.status, 422);
-  assert.equal(taken.data.fields.name, 'Ya existe un producto con ese nombre en Sucursal A.');
+  assert.equal(
+    taken.data.fields.name,
+    'Ya existe un producto con ese nombre en Sucursal A. Cambiar el nombre o quitar la marca de Sucursal A.',
+  );
 
   const fresh = { name: 'Bravecto 20 kg', code: '' };
   const badQuantity = await owner.post(
@@ -189,7 +193,7 @@ test('copiar crea el producto con el mismo código, categoría, unidad, precio y
   const targets = await owner.get(`/api/products/${sourceId}/copy-targets?branchId=${data.b1}`);
   assert.deepEqual(targets.data.items, [
     { branchId: data.b2, branchName: 'Sucursal B', existing: null },
-    { branchId: b3, branchName: 'Sucursal C', existing: 'Ivomec' },
+    { branchId: b3, branchName: 'Sucursal C', existing: { name: 'Ivomec', sameName: false, active: true } },
   ]);
 
   // Vence: con cantidad hace falta la fecha.
@@ -210,7 +214,7 @@ test('copiar crea el producto con el mismo código, categoría, unidad, precio y
     ],
   });
   assert.equal(clash.status, 422);
-  assert.equal(clash.data.fields.code, 'Ya existe un producto con ese código en Sucursal C.');
+  assert.equal(clash.data.fields.code, 'Ya existe un producto con ese código en Sucursal C. Quitar la marca de Sucursal C.');
   assert.equal((await one(`SELECT count(*)::int AS n FROM products WHERE name = 'Ivermectina 1%'`)).n, 1);
 
   const toSelf = await owner.post(`/api/products/${sourceId}/copy`, { branchId: data.b1, branches: [{ branchId: data.b1, id: newId() }] });
@@ -263,4 +267,151 @@ test('un producto con la categoría desactivada se copia igual, con su categorí
   const copied = await owner.post(`/api/products/${sourceId}/copy`, { branchId: data.b1, branches: [{ branchId: b3, id: copyId }] });
   assert.equal(copied.status, 201, JSON.stringify(copied.data));
   assert.equal((await one('SELECT category_id FROM products WHERE id = $1', [copyId])).category_id, category.id);
+});
+
+// Renombrar una unidad bloquea la unidad y después sus productos. Copiar tiene que pedir los bloqueos en
+// el mismo orden: si bloqueara el producto antes, las dos transacciones se esperarían entre sí (40P01).
+test('copiar mientras se renombra la unidad espera su turno y no se traba', async () => {
+  const created = await owner.post(
+    '/api/products',
+    product({ name: 'Oxitetraciclina', code: '', unit: 'frasco', branches: [{ branchId: data.b1, id: newId() }] }),
+  );
+  const sourceId = created.data.items[0].id;
+  const rename = await db.pool.connect();
+  try {
+    await rename.query('BEGIN');
+    await rename.query(`SELECT id FROM units WHERE name = 'frasco' FOR UPDATE`);
+    const copying = owner.post(`/api/products/${sourceId}/copy`, { branchId: data.b1, branches: [{ branchId: data.b2, id: newId() }] });
+    // Da tiempo a que la copia llegue hasta el bloqueo que le falta.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await rename.query('UPDATE products SET updated_at = now() WHERE id = $1', [sourceId]);
+    await rename.query('COMMIT');
+    const copied = await copying;
+    assert.equal(copied.status, 201, JSON.stringify(copied.data));
+  } finally {
+    rename.release();
+  }
+});
+
+const copyBody = (branches, extra = {}) => ({ branchId: data.b1, branches, ...extra });
+
+test('copiar desde una sucursal que no tiene el producto responde que no existe ahí', async () => {
+  const created = await owner.post(
+    '/api/products',
+    product({ name: 'Ketoprofeno', code: '', branches: [{ branchId: data.b1, id: newId() }] }),
+  );
+  const sourceId = created.data.items[0].id;
+  const wrong = await owner.post(`/api/products/${sourceId}/copy`, { branchId: data.b2, branches: [{ branchId: b3, id: newId() }] });
+  assert.equal(wrong.status, 404);
+  assert.equal((await owner.get(`/api/products/${sourceId}/copy-targets?branchId=${data.b2}`)).status, 404);
+});
+
+test('una sucursal desactivada con el formulario abierto: el error dice cuál y cómo seguir', async () => {
+  const closed = (await superadmin.post('/api/branches', { name: 'Sucursal Cerrada' })).data.id;
+  assert.equal((await superadmin.put(`/api/branches/${closed}`, { name: 'Sucursal Cerrada', active: false })).status, 200);
+  const message = 'Sucursal Cerrada está desactivada. Quitar su marca y volver a intentar.';
+  const created = await owner.post(
+    '/api/products',
+    product({
+      name: 'Meloxicam',
+      code: '',
+      branches: [
+        { branchId: data.b1, id: newId() },
+        { branchId: closed, id: newId() },
+      ],
+    }),
+  );
+  assert.equal(created.status, 422);
+  assert.equal(created.data.fields.branches, message);
+  assert.equal((await one(`SELECT count(*)::int AS n FROM products WHERE name = 'Meloxicam'`)).n, 0);
+
+  const source = await owner.post(
+    '/api/products',
+    product({ name: 'Meloxicam', code: '', branches: [{ branchId: data.b1, id: newId() }] }),
+  );
+  const sourceId = source.data.items[0].id;
+  const copied = await owner.post(`/api/products/${sourceId}/copy`, copyBody([{ branchId: closed, id: newId() }]));
+  assert.equal(copied.status, 422);
+  assert.equal(copied.data.fields.branches, message);
+  const targets = await owner.get(`/api/products/${sourceId}/copy-targets?branchId=${data.b1}`);
+  assert.equal(
+    targets.data.items.some((t) => t.branchId === closed),
+    false,
+  );
+});
+
+test('un producto con la unidad desactivada se copia igual, con su unidad', async () => {
+  const unit = (await owner.post('/api/units', { name: 'ampolla' })).data;
+  const created = await owner.post(
+    '/api/products',
+    product({ name: 'Vitamina B12', code: '', unit: 'ampolla', branches: [{ branchId: data.b1, id: newId() }] }),
+  );
+  const sourceId = created.data.items[0].id;
+  assert.equal((await owner.put(`/api/units/${unit.id}`, { name: 'ampolla', active: false })).status, 200);
+  const copyId = newId();
+  const copied = await owner.post(`/api/products/${sourceId}/copy`, copyBody([{ branchId: data.b2, id: copyId, quantity: '3' }]));
+  assert.equal(copied.status, 201, JSON.stringify(copied.data));
+  assert.equal((await one('SELECT unit FROM products WHERE id = $1', [copyId])).unit, 'ampolla');
+});
+
+test('al copiar, la cantidad acepta decimales solo si el producto se vende por fracción', async () => {
+  const loose = await owner.post(
+    '/api/products',
+    product({ name: 'Concentrado gato', code: '', unit: 'libra', allowsFraction: true, branches: [{ branchId: data.b1, id: newId() }] }),
+  );
+  const looseCopy = await owner.post(
+    `/api/products/${loose.data.items[0].id}/copy`,
+    copyBody([
+      { branchId: data.b2, id: newId(), quantity: '2.375' },
+      { branchId: b3, id: newId(), quantity: '0.1' },
+    ]),
+  );
+  assert.equal(looseCopy.status, 201, JSON.stringify(looseCopy.data));
+  assert.deepEqual(await stockByBranch('Concentrado gato'), { [data.b1]: '0', [data.b2]: '2.375', [b3]: '0.100' });
+
+  const whole = await owner.post(
+    '/api/products',
+    product({ name: 'Jeringa 5 ml', code: '', branches: [{ branchId: data.b1, id: newId() }] }),
+  );
+  const wholeCopy = await owner.post(
+    `/api/products/${whole.data.items[0].id}/copy`,
+    copyBody([
+      { branchId: data.b2, id: newId(), quantity: '2' },
+      { branchId: b3, id: newId(), quantity: '1.5' },
+    ]),
+  );
+  assert.equal(wholeCopy.status, 422);
+  assert.equal(wholeCopy.data.fields[`quantity:${b3}`], 'Este producto se maneja por unidad: la cantidad tiene que ser entera.');
+  assert.equal((await one(`SELECT count(*)::int AS n FROM products WHERE name = 'Jeringa 5 ml'`)).n, 1);
+});
+
+test('copy-targets reconoce el mismo nombre aunque cambien las mayúsculas, y avisa si ese producto está desactivado', async () => {
+  const created = await owner.post(
+    '/api/products',
+    product({ name: 'Shampoo Pulguicida', code: 'SH-1', branches: [{ branchId: data.b1, id: newId() }] }),
+  );
+  const sourceId = created.data.items[0].id;
+  const otherId = newId();
+  await owner.post('/api/products', product({ name: 'shampoo pulguicida', code: 'SH-9', branches: [{ branchId: data.b2, id: otherId }] }));
+  assert.equal(
+    (await owner.put(`/api/products/${otherId}`, product({ name: 'shampoo pulguicida', code: 'SH-9', branchId: data.b2, active: false })))
+      .status,
+    200,
+  );
+  const targets = await owner.get(`/api/products/${sourceId}/copy-targets?branchId=${data.b1}`);
+  assert.deepEqual(targets.data.items.find((t) => t.branchId === data.b2).existing, {
+    name: 'shampoo pulguicida',
+    sameName: true,
+    active: false,
+  });
+});
+
+test('un producto desactivado no se copia hasta activarlo', async () => {
+  const sourceId = newId();
+  await owner.post('/api/products', product({ name: 'Antiparasitario viejo', code: '', branches: [{ branchId: data.b1, id: sourceId }] }));
+  await owner.put(`/api/products/${sourceId}`, product({ name: 'Antiparasitario viejo', code: '', branchId: data.b1, active: false }));
+  const copied = await owner.post(`/api/products/${sourceId}/copy`, copyBody([{ branchId: data.b2, id: newId() }]));
+  assert.equal(copied.status, 409);
+  assert.equal(copied.data.error, 'El producto está desactivado. Activarlo primero con Editar producto y después copiarlo.');
+  assert.equal((await one(`SELECT count(*)::int AS n FROM products WHERE name = 'Antiparasitario viejo'`)).n, 1);
 });

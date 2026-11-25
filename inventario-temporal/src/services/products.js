@@ -6,7 +6,7 @@ import { quantityFromDb, quantityToDb } from '../../public/js/shared/quantity.js
 import { expiryStatus } from '../../public/js/shared/expiry.js';
 import { INVENTORY_SORTS, normalizeSort } from '../../public/js/shared/inventory-sort.js';
 import { audit } from './audit.js';
-import { listUnits, lockUnit, requireBranch } from './catalog.js';
+import { listUnits, lockUnit } from './catalog.js';
 import { registerEntry } from './inventory.js';
 import { queryPage } from './paging.js';
 import { alertConditions, stockCte } from './stock-sql.js';
@@ -250,13 +250,18 @@ async function snapshot(db, id, branchId) {
   return rows[0] ?? null;
 }
 
-function duplicateProduct(error, branchName = null) {
+// Con varias sucursales el mensaje nombra cuál y cómo seguir: al crear se cambia el dato o se quita la marca;
+// al copiar el nombre y el código no se pueden cambiar, solo quitar la marca.
+function duplicateProduct(error, branchName = null, copying = false) {
   if (error.code === '23505') {
     const field = String(error.constraint).includes('code') ? 'code' : 'name';
-    const where = branchName ? `en ${branchName}` : 'en esta sucursal';
-    throw new ValidationError({
-      [field]: field === 'code' ? `Ya existe un producto con ese código ${where}.` : `Ya existe un producto con ese nombre ${where}.`,
-    });
+    const what = field === 'code' ? 'código' : 'nombre';
+    let message = `Ya existe un producto con ese ${what} en esta sucursal.`;
+    if (branchName) {
+      const fix = copying ? 'Quitar la marca' : `Cambiar el ${what} o quitar la marca`;
+      message = `Ya existe un producto con ese ${what} en ${branchName}. ${fix} de ${branchName}.`;
+    }
+    throw new ValidationError({ [field]: message });
   }
   if (error.code === '23503') throw new ValidationError({ categoryId: 'Seleccionar una categoría.' });
   throw error;
@@ -299,7 +304,7 @@ export async function createProduct(db, actor, branchId, input, options = {}) {
     );
     id = rows[0].id;
   } catch (error) {
-    duplicateProduct(error, options.branchName);
+    duplicateProduct(error, options.branchName, Boolean(options.copiedFrom));
   }
   if (data.salePriceCents !== null) await upsertPrice(db, id, branchId, data.salePriceCents, data.costCents);
   const after = await snapshot(db, id, branchId);
@@ -413,6 +418,15 @@ function errorForBranch(error, branchId) {
   throw new ValidationError(fields, error.message);
 }
 
+// Una sucursal desactivada con el formulario abierto: el error nombra cuál, junto a la lista de sucursales.
+async function targetBranch(db, branchId) {
+  const { rows } = await db.query('SELECT id, name, active FROM branches WHERE id = $1', [branchId]);
+  const branch = rows[0];
+  if (!branch) throw new HttpError(404, 'Una de las sucursales ya no existe. Recargar la pantalla y volver a intentar.');
+  if (!branch.active) throw new ValidationError({ branches: `${branch.name} está desactivada. Quitar su marca y volver a intentar.` });
+  return branch;
+}
+
 // Crea el producto en cada sucursal dentro de la transacción de la petición: si una falla, no queda en ninguna.
 // La fecha de vencimiento es la misma para todas y solo se guarda donde se escribió cantidad.
 async function createInBranches(db, actor, targets, input, options = {}) {
@@ -424,7 +438,7 @@ async function createInBranches(db, actor, targets, input, options = {}) {
   }
   const items = [];
   for (const target of targets) {
-    const branch = await requireBranch(db, target.branchId);
+    const branch = await targetBranch(db, target.branchId);
     const data = { ...input, id: target.id, quantity: target.quantity, expiresOn: target.quantity ? expiresOn : null };
     try {
       const result = await createProduct(db, actor, branch.id, data, { ...options, branchName: branch.name });
@@ -449,28 +463,45 @@ async function sourceProduct(db, productId, branchId) {
 }
 
 // Sucursales activas distintas de la del producto. `existing` es el producto que ya tiene el mismo
-// nombre o código ahí: en esas no se puede copiar.
+// nombre o código ahí (también si está desactivado): en esas no se puede copiar.
 export async function copyTargets(db, productId, branchId) {
   const source = await sourceProduct(db, productId, branchId);
   const { rows } = await db.query(
-    `SELECT b.id, b.name,
-            (SELECT p.name FROM products p
-              WHERE p.branch_id = b.id AND (lower(p.name) = lower($2) OR ($3::text IS NOT NULL AND lower(p.code) = lower($3)))
-              ORDER BY lower(p.name) = lower($2) DESC LIMIT 1) AS existing
+    `SELECT b.id, b.name, e.name AS existing_name, e.same_name, e.active AS existing_active
        FROM branches b
+       LEFT JOIN LATERAL (
+         SELECT p.name, lower(p.name) = lower($2) AS same_name, p.active FROM products p
+          WHERE p.branch_id = b.id AND (lower(p.name) = lower($2) OR ($3::text IS NOT NULL AND lower(p.code) = lower($3)))
+          ORDER BY lower(p.name) = lower($2) DESC LIMIT 1
+       ) e ON true
       WHERE b.active AND b.id <> $1
       ORDER BY lower(b.name)`,
     [branchId, source.name, source.code],
   );
-  return rows.map((r) => ({ branchId: r.id, branchName: r.name, existing: r.existing }));
+  return rows.map((r) => ({
+    branchId: r.id,
+    branchName: r.name,
+    existing: r.existing_name === null ? null : { name: r.existing_name, sameName: r.same_name, active: r.existing_active },
+  }));
 }
 
 // Copia un producto a otras sucursales con su código, categoría, unidad, precio y costo. La existencia
 // no se copia: cada sucursal empieza con la cantidad que se escribe para ella.
 export async function copyProduct(db, actor, branchId, productId, input) {
-  // Bloquea el producto de origen para que no cambie de nombre o precio mientras se copia.
-  await db.query('SELECT id FROM products WHERE id = $1 AND branch_id = $2 FOR UPDATE', [isUuid(productId) ? productId : null, branchId]);
+  // Bloquea el producto de origen para que no cambie de nombre o precio mientras se copia. La unidad va
+  // antes que el producto, en el mismo orden que al renombrarla, para que no se esperen entre sí.
+  const { unit } = await sourceProduct(db, productId, branchId);
+  await lockUnit(db, unit);
+  await db.query('SELECT id FROM products WHERE id = $1 AND branch_id = $2 FOR UPDATE', [productId, branchId]);
   const source = await sourceProduct(db, productId, branchId);
+  if (source.unit !== unit) {
+    throw new HttpError(409, 'La unidad del producto cambió mientras se copiaba. Volver a hacer clic en Copiar producto.', {
+      code: 'conflict',
+    });
+  }
+  if (!source.active) {
+    throw new HttpError(409, 'El producto está desactivado. Activarlo primero con Editar producto y después copiarlo.');
+  }
   const targets = parseTargets(input.branches, branchId);
   const data = {
     name: source.name,
