@@ -641,6 +641,16 @@ textarea.input {
 textarea.input.input-short {
   min-height: var(--textarea-short-min-height);
 }
+/* Un campo desactivado (la cantidad de una sucursal sin marca) se distingue de uno que se puede llenar. */
+.input:disabled {
+  color: var(--color-ink-muted);
+  background: var(--color-surface-sunken);
+  border-color: var(--color-border);
+  cursor: not-allowed;
+}
+.input:disabled::placeholder {
+  color: transparent;
+}
 .input[aria-invalid='true'],
 .select-trigger[aria-invalid='true'] {
   border-color: var(--color-danger);
@@ -1670,13 +1680,20 @@ tr.row-error td {
   padding: var(--space-6) var(--space-4);
   overflow-y: auto;
 }
+/* El modal nunca pasa del alto de la ventana: el título y los botones quedan a la vista y solo
+   se desplaza el contenido. dvh descuenta la barra del navegador y el teclado del teléfono. */
 .modal {
   width: 100%;
+  max-height: calc(100vh - 2 * var(--space-6));
+  max-height: calc(100dvh - 2 * var(--space-6));
   background: var(--color-surface);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-raised);
   display: flex;
   flex-direction: column;
+}
+.modal > * {
+  flex: none;
 }
 .modal-sm {
   max-width: var(--modal-sm);
@@ -1699,8 +1716,25 @@ tr.row-error td {
 .modal-body p {
   overflow-wrap: anywhere;
 }
-.modal-body {
+.modal > .modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: var(--space-5);
+}
+@media (max-height: 40rem) {
+  .modal-backdrop {
+    padding-block: var(--space-2);
+  }
+  .modal {
+    max-height: calc(100vh - 2 * var(--space-2));
+    max-height: calc(100dvh - 2 * var(--space-2));
+  }
+  .modal-head,
+  .modal-foot {
+    padding-block: var(--space-3);
+  }
 }
 .modal-foot {
   display: flex;
@@ -1726,6 +1760,53 @@ tr.row-error td {
 .modal-discard .actions {
   display: flex;
   gap: var(--space-2);
+}
+/* Sucursales del producto: casilla y cantidad en la misma fila. */
+/* Solo el margen de los lados: el de arriba lo pone .stack cuando va después de otro bloque. */
+.branch-picker {
+  border: none;
+  margin-inline: 0;
+  padding: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.branch-picker > legend {
+  padding: 0;
+}
+.branch-rows {
+  list-style: none;
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.branch-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+}
+.branch-rows-head {
+  margin-top: var(--space-1);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink-muted);
+}
+.branch-row .checkbox {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.branch-row-name {
+  font-weight: var(--font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+.branch-row-note {
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-muted);
+  overflow-wrap: anywhere;
 }
 .form-error {
   padding: var(--space-3);

@@ -68,12 +68,12 @@ export function openModal({
       'aria-modal': 'true',
       'aria-labelledby': titleId,
       novalidate: true,
-      'data-popover-bounds': true,
     },
     h('div', { class: 'modal-head' }, h('h2', { id: titleId }, title)),
     toasts,
     discard,
-    h('div', { class: 'modal-body stack' }, formError, body),
+    // El contenido es lo que se desplaza: los desplegables se abren dentro de él para no quedar cortados.
+    h('div', { class: 'modal-body stack', 'data-popover-bounds': true }, formError, body),
     h('div', { class: 'modal-foot' }, cancel, submit),
   );
   const backdrop = h('div', { class: 'modal-backdrop' }, form);
@@ -131,6 +131,8 @@ export function openModal({
     setFormError(message) {
       formError.textContent = message ?? '';
       formError.hidden = !message;
+      // El error va arriba del contenido: si se había bajado, se sube para que se lea.
+      if (message) formError.scrollIntoView?.({ block: 'nearest' });
     },
     suspend() {
       backdrop.hidden = true;

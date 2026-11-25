@@ -1,7 +1,7 @@
 import { popoverAside, popoverLift, popoverShift, popoverSide } from '../shared/popover.js';
 
 // Desplegable de los controles propios (select y calendario): se abre junto a `root`,
-// no se sale de la pantalla ni del contenedor marcado con data-popover-bounds (el modal) y se cierra al hacer clic afuera.
+// no se sale de la pantalla ni del contenedor marcado con data-popover-bounds (el contenido del modal) y se cierra al hacer clic afuera.
 export function createPopover({ root, popup, onOutside }) {
   // Si la pantalla cambió con el desplegable abierto, `root` ya no está en la página y las escuchas se quitan.
   function detached() {
@@ -80,10 +80,23 @@ export function createPopover({ root, popup, onOutside }) {
     if (!root.contains(event.target)) onOutside();
   }
 
+  // Al desplazar el contenido del modal el desplegable se mueve con su campo y quedaría cortado: se vuelve
+  // a ubicar, y si el campo salió de la vista se cierra, como un select del navegador.
+  let scroller = null;
+  function handleScroll() {
+    if (detached()) return;
+    const area = scroller.getBoundingClientRect();
+    const anchor = root.getBoundingClientRect();
+    if (anchor.bottom <= area.top || anchor.top >= area.bottom) onOutside();
+    else place();
+  }
+
   function hide() {
     popup.hidden = true;
     document.removeEventListener('mousedown', handleOutside, true);
     window.removeEventListener('resize', place);
+    scroller?.removeEventListener('scroll', handleScroll);
+    scroller = null;
   }
 
   return {
@@ -94,6 +107,8 @@ export function createPopover({ root, popup, onOutside }) {
       reveal();
       document.addEventListener('mousedown', handleOutside, true);
       window.addEventListener('resize', place);
+      scroller = root.closest('[data-popover-bounds]');
+      scroller?.addEventListener('scroll', handleScroll, { passive: true });
     },
     hide,
     place,

@@ -4,7 +4,7 @@ import { h } from '../ui/dom.js';
 import { errorState, loadingState } from '../ui/states.js';
 import { pagination } from '../ui/pagination.js';
 import { can, session } from '../state.js';
-import { openBatchModal, openEntryModal, openOutputModal, openProductModal } from './forms.js';
+import { openBatchModal, openCopyProductModal, openEntryModal, openOutputModal, openProductModal } from './forms.js';
 import { operationsList } from './operations.js';
 import { dataTable, date, expiryChip, money, pageHead, qty } from './common.js';
 import { pagedList } from './paged-list.js';
@@ -19,8 +19,19 @@ export async function renderProduct(container, { params, query }) {
   const back = BACK_LINKS[query?.get('desde')] ?? INVENTORY_LINK;
   const backLink = () => h('p', {}, h('a', { href: back.href }, back.label));
   const reload = () => renderProduct(container, { params, query });
+  const branchQuery = { branchId: session.branchId };
+  // Sucursales a las que se puede copiar: solo las pide quien ve todas. Si fallan, el detalle se muestra
+  // igual y solo falta el botón Copiar a otras sucursales.
+  const copyTargetsLoad =
+    can('branches.all') && can('products.create')
+      ? api(`/api/products/${params.id}/copy-targets`, { query: branchQuery }).then(
+          (r) => r.items,
+          () => [],
+        )
+      : Promise.resolve([]);
+  let copyTargets;
   try {
-    product = await api(`/api/products/${params.id}`, { query: { branchId: session.branchId } });
+    [product, copyTargets] = await Promise.all([api(`/api/products/${params.id}`, { query: branchQuery }), copyTargetsLoad]);
   } catch (error) {
     // Un producto de otra sucursal no aparece por reintentar: solo queda volver a la lista.
     container.replaceChildren(backLink(), errorState(error, error.status === 404 ? null : reload));
@@ -106,6 +117,14 @@ export async function renderProduct(container, { params, query }) {
 
   const history = operationsList({ listKey: `product-ops`, productId: product.id, onChanged: reload });
   const actions = [
+    // Un producto desactivado no se copia: primero se activa con Editar producto.
+    product.active && copyTargets.some((t) => !t.existing)
+      ? h(
+          'button',
+          { type: 'button', class: 'btn', onclick: () => openCopyProductModal({ product, targets: copyTargets, onDone: reload }) },
+          'Copiar a otras sucursales',
+        )
+      : null,
     can('products.edit')
       ? h('button', { type: 'button', class: 'btn', onclick: () => openProductModal({ product, onDone: reload }) }, 'Editar producto')
       : null,

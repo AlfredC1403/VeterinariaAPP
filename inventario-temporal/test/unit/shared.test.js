@@ -14,7 +14,7 @@ import {
   todayLocal,
 } from '../../public/js/shared/format.js';
 import { daysBetween, daysLeftText, expiryFilterOptions, expiryStatus } from '../../public/js/shared/expiry.js';
-import { initials } from '../../public/js/shared/text.js';
+import { initials, joinNames } from '../../public/js/shared/text.js';
 
 test('parseQuantity acepta enteros y hasta 3 decimales con punto', () => {
   assert.deepEqual(parseQuantity('2'), { ok: true, value: 2000 });
@@ -242,4 +242,11 @@ test('el filtro de vencimientos nombra el período amarillo, y con un solo día 
     expiryFilterOptions({ expiryRedDays: 30, expiryYellowDays: 90 }).map((o) => o.value),
     ['soon', 'expired', 'red', 'yellow', 'all'],
   );
+});
+
+test('joinNames une las sucursales con comas y "y" antes de la última', () => {
+  assert.equal(joinNames([]), '');
+  assert.equal(joinNames(['Principal']), 'Principal');
+  assert.equal(joinNames(['Principal', 'Culuco']), 'Principal y Culuco');
+  assert.equal(joinNames(['Principal', 'Culuco', 'El Carbón']), 'Principal, Culuco y El Carbón');
 });

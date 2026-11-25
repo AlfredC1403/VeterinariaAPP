@@ -1,5 +1,11 @@
 # Novedades
 
+## Versión 0.8.8
+
+- Al crear un producto, el administrador marca en qué sucursales se crea. Vienen marcadas todas, y cada una lleva su propia cantidad inicial. El cajero lo sigue creando solo en su sucursal.
+- En el detalle de un producto, el botón Copiar a otras sucursales lo crea en las sucursales que todavía no lo tienen, con el mismo código, categoría, precio y costo, y con la cantidad que se escriba para cada una.
+- Los formularios ya no se salen de la pantalla en computadoras con pantalla baja: el título y los botones quedan a la vista y solo se desplazan los campos.
+
 ## Versión 0.8.7
 
 - Una entrada o una salida registrada con un error se puede corregir con el botón Corregir de Movimientos: cantidad, precio de costo, motivo y nota. La original queda marcada como corregida y la nueva conserva la fecha, aunque sea de hace meses. Reportes cuenta solo la corregida.

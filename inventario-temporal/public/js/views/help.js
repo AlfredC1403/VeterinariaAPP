@@ -189,15 +189,47 @@ export function renderHelp(container) {
         li('Escribir el nombre del producto y, si tiene, el código del producto.'),
         li('Elegir la categoría y la unidad de medida.'),
         li('Escribir el precio de costo y el precio de venta.'),
+        can('branches.all')
+          ? li(
+              'En Sucursales donde se crea vienen marcadas todas. Quitar la marca de las que no lo llevan. Para crearlo con existencia, escribir en la columna Cantidad inicial la cantidad que hay en cada sucursal; la que quede vacía empieza en 0. Cada cantidad queda registrada como una entrada de Inventario inicial en su sucursal.',
+            )
+          : li('Para crearlo con existencia, escribir la cantidad que hay. Queda registrada como una entrada de Inventario inicial.'),
         li(
-          'Para crearlo con existencia, escribir la cantidad que hay y, si vence, la fecha de vencimiento. Queda registrada como una entrada de Inventario inicial.',
+          can('branches.all')
+            ? 'Si vence, elegir la fecha de vencimiento. Es la misma para todas las sucursales con cantidad.'
+            : 'Si vence, elegir la fecha de vencimiento.',
         ),
         li('Marcar Se vende por fracción si se vende por libra o por pastilla suelta.'),
         li('Marcar Tiene fecha de vencimiento si el producto vence.'),
         li('Hacer clic en Crear producto.'),
       ),
       p('Para cambiar un producto, abrir su detalle y hacer clic en Editar producto.'),
+      p(
+        'Si el formulario no cabe en la pantalla, el título y los botones Cancelar y Crear producto quedan fijos y solo se desplazan los campos. Lo mismo pasa en los demás formularios.',
+      ),
       capture('formulario de nuevo producto con cantidad y fecha de vencimiento'),
+      ...(can('branches.all')
+        ? [
+            h('h2', {}, 'Copiar un producto a otras sucursales'),
+            p('Para un producto que ya existe en una sucursal y falta en otras.'),
+            h(
+              'ol',
+              {},
+              li('Abrir el detalle del producto y hacer clic en Copiar a otras sucursales.'),
+              li(
+                'Vienen marcadas las sucursales que no lo tienen. Las que ya lo tienen aparecen sin casilla, con el aviso Ya lo tiene. Si una sucursal tiene otro producto con el mismo código, el aviso dice cuál. Si ese producto está desactivado, el aviso también lo dice.',
+              ),
+              li(
+                'En la columna Cantidad inicial, escribir la cantidad con la que empieza en cada sucursal y, si vence, la fecha de vencimiento.',
+              ),
+              li('Hacer clic en Copiar producto.'),
+            ),
+            p(
+              'La copia lleva el mismo nombre, código, categoría, unidad, precio de venta y precio de costo. La existencia y los movimientos no se copian. Si el producto ya está en todas las sucursales, o está desactivado, el botón no aparece. Un producto desactivado se activa primero con Editar producto.',
+            ),
+            capture('formulario para copiar un producto a otras sucursales'),
+          ]
+        : []),
 
       h('h2', {}, 'Registrar una entrada'),
       p('Cuando llega mercadería o hay que sumar existencia.'),

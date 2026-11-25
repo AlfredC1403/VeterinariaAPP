@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { HttpError } from '../http/http.js';
 import { ValidationError, isUuid, likePattern, validateProduct } from '../domain/validation.js';
-import { centsFromDb } from '../../public/js/shared/money.js';
+import { centsFromDb, centsToPlain } from '../../public/js/shared/money.js';
 import { quantityFromDb, quantityToDb } from '../../public/js/shared/quantity.js';
 import { expiryStatus } from '../../public/js/shared/expiry.js';
 import { INVENTORY_SORTS, normalizeSort } from '../../public/js/shared/inventory-sort.js';
@@ -250,15 +250,18 @@ async function snapshot(db, id, branchId) {
   return rows[0] ?? null;
 }
 
-function duplicateProduct(error) {
+// Con varias sucursales el mensaje nombra cuál y cómo seguir: al crear se cambia el dato o se quita la marca;
+// al copiar el nombre y el código no se pueden cambiar, solo quitar la marca.
+function duplicateProduct(error, branchName = null, copying = false) {
   if (error.code === '23505') {
     const field = String(error.constraint).includes('code') ? 'code' : 'name';
-    throw new ValidationError({
-      [field]:
-        field === 'code'
-          ? 'Ya existe un producto con ese código en esta sucursal.'
-          : 'Ya existe un producto con ese nombre en esta sucursal.',
-    });
+    const what = field === 'code' ? 'código' : 'nombre';
+    let message = `Ya existe un producto con ese ${what} en esta sucursal.`;
+    if (branchName) {
+      const fix = copying ? 'Quitar la marca' : `Cambiar el ${what} o quitar la marca`;
+      message = `Ya existe un producto con ese ${what} en ${branchName}. ${fix} de ${branchName}.`;
+    }
+    throw new ValidationError({ [field]: message });
   }
   if (error.code === '23503') throw new ValidationError({ categoryId: 'Seleccionar una categoría.' });
   throw error;
@@ -274,7 +277,9 @@ async function upsertPrice(db, productId, branchId, salePriceCents, costCents) {
 
 // El id lo genera el navegador para que reintentar después de una respuesta perdida no
 // termine en "ya existe un producto con ese nombre".
-export async function createProduct(db, actor, branchId, input) {
+// `options` lo usan crear en varias sucursales y copiar: el nombre de la sucursal para los mensajes,
+// y la categoría o unidad desactivadas que el producto copiado ya tenía.
+export async function createProduct(db, actor, branchId, input, options = {}) {
   if (input.id !== undefined && !isUuid(input.id)) {
     throw new HttpError(400, 'Falta el identificador del producto. Recargar la pantalla y volver a intentar.');
   }
@@ -287,8 +292,9 @@ export async function createProduct(db, actor, branchId, input) {
     if (existing) return { id: input.id, duplicate: true };
   }
   await lockUnit(db, input.unit);
-  const data = validateProduct(input, await listUnits(db));
-  await requireActiveCategory(db, data.categoryId);
+  const units = await listUnits(db);
+  const data = validateProduct(input, options.keepUnit ? [...units, options.keepUnit] : units);
+  await requireActiveCategory(db, data.categoryId, options.keepCategoryId ?? null);
   let id;
   try {
     const { rows } = await db.query(
@@ -298,16 +304,17 @@ export async function createProduct(db, actor, branchId, input) {
     );
     id = rows[0].id;
   } catch (error) {
-    duplicateProduct(error);
+    duplicateProduct(error, options.branchName, Boolean(options.copiedFrom));
   }
   if (data.salePriceCents !== null) await upsertPrice(db, id, branchId, data.salePriceCents, data.costCents);
+  const after = await snapshot(db, id, branchId);
   await audit(db, {
     userId: actor.id,
     branchId,
-    action: 'product_created',
+    action: options.copiedFrom ? 'product_copied' : 'product_created',
     entity: 'product',
     entityId: id,
-    after: await snapshot(db, id, branchId),
+    after: options.copiedFrom ? { ...after, copiedFrom: options.copiedFrom } : after,
   });
   await registerInitialStock(db, actor, branchId, id, input);
   return { id, duplicate: false };
@@ -384,5 +391,132 @@ export async function updateProduct(db, actor, branchId, id, input) {
     entityId: id,
     before,
     after: await snapshot(db, id, branchId),
+  });
+}
+
+// Sucursales donde se crea un producto, cada una con el id que generó el navegador y su cantidad inicial.
+function parseTargets(list, excludeBranchId = null) {
+  if (!Array.isArray(list) || !list.length) throw new ValidationError({ branches: 'Seleccionar al menos una sucursal.' });
+  const seen = new Set();
+  return list.map((t) => {
+    if (!isUuid(t?.branchId) || seen.has(t.branchId) || t.branchId === excludeBranchId) {
+      throw new HttpError(400, 'La lista de sucursales no es válida. Recargar la pantalla y volver a intentar.');
+    }
+    if (!isUuid(t.id)) throw new HttpError(400, 'Falta el identificador del producto. Recargar la pantalla y volver a intentar.');
+    seen.add(t.branchId);
+    return { branchId: t.branchId, id: t.id, quantity: String(t.quantity ?? '').trim() };
+  });
+}
+
+// El error de una sucursal se muestra en su fila: la cantidad va al campo de esa sucursal.
+function errorForBranch(error, branchId) {
+  if (!(error instanceof ValidationError)) throw error;
+  const fields = {};
+  for (const [key, message] of Object.entries(error.fields ?? {})) {
+    fields[key === 'quantity' ? `quantity:${branchId}` : key] = message;
+  }
+  throw new ValidationError(fields, error.message);
+}
+
+// Una sucursal desactivada con el formulario abierto: el error nombra cuál, junto a la lista de sucursales.
+async function targetBranch(db, branchId) {
+  const { rows } = await db.query('SELECT id, name, active FROM branches WHERE id = $1', [branchId]);
+  const branch = rows[0];
+  if (!branch) throw new HttpError(404, 'Una de las sucursales ya no existe. Recargar la pantalla y volver a intentar.');
+  if (!branch.active) throw new ValidationError({ branches: `${branch.name} está desactivada. Quitar su marca y volver a intentar.` });
+  return branch;
+}
+
+// Crea el producto en cada sucursal dentro de la transacción de la petición: si una falla, no queda en ninguna.
+// La fecha de vencimiento es la misma para todas y solo se guarda donde se escribió cantidad.
+async function createInBranches(db, actor, targets, input, options = {}) {
+  const expiresOn = input.expiresOn || null;
+  if (expiresOn && !targets.some((t) => t.quantity)) {
+    throw new ValidationError({
+      expiresOn: 'La fecha de vencimiento se guarda con la cantidad: ingresar la cantidad de alguna sucursal o dejar la fecha vacía.',
+    });
+  }
+  const items = [];
+  for (const target of targets) {
+    const branch = await targetBranch(db, target.branchId);
+    const data = { ...input, id: target.id, quantity: target.quantity, expiresOn: target.quantity ? expiresOn : null };
+    try {
+      const result = await createProduct(db, actor, branch.id, data, { ...options, branchName: branch.name });
+      items.push({ branchId: branch.id, branchName: branch.name, ...result });
+    } catch (error) {
+      errorForBranch(error, branch.id);
+    }
+  }
+  return { items, duplicate: items.every((i) => i.duplicate) };
+}
+
+// Producto nuevo en varias sucursales a la vez (administrador y superadmin).
+export function createProductInBranches(db, actor, input) {
+  return createInBranches(db, actor, parseTargets(input.branches), input);
+}
+
+async function sourceProduct(db, productId, branchId) {
+  if (!isUuid(productId)) throw new HttpError(404, 'El producto no existe.');
+  const source = await snapshot(db, productId, branchId);
+  if (!source) throw new HttpError(404, 'El producto no existe en esta sucursal. Buscarlo en el inventario.');
+  return source;
+}
+
+// Sucursales activas distintas de la del producto. `existing` es el producto que ya tiene el mismo
+// nombre o código ahí (también si está desactivado): en esas no se puede copiar.
+export async function copyTargets(db, productId, branchId) {
+  const source = await sourceProduct(db, productId, branchId);
+  const { rows } = await db.query(
+    `SELECT b.id, b.name, e.name AS existing_name, e.same_name, e.active AS existing_active
+       FROM branches b
+       LEFT JOIN LATERAL (
+         SELECT p.name, lower(p.name) = lower($2) AS same_name, p.active FROM products p
+          WHERE p.branch_id = b.id AND (lower(p.name) = lower($2) OR ($3::text IS NOT NULL AND lower(p.code) = lower($3)))
+          ORDER BY lower(p.name) = lower($2) DESC LIMIT 1
+       ) e ON true
+      WHERE b.active AND b.id <> $1
+      ORDER BY lower(b.name)`,
+    [branchId, source.name, source.code],
+  );
+  return rows.map((r) => ({
+    branchId: r.id,
+    branchName: r.name,
+    existing: r.existing_name === null ? null : { name: r.existing_name, sameName: r.same_name, active: r.existing_active },
+  }));
+}
+
+// Copia un producto a otras sucursales con su código, categoría, unidad, precio y costo. La existencia
+// no se copia: cada sucursal empieza con la cantidad que se escribe para ella.
+export async function copyProduct(db, actor, branchId, productId, input) {
+  // Bloquea el producto de origen para que no cambie de nombre o precio mientras se copia. La unidad va
+  // antes que el producto, en el mismo orden que al renombrarla, para que no se esperen entre sí.
+  const { unit } = await sourceProduct(db, productId, branchId);
+  await lockUnit(db, unit);
+  await db.query('SELECT id FROM products WHERE id = $1 AND branch_id = $2 FOR UPDATE', [productId, branchId]);
+  const source = await sourceProduct(db, productId, branchId);
+  if (source.unit !== unit) {
+    throw new HttpError(409, 'La unidad del producto cambió mientras se copiaba. Volver a hacer clic en Copiar producto.', {
+      code: 'conflict',
+    });
+  }
+  if (!source.active) {
+    throw new HttpError(409, 'El producto está desactivado. Activarlo primero con Editar producto y después copiarlo.');
+  }
+  const targets = parseTargets(input.branches, branchId);
+  const data = {
+    name: source.name,
+    code: source.code ?? '',
+    categoryId: source.category_id,
+    unit: source.unit,
+    allowsFraction: source.allows_fraction,
+    tracksExpiry: source.tracks_expiry,
+    salePrice: centsToPlain(centsFromDb(source.sale_price_cents)),
+    cost: centsToPlain(centsFromDb(source.cost_cents)),
+    expiresOn: input.expiresOn,
+  };
+  return createInBranches(db, actor, targets, data, {
+    copiedFrom: productId,
+    keepCategoryId: source.category_id,
+    keepUnit: source.unit,
   });
 }

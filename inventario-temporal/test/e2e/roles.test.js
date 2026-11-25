@@ -76,15 +76,15 @@ test('el administrador crea un producto con existencia en la sucursal que elige 
   await nav.getByRole('link', { name: 'Inventario' }).click();
   await page.getByRole('button', { name: 'Nuevo producto' }).click();
   const dialog = page.getByRole('dialog', { name: 'Nuevo producto' });
-  await dialog.getByRole('combobox', { name: 'Sucursal' }).click();
-  await page.getByRole('option', { name: 'Sucursal B' }).click();
+  // Solo en Sucursal B: se quita la marca de la otra.
+  await dialog.getByRole('checkbox', { name: 'Sucursal A' }).click();
   await dialog.getByLabel('Nombre del producto').fill('Vacuna triple');
   await dialog.getByLabel('Código del producto').fill('VT-1');
   await dialog.getByRole('combobox', { name: 'Categoría' }).click();
   await page.getByRole('option').first().click();
   await dialog.getByLabel('Precio de costo').fill('120.50');
   await dialog.getByLabel('Precio de venta').fill('180');
-  await dialog.getByLabel('Cantidad').fill('6');
+  await dialog.getByLabel('Cantidad en Sucursal B').fill('6');
   await dialog.getByRole('checkbox', { name: 'Tiene fecha de vencimiento' }).click();
   await dialog.getByRole('button', { name: 'Crear producto' }).click();
   await dialog.getByText('Este producto vence: seleccionar la fecha de vencimiento.').waitFor();
