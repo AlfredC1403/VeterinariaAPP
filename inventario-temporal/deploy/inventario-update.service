@@ -1,0 +1,12 @@
+[Unit]
+Description=Actualización automática del inventario temporal desde la rama main
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/inventario-auto-update
+StateDirectory=inventario-update
+TimeoutStartSec=20min
+TimeoutStopSec=5min
+PrivateTmp=true

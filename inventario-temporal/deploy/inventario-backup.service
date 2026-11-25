@@ -7,4 +7,4 @@ Type=oneshot
 User=postgres
 Environment=DB_NAME=inventario
 Environment=BACKUP_DIR=/var/backups/inventario
-ExecStart=/opt/inventario/app/inventario-temporal/scripts/backup.sh
+ExecStart=/usr/local/sbin/inventario-backup
