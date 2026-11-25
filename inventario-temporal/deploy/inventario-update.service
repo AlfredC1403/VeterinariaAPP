@@ -1,0 +1,8 @@
+[Unit]
+Description=Actualización automática del inventario temporal desde la rama main
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/inventario/app/inventario-temporal/scripts/auto-update.sh

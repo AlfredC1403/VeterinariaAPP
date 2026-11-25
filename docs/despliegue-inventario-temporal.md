@@ -1,6 +1,6 @@
 # Desplegar el inventario temporal en un servidor con Ubuntu
 
-La guía parte de un VPS con Ubuntu 24.04 recién instalado, acceso por SSH con un usuario con `sudo` y el dominio `veterinariacastro.com` registrado en Namecheap. Termina con la aplicación respondiendo en `https://www.veterinariacastro.com`, con una base de datos nueva y un respaldo diario verificado.
+La guía parte de un VPS con Ubuntu 24.04 recién instalado, acceso por SSH con un usuario con `sudo` y el dominio `veterinariacastro.com` registrado en Namecheap. Termina con la aplicación respondiendo en `https://www.veterinariacastro.com`, con una base de datos nueva, un respaldo diario verificado y la actualización automática desde la rama `main`.
 
 La dirección de la aplicación es `www.veterinariacastro.com`. `veterinariacastro.com`, sin `www`, redirige a ella. Las entradas y salidas registradas sin internet se guardan en el navegador según la dirección, así que cada equipo tiene que entrar siempre por la misma; por eso `veterinariacastro.com` redirige a `www`.
 
@@ -459,10 +459,43 @@ El respaldo se ejecuta todos los días a las 02:30 hora de Honduras (`America/Te
 
 1. Desde tu equipo, abre `https://www.veterinariacastro.com`. Se muestra el logo de Veterinaria Castro con los campos **Usuario** y **Contraseña**. Abre también `veterinariacastro.com`: la barra de direcciones cambia a `https://www.veterinariacastro.com`.
 2. Entra con el superadmin de la sección 7.
-3. En **Administración**, **Usuarios**, haz clic en **Nuevo usuario** y crea el usuario del dueño con rol **Administrador**. Este rol ve todas las sucursales, crea productos eligiendo la sucursal, registra entradas, salidas y anulaciones, y descarga los CSV. No ve la auditoría, que es solo del superadmin. No lleva sucursal.
+3. En **Administración**, **Usuarios**, haz clic en **Nuevo usuario** y crea el usuario del dueño con rol **Administrador**. Este rol ve todas las sucursales, crea productos en una o varias sucursales a la vez, los copia a otras sucursales, registra entradas, salidas y anulaciones, y descarga los CSV. No ve la auditoría, que es solo del superadmin. No lleva sucursal.
 4. Crea un usuario con rol **Cajero** para cada sucursal y elige la suya en **Sucursal**: uno para **Principal**, uno para **Culuco** y uno para **El Carbón**. El cajero solo ve y registra en su sucursal.
 5. Cierra sesión y entra con el usuario del dueño. Arriba aparece el selector **Sucursal** con las tres sucursales, y en el menú no aparece **Administración**.
 6. Cierra sesión y entra con uno de los cajeros. El inventario está vacío: cada sucursal tiene su propio catálogo, y el cajero crea los productos de la suya con **Nuevo producto**, en **Inventario**.
+
+## 12. Activar la actualización automática
+
+Un temporizador revisa cada 5 minutos si la rama `main` tiene una versión nueva. Si la hay, hace un respaldo, descarga el código, instala las dependencias y copia los servicios si cambiaron, reinicia la aplicación y comprueba que responde. Si la versión nueva no responde, vuelve a la anterior. Usa la deploy key de la sección 5, que solo puede leer.
+
+1. Copia el servicio y el temporizador, y actívalo:
+
+   ```bash
+   sudo cp /opt/inventario/app/inventario-temporal/deploy/inventario-update.service /etc/systemd/system/
+   sudo cp /opt/inventario/app/inventario-temporal/deploy/inventario-update.timer /etc/systemd/system/
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now inventario-update.timer
+   ```
+
+2. Ejecuta una revisión ahora para comprobarla:
+
+   ```bash
+   sudo systemctl start inventario-update
+   sudo journalctl -u inventario-update -n 5 --no-pager
+   ```
+
+   Si la copia del servidor ya tiene la última versión, el registro no muestra ningún mensaje del script y el comando termina sin error. Si había una versión nueva, la última línea es `Actualizado a <commit>.`, donde `<commit>` son los primeros 7 caracteres del commit instalado.
+
+3. Comprueba que el temporizador quedó programado:
+
+   ```bash
+   systemctl list-timers inventario-update.timer
+   ```
+
+   La columna `NEXT` muestra la próxima revisión, dentro de 5 minutos o menos.
+
+> [!WARNING]
+> La actualización automática no se aplica si en `/opt/inventario/app` hay archivos del repositorio modificados a mano o commits que no están en `main`. En ese caso el registro dice `No se actualiza: revisar a mano.` Deshaz el cambio con `sudo -u inventario git -C /opt/inventario/app checkout -- .` o súbelo al repositorio.
 
 ## Operación
 
@@ -480,7 +513,25 @@ Los errores de la aplicación y los que reporta el navegador aparecen como líne
 sudo systemctl restart inventario
 ```
 
-### Actualizar a una nueva versión
+### Ver las actualizaciones automáticas
+
+```bash
+sudo journalctl -u inventario-update --since "7 days ago" --no-pager | grep -E "Versión nueva|Actualizado|Volviendo|No se"
+```
+
+Cada actualización deja una línea `Versión nueva:` y otra `Actualizado a`. Una línea `Volviendo a la versión` indica que la versión nueva no respondió y que la aplicación sigue con la anterior.
+
+Para pausar las actualizaciones automáticas:
+
+```bash
+sudo systemctl disable --now inventario-update.timer
+```
+
+Para reanudarlas, `sudo systemctl enable --now inventario-update.timer`.
+
+### Actualizar a mano
+
+Con la actualización automática activa (sección 12) no hace falta. Sirve con el temporizador pausado o si la actualización automática informa un error.
 
 1. Haz un respaldo antes de actualizar:
 
