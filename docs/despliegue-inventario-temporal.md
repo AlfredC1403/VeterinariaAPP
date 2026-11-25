@@ -429,7 +429,13 @@ El respaldo se ejecuta todos los días a las 02:30 hora de Honduras (`America/Te
    sudo install -d -o postgres -g postgres -m 700 /var/backups/inventario
    ```
 
-2. Copia el servicio y el temporizador:
+2. Instala el script de respaldo. El servicio ejecuta esta copia, que solo root puede modificar:
+
+   ```bash
+   sudo install -o root -g root -m 755 /opt/inventario/app/inventario-temporal/scripts/backup.sh /usr/local/sbin/inventario-backup
+   ```
+
+3. Copia el servicio y el temporizador:
 
    ```bash
    sudo cp /opt/inventario/app/inventario-temporal/deploy/inventario-backup.service /etc/systemd/system/
@@ -438,7 +444,7 @@ El respaldo se ejecuta todos los días a las 02:30 hora de Honduras (`America/Te
    sudo systemctl enable --now inventario-backup.timer
    ```
 
-3. Ejecuta un respaldo ahora para comprobarlo:
+4. Ejecuta un respaldo ahora para comprobarlo:
 
    ```bash
    sudo systemctl start inventario-backup
@@ -447,7 +453,7 @@ El respaldo se ejecuta todos los días a las 02:30 hora de Honduras (`America/Te
 
    La salida incluye una línea como `Respaldo verificado: /var/backups/inventario/inventario-2026-01-15_0230.dump (0 operaciones)`.
 
-4. Comprueba que el temporizador quedó programado:
+5. Comprueba que el temporizador quedó programado:
 
    ```bash
    systemctl list-timers inventario-backup.timer
@@ -466,9 +472,17 @@ El respaldo se ejecuta todos los días a las 02:30 hora de Honduras (`America/Te
 
 ## 12. Activar la actualización automática
 
-Un temporizador revisa cada 5 minutos si la rama `main` tiene una versión nueva. Si la hay, hace un respaldo, descarga el código, instala las dependencias y copia los servicios si cambiaron, reinicia la aplicación y comprueba que responde. Si la versión nueva no responde, vuelve a la anterior. Usa la deploy key de la sección 5, que solo puede leer.
+Un temporizador revisa cada 5 minutos si la rama `main` tiene una versión nueva. Si la hay, hace un respaldo, descarga el código, instala las dependencias, los servicios y los scripts si cambiaron, reinicia la aplicación y comprueba que responde. Si algo falla después de descargar, vuelve a la versión anterior y no vuelve a intentar ese commit hasta que `main` tenga otro. Usa la deploy key de la sección 5, que solo puede leer.
 
-1. Copia el servicio y el temporizador, y actívalo:
+En un servidor que ya funcionaba sin actualización automática, haz primero una vez [Actualizar a mano](#actualizar-a-mano) y después sigue esta sección.
+
+1. Instala el script de actualización. El servicio ejecuta esta copia, que solo root puede modificar; cada actualización la reemplaza por la del commit instalado:
+
+   ```bash
+   sudo install -o root -g root -m 755 /opt/inventario/app/inventario-temporal/scripts/auto-update.sh /usr/local/sbin/inventario-auto-update
+   ```
+
+2. Copia el servicio y el temporizador, y actívalo:
 
    ```bash
    sudo cp /opt/inventario/app/inventario-temporal/deploy/inventario-update.service /etc/systemd/system/
@@ -477,25 +491,22 @@ Un temporizador revisa cada 5 minutos si la rama `main` tiene una versión nueva
    sudo systemctl enable --now inventario-update.timer
    ```
 
-2. Ejecuta una revisión ahora para comprobarla:
+3. Ejecuta una revisión ahora y mira el resultado:
 
    ```bash
    sudo systemctl start inventario-update
-   sudo journalctl -u inventario-update -n 5 --no-pager
+   systemctl show -p Result inventario-update
    ```
 
-   Si la copia del servidor ya tiene la última versión, el registro no muestra ningún mensaje del script y el comando termina sin error. Si había una versión nueva, la última línea es `Actualizado a <commit>.`, donde `<commit>` son los primeros 7 caracteres del commit instalado.
+   Muestra `Result=success`. Si había una versión nueva, entre las últimas líneas de `sudo journalctl -u inventario-update -n 20 --no-pager` aparece `Actualizado a <commit>.`, donde `<commit>` son los primeros 7 caracteres del commit instalado. Si muestra otro resultado, sigue [Si la actualización automática informa un error](#si-la-actualización-automática-informa-un-error).
 
-3. Comprueba que el temporizador quedó programado:
+4. Comprueba que el temporizador quedó programado:
 
    ```bash
    systemctl list-timers inventario-update.timer
    ```
 
    La columna `NEXT` muestra la próxima revisión, dentro de 5 minutos o menos.
-
-> [!WARNING]
-> La actualización automática no se aplica si en `/opt/inventario/app` hay archivos del repositorio modificados a mano o commits que no están en `main`. En ese caso el registro dice `No se actualiza: revisar a mano.` Deshaz el cambio con `sudo -u inventario git -C /opt/inventario/app checkout -- .` o súbelo al repositorio.
 
 ## Operación
 
@@ -515,11 +526,25 @@ sudo systemctl restart inventario
 
 ### Ver las actualizaciones automáticas
 
+Las actualizaciones aplicadas:
+
 ```bash
-sudo journalctl -u inventario-update --since "7 days ago" --no-pager | grep -E "Versión nueva|Actualizado|Volviendo|No se"
+sudo journalctl -u inventario-update --since "7 days ago" --no-pager | grep -E "Versión nueva|Actualizado a"
 ```
 
-Cada actualización deja una línea `Versión nueva:` y otra `Actualizado a`. Una línea `Volviendo a la versión` indica que la versión nueva no respondió y que la aplicación sigue con la anterior.
+Cada actualización deja una línea `Versión nueva:` y otra `Actualizado a`.
+
+Los errores y avisos:
+
+```bash
+sudo journalctl -u inventario-update -p warning --since "7 days ago" --no-pager
+```
+
+El resultado de la última revisión, en la línea `Active:`:
+
+```bash
+systemctl status inventario-update --no-pager
+```
 
 Para pausar las actualizaciones automáticas:
 
@@ -529,11 +554,66 @@ sudo systemctl disable --now inventario-update.timer
 
 Para reanudarlas, `sudo systemctl enable --now inventario-update.timer`.
 
+### Si la actualización automática informa un error
+
+Busca el mensaje en los errores y avisos de [Ver las actualizaciones automáticas](#ver-las-actualizaciones-automáticas):
+
+| Mensaje                                                                                           | Qué hacer                                                                                                                                                                                                                                                                                                                                       |
+| ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Hay archivos modificados en /opt/inventario/app. No se actualiza: revisar a mano.`               | Sigue el paso 1 de abajo.                                                                                                                                                                                                                                                                                                                       |
+| `La copia del servidor tiene commits que no están en main. No se actualiza: revisar a mano.`      | Sigue el paso 2 de abajo.                                                                                                                                                                                                                                                                                                                       |
+| `No se pudo aplicar <commit> sobre la copia del servidor.`                                        | Las líneas anteriores de `sudo journalctl -u inventario-update -n 20 --no-pager` dicen qué archivo lo impide, en general uno sin seguimiento que la versión nueva agrega. Muévelo fuera de `/opt/inventario/app` y sigue el paso 3 de abajo.                                                                                                    |
+| `Volviendo a la versión <commit>.`                                                                | La versión nueva falló y la aplicación sigue con la anterior. Las líneas anteriores de `sudo journalctl -u inventario-update -n 50 --no-pager` dicen en qué paso falló, y `sudo journalctl -u inventario -n 50 --no-pager` muestra el error de la aplicación. Corrige el error con un commit nuevo en `main`; la siguiente revisión lo instala. |
+| `La versión anterior <commit> tampoco responde. Restaurar el respaldo hecho antes de actualizar.` | La aplicación no arranca con ninguna de las dos versiones, en general por una migración de la versión nueva. Sigue [Restaurar un respaldo](#restaurar-un-respaldo) con el último archivo de `/var/backups/inventario`, que es el que se hizo a la hora de la línea `Versión nueva:`.                                                            |
+| `La versión <commit> ya falló y no se reintenta hasta que main cambie.`                           | Aparece en cada revisión después de un fallo. Se quita sola cuando `main` tiene un commit nuevo. Para reintentar el mismo commit, por ejemplo después de liberar espacio en el disco, sigue el paso 3 de abajo.                                                                                                                                 |
+| `No se pudo hacer el respaldo. No se actualiza; se vuelve a intentar en la próxima revisión.`     | `sudo journalctl -u inventario-backup -n 20 --no-pager` muestra el error del respaldo. La actualización espera hasta que el respaldo funcione.                                                                                                                                                                                                  |
+| `No se pudo descargar la rama main.`                                                              | Comprueba la conexión con GitHub con `sudo -u inventario ssh -T git@github.com`, igual que en la sección 5.                                                                                                                                                                                                                                     |
+
+1. Para ver los archivos modificados a mano en el servidor y descartar los cambios:
+
+   ```bash
+   sudo -u inventario git -C /opt/inventario/app status
+   sudo -u inventario git -C /opt/inventario/app checkout -- .
+   ```
+
+2. Para ver los commits que están solo en el servidor y descartarlos:
+
+   ```bash
+   sudo -u inventario git -C /opt/inventario/app log --oneline origin/main..HEAD
+   sudo -u inventario git -C /opt/inventario/app reset --hard "$(sudo -u inventario git -C /opt/inventario/app merge-base HEAD origin/main)"
+   ```
+
+   El código vuelve al último commit que tiene en común con `main`, y la siguiente revisión lo actualiza.
+
+   > [!WARNING]
+   > `reset --hard` borra los commits que muestra `log` y cualquier archivo modificado. Si alguno hace falta, cópialo antes fuera de `/opt/inventario/app`.
+
+3. Para reintentar un commit que ya falló o que no se pudo aplicar:
+
+   ```bash
+   sudo rm /var/lib/inventario-update/failed
+   ```
+
+Para comprobar cualquiera de los tres, ejecuta una revisión:
+
+```bash
+sudo systemctl start inventario-update
+systemctl show -p Result inventario-update
+```
+
+Muestra `Result=success`.
+
 ### Actualizar a mano
 
-Con la actualización automática activa (sección 12) no hace falta. Sirve con el temporizador pausado o si la actualización automática informa un error.
+Con la actualización automática activa (sección 12) no hace falta: para actualizar en el momento, ejecuta `sudo systemctl start inventario-update`. Estos pasos sirven para un servidor que todavía no tiene la actualización automática, o si la actualización automática no se puede aplicar.
 
-1. Haz un respaldo antes de actualizar:
+1. Si la actualización automática está activa, pausa el temporizador para que no actualice a la vez:
+
+   ```bash
+   sudo systemctl stop inventario-update.timer
+   ```
+
+2. Haz un respaldo antes de actualizar:
 
    ```bash
    sudo systemctl start inventario-backup
@@ -542,7 +622,7 @@ Con la actualización automática activa (sección 12) no hace falta. Sirve con 
 
    La salida incluye una línea `Respaldo verificado:` con la hora de ahora.
 
-2. Guarda la versión instalada, descarga el código y las dependencias:
+3. Guarda la versión instalada, descarga el código y las dependencias:
 
    ```bash
    cd /opt/inventario/app
@@ -552,20 +632,23 @@ Con la actualización automática activa (sección 12) no hace falta. Sirve con 
    sudo -u inventario npm ci --omit=dev
    ```
 
-3. Comprueba si la versión cambió algún archivo de `deploy/`:
+4. Comprueba si la versión cambió los servicios o los scripts que ejecuta root:
 
    ```bash
-   sudo -u inventario git -C /opt/inventario/app diff --stat "$ANTES" HEAD -- inventario-temporal/deploy
+   sudo -u inventario git -C /opt/inventario/app diff --stat "$ANTES" HEAD -- inventario-temporal/deploy inventario-temporal/scripts/auto-update.sh inventario-temporal/scripts/backup.sh
    ```
 
-   Si no muestra nada, salta al paso 4. Si lista archivos, vuelve a copiar los servicios y el temporizador:
+   Si no muestra nada, salta al paso 5. Si lista archivos, instala los scripts y vuelve a copiar los servicios y los temporizadores:
 
    ```bash
-   sudo cp /opt/inventario/app/inventario-temporal/deploy/*.service /opt/inventario/app/inventario-temporal/deploy/*.timer /etc/systemd/system/
+   cd /opt/inventario/app/inventario-temporal
+   sudo install -o root -g root -m 755 scripts/auto-update.sh /usr/local/sbin/inventario-auto-update
+   sudo install -o root -g root -m 755 scripts/backup.sh /usr/local/sbin/inventario-backup
+   sudo cp deploy/*.service deploy/*.timer /etc/systemd/system/
    sudo systemctl daemon-reload
    ```
 
-4. Reinicia. Las migraciones nuevas se aplican solas al arrancar:
+5. Reinicia. Las migraciones nuevas se aplican solas al arrancar:
 
    ```bash
    sudo systemctl restart inventario
@@ -573,6 +656,12 @@ Con la actualización automática activa (sección 12) no hace falta. Sirve con 
    ```
 
    La línea `Active:` dice `active (running)`. Los navegadores reciben la versión nueva la próxima vez que abren la aplicación con internet.
+
+6. Si pausaste el temporizador en el paso 1, reanúdalo:
+
+   ```bash
+   sudo systemctl start inventario-update.timer
+   ```
 
 ### Restaurar un respaldo
 

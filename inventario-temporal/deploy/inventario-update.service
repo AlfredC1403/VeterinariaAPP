@@ -5,4 +5,8 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/opt/inventario/app/inventario-temporal/scripts/auto-update.sh
+ExecStart=/usr/local/sbin/inventario-auto-update
+StateDirectory=inventario-update
+TimeoutStartSec=20min
+TimeoutStopSec=5min
+PrivateTmp=true
