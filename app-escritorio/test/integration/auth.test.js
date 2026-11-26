@@ -287,10 +287,12 @@ test('la capa de datos revisa la sesión y el permiso de cada función, no solo 
   assert.equal(sessions.authorize({ permission: 'tools.technical' }).role, 'superadmin');
 
   await loginReady(sessions, 'cajero');
-  for (const permission of ['users.manage', 'users.view', 'settings.manage', 'audit.view', 'cash.reopen', 'tools.technical']) {
+  for (const permission of ['users.manage', 'users.view', 'settings.manage', 'audit.view', 'tools.technical']) {
     assert.throws(() => sessions.authorize({ permission }), /no tiene permiso/, permission);
   }
-  assert.equal(sessions.authorize({ permission: 'sales.create' }).role, 'cajero');
+  for (const permission of ['sales.create', 'cash.open', 'cash.close', 'cash.reopen']) {
+    assert.equal(sessions.authorize({ permission }).role, 'cajero', permission);
+  }
 });
 
 test('un intento fallido con el nombre del superadmin queda igual que con un nombre que no existe', async (t) => {

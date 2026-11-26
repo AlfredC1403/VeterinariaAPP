@@ -22,7 +22,8 @@ const RULES = {
   'cash.open': CASHIER_AND_ADMIN,
   'cash.close': CASHIER_AND_ADMIN,
   'cash.withdraw': CASHIER_AND_ADMIN,
-  'cash.reopen': ['administrador'],
+  // Decisión 15 del plan: el cajero también reabre, porque el administrador no está en las tres sucursales.
+  'cash.reopen': CASHIER_AND_ADMIN,
   'users.view': ['administrador', 'superadmin'],
   'users.manage': ['administrador'],
   'audit.view': ['administrador', 'superadmin'],

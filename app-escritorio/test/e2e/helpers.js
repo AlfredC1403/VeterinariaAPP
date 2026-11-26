@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -6,6 +7,7 @@ import Database from 'better-sqlite3';
 import { _electron as electron } from 'playwright';
 import { migrate } from '../../src/main/db/migrate.js';
 import { runSetup } from '../../src/main/auth/sessions.js';
+import { cashState, openCash } from '../../src/main/cash.js';
 
 export const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -35,20 +37,26 @@ export async function launchTemp(t, options) {
 
 export const PASSWORDS = { moises: 'clave-super-1', administrador: 'clave-admin-1', cajero: 'clave-cajero-1' };
 
-// Deja la computadora preparada, como después del primer arranque, con las claves ya cambiadas.
-export async function prepareDataDir(dataDir) {
+// Deja la computadora preparada, como después del primer arranque, con las claves ya cambiadas. Con cash, también deja
+// abierta la caja de hoy, para que las pruebas de fases anteriores vendan sin pasar por la apertura.
+export async function prepareDataDir(dataDir, { cash = true } = {}) {
   const db = new Database(path.join(dataDir, 'veterinaria.db'));
   try {
     migrate(db);
-    if (db.prepare("SELECT 1 FROM users WHERE role = 'superadmin'").get()) return;
-    await runSetup(db, {
-      branchName: 'Principal',
-      superadminUsername: 'moises',
-      superadminPassword: PASSWORDS.moises,
-      adminPassword: PASSWORDS.administrador,
-      cashierPassword: PASSWORDS.cajero,
-    });
-    db.prepare('UPDATE users SET must_change_password = 0').run();
+    if (!db.prepare("SELECT 1 FROM users WHERE role = 'superadmin'").get()) {
+      await runSetup(db, {
+        branchName: 'Principal',
+        superadminUsername: 'moises',
+        superadminPassword: PASSWORDS.moises,
+        adminPassword: PASSWORDS.administrador,
+        cashierPassword: PASSWORDS.cajero,
+      });
+      db.prepare('UPDATE users SET must_change_password = 0').run();
+    }
+    if (cash && cashState(db, new Date()).state === 'none') {
+      const cashier = db.prepare("SELECT id, username, role FROM users WHERE role = 'cajero'").get();
+      openCash(db, { ...cashier, active: true }, { id: crypto.randomUUID(), openingFundCents: 0 });
+    }
   } finally {
     db.close();
   }
@@ -67,8 +75,8 @@ export async function signIn(page, username, password = PASSWORDS[username]) {
 
 // Abre la app con una carpeta de datos propia de la prueba y devuelve la app y su ventana. Salvo que se pida otra cosa,
 // la computadora ya está preparada y entra el administrador. Con executablePath abre el programa empaquetado.
-export async function launchApp(dataDir, { executablePath, user = 'administrador', prepare = true, env: extraEnv = {} } = {}) {
-  if (prepare) await prepareDataDir(dataDir);
+export async function launchApp(dataDir, { executablePath, user = 'administrador', prepare = true, cash = true, env: extraEnv = {} } = {}) {
+  if (prepare) await prepareDataDir(dataDir, { cash });
   const env = { ...process.env, ...extraEnv, VETCASTRO_DATA_DIR: dataDir };
   delete env.NODE_OPTIONS;
   delete env.ELECTRON_RUN_AS_NODE;

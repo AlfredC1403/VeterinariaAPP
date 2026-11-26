@@ -12,6 +12,7 @@ import { runSetup } from '../../src/main/auth/sessions.js';
 import { createCatalogEntry } from '../../src/main/catalog.js';
 import { createProduct } from '../../src/main/items.js';
 import { registerEntry } from '../../src/main/inventory.js';
+import { openCash } from '../../src/main/cash.js';
 import { PASSWORDS } from './helpers.js';
 
 const CHILD = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'sale-interrupted.js');
@@ -46,6 +47,7 @@ test('matar el proceso a mitad del guardado de una venta no deja nada a medias',
     priceCents: 250,
   });
   registerEntry(db, actor, { id: crypto.randomUUID(), itemId: product.id, quantityMilli: 1000, unitCostCents: 100, expiresOn: null });
+  openCash(db, actor, { id: crypto.randomUUID(), openingFundCents: 0 });
   db.close();
 
   const sale = {

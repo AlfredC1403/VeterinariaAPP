@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { loginReady, PASSWORDS, preparedDb } from './helpers.js';
+import { loginReady, openCashToday, PASSWORDS, preparedDb } from './helpers.js';
 import { FORBIDDEN } from '../../src/main/auth/sessions.js';
 import { auditDetail } from '../../src/renderer/js/shared/audit-detail.js';
 import {
@@ -26,10 +26,18 @@ const fails = (response, field, message) => {
 };
 const uuid = () => crypto.randomUUID();
 
+// Cierra la caja del día anterior, que sigue abierta, y abre la de hoy.
+function newCashDay(c) {
+  const { session } = ok(c.call('cash.status'));
+  ok(c.call('cash.close', { id: uuid(), countedCashCents: session.summary.expectedCashCents }));
+  openCashToday(c.api);
+}
+
 // Hoy en Honduras es 2026-11-15 (el reloj de prueba empieza a las 09:00 de allá).
 async function shop(t, { username = 'cajero' } = {}) {
   const ctx = await preparedDb(t);
   const { user, password } = await loginReady(ctx.sessions, username);
+  openCashToday(ctx.api);
   const call = (name, args) => ctx.api.call(name, args);
   const medicinas = ok(call('categories.create', { name: 'Medicinas' }));
   const libra = ok(call('units.create', { name: 'libra' }));
@@ -469,6 +477,7 @@ test('ventas registradas: por fecha local, por número y con lo vendido del filt
   ok(sell(c, [line(c.consulta, 2000)], { expectedTotal: 60000 }));
   c.clock.advance(60 * 2); // 01:00 del 16.
   await c.relogin();
+  newCashDay(c);
   ok(sell(c, [line(c.consulta, 1000)], { expectedTotal: 30000 }));
   ok(c.call('sales.void', { id: uuid(), saleId: first.id, reason: 'Error' }));
   const day = ok(c.call('sales.list', { date: '2026-11-15' }));
@@ -629,6 +638,7 @@ test('lo devuelto resta el día en que se devolvió, en Ventas registradas y en 
   const sale = ok(sell(c, [line(c.consulta, 1000), line(c.meloxicam, 2000)], { expectedTotal: 30500 })).sale;
   c.clock.advance(60 * 24); // 09:00 del 16.
   await c.relogin();
+  newCashDay(c);
   ok(sell(c, [line(c.consulta, 1000)], { expectedTotal: 30000 }));
   ok(c.call('sales.return', { id: uuid(), saleId: sale.id, reason: 'x', lines: [{ saleLineId: sale.lines[1].id, quantityMilli: 1000 }] }));
   assert.deepEqual(ok(c.call('sales.list', { date: '2026-11-15' })).totals, { activeCount: 1, soldCents: 30500 });

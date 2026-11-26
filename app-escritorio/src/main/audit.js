@@ -52,6 +52,11 @@ export const AUDIT_ACTIONS = {
   credit_sale: 'Venta a crédito',
   credit_payment: 'Abono recibido',
   credit_payment_voided: 'Abono anulado',
+  cash_opened: 'Apertura de caja',
+  cash_withdrawal: 'Salida de efectivo para gastos',
+  cash_withdrawal_voided: 'Salida de efectivo anulada',
+  cash_closed: 'Cierre de caja',
+  cash_reopened: 'Cierre de caja reabierto',
 };
 
 // Lo escrito como usuario que no cumple el formato puede ser una clave: no se guarda en ninguna tabla.

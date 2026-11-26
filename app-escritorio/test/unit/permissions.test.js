@@ -9,14 +9,14 @@ const BUSINESS_CHANGES = PERMISSIONS.filter(
   (p) => !['business.view', 'users.view', 'audit.view', 'settings.manage', 'tools.technical'].includes(p),
 );
 
-test('el cajero hace todo lo del negocio, pero no usuarios, configuración, auditoría ni reabrir cierres', () => {
-  for (const p of BUSINESS_CHANGES.filter((p) => !['cash.reopen', 'users.manage'].includes(p))) assert.ok(can(user('cajero'), p), p);
-  for (const p of ['users.view', 'users.manage', 'settings.manage', 'audit.view', 'cash.reopen', 'tools.technical']) {
+test('el cajero hace todo lo del negocio, también reabrir cierres, pero no usuarios, configuración ni auditoría', () => {
+  for (const p of BUSINESS_CHANGES.filter((p) => p !== 'users.manage')) assert.ok(can(user('cajero'), p), p);
+  for (const p of ['users.view', 'users.manage', 'settings.manage', 'audit.view', 'tools.technical']) {
     assert.equal(can(user('cajero'), p), false, p);
   }
 });
 
-test('el administrador hace todo lo del cajero, más usuarios, configuración, auditoría y reabrir cierres', () => {
+test('el administrador hace todo lo del cajero, más usuarios, configuración y auditoría', () => {
   for (const p of PERMISSIONS.filter((p) => p !== 'tools.technical')) assert.ok(can(user('administrador'), p), p);
   assert.equal(can(user('administrador'), 'tools.technical'), false);
 });

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { loginReady, PASSWORDS, preparedDb } from './helpers.js';
+import { loginReady, openCashToday, PASSWORDS, preparedDb } from './helpers.js';
 import { FORBIDDEN } from '../../src/main/auth/sessions.js';
 import { auditDetail } from '../../src/renderer/js/shared/audit-detail.js';
 import {
@@ -28,6 +28,7 @@ const uuid = () => crypto.randomUUID();
 async function shop(t, { username = 'cajero' } = {}) {
   const ctx = await preparedDb(t);
   await loginReady(ctx.sessions, username);
+  openCashToday(ctx.api);
   // Cada llamada pasa un minuto después de la anterior, como en la sucursal: el historial queda en orden.
   const call = (name, args) => {
     ctx.clock.advance(1);

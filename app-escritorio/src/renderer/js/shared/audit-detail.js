@@ -3,6 +3,7 @@ import { formatDateTime, formatDays, formatMillimeters, formatMoney, formatQuant
 import { ADJUSTMENT_REASONS, NO_EXPIRY, OPERATION_LABELS } from './inventory.js';
 import { formatRate } from './sales.js';
 import { balanceText } from './credit.js';
+import { differenceText } from './cash.js';
 
 const yesNo = (v) => (v ? 'sí' : 'no');
 // "L 25.00 (10 %)" con porcentaje; solo el monto sin él.
@@ -16,6 +17,15 @@ const FIELDS = {
   saleCode: { label: 'Venta', always: true },
   paymentCode: { label: 'Abono', always: true },
   customerName: { label: 'Cliente', always: true },
+  // Caja: la fecha dice de qué día habla el resto.
+  businessDate: { label: 'Caja del día', always: true },
+  openingFundCents: { label: 'Fondo de apertura', always: true, show: formatMoney },
+  configuredFundCents: { label: 'Fondo fijo de la configuración', always: true, show: formatMoney, empty: NOT_SET },
+  withdrawalCents: { label: 'Monto de la salida', always: true, show: formatMoney },
+  expectedCashCents: { label: 'Efectivo esperado', always: true, show: formatMoney },
+  countedCashCents: { label: 'Efectivo contado', always: true, show: formatMoney },
+  differenceCents: { label: 'Diferencia', always: true, show: differenceText },
+  cashReason: { label: 'Motivo', always: true },
   fullName: { label: 'Nombre' },
   name: { label: 'Nombre' },
   code: { label: 'Código' },
