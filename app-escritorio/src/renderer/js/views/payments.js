@@ -23,7 +23,8 @@ const shortBy = (received, amount) => `El efectivo recibido no alcanza: faltan $
 // lo que no se paga sigue debiéndose. open: { rest(cents) -> texto de lo que falta, over(cents) -> aviso si pasa,
 // empty -> aviso sin monto, o null si se acepta pagar 0 }. onChange avisa cada cambio de lo pagado.
 // setOpen cambia de modo sin perder lo escrito, como al marcar o quitar el crédito en el cobro.
-export function createPaymentsEditor({ total, open: initialOpen = null, onChange = () => {} }) {
+// Con ignoreEmptyRows, una fila sin monto ni efectivo recibido no se manda ni se marca si otra fila tiene monto (el abono).
+export function createPaymentsEditor({ total, open: initialOpen = null, onChange = () => {}, ignoreEmptyRows = false }) {
   let open = initialOpen;
   const rows = [];
   // Filas en el orden de los pagos que se mandaron, para ubicar un aviso "payments.N" de la capa de datos.
@@ -142,15 +143,20 @@ export function createPaymentsEditor({ total, open: initialOpen = null, onChange
     };
     const payments = [];
     sent = [];
+    const isBlank = (row) => !row.amount.value.trim() && (row.method.value !== 'cash' || !row.received.value.trim());
+    const skipBlank = ignoreEmptyRows && rows.some((r) => !isBlank(r));
     for (const row of rows) {
       const amount = amountOf(row);
-      const problem = !amount.ok
-        ? amount.error
-        : !amount.value && rows.length > 1
-          ? 'Ingresar el monto o quitar este método.'
-          : !amount.value && (open ? open.empty : total > 0)
-            ? (open?.empty ?? 'Ingresar el monto.')
-            : '';
+      const problem =
+        skipBlank && isBlank(row)
+          ? ''
+          : !amount.ok
+            ? amount.error
+            : !amount.value && rows.length > 1
+              ? 'Ingresar el monto o quitar este método.'
+              : !amount.value && (open ? open.empty : total > 0)
+                ? (open?.empty ?? 'Ingresar el monto.')
+                : '';
       mark(row.amountField, row.amount, problem);
       if (!problem && amount.value) {
         payments.push({ method: row.method.value, amountCents: amount.value });

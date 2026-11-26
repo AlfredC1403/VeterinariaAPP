@@ -343,11 +343,11 @@ export const HELP_PAGES = [
     key: 'recibir-un-abono',
     title: 'Recibir un abono',
     purpose:
-      'Registra lo que paga un cliente de lo que debe, en efectivo, por transferencia, con tarjeta o combinados. El abono baja su saldo y entra en la caja del día.',
+      'Registra lo que paga un cliente de lo que debe, en efectivo, por transferencia, con tarjeta o combinados. El abono baja su saldo y queda en el historial del cliente.',
     capture: 'Página de un cliente con la ventana del abono abierta',
     steps: [
       'Abrir Clientes con crédito y hacer clic en Recibir abono en la fila del cliente, o abrir el cliente y hacer clic en Recibir abono.',
-      'La ventana muestra cuánto debe. Escribir el monto que paga en efectivo, o agregar otro método con Agregar otro método o con Alt+2 y Alt+3.',
+      'La ventana muestra cuánto debe. Escribir el monto que paga en efectivo, o agregar otro método con Agregar otro método o con Alt+2 y Alt+3. Si paga solo por transferencia o con tarjeta, basta con escribir ese monto: la fila de efectivo vacía no cuenta y no hace falta quitarla.',
       'En efectivo, escribir lo que entregó en Efectivo recibido para ver el cambio.',
       'Debajo dice cuánto queda debiendo. El abono no puede pasar lo que debe.',
       'Hacer clic en Registrar abono. El abono recibe un número, por ejemplo P-A-000001, y aparece arriba en el historial del cliente con el saldo que dejó.',
@@ -364,6 +364,7 @@ export const HELP_PAGES = [
     ],
     messages: [
       '"Ingresar el monto del abono."',
+      '"Ingresar el monto o quitar este método." Una fila tiene el método pero no el monto. En efectivo pasa también si se escribió el efectivo recibido sin el monto.',
       '"El abono pasa el saldo por ... Escribir un monto menor."',
       '"Este cliente no tiene saldo pendiente: no hay nada que abonar."',
       '"Este abono ya está anulado." Otra persona lo anuló. Volver a abrir el cliente.',
@@ -715,7 +716,7 @@ export const HELP_PAGES = [
     key: 'auditoria',
     title: 'Auditoría',
     purpose:
-      'Registro de quién hizo cada acción y cuándo: inicios y cierres de sesión, intentos fallidos, cambios de clave, cambios de usuarios, de la configuración de la sucursal, de las categorías y unidades, de los productos y de los servicios, con sus precios y costos, las entradas de mercadería, los ajustes y las anulaciones del inventario con su motivo, y en las ventas los descuentos, los precios cambiados al cobrar, lo vendido sin existencia registrada, las anulaciones y las devoluciones. Los registros no se pueden cambiar ni borrar. La ve el administrador.',
+      'Registro de quién hizo cada acción y cuándo: inicios y cierres de sesión, intentos fallidos, cambios de clave, cambios de usuarios, de la configuración de la sucursal, de las categorías y unidades, de los productos y de los servicios, con sus precios y costos, las entradas de mercadería, los ajustes y las anulaciones del inventario con su motivo, y en las ventas los descuentos, los precios cambiados al cobrar, lo vendido sin existencia registrada, las anulaciones y las devoluciones, los clientes con crédito creados, cambiados, desactivados y activados, cada venta a crédito (con si pasó el límite), los abonos y sus anulaciones con su motivo. Los registros no se pueden cambiar ni borrar. La ve el administrador.',
     capture: 'Pantalla de Auditoría con los filtros arriba y la lista de registros',
     steps: [
       'Hacer clic en Auditoría, en el menú de la izquierda. La lista empieza por lo más reciente.',

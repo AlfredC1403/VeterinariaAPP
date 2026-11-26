@@ -1,5 +1,21 @@
 # Novedades
 
+## Versión 0.6.0
+
+- Nueva pantalla Clientes con crédito, en el grupo General del menú. Lista los clientes con su límite y lo que debe cada uno, y arriba dice cuánto deben entre todos. Se buscan por nombre o por identidad, sin importar tildes ni guiones, y se puede ver solo a quienes deben o a los desactivados.
+- Un cliente se crea con su nombre, su identidad y su teléfono (los dos opcionales) y el límite de crédito. Se pueden corregir sus datos y subir o bajar el límite en cualquier momento.
+- Un cliente desactivado ya no compra a crédito, pero conserva su historial y puede seguir abonando lo que debe. Activarlo lo devuelve a la venta a crédito.
+- En la ventana Cobrar, Alt+4 marca Vender a crédito. Se busca al cliente por nombre o identidad y se ve su saldo y su límite. La venta puede quedar toda a crédito o con una parte pagada en el momento, con uno o varios métodos.
+- Si con la venta el cliente pasa su límite, la ventana avisa cuánto quedaría debiendo. Quien vende decide: marca la casilla para seguir o cobra más en el momento. Si después cambia lo pagado, hay que volver a marcarla.
+- Cada cliente tiene su página con lo que debe, su límite y lo que todavía se le puede fiar, y el historial de compras a crédito, abonos, devoluciones y anulaciones con el saldo que dejó cada una.
+- Los abonos se reciben en efectivo, por transferencia, con tarjeta o con varios métodos a la vez, con el cambio calculado. El abono no puede pasar lo que se debe y recibe su número, por ejemplo P-A-000001.
+- Un abono registrado por error se anula con su motivo: el saldo vuelve a subir y el abono queda en el historial como anulado.
+- Anular una venta a crédito baja del saldo todo lo que se fió en ella. Una devolución baja primero lo que se debe de esa venta, y lo que el cliente ya había abonado se le devuelve en efectivo.
+- Si una anulación deja al cliente con menos de 0, la diferencia queda como saldo a favor y se descuenta de lo que compre después a crédito.
+- Ventas registradas muestra las ventas fiadas como A crédito, con el nombre del cliente, y el detalle de la venta lleva a la página del cliente.
+- La Auditoría registra los clientes creados, cambiados, desactivados y activados, cada venta a crédito, los abonos y sus anulaciones.
+- En la Ayuda, nuevas páginas de Clientes con crédito, Vender a crédito y Recibir un abono, y las guías Vender a crédito y Recibir un abono.
+
 ## Versión 0.5.0
 
 - Nueva pantalla Vender, en el grupo General del menú. Se busca el producto o servicio por nombre o código y se agrega con Enter. Toda la venta se hace con el teclado: F2 vuelve a la búsqueda, F4 cambia la cantidad, F6 da un descuento al total y F8 cobra. Las teclas están en el panel Atajos de teclado de la pantalla.
