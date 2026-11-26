@@ -60,10 +60,12 @@ test('diseño Terracota con los colores actuales: menú blanco por secciones y r
     await help.press('Enter');
     await waitForScreen(page, '#/ayuda/usuarios', 'Ayuda: Usuarios');
 
-    // El cajero no ve Administración: el menú muestra solo sus grupos.
+    // En Administración el cajero solo ve Impresora: usuarios, auditoría y configuración son del administrador.
     await signOut(page, 'Administrador');
     await signIn(page, 'cajero');
-    assert.deepEqual(await page.locator('.nav-group').allTextContents(), ['General', 'Inventario', 'Catálogo']);
+    assert.deepEqual(await page.locator('.nav-group').allTextContents(), ['General', 'Inventario', 'Catálogo', 'Administración']);
+    for (const name of ['Usuarios', 'Auditoría', 'Configuración']) assert.equal(await page.getByRole('link', { name }).count(), 0, name);
+    await page.getByRole('link', { name: 'Impresora' }).waitFor();
   } finally {
     await app.close();
   }

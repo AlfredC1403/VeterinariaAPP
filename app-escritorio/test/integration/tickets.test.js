@@ -110,7 +110,12 @@ function compareWithReference(name, lines) {
   const file = path.join(REFERENCES, `${name}.txt`);
   const text = `${lines.join('\n')}\n`;
   if (process.env.UPDATE_TICKETS === '1') fs.writeFileSync(file, text);
-  assert.equal(text, fs.readFileSync(file, 'utf8'), `El ticket ${name} cambió. Revisarlo y, si está bien, actualizar la referencia.`);
+  // En Windows git puede sacar la referencia con CRLF.
+  assert.equal(
+    text,
+    fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n'),
+    `El ticket ${name} cambió. Revisarlo y, si está bien, actualizar la referencia.`,
+  );
 }
 
 test('al instalar no hay impresora y el papel es de 80 mm', async (t) => {
