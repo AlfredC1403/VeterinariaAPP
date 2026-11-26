@@ -13,6 +13,12 @@ export function formatMoney(cents) {
   return `${sign}L ${whole}.${fraction}`;
 }
 
+// Monto que sube o baja algo, con su signo: +L 5.00, -L 5.00, y L 0.00 sin signo.
+export function formatSignedMoney(cents) {
+  if (cents === null || cents === undefined) return NO_DATA;
+  return cents > 0 ? `+${formatMoney(cents)}` : formatMoney(cents);
+}
+
 // Signo y cifra sin la "L", para mostrar la "L" aparte: -297 da { sign: '-', amount: '2.97' }.
 export function splitMoney(cents) {
   const { sign, whole, fraction } = splitScaled(cents, 100, 2);

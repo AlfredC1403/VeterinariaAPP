@@ -23,6 +23,7 @@ import { renderInventory } from './views/inventory.js';
 import { renderEntry } from './views/entry.js';
 import { clearSaleDraft, renderSell } from './views/sell.js';
 import { renderSaleDetail, renderSales } from './views/sales.js';
+import { renderCustomer, renderCustomers } from './views/customers.js';
 import { ApiError, call, handleSessionClosed } from './api.js';
 import { attentionLabel } from './shared/inventory.js';
 import { can } from './shared/permissions.js';
@@ -37,6 +38,7 @@ const NAV = [
   { key: 'inicio', group: 'General', href: '#/inicio', icon: 'home', label: 'Inicio' },
   { key: 'vender', group: 'General', href: '#/vender', icon: 'cart', label: 'Vender', permission: 'sales.create' },
   { key: 'ventas', group: 'General', href: '#/ventas', icon: 'receipt', label: 'Ventas registradas', permission: 'business.view' },
+  { key: 'clientes', group: 'General', href: '#/clientes', icon: 'customer', label: 'Clientes con crédito', permission: 'business.view' },
   {
     key: 'inventario',
     group: 'Inventario',
@@ -93,6 +95,20 @@ const ROUTES = [
     help: 'ventas-del-dia',
     permission: 'business.view',
     render: (main, [id]) => renderSaleDetail(main, { user, id }),
+  },
+  {
+    pattern: /^#\/clientes$/,
+    nav: 'clientes',
+    help: 'clientes-con-credito',
+    permission: 'business.view',
+    render: (main) => renderCustomers(main, { user }),
+  },
+  {
+    pattern: /^#\/clientes\/(\d+)$/,
+    nav: 'clientes',
+    help: 'recibir-un-abono',
+    permission: 'business.view',
+    render: (main, [id]) => renderCustomer(main, { user, id: Number(id) }),
   },
   {
     pattern: /^#\/usuarios$/,

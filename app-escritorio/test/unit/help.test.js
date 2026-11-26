@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { normalizeText } from '../../src/renderer/js/shared/text.js';
-import { searchHelp } from '../../src/renderer/js/shared/help-search.js';
+import { pageRefs, searchHelp } from '../../src/renderer/js/shared/help-search.js';
 import { HELP_GUIDES, HELP_PAGES, helpPage, isGuide } from '../../src/renderer/js/help/pages.js';
 
 test('compara textos sin mayúsculas ni tildes', () => {
@@ -90,7 +90,14 @@ test('cada guía enlaza páginas que existen y la Fase 4 tiene sus páginas y su
   }
   assert.deepEqual(
     HELP_GUIDES.map((g) => g.title),
-    ['Hacer una venta', 'Registrar una devolución', 'Registrar mercadería', 'Hacer un ajuste de inventario'],
+    [
+      'Hacer una venta',
+      'Registrar una devolución',
+      'Vender a crédito',
+      'Recibir un abono',
+      'Registrar mercadería',
+      'Hacer un ajuste de inventario',
+    ],
   );
   assert.equal(helpPage('guia-ajuste-de-inventario').title, 'Hacer un ajuste de inventario');
   for (const key of ['inventario', 'que-significa-cada-alerta', 'registrar-mercaderia', 'ajustar-inventario', 'historial-de-un-producto']) {
@@ -123,7 +130,7 @@ test('la venta tiene sus páginas, la guía y todos los atajos de la pantalla', 
   for (const [key] of SALE_SHORTCUTS) assert.ok(keysPage.includes(key), key);
   assert.deepEqual(
     searchHelp(HELP_GUIDES, 'cambio').map((g) => g.key),
-    ['guia-hacer-una-venta'],
+    ['guia-hacer-una-venta', 'guia-recibir-un-abono'],
   );
 });
 
@@ -134,4 +141,38 @@ test('las ventas registradas tienen sus páginas y la guía de la devolución', 
     searchHelp(HELP_GUIDES, 'Se devuelve').map((g) => g.key),
     ['guia-registrar-una-devolucion'],
   );
+});
+
+test('los clientes con crédito tienen sus páginas y sus dos guías', () => {
+  for (const key of ['clientes-con-credito', 'vender-a-credito', 'recibir-un-abono']) assert.ok(helpPage(key)?.steps.length, key);
+  assert.ok(helpPage('atajos-de-teclado').steps.join(' ').includes('Alt+4'));
+  assert.deepEqual(
+    searchHelp(HELP_GUIDES, 'límite').map((g) => g.key),
+    ['guia-vender-a-credito'],
+  );
+  assert.equal(
+    helpPage('guia-recibir-un-abono').screens.some((s) => s.key === 'recibir-un-abono'),
+    true,
+  );
+});
+
+test('"Ver la página ..." se vuelve un enlace, y cada una de esas páginas existe', () => {
+  assert.deepEqual(pageRefs('Marcar Vender a crédito. Ver la página Vender a crédito. Sigue.', HELP_PAGES), [
+    { text: 'Marcar Vender a crédito. Ver la página ' },
+    { key: 'vender-a-credito', title: 'Vender a crédito' },
+    { text: '.' },
+    { text: ' Sigue.' },
+  ]);
+  assert.deepEqual(pageRefs('Ver la página Que no existe.', HELP_PAGES), [{ text: 'Ver la página Que no existe.' }]);
+  assert.deepEqual(pageRefs('Sin enlaces.', HELP_PAGES), [{ text: 'Sin enlaces.' }]);
+  for (const page of [...HELP_PAGES, ...HELP_GUIDES]) {
+    for (const step of [...page.steps, ...page.fields, ...page.messages]) {
+      for (const match of step.matchAll(/Ver la página ([^.]+)\./g)) {
+        assert.ok(
+          HELP_PAGES.some((p) => p.title === match[1]),
+          `${page.key}: ${match[1]}`,
+        );
+      }
+    }
+  }
 });

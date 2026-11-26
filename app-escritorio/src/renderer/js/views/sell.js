@@ -9,7 +9,7 @@ import { confirmDialog, openModal } from '../ui/modal.js';
 import { emptyState } from '../ui/states.js';
 import { dismissToast, toast } from '../ui/toast.js';
 import { attentionChanged } from '../ui/attention.js';
-import { ApiError, call } from '../api.js';
+import { call } from '../api.js';
 import { formatMoney, formatQuantityWithUnit, quantityToPlain, todayLocal } from '../shared/format.js';
 import { centsToPlain, parseMoney } from '../shared/money.js';
 import { parseQuantity } from '../shared/quantity.js';
@@ -19,13 +19,12 @@ import {
   DISCOUNT_KINDS,
   formatRate,
   lineGross,
-  METHOD_ORDER,
   parseRate,
   PAYMENT_METHODS,
   SALE_LINES_MAX,
   SERVICE_WHOLE,
 } from '../shared/sales.js';
-import { createPaymentsEditor } from './payments.js';
+import { openCheckout } from './checkout.js';
 
 const BASE = 'base';
 export const SALE_SHORTCUTS = [
@@ -37,6 +36,7 @@ export const SALE_SHORTCUTS = [
   ['Alt+1', 'En el cobro: monto en efectivo'],
   ['Alt+2', 'En el cobro: monto por transferencia'],
   ['Alt+3', 'En el cobro: monto con tarjeta'],
+  ['Alt+4', 'En el cobro: vender a crédito o quitar el crédito'],
   ['Enter', 'En el cobro: confirmar'],
 ];
 const LINES_FULL = `La venta ya tiene ${SALE_LINES_MAX} líneas. Cobrar esta venta y registrar el resto en otra.`;
@@ -253,6 +253,9 @@ function showSaved(sale, onClose) {
         sale.payments.flatMap((p) => [h('dt', {}, PAYMENT_METHODS[p.method]), h('dd', { class: 'num' }, formatMoney(p.amountCents))]),
         sale.cashReceivedCents !== null
           ? [h('dt', {}, 'Efectivo recibido'), h('dd', { class: 'num' }, formatMoney(sale.cashReceivedCents))]
+          : [],
+        sale.credit
+          ? [h('dt', {}, `A crédito de ${sale.credit.customerName}`), h('dd', { class: 'num' }, formatMoney(sale.credit.creditCents))]
           : [],
       ),
       // El cambio va grande: es lo que el cajero entrega en ese momento.
@@ -670,6 +673,7 @@ export function renderSell(main) {
         showSaved(saved, () => main.querySelector('.search-box input')?.focus());
       },
       fail: showServerError,
+      isLineError: (error) => LINE_FIELD.test(error.field ?? '') || error.field === 'totalDiscount',
     });
   }
 
@@ -745,52 +749,4 @@ export function renderSell(main) {
   paint();
   search.focus();
   document.addEventListener('keydown', onKeys, { signal: controller.signal });
-}
-
-// Cobro: uno o varios métodos que suman el total, con el efectivo recibido y el cambio.
-// Un aviso de la capa de datos sobre una línea o el descuento al total cierra el cobro y pasa a fail.
-function openCheckout({ total, send, done, fail }) {
-  const payments = createPaymentsEditor({ total });
-  let saved = null;
-  let failed = null;
-  const modal = openModal({
-    title: 'Cobrar',
-    size: 'lg',
-    submitLabel: 'Confirmar cobro',
-    busyLabel: 'Guardando...',
-    body: h(
-      'div',
-      { class: 'stack' },
-      h('p', { class: 'sale-total checkout-total' }, h('span', {}, 'Total a cobrar'), h('strong', { class: 'num' }, formatMoney(total))),
-      h('h3', {}, 'Pagos'),
-      payments.el,
-    ),
-    onSubmit: async () => {
-      const values = payments.collect();
-      if (!values) return false;
-      try {
-        saved = (await send(values)).sale;
-      } catch (error) {
-        if (error instanceof ApiError && (LINE_FIELD.test(error.field ?? '') || error.field === 'totalDiscount')) {
-          failed = error;
-          return true;
-        }
-        if (error instanceof ApiError && payments.showError(error)) return false;
-        throw error;
-      }
-      return true;
-    },
-    onClose: () => {
-      if (saved) setTimeout(() => done(saved));
-      else if (failed) setTimeout(() => fail(failed));
-    },
-  });
-  if (!modal) return;
-  modal.root.addEventListener('keydown', (event) => {
-    const method = event.altKey && METHOD_ORDER[Number(event.key) - 1];
-    if (!method) return;
-    event.preventDefault();
-    payments.focusMethod(method);
-  });
-  payments.focus();
 }

@@ -8,7 +8,17 @@ const DELAY_MS = 150;
 
 // Campo de búsqueda con lista de resultados, siempre a la vista para escribir sin abrir nada (RD-20, RD-21).
 // Las flechas recorren, Enter elige, Esc borra lo escrito. search(texto) devuelve [{ value, label, detail, meta }].
-export function createSearchBox({ id = uid('search'), placeholder, search, onPick, maxlength = 80 }) {
+// noMatch es el aviso cuando nada coincide, para decir qué revisar en esa búsqueda. onEmptyEnter corre con Enter sin
+// nada escrito, por ejemplo para confirmar la ventana y que avise qué falta.
+export function createSearchBox({
+  id = uid('search'),
+  placeholder,
+  search,
+  onPick,
+  maxlength = 80,
+  noMatch = NO_MATCH,
+  onEmptyEnter = null,
+}) {
   const listId = `${id}-list`;
   const input = h('input', {
     id,
@@ -90,7 +100,7 @@ export function createSearchBox({ id = uid('search'), placeholder, search, onPic
       if (mine !== token) return;
       results = found;
       active = found.length ? 0 : -1;
-      message = found.length ? '' : NO_MATCH;
+      message = found.length ? '' : noMatch;
     } catch (error) {
       if (mine !== token) return;
       if (!(error instanceof ApiError)) reportError(error);
@@ -138,6 +148,10 @@ export function createSearchBox({ id = uid('search'), placeholder, search, onPic
       paint();
     } else if (event.key === 'Enter') {
       event.preventDefault();
+      if (!input.value.trim() && !pending && onEmptyEnter) {
+        onEmptyEnter();
+        return;
+      }
       // Enter antes de que llegue la búsqueda la corre de una vez, o la espera, y elige el primero.
       if (timer && input.value.trim()) {
         clearTimeout(timer);
