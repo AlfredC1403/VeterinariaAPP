@@ -29,11 +29,11 @@ export function checkBranchName(value) {
   return name;
 }
 
-// Valores que usan las alertas, la caja y el ticket. Dinero en centavos y cantidades en milésimas (RD-26).
+// Valores que usan las alertas y la caja, en centavos y milésimas (RD-26). La impresora y el ticket están en tickets.js.
 export function getBranchSettings(db) {
   const row = db
     .prepare(
-      `SELECT branch_name, expiry_warning_days, expiry_urgent_days, min_quantity_milli, fixed_fund_cents, ticket_width_mm
+      `SELECT branch_name, expiry_warning_days, expiry_urgent_days, min_quantity_milli, fixed_fund_cents
        FROM branch_settings WHERE id = 1`,
     )
     .get();
@@ -43,7 +43,6 @@ export function getBranchSettings(db) {
     expiryUrgentDays: row.expiry_urgent_days,
     minQuantityMilli: row.min_quantity_milli,
     fixedFundCents: row.fixed_fund_cents,
-    ticketWidthMm: row.ticket_width_mm,
   };
 }
 
@@ -87,16 +86,8 @@ export function updateBranchSettings(db, actor, args = {}, { now = () => new Dat
     const at = now();
     db.prepare(
       `UPDATE branch_settings SET branch_name = ?, expiry_warning_days = ?, expiry_urgent_days = ?, min_quantity_milli = ?,
-         fixed_fund_cents = ?, ticket_width_mm = ?, updated_at = ?, change_count = change_count + 1 WHERE id = 1`,
-    ).run(
-      next.branchName,
-      next.expiryWarningDays,
-      next.expiryUrgentDays,
-      next.minQuantityMilli,
-      next.fixedFundCents,
-      next.ticketWidthMm,
-      at.toISOString(),
-    );
+         fixed_fund_cents = ?, updated_at = ?, change_count = change_count + 1 WHERE id = 1`,
+    ).run(next.branchName, next.expiryWarningDays, next.expiryUrgentDays, next.minQuantityMilli, next.fixedFundCents, at.toISOString());
     recordAudit(db, {
       actor,
       action: 'settings_updated',

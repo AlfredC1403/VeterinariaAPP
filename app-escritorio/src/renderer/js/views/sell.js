@@ -26,6 +26,7 @@ import {
 } from '../shared/sales.js';
 import { openCheckout } from './checkout.js';
 import { ensureCashOpen } from './cash.js';
+import { printTicket } from './ticket.js';
 
 const BASE = 'base';
 export const SALE_SHORTCUTS = [
@@ -44,6 +45,8 @@ const LINES_FULL = `La venta ya tiene ${SALE_LINES_MAX} líneas. Cobrar esta ven
 const LINES_FULL_KEY = 'sale-full';
 // Un Enter repetido tras confirmar el cobro no cierra la ventana del cambio antes de que el cajero la vea.
 const SAVED_HOLD_MS = 800;
+// Si la impresora tarda más que esto, la ventana dice que está imprimiendo; si no, el aviso no alcanza a parpadear.
+const PRINTING_NOTICE_MS = 300;
 const LINE_FIELD = /^lines\.(\d+)\.(\w+)$/;
 
 // La venta en curso sobrevive a ir a otra pantalla y volver; se descarta al cerrar la sesión.
@@ -237,8 +240,28 @@ async function findSellable(text) {
 }
 
 // Lo guardado, para dar el cambio: el número, el total, los pagos y el cambio en grande.
+// Al guardar la venta se imprime el ticket si hay impresora (plan, Fase 8). Si falla, la venta sigue guardada y la
+// ventana ofrece reimprimir.
 function showSaved(sale, onClose) {
   const openedAt = Date.now();
+  const ticketStatus = h('p', { class: 'ticket-status', role: 'status' });
+  const reprint = h('button', { type: 'button', class: 'btn', hidden: true, onclick: () => print(false) }, 'Reimprimir ticket');
+  async function print(whenConfigured) {
+    // El botón se oculta mientras imprime: el foco pasa a Cerrar para que Enter siga cerrando la ventana.
+    if (document.activeElement === reprint) modal.root.querySelector('.modal-foot button:last-child')?.focus();
+    reprint.hidden = true;
+    ticketStatus.classList.remove('form-warning');
+    const notice = setTimeout(() => (ticketStatus.textContent = 'Imprimiendo el ticket...'), PRINTING_NOTICE_MS);
+    const { printed, problem } = await printTicket({ saleId: sale.id, whenConfigured });
+    clearTimeout(notice);
+    if (problem) {
+      ticketStatus.classList.add('form-warning');
+      ticketStatus.textContent = `La venta quedó guardada. ${problem}`;
+      reprint.hidden = false;
+    } else {
+      ticketStatus.textContent = printed ? 'Ticket enviado a la impresora.' : '';
+    }
+  }
   const modal = openModal({
     title: `Venta ${sale.code} guardada`,
     size: 'sm',
@@ -268,8 +291,11 @@ function showSaved(sale, onClose) {
             h('strong', { class: 'num' }, formatMoney(sale.changeCents)),
           )
         : null,
+      ticketStatus,
+      reprint,
     ),
   });
+  if (modal) print(true);
   // Clic o Enter en Cerrar no cuenta los primeros instantes; Esc sí cierra.
   modal?.root.addEventListener(
     'click',

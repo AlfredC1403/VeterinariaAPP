@@ -121,7 +121,7 @@ export const HELP_PAGES = [
       'Los montos tienen que sumar el total exacto. Mientras no lo hacen, la ventana dice cuánto falta o cuánto sobra.',
       'Presionar Enter o hacer clic en Confirmar cobro. El botón queda desactivado mientras se guarda, así que un segundo Enter no crea otra venta.',
       'Para vender a crédito, marcar Vender a crédito o presionar Alt+4. Ver la página Vender a crédito.',
-      'Al guardar aparece el número de la venta, por ejemplo P-000001, con los pagos y el cambio en grande. La ventana no se cierra con un Enter o un clic en Cerrar dado en el primer instante, para que un Enter de más no la oculte antes de ver el cambio. Después, Enter, Esc o Cerrar dejan la pantalla lista para la venta siguiente.',
+      'Al guardar aparece el número de la venta, por ejemplo P-000001, con los pagos y el cambio en grande. Si hay impresora elegida, el ticket sale solo; ver la página Ticket de venta. La ventana no se cierra con un Enter o un clic en Cerrar dado en el primer instante, para que un Enter de más no la oculte antes de ver el cambio. Después, Enter, Esc o Cerrar dejan la pantalla lista para la venta siguiente.',
     ],
     fields: [
       'Método: Efectivo, Transferencia o Tarjeta. Cada método va una sola vez.',
@@ -206,6 +206,7 @@ export const HELP_PAGES = [
       'Debajo del total de una venta a crédito dice a qué cliente se fió. En el detalle, el panel Pago muestra lo pagado en el momento, lo que quedó a crédito y el cliente, con un enlace a su página.',
       'El estado de cada venta es Pagada, A crédito, Con devolución o Anulada. A crédito es una venta con una parte fiada a un cliente; sigue así aunque el cliente ya haya abonado, porque los abonos bajan el saldo del cliente y no el de cada venta. El total de una venta anulada aparece tachado. Si la venta tiene devoluciones, debajo del total dice cuánto se devolvió.',
       'Hacer clic en el número para abrir la venta. Ahí están sus productos y servicios con los descuentos, el pago, el cambio, la anulación y las devoluciones. Debajo de la cantidad dice cuánto se devolvió de cada producto, y debajo del precio, el precio sugerido de un servicio que se cobró a otro precio.',
+      'Reimprimir ticket, arriba en el detalle, vuelve a imprimir el ticket de la venta. Ver la página Reimprimir un ticket.',
       'Volver a Ventas registradas regresa a la lista con la misma fecha, búsqueda y página.',
     ],
     fields: [
@@ -217,6 +218,78 @@ export const HELP_PAGES = [
       '"Ninguna venta coincide con la fecha o el número." Cambiar la fecha o el número. Quitar filtros vuelve a las ventas de hoy.',
       '"Corregir la fecha para ver las ventas." La fecha está mal escrita: escribirla como aaaa-mm-dd o elegirla en el calendario.',
       '"No se encontró la venta. Volver a Ventas registradas." La dirección no corresponde a una venta de esta computadora.',
+    ],
+  },
+  {
+    key: 'ticket-de-venta',
+    title: 'Ticket de venta',
+    purpose:
+      'El comprobante que se entrega al cliente, impreso en la térmica de la sucursal. No es factura y no lleva impuestos: el precio de cada producto o servicio ya es el total. La impresora es opcional: sin ella, las ventas se guardan igual.',
+    capture: 'Ticket de 80 mm de una venta con descuento y pago mixto',
+    steps: [
+      'Al confirmar el cobro, si hay impresora elegida en Impresora, el ticket sale solo. La ventana de la venta guardada dice Ticket enviado a la impresora.',
+      'Sin impresora elegida, la venta se guarda y no se imprime nada. La ventana no menciona el ticket.',
+      'Si la impresora está apagada, sin papel o desconectada, la ventana dice que no se pudo imprimir el ticket. La venta ya quedó guardada: no cobrarla de nuevo. Revisar la impresora y hacer clic en Reimprimir ticket en la misma ventana, o más tarde desde Ventas registradas.',
+      'Arriba, el ticket lleva Veterinaria Castro, el nombre de la sucursal, el número de la venta, la fecha y hora, y quién atendió.',
+      'Después, cada producto o servicio con la cantidad, el precio y el importe, y debajo su descuento si lo tiene.',
+      'Luego el subtotal, los descuentos de las líneas, el descuento al total y el total.',
+      'Al final, lo pagado con cada método, el efectivo recibido y el cambio. En una venta a crédito, también el cliente, lo pagado en el momento y lo que queda a crédito.',
+      'El ticket se ajusta al ancho del papel: en el de 80 mm entran 48 letras por renglón y en el de 58 mm, 32. Un nombre largo pasa al renglón siguiente.',
+    ],
+    fields: [],
+    messages: [
+      '"Ticket enviado a la impresora." Windows ya lo tiene: si no sale, revisar el papel y la impresora.',
+      '"La venta quedó guardada. No se pudo imprimir el ticket. Revisar que la impresora esté encendida, conectada y con papel, y reimprimirlo." Revisar la impresora y hacer clic en Reimprimir ticket.',
+      '"La venta quedó guardada. Windows ya no tiene la impresora ..." La impresora se desconectó o se desinstaló. Conectarla y reimprimir, o elegir otra en Impresora.',
+    ],
+  },
+  {
+    key: 'reimprimir-un-ticket',
+    title: 'Reimprimir un ticket',
+    purpose: 'Vuelve a imprimir el ticket de una venta ya registrada, por ejemplo si el primero no salió o el cliente lo pide de nuevo.',
+    capture: 'Detalle de una venta con el botón Reimprimir ticket',
+    steps: [
+      'Abrir Ventas registradas y hacer clic en el número de la venta.',
+      'Hacer clic en Reimprimir ticket, arriba en el detalle. Mientras imprime, el botón dice Imprimiendo... y no se puede volver a tocar.',
+      'El ticket sale igual que al cobrar, con una línea más: Reimpresión, con la fecha y hora en que se volvió a imprimir.',
+      'Si la venta está anulada, el ticket dice Venta anulada con la fecha. Si tiene devoluciones, dice cuánto se devolvió.',
+      'Justo después de cobrar, si el ticket no salió, la ventana de la venta guardada también tiene Reimprimir ticket.',
+    ],
+    fields: [],
+    messages: [
+      '"Ticket enviado a la impresora."',
+      '"No hay impresora elegida para el ticket. Elegirla en Impresora, en el menú."',
+      '"No se pudo imprimir el ticket. Revisar que la impresora esté encendida, conectada y con papel, y reimprimirlo."',
+      '"Windows ya no tiene la impresora ..." Conectarla y encenderla, o elegir otra en Impresora.',
+    ],
+  },
+  {
+    key: 'configurar-la-impresora',
+    title: 'Configurar la impresora',
+    purpose:
+      'Elige en qué impresora de Windows sale el ticket y el ancho de su papel. La cambian el cajero y el administrador. Cada cambio queda en la auditoría.',
+    capture: 'Pantalla Impresora con la térmica elegida y la vista previa del ticket',
+    steps: [
+      'Primero, instalar la impresora térmica en Windows con el programa que trae, como cualquier impresora.',
+      'Hacer clic en Impresora, en el grupo Administración del menú. La pantalla dice qué impresora se usa y el ancho del papel.',
+      'Hacer clic en Cambiar impresora. En Impresora, elegir la térmica de la lista; la predeterminada de Windows dice Predeterminada de Windows. Sin impresora deja de imprimir tickets.',
+      'En Ancho del papel, escribir el ancho del rollo en milímetros: 80 o 58 son los más comunes. Hacer clic en Guardar.',
+      'Imprimir ticket de prueba saca un ticket con productos de ejemplo, para revisar que la impresora responde y que el texto cabe en el papel. Si un renglón se corta, revisar el ancho.',
+      'La Vista previa muestra cómo sale el ticket con el ancho guardado.',
+      'Si se elige una impresora que después se desconecta, la lista la muestra con Windows ya no la tiene.',
+    ],
+    fields: [
+      'Impresora: una de las impresoras instaladas en Windows, o Sin impresora.',
+      'Ancho del papel (mm): número entero de 58 a 80. Al instalar es 80.',
+    ],
+    messages: [
+      '"Elegir una impresora, o Sin impresora."',
+      '"El ancho del ticket tiene que ser un número entero de 58 a 80." Escribir solo cifras, sin decimales.',
+      '"Windows no tiene una impresora llamada ... Elegir una de la lista." La impresora se desinstaló mientras la ventana estaba abierta.',
+      '"Windows no tiene impresoras instaladas." Instalar la impresora con su programa y volver a abrir la ventana.',
+      '"No se pudo leer la lista de impresoras de Windows. Intentar de nuevo."',
+      '"Impresora guardada." Los tickets siguientes salen en esa impresora.',
+      '"Ticket de prueba enviado a la impresora."',
     ],
   },
   {
@@ -874,7 +947,7 @@ export const HELP_PAGES = [
     key: 'configuracion',
     title: 'Configuración de la sucursal',
     purpose:
-      'Los valores de esta sucursal: el nombre, cuándo avisar que un producto está por vencer o por acabarse, el fondo fijo de la caja y el ancho del papel del ticket. El nombre ya aparece arriba en la pantalla; las alertas ya usan los días y la cantidad mínima; el fondo fijo ya se usa al abrir la caja, y el ancho del ticket se usará cuando la aplicación imprima tickets. Solo el administrador los cambia.',
+      'Los valores de esta sucursal: el nombre, cuándo avisar que un producto está por vencer o por acabarse, y el fondo fijo de la caja. El nombre aparece arriba en la pantalla y en el ticket; las alertas usan los días y la cantidad mínima, y el fondo fijo se usa al abrir la caja. Solo el administrador los cambia. La impresora y el ancho del papel del ticket están en la pantalla Impresora.',
     capture: 'Pantalla de Configuración de la sucursal con sus tres grupos de datos',
     steps: [
       'Hacer clic en Configuración, en el menú de la izquierda. La pantalla muestra los valores que se usan ahora.',
@@ -889,14 +962,12 @@ export const HELP_PAGES = [
       'Alerta amarilla y Alerta roja: días antes de vencer, de 1 a 365. Al instalar son 90 y 30.',
       'Cantidad mínima: mayor que 0, con hasta 3 decimales. Se puede dejar vacía.',
       'Fondo fijo de la caja: en lempiras, 0 o más, con hasta 2 decimales. Se puede dejar vacío.',
-      'Ancho del ticket: en milímetros, de 58 a 80. Al instalar es 80.',
     ],
     messages: [
       '"Ingresar el nombre de la sucursal." Falta el nombre.',
       '"El nombre de la sucursal admite hasta 60 caracteres." Acortar el nombre.',
       '"Los días de la alerta amarilla tienen que ser un número entero de 1 a 365." o lo mismo para la alerta roja. Escribir solo cifras, sin decimales.',
       '"Los días de la alerta roja tienen que ser menos que los de la amarilla." Bajar los días de la roja o subir los de la amarilla.',
-      '"El ancho del ticket tiene que ser un número entero de 58 a 80." Revisar el ancho del papel de la impresora.',
       '"La cantidad tiene que ser mayor que 0." Escribir una cantidad mayor que 0, o dejar el campo vacío.',
       '"La cantidad tiene que ser un número, por ejemplo 2.5." o "La cantidad lleva como máximo 3 decimales, por ejemplo 2.125." Corregir la cantidad.',
       '"La coma solo separa miles, por ejemplo 1,500. Para decimales usar punto: 1.5." Usar punto para los decimales.',
@@ -912,7 +983,7 @@ export const HELP_PAGES = [
     key: 'iniciar-sesion',
     title: 'Iniciar sesión',
     purpose:
-      'Cada persona entra con su propio usuario y su clave. Lo que se registra queda a nombre de quien inició la sesión. El cajero vende, cobra, registra mercadería y cierra caja; el administrador además maneja los usuarios, la configuración de la sucursal y la auditoría.',
+      'Cada persona entra con su propio usuario y su clave. Lo que se registra queda a nombre de quien inició la sesión. El cajero vende, cobra, registra mercadería, elige la impresora del ticket y cierra caja; el administrador además maneja los usuarios, la configuración de la sucursal y la auditoría.',
     capture: 'Pantalla de inicio de sesión con los campos Usuario y Clave',
     steps: [
       'Escribir el usuario y la clave, y presionar Enter o hacer clic en Entrar. Las mayúsculas del usuario no importan; las de la clave sí.',
@@ -958,6 +1029,7 @@ export const HELP_GUIDES = [
       { key: 'vender', title: 'Vender' },
       { key: 'descuentos', title: 'Descuentos' },
       { key: 'cobrar-y-pago-mixto', title: 'Ventana Cobrar' },
+      { key: 'ticket-de-venta', title: 'Ticket de venta' },
       { key: 'atajos-de-teclado', title: 'Atajos de teclado' },
     ],
     steps: [
@@ -968,7 +1040,8 @@ export const HELP_GUIDES = [
       'Si hay descuento, darlo en la línea con Descuento o en el total con F6.',
       'Decir el total al cliente y presionar F8.',
       'Si paga en efectivo, escribir lo que entregó en Efectivo recibido. Si paga con varios métodos, Alt+2 o Alt+3 agregan transferencia o tarjeta: escribir ese monto y el efectivo toma el resto.',
-      'Presionar Enter para confirmar. Entregar el cambio que aparece en grande y presionar Enter para cerrar. La pantalla queda lista para el cliente siguiente.',
+      'Presionar Enter para confirmar. Si hay impresora, el ticket sale solo. Entregar el cambio que aparece en grande y el ticket, y presionar Enter para cerrar. La pantalla queda lista para el cliente siguiente.',
+      'Si la ventana dice que no se pudo imprimir el ticket, la venta ya quedó guardada: revisar la impresora y hacer clic en Reimprimir ticket, o seguir sin ticket.',
     ],
     fields: [],
     messages: [],

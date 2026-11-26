@@ -72,10 +72,10 @@ test('Fase 2: el cajero no abre lo del administrador y el superadmin no cambia d
     // La configuración de la sucursal sí es una herramienta del superadmin.
     const saved = await page.evaluate(async () => {
       const current = (await window.api.call('settings.branch')).value;
-      return window.api.call('settings.update', { ...current, ticketWidthMm: 58 });
+      return window.api.call('settings.update', { ...current, expiryWarningDays: 60 });
     });
     assert.equal(saved.ok, true, saved.message);
-    assert.equal(saved.value.ticketWidthMm, 58);
+    assert.equal(saved.value.expiryWarningDays, 60);
     const audit = await page.evaluate(() => window.api.call('audit.list', { pageSize: 50 }));
     assert.equal(audit.ok, true);
     assert.doesNotMatch(JSON.stringify(audit.value), /moises|superadmin/i);

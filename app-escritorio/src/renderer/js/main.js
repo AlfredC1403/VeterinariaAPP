@@ -16,6 +16,7 @@ import { renderSetup } from './views/setup.js';
 import { renderUsers } from './views/users.js';
 import { renderAudit } from './views/audit.js';
 import { renderSettings } from './views/settings.js';
+import { renderPrinter } from './views/printer.js';
 import { renderCatalogs } from './views/catalogs.js';
 import { renderProduct, renderProducts } from './views/products.js';
 import { renderServices } from './views/services.js';
@@ -70,6 +71,7 @@ const NAV = [
   },
   { key: 'usuarios', group: 'Administración', href: '#/usuarios', icon: 'users', label: 'Usuarios', permission: 'users.view' },
   { key: 'auditoria', group: 'Administración', href: '#/auditoria', icon: 'audit', label: 'Auditoría', permission: 'audit.view' },
+  { key: 'impresora', group: 'Administración', href: '#/impresora', icon: 'printer', label: 'Impresora', permission: 'printer.manage' },
   {
     key: 'configuracion',
     group: 'Administración',
@@ -183,6 +185,13 @@ const ROUTES = [
     help: 'configuracion',
     permission: 'settings.manage',
     render: (main) => renderSettings(main, { onBranchNameChanged }),
+  },
+  {
+    pattern: /^#\/impresora$/,
+    nav: 'impresora',
+    help: 'configurar-la-impresora',
+    permission: 'printer.manage',
+    render: (main) => renderPrinter(main, { user }),
   },
   { pattern: /^#\/ayuda$/, nav: 'ayuda', help: 'ayuda', render: renderHelpIndex },
   {

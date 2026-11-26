@@ -5,7 +5,7 @@ import { toast } from '../ui/toast.js';
 import { attentionChanged } from '../ui/attention.js';
 import { ApiError, call } from '../api.js';
 import { reportError } from '../errors.js';
-import { formatDays, formatMillimeters, formatMoney, formatQuantity, NO_DATA, NOT_SET, quantityToPlain } from '../shared/format.js';
+import { formatDays, formatMoney, formatQuantity, NO_DATA, NOT_SET, quantityToPlain } from '../shared/format.js';
 import { centsToPlain, parseMoney } from '../shared/money.js';
 import { parseQuantity } from '../shared/quantity.js';
 import { BRANCH_NAME_MAX, WHOLE_TEXT_MAX, wholeFieldProblem, wholeNumber } from '../shared/branch-settings.js';
@@ -55,13 +55,6 @@ function settingsDefs(s) {
       hint: 'El efectivo con que se abrirá la caja cada día. Puede ser 0. Se puede dejar vacío: queda Sin definir.',
       check: (v) => parseMoney(v, { required: false }).error ?? '',
     },
-    {
-      name: 'ticketWidthMm',
-      label: 'Ancho del ticket (mm)',
-      input: wholeInput(s.ticketWidthMm),
-      hint: 'El ancho del papel de la impresora, de 58 a 80.',
-      check: whole('ticketWidthMm'),
-    },
   ];
 }
 
@@ -73,7 +66,6 @@ function toSettings(v) {
     expiryUrgentDays: wholeNumber(v.expiryUrgentDays),
     minQuantityMilli: parseQuantity(v.minQuantityMilli, { required: false }).value,
     fixedFundCents: parseMoney(v.fixedFundCents, { required: false }).value,
-    ticketWidthMm: wholeNumber(v.ticketWidthMm),
   };
 }
 
@@ -110,10 +102,7 @@ export function renderSettings(main, { onBranchNameChanged }) {
     const panel = (id, title, facts) =>
       h('section', { class: 'panel', 'aria-labelledby': id }, h('h2', { id }, title), h('dl', { class: 'facts' }, facts));
     content.replaceChildren(
-      panel('settings-branch', 'Sucursal', [
-        ...fact('Nombre', s.branchName ?? NO_DATA),
-        ...fact('Ancho del ticket', formatMillimeters(s.ticketWidthMm)),
-      ]),
+      panel('settings-branch', 'Sucursal', [...fact('Nombre', s.branchName ?? NO_DATA)]),
       panel('settings-alerts', 'Alertas de inventario', [
         ...fact('Alerta amarilla', days(s.expiryWarningDays)),
         ...fact('Alerta roja', days(s.expiryUrgentDays)),

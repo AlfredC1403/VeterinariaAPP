@@ -22,7 +22,6 @@ test('el administrador cambia la configuración, con avisos junto a cada campo, 
     const before = (await facts(page)).join(' ');
     assert.match(before, /90 días antes de vencer/);
     assert.match(before, /30 días antes de vencer/);
-    assert.match(before, /80 mm/);
     assert.match(before, /Cantidad mínimaSin definir/);
     assert.match(before, /Fondo fijoSin definir/);
 
@@ -30,31 +29,23 @@ test('el administrador cambia la configuración, con avisos junto a cada campo, 
     const dialog = page.getByRole('dialog', { name: 'Cambiar la configuración' });
     assert.equal(await dialog.evaluate((el) => el.classList.contains('modal-md')), true);
     await dialog.getByLabel('Alerta roja, días antes de vencer').fill('120');
-    await dialog.getByLabel('Ancho del ticket (mm)').fill('57');
     await dialog.getByLabel('Cantidad mínima').fill('2,5');
     await dialog.getByRole('button', { name: 'Guardar' }).click();
     await dialog.locator('.field-error', { hasText: 'Los días de la alerta roja tienen que ser menos que los de la amarilla.' }).waitFor();
     await dialog.locator('.field-error', { hasText: 'La coma solo separa miles' }).waitFor();
-    await dialog.locator('.field-error', { hasText: 'El ancho del ticket tiene que ser un número entero de 58 a 80.' }).waitFor();
     // El fondo fijo vacío no es un error: queda Sin definir.
-    assert.equal((await dialog.locator('.field-error').allTextContents()).filter(Boolean).length, 3);
+    assert.equal((await dialog.locator('.field-error').allTextContents()).filter(Boolean).length, 2);
     assert.equal(await dialog.getByLabel('Fondo fijo de la caja (L)').getAttribute('aria-invalid'), null);
 
     // Un decimal entra completo y avisa; antes el largo del campo lo cortaba a un entero que se guardaba.
-    for (const [label, text] of [
-      ['Ancho del ticket (mm)', '70.5'],
-      ['Alerta amarilla, días antes de vencer', '100.5'],
-    ]) {
+    for (const [label, text] of [['Alerta amarilla, días antes de vencer', '100.5']]) {
       const input = dialog.getByLabel(label);
       await input.fill('');
       await input.pressSequentially(text);
       assert.equal(await input.inputValue(), text, label);
     }
     await dialog.getByRole('button', { name: 'Guardar' }).click();
-    for (const message of [
-      'El ancho del ticket tiene que ser un número entero de 58 a 80.',
-      'Los días de la alerta amarilla tienen que ser un número entero de 1 a 365.',
-    ]) {
+    for (const message of ['Los días de la alerta amarilla tienen que ser un número entero de 1 a 365.']) {
       await dialog.locator('.field-error', { hasText: message }).waitFor();
     }
 
@@ -63,7 +54,6 @@ test('el administrador cambia la configuración, con avisos junto a cada campo, 
     await dialog.getByLabel('Alerta roja, días antes de vencer').fill('15');
     await dialog.getByLabel('Cantidad mínima').fill('2.5');
     await dialog.getByLabel('Fondo fijo de la caja (L)').fill('1,500.50');
-    await dialog.getByLabel('Ancho del ticket (mm)').fill('58');
     await dialog.getByRole('button', { name: 'Guardar' }).click();
     await page.locator('.toast', { hasText: 'Configuración guardada.' }).waitFor();
     await page.locator('.branch-name', { hasText: 'Sucursal Centro' }).waitFor();
@@ -73,7 +63,8 @@ test('el administrador cambia la configuración, con avisos junto a cada campo, 
     const after = (await facts(page)).join(' ');
     assert.match(after, /15 días antes de vencer/);
     assert.match(after, /Cantidad mínima2.5/);
-    assert.match(after, /58 mm/);
+    // El ancho del ticket ya no está aquí: va en Impresora.
+    assert.doesNotMatch(after, /Ancho del ticket/);
 
     // El modal vuelve a abrir con los valores guardados, escritos como se ingresan. Sin cambios no hay aviso.
     await page.locator('.toast').waitFor({ state: 'detached' });
