@@ -5,21 +5,7 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import { closeCash, openCash, registerWithdrawal } from '../../src/main/cash.js';
 import { registerSale } from '../../src/main/sales.js';
-import {
-  api,
-  auditLog,
-  closeSaved,
-  fakeApiResponses,
-  goTo,
-  launchApp,
-  launchTemp,
-  prepareDataDir,
-  readDb,
-  signIn,
-  signOut,
-  tempDataDir,
-  waitForScreen,
-} from './helpers.js';
+import { api, auditLog, closeSaved, fakeApiResponses, goTo, launchTemp, readDb, signIn, signOut, waitForScreen } from './helpers.js';
 
 async function catalog(page) {
   const category = await api(page, 'categories.create', { name: 'Medicinas' });
@@ -169,16 +155,15 @@ test('Caja: salida con su anulación, cierre con la diferencia, reapertura al co
 });
 
 test('al entrar con la caja de ayer abierta, pide cerrarla y después abrir la de hoy', async (t) => {
-  const dataDir = tempDataDir(t);
-  await prepareDataDir(dataDir, { cash: false });
-  const db = new Database(path.join(dataDir, 'veterinaria.db'));
-  const cashier = db.prepare("SELECT id, username, role FROM users WHERE role = 'cajero'").get();
-  const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
-  openCash(db, { ...cashier, active: true }, { id: crypto.randomUUID(), openingFundCents: 50000 }, { now: () => yesterday });
-  db.close();
-
-  const { app, page } = await launchApp(dataDir, { user: 'cajero', cash: false });
-  t.after(() => app.close().catch(() => {}));
+  const { page, dataDir } = await launchTemp(t, {
+    user: 'cajero',
+    cash: false,
+    seed: (db) => {
+      const cashier = db.prepare("SELECT id, username, role FROM users WHERE role = 'cajero'").get();
+      const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      openCash(db, { ...cashier, active: true }, { id: crypto.randomUUID(), openingFundCents: 50000 }, { now: () => yesterday });
+    },
+  });
   const stale = page.getByRole('dialog', { name: 'Caja de otro día abierta' });
   await stale.waitFor();
   await stale.getByRole('button', { name: 'Cerrar esa caja' }).click();
@@ -196,16 +181,15 @@ test('al entrar con la caja de ayer abierta, pide cerrarla y después abrir la d
 });
 
 test('con la fecha de la computadora atrasada, Caja y Cobrar lo dicen y no abren otra caja', async (t) => {
-  const dataDir = tempDataDir(t);
-  await prepareDataDir(dataDir, { cash: false });
-  const db = new Database(path.join(dataDir, 'veterinaria.db'));
-  const cashier = db.prepare("SELECT id, username, role FROM users WHERE role = 'cajero'").get();
-  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
-  openCash(db, { ...cashier, active: true }, { id: crypto.randomUUID(), openingFundCents: 0 }, { now: () => tomorrow });
-  db.close();
-
-  const { app, page } = await launchApp(dataDir, { user: 'cajero', cash: false });
-  t.after(() => app.close().catch(() => {}));
+  const { page, dataDir } = await launchTemp(t, {
+    user: 'cajero',
+    cash: false,
+    seed: (db) => {
+      const cashier = db.prepare("SELECT id, username, role FROM users WHERE role = 'cajero'").get();
+      const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
+      openCash(db, { ...cashier, active: true }, { id: crypto.randomUUID(), openingFundCents: 0 }, { now: () => tomorrow });
+    },
+  });
   await catalog(page);
   await goTo(page, '#/caja');
   await waitForScreen(page, '#/caja', 'Caja');
@@ -272,17 +256,16 @@ test('Recibir abono sin caja pide abrirla y Registrar devolución con la caja ce
 });
 
 test('caja de otro día sin Anular salida, el superadmin sin la instrucción, y los estados de Caja e Inicio', async (t) => {
-  const dataDir = tempDataDir(t);
-  await prepareDataDir(dataDir, { cash: false });
-  const db = new Database(path.join(dataDir, 'veterinaria.db'));
-  const cashier = { ...db.prepare("SELECT id, username, role FROM users WHERE role = 'cajero'").get(), active: true };
-  const yesterday = { now: () => new Date(Date.now() - 24 * 60 * 60 * 1000) };
-  openCash(db, cashier, { id: crypto.randomUUID(), openingFundCents: 50000 }, yesterday);
-  registerWithdrawal(db, cashier, { id: crypto.randomUUID(), amountCents: 1000, reason: 'Pago de agua' }, yesterday);
-  db.close();
-
-  const { app, page } = await launchApp(dataDir, { user: 'cajero', cash: false });
-  t.after(() => app.close().catch(() => {}));
+  const { app, page } = await launchTemp(t, {
+    user: 'cajero',
+    cash: false,
+    seed: (db) => {
+      const cashier = { ...db.prepare("SELECT id, username, role FROM users WHERE role = 'cajero'").get(), active: true };
+      const yesterday = { now: () => new Date(Date.now() - 24 * 60 * 60 * 1000) };
+      openCash(db, cashier, { id: crypto.randomUUID(), openingFundCents: 50000 }, yesterday);
+      registerWithdrawal(db, cashier, { id: crypto.randomUUID(), amountCents: 1000, reason: 'Pago de agua' }, yesterday);
+    },
+  });
   await page.getByRole('dialog', { name: 'Caja de otro día abierta' }).waitFor();
   await page.keyboard.press('Escape');
   await goTo(page, '#/caja');

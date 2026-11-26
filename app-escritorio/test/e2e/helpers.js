@@ -21,7 +21,8 @@ export function tempDataDir(t) {
 }
 
 // Abre la app con datos propios. La app se cierra antes de borrar la carpeta: en Windows no se borra un archivo abierto.
-export async function launchTemp(t, options) {
+// seed(db) deja datos en la base ya preparada antes de abrir la app, por ejemplo la caja de ayer.
+export async function launchTemp(t, { seed, ...options } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vetcastro-e2e-'));
   const dataDir = path.join(root, 'datos');
   fs.mkdirSync(dataDir);
@@ -30,6 +31,15 @@ export async function launchTemp(t, options) {
     await app?.close().catch(() => {});
     fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
+  if (seed) {
+    await prepareDataDir(dataDir, { cash: options.cash ?? true });
+    const db = new Database(path.join(dataDir, 'veterinaria.db'));
+    try {
+      seed(db);
+    } finally {
+      db.close();
+    }
+  }
   const launched = await launchApp(dataDir, options);
   app = launched.app;
   return { ...launched, dataDir };
