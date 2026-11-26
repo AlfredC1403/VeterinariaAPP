@@ -1,7 +1,8 @@
 -- Clientes con crédito, ventas a crédito y abonos (plan, Fase 6). Dinero en centavos (RD-26).
 -- El saldo de un cliente no se guarda: es la suma de lo que fió menos lo devuelto, lo abonado y lo anulado.
 
--- name_key e identity_key son el nombre y la identidad sin mayúsculas, tildes, espacios ni guiones, para buscar.
+-- Para buscar: name_key es el nombre en minúsculas, sin tildes y con los espacios juntados; identity_key, la identidad
+-- en mayúsculas y sin espacios ni guiones.
 -- Un cliente no se borra (RD-27): se desactiva y conserva su historial.
 CREATE TABLE customers (
   id INTEGER PRIMARY KEY,
@@ -75,8 +76,6 @@ CREATE TABLE credit_payment_voids (
   created_at TEXT NOT NULL
 ) STRICT;
 
-CREATE INDEX sale_voids_created ON sale_voids (created_at);
-
 CREATE TRIGGER sale_credits_no_update BEFORE UPDATE ON sale_credits
 BEGIN
   SELECT RAISE(ABORT, 'Las ventas a crédito no se pueden cambiar');
@@ -85,6 +84,15 @@ END;
 CREATE TRIGGER sale_credits_no_delete BEFORE DELETE ON sale_credits
 BEGIN
   SELECT RAISE(ABORT, 'Las ventas a crédito no se pueden borrar');
+END;
+
+-- customer_id repite el de sale_credits para buscar por cliente; no puede ser otro.
+CREATE TRIGGER sale_return_credits_same_customer BEFORE INSERT ON sale_return_credits
+WHEN NEW.customer_id IS NOT (
+  SELECT sc.customer_id FROM sale_returns r JOIN sale_credits sc ON sc.sale_id = r.sale_id WHERE r.id = NEW.return_id
+)
+BEGIN
+  SELECT RAISE(ABORT, 'La devolución a crédito tiene que ir al cliente de la venta');
 END;
 
 CREATE TRIGGER sale_return_credits_no_update BEFORE UPDATE ON sale_return_credits
@@ -133,20 +141,34 @@ BEGIN
 END;
 
 -- Todo lo que mueve el saldo de un cliente: lo fiado suma; lo devuelto, lo abonado y lo anulado resta, y anular un
--- abono vuelve a sumar. El saldo es la suma de amount_cents. rank ordena lo que pasó en el mismo instante.
+-- abono vuelve a sumar. El saldo es la suma de amount_cents. rank ordena lo que pasó en el mismo instante e id, que no
+-- se repite, desempata lo demás.
 CREATE VIEW customer_movements AS
-SELECT sc.customer_id, 'credit_sale' AS kind, 0 AS rank, s.id AS ref_id, s.code, sc.credit_cents AS amount_cents,
+SELECT sc.customer_id, 'credit_sale' AS kind, 0 AS rank, s.id, s.id AS ref_id, s.code, sc.credit_cents AS amount_cents,
   s.created_at, s.user_id, NULL AS note
 FROM sale_credits sc JOIN sales s ON s.id = sc.sale_id
 UNION ALL
-SELECT p.customer_id, 'payment', 1, p.id, p.code, -p.amount_cents, p.created_at, p.user_id, NULL
+SELECT p.customer_id, 'payment', 1, p.id, p.id, p.code, -p.amount_cents, p.created_at, p.user_id, NULL
 FROM credit_payments p
 UNION ALL
-SELECT rc.customer_id, 'sale_return', 2, r.sale_id, s.code, -rc.credit_cents, r.created_at, r.user_id, r.reason
+SELECT rc.customer_id, 'sale_return', 2, r.id, r.sale_id, s.code, -rc.credit_cents, r.created_at, r.user_id, r.reason
 FROM sale_return_credits rc JOIN sale_returns r ON r.id = rc.return_id JOIN sales s ON s.id = r.sale_id
 UNION ALL
-SELECT sc.customer_id, 'sale_void', 3, s.id, s.code, -sc.credit_cents, v.created_at, v.user_id, v.reason
+SELECT sc.customer_id, 'sale_void', 3, v.id, s.id, s.code, -sc.credit_cents, v.created_at, v.user_id, v.reason
 FROM sale_credits sc JOIN sales s ON s.id = sc.sale_id JOIN sale_voids v ON v.sale_id = s.id
 UNION ALL
-SELECT p.customer_id, 'payment_void', 4, p.id, p.code, p.amount_cents, v.created_at, v.user_id, v.reason
+SELECT p.customer_id, 'payment_void', 4, v.id, p.id, p.code, p.amount_cents, v.created_at, v.user_id, v.reason
 FROM credit_payments p JOIN credit_payment_voids v ON v.payment_id = p.id;
+
+-- Solo cliente y monto de los mismos movimientos, sin unirlos con las ventas: para sumar saldos rápido. Tiene que dar
+-- lo mismo que customer_movements (las pruebas lo comparan).
+CREATE VIEW customer_balance_moves AS
+SELECT customer_id, credit_cents AS amount_cents FROM sale_credits
+UNION ALL
+SELECT customer_id, -amount_cents FROM credit_payments
+UNION ALL
+SELECT customer_id, -credit_cents FROM sale_return_credits
+UNION ALL
+SELECT sc.customer_id, -sc.credit_cents FROM sale_credits sc JOIN sale_voids v ON v.sale_id = sc.sale_id
+UNION ALL
+SELECT p.customer_id, p.amount_cents FROM credit_payments p JOIN credit_payment_voids v ON v.payment_id = p.id;

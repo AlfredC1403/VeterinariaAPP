@@ -13,6 +13,7 @@ import {
   PAYMENT_REPEATED,
   ZERO_LIMIT,
 } from '../../src/renderer/js/shared/credit.js';
+import { SALE_REPEATED } from '../../src/renderer/js/shared/sales.js';
 
 const ok = (response) => {
   assert.equal(response.ok, true, response.message);
@@ -211,6 +212,7 @@ test('el aviso del límite sale cuando el saldo más lo fiado pasa el límite, y
     customerName: 'Juan Pérez',
     creditCents: 70000,
     returnedCreditCents: 0,
+    balanceCents: 70000,
     overLimit: false,
   });
   assert.equal(balance(c, juan.id), 70000);
@@ -258,10 +260,6 @@ test('la venta a crédito revisa el cliente y lo pagado', async (t) => {
     'Lo pagado cubre todo el total y no queda nada a crédito. Quitar A crédito o bajar lo pagado.',
   );
   fails(c.sell(juan.id, 2, 30000), 'payments', 'Los pagos pasan el total por L 100.00. Revisar los montos.');
-  fails(c.sell(9999, 2, 0), null, 'No se encontró el cliente. Volver a la lista de clientes.');
-  ok(c.call('customers.setActive', { id: juan.id, active: false }));
-  fails(c.sell(juan.id, 2, 0), 'customerId', 'Juan Pérez está desactivado y ya no compra a crédito. Activarlo en Clientes o elegir otro.');
-  ok(c.call('customers.setActive', { id: juan.id, active: true }));
   // Sin crédito, faltar dinero sigue avisando como en la Fase 5.
   fails(c.sell(null, 2, 10000), 'payments', 'Faltan L 100.00 para completar el total.');
   // Con centavos: L 200.00 con L 0.01 pagado deja L 199.99 a crédito.
@@ -276,7 +274,6 @@ test('abonos con pago mixto: bajan el saldo, calculan el cambio, no pasan el sal
   fails(c.pay(juan.id, [{ method: 'cash', amountCents: 100 }]), null, NOTHING_OWED);
   ok(c.sell(juan.id, 7, 0));
   fails(c.pay(juan.id, []), 'payments', 'Ingresar el monto del abono.');
-  fails(c.pay(juan.id, [{ method: 'cash', amountCents: 70001 }]), 'payments', 'El abono pasa el saldo por L 0.01. El saldo es L 700.00.');
   fails(
     c.pay(juan.id, [{ method: 'transfer', amountCents: 100 }], { cashReceivedCents: 500 }),
     'cashReceivedCents',
@@ -466,4 +463,182 @@ test('el superadmin consulta clientes pero no los cambia ni recibe abonos; el ad
   ok(c.pay(juan.id, [{ method: 'cash', amountCents: 100 }]));
   const payment = ok(c.call('customers.history', { customerId: juan.id })).rows[0];
   assert.equal(ok(c.call('credit.payment', { id: payment.refId })).customerName, 'Juan Pérez');
+});
+
+test('devolver después de un abono no deja saldo a favor: lo que ya se pagó vuelve en efectivo', async (t) => {
+  const c = await shop(t);
+  const juan = c.customer();
+  // 5 pastillas, L 500.00: L 200.00 pagados y L 300.00 a crédito; después abona L 100.00 y debe L 200.00.
+  const sale = ok(c.sell(juan.id, 5, 20000)).sale;
+  ok(c.pay(juan.id, [{ method: 'cash', amountCents: 10000 }]));
+  assert.equal(ok(c.call('sales.get', { id: sale.id })).credit.balanceCents, 20000);
+  const giveBack = (qty) =>
+    ok(
+      c.call('sales.return', {
+        id: uuid(),
+        saleId: sale.id,
+        reason: 'No las usó',
+        lines: [{ saleLineId: sale.lines[0].id, quantityMilli: qty * 1000 }],
+      }),
+    ).sale;
+  // 3 pastillas, L 300.00: baja los L 200.00 que debe y L 100.00 salen de la caja.
+  let after = giveBack(3);
+  assert.equal(after.returns.at(-1).creditCents, 20000);
+  assert.equal(after.credit.balanceCents, 0);
+  // Ya no debe nada: la siguiente va toda en efectivo y el saldo no queda a favor.
+  after = giveBack(1);
+  assert.equal(after.returns.at(-1).creditCents, 0);
+  assert.equal(balance(c, juan.id), 0);
+  assert.equal(balanceFromTables(c.db, juan.id), 0);
+  // La auditoría guarda el saldo antes y después (RD-33).
+  const audit = c.db.prepare("SELECT before_value, after_value FROM audit_log WHERE action = 'sale_returned' ORDER BY id").all();
+  assert.deepEqual(
+    audit.map((a) => [JSON.parse(a.before_value)?.balanceCents, JSON.parse(a.after_value).balanceCents]),
+    [
+      [20000, 0],
+      [undefined, undefined],
+    ],
+  );
+  // La parte a crédito de una devolución solo puede ir al cliente de la venta.
+  const other = c.customer({ name: 'Ana López' });
+  const returnId = c.db.prepare('SELECT id FROM sale_returns ORDER BY created_at DESC').pluck().get();
+  assert.throws(
+    () => c.db.prepare('INSERT INTO sale_return_credits (return_id, customer_id, credit_cents) VALUES (?, ?, 1)').run(returnId, other.id),
+    /al cliente de la venta/,
+  );
+});
+
+test('anular una venta a crédito guarda el saldo del cliente antes y después', async (t) => {
+  const c = await shop(t);
+  const juan = c.customer();
+  ok(c.sell(juan.id, 2, 0));
+  const sale = ok(c.sell(juan.id, 3, 10000)).sale;
+  ok(c.call('sales.void', { id: uuid(), saleId: sale.id, reason: 'Se cobró dos veces' }));
+  const audit = c.db.prepare("SELECT before_value, after_value FROM audit_log WHERE action = 'sale_voided'").get();
+  assert.equal(
+    auditDetail({ action: 'sale_voided', entity: 'sale', before: JSON.parse(audit.before_value), after: JSON.parse(audit.after_value) }),
+    'Venta: P-000002. Cliente: Juan Pérez. Motivo de la anulación: Se cobró dos veces. Total de la venta: L 300.00. A crédito: L 200.00. Saldo: de L 400.00 a L 200.00',
+  );
+});
+
+test('el aviso no sale cuando el saldo más lo fiado llega justo al límite', async (t) => {
+  const c = await shop(t);
+  const juan = c.customer({ creditLimitCents: 50000 });
+  ok(c.sell(juan.id, 2, 0));
+  // 200 + 300 = 500, igual al límite: no avisa.
+  const sale = ok(c.sell(juan.id, 3, 0)).sale;
+  assert.equal(sale.credit.overLimit, false);
+  // Aceptar el aviso cuando ya no hace falta no marca la venta como pasada del límite.
+  ok(c.pay(juan.id, [{ method: 'cash', amountCents: 50000 }]));
+  const accepted = ok(c.sell(juan.id, 1, 0, { credit: { customerId: juan.id, overLimitAccepted: true } })).sale;
+  assert.equal(accepted.credit.overLimit, false);
+  // Llega otra vez justo al límite y un centavo más ya avisa.
+  assert.equal(ok(c.sell(juan.id, 4, 0)).sale.credit.overLimit, false);
+  assert.equal(c.sell(juan.id, 1, 9999).code, CREDIT_OVER_LIMIT);
+});
+
+test('un reintento de venta o de abono con otro cliente u otros pagos se rechaza', async (t) => {
+  const c = await shop(t);
+  const juan = c.customer();
+  const ana = c.customer({ name: 'Ana López' });
+  const args = {
+    id: uuid(),
+    lines: [{ itemId: c.product.id, saleUnitId: null, quantityMilli: 2000, priceCents: 10000, discount: null }],
+    totalDiscount: null,
+    payments: [],
+    cashReceivedCents: null,
+    credit: { customerId: juan.id, overLimitAccepted: false },
+  };
+  ok(c.call('sales.create', args));
+  assert.equal(ok(c.call('sales.create', args)).duplicate, true);
+  const repeated = SALE_REPEATED;
+  const sameSale = (extra) => c.call('sales.create', { ...args, ...extra }).message;
+  assert.equal(sameSale({ credit: { customerId: ana.id, overLimitAccepted: false } }), repeated);
+  assert.equal(sameSale({ credit: null, payments: [{ method: 'cash', amountCents: 20000 }] }), repeated);
+  const cashSale = { ...args, id: uuid(), credit: null, payments: [{ method: 'cash', amountCents: 20000 }] };
+  ok(c.call('sales.create', cashSale));
+  assert.equal(c.call('sales.create', { ...cashSale, credit: { customerId: juan.id, overLimitAccepted: false } }).message, repeated);
+  assert.equal(balance(c, ana.id), 0);
+  const pay = { id: uuid(), customerId: juan.id, payments: [{ method: 'cash', amountCents: 5000 }], cashReceivedCents: null };
+  ok(c.call('credit.pay', pay));
+  fails(c.call('credit.pay', { ...pay, payments: [{ method: 'card', amountCents: 5000 }] }), null, PAYMENT_REPEATED);
+  assert.equal(ok(c.call('credit.pay', pay)).duplicate, true);
+});
+
+test('credit en false es una venta al contado, y la identidad o el teléfono como número se rechaza', async (t) => {
+  const c = await shop(t);
+  const sale = ok(c.sell(null, 2, 20000, { credit: false })).sale;
+  assert.equal(sale.credit, null);
+  for (const field of ['identity', 'phone']) {
+    const response = c.call('customers.create', { name: 'Ana', creditLimitCents: 100, [field]: 80119901 });
+    assert.equal(response.ok, false);
+  }
+  assert.equal(c.db.prepare('SELECT count(*) FROM customers').pluck().get(), 0);
+});
+
+test('mensajes de la venta a crédito y del abono dicen qué hacer', async (t) => {
+  const c = await shop(t);
+  const juan = c.customer();
+  fails(c.sell(9999, 2, 0), 'customerId', 'No se encontró el cliente. Volver a la lista de clientes.');
+  ok(c.sell(juan.id, 7, 0));
+  fails(
+    c.pay(juan.id, [{ method: 'cash', amountCents: 70001 }]),
+    'payments',
+    'El abono pasa el saldo por L 0.01. Bajar el abono a L 700.00 o menos.',
+  );
+  ok(c.call('customers.setActive', { id: juan.id, active: false }));
+  fails(
+    c.sell(juan.id, 2, 0),
+    'customerId',
+    'El cliente Juan Pérez está desactivado y ya no compra a crédito. Activarlo en Clientes o elegir otro cliente.',
+  );
+});
+
+test('buscar un texto sin letras ni números ordena por nombre', async (t) => {
+  const c = await shop(t);
+  c.customer({ name: 'Luis-Mejía' });
+  c.customer({ name: 'Ana-María', identity: '0801-1990-12345' });
+  assert.deepEqual(
+    ok(c.call('customers.search', { search: '-' })).rows.map((r) => r.name),
+    ['Ana-María', 'Luis-Mejía'],
+  );
+});
+
+test('dos movimientos en el mismo instante quedan en el mismo orden en el saldo y en la página', async (t) => {
+  const c = await shop(t);
+  const juan = c.customer();
+  const sale = ok(c.sell(juan.id, 6, 0)).sale;
+  // Sin avanzar el reloj: dos devoluciones de la misma venta con la misma hora.
+  for (let i = 0; i < 2; i += 1) {
+    ok(
+      c.api.call('sales.return', {
+        id: uuid(),
+        saleId: sale.id,
+        reason: 'No las usó',
+        lines: [{ saleLineId: sale.lines[0].id, quantityMilli: (i + 1) * 1000 }],
+      }),
+    );
+  }
+  const rows = ok(c.call('customers.history', { customerId: juan.id })).rows;
+  assert.equal(rows[0].createdAt, rows[1].createdAt);
+  assert.equal(rows[0].balanceAfterCents, balance(c, juan.id));
+  for (let i = 0; i < rows.length - 1; i += 1) assert.equal(rows[i].balanceAfterCents, rows[i + 1].balanceAfterCents + rows[i].amountCents);
+});
+
+test('devolver de una venta a crédito con descuento al total baja lo devuelto con su parte del descuento', async (t) => {
+  const c = await shop(t);
+  const juan = c.customer();
+  // 4 pastillas, L 400.00 con 10 % al total: L 360.00, todo a crédito.
+  const sale = ok(c.sell(juan.id, 4, 0, { totalDiscount: { kind: 'percent', value: 1000 } })).sale;
+  assert.equal(sale.credit.creditCents, 36000);
+  const after = ok(
+    c.call('sales.return', {
+      id: uuid(),
+      saleId: sale.id,
+      reason: 'No las usó',
+      lines: [{ saleLineId: sale.lines[0].id, quantityMilli: 1000 }],
+    }),
+  ).sale;
+  assert.deepEqual([after.returns[0].refundCents, after.returns[0].creditCents], [9000, 9000]);
+  assert.equal(balance(c, juan.id), 27000);
 });

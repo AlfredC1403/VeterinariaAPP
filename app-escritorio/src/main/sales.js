@@ -214,14 +214,12 @@ function takeStock(db, actor, { line, lineId, sale, at }) {
 // aceptó en la pantalla (plan, Fase 6); sin aceptarlo, el aviso vuelve con el código CREDIT_OVER_LIMIT.
 function checkCredit(db, credit, payments, total) {
   if (credit === null) return null;
-  const customer = findCustomer(db, credit.customerId);
+  const customer = findCustomer(db, credit.customerId, 'customerId');
   if (!customer.active) {
-    throw new UserError(`${customer.name} está desactivado y ya no compra a crédito. Activarlo en Clientes o elegir otro.`, {
-      field: 'customerId',
-    });
-  }
-  if (payments.paid > total) {
-    throw new UserError(`Los pagos pasan el total por ${formatMoney(payments.paid - total)}. Revisar los montos.`, { field: 'payments' });
+    throw new UserError(
+      `El cliente ${customer.name} está desactivado y ya no compra a crédito. Activarlo en Clientes o elegir otro cliente.`,
+      { field: 'customerId' },
+    );
   }
   const creditCents = total - payments.paid;
   if (creditCents === 0) {
@@ -229,7 +227,7 @@ function checkCredit(db, credit, payments, total) {
       field: 'payments',
     });
   }
-  const balance = balanceOf(db, customer.id);
+  const balance = customer.balanceCents;
   const overLimit = balance + creditCents > customer.creditLimitCents;
   if (overLimit && credit.overLimitAccepted !== true) {
     throw new UserError(
@@ -241,6 +239,13 @@ function checkCredit(db, credit, payments, total) {
     );
   }
   return { customer, creditCents, paidCents: payments.paid, balance, overLimit };
+}
+
+// Sin crédito llega como null, undefined o false; si no, es { customerId, overLimitAccepted }.
+function creditArgs(value) {
+  if (value === null || value === undefined || value === false) return null;
+  if (typeof value !== 'object' || Array.isArray(value)) throw new TypeError('credit tiene que ser un objeto o null');
+  return value;
 }
 
 function salePrefix(db) {
@@ -256,8 +261,11 @@ export function registerSale(db, actor, args = {}, { now = () => new Date() } = 
     const previous = db.prepare('SELECT user_id FROM sales WHERE id = ?').get(id);
     if (previous) {
       const saved = db.prepare('SELECT item_id, qty_milli FROM sale_lines WHERE sale_id = ? ORDER BY position').all(id);
+      const savedCustomer = db.prepare('SELECT customer_id FROM sale_credits WHERE sale_id = ?').pluck().get(id) ?? null;
+      const askedCustomer = args.credit ? (args.credit.customerId ?? null) : null;
       const same =
         previous.user_id === actor.id &&
+        savedCustomer === askedCustomer &&
         Array.isArray(args.lines) &&
         saved.length === args.lines.length &&
         saved.every((l, i) => l.item_id === args.lines[i]?.itemId && l.qty_milli === args.lines[i]?.quantityMilli);
@@ -283,8 +291,8 @@ export function registerSale(db, actor, args = {}, { now = () => new Date() } = 
     if (sums.problem) {
       throw new UserError(sums.problem, { field: sums.index === null ? 'totalDiscount' : `lines.${sums.index}.${sums.field}` });
     }
-    const credit = args.credit ?? null;
-    const payments = checkPayments(args.payments, args.cashReceivedCents, credit ? null : sums.total);
+    const credit = creditArgs(args.credit);
+    const payments = checkPayments(args.payments, args.cashReceivedCents, sums.total, { partial: credit !== null });
     const onCredit = checkCredit(db, credit, payments, sums.total);
     const number = db.prepare('SELECT coalesce(max(number), 0) + 1 FROM sales').pluck().get();
     const sale = { id, number, code: saleCode(salePrefix(db), number) };
@@ -498,13 +506,15 @@ export function getSale(db, args = {}) {
       .prepare('SELECT method, amount_cents FROM sale_payments WHERE sale_id = ? ORDER BY id')
       .all(row.id)
       .map((p) => ({ method: p.method, amountCents: p.amount_cents })),
-    // creditCents es lo que quedó a crédito al vender; returnedCreditCents, lo que ya bajaron las devoluciones.
+    // creditCents es lo que quedó a crédito al vender; returnedCreditCents, lo que ya bajaron las devoluciones, y
+    // balanceCents, el saldo de hoy del cliente: una devolución baja a lo sumo lo que queda de la venta y ese saldo.
     credit: credit
       ? {
           customerId: credit.customer_id,
           customerName: credit.customer_name,
           creditCents: credit.credit_cents,
           returnedCreditCents: credit.returned,
+          balanceCents: balanceOf(db, credit.customer_id),
           overLimit: credit.over_limit === 1,
         }
       : null,
@@ -653,10 +663,11 @@ export function voidSale(db, actor, args = {}, { now = () => new Date() } = {}) 
     const reason = cleanText(args.reason);
     const createdAt = at.toISOString();
     // Anular una venta a crédito baja el saldo del cliente en lo que quedó debiendo de ella (plan, Fase 6).
-    const credit = db
-      .prepare('SELECT sc.credit_cents, c.id, c.name FROM sale_credits sc JOIN customers c ON c.id = sc.customer_id WHERE sc.sale_id = ?')
-      .get(sale.id);
-    const voidedCredit = credit ? { customerName: credit.name, creditCents: credit.credit_cents } : {};
+    const credit = db.prepare('SELECT customer_id, credit_cents FROM sale_credits WHERE sale_id = ?').get(sale.id);
+    const customer = credit ? findCustomer(db, credit.customer_id) : null;
+    const voidedCredit = customer
+      ? { customerName: customer.name, creditCents: credit.credit_cents, balanceCents: customer.balanceCents - credit.credit_cents }
+      : {};
     const lines = db
       .prepare("SELECT id, item_id FROM sale_lines WHERE sale_id = ? AND item_kind = 'product' ORDER BY position")
       .all(sale.id);
@@ -679,6 +690,7 @@ export function voidSale(db, actor, args = {}, { now = () => new Date() } = {}) 
       action: 'sale_voided',
       entity: 'sale',
       entityId: sale.id,
+      before: customer ? { balanceCents: customer.balanceCents } : null,
       after: { saleCode: sale.code, totalCents: sale.total_cents, voidReason: reason, ...voidedCredit },
       at,
     });
@@ -773,14 +785,16 @@ export function registerReturn(db, actor, args = {}, { now = () => new Date() } 
     const createdAt = at.toISOString();
     const refund = lines.reduce((sum, l) => sum + l.refund, 0);
     // En una venta a crédito, lo devuelto baja primero lo que quedó debiendo de esa venta; el resto sale de la caja.
+    // Si el cliente ya abonó, solo baja lo que todavía debe: lo abonado vuelve en efectivo y el saldo no queda a favor.
     const credit = db
       .prepare(
-        `SELECT sc.customer_id, c.name, sc.credit_cents - coalesce((SELECT sum(rc.credit_cents) FROM sale_return_credits rc
+        `SELECT sc.customer_id, sc.credit_cents - coalesce((SELECT sum(rc.credit_cents) FROM sale_return_credits rc
            JOIN sale_returns r ON r.id = rc.return_id WHERE r.sale_id = sc.sale_id), 0) AS open
-         FROM sale_credits sc JOIN customers c ON c.id = sc.customer_id WHERE sc.sale_id = ?`,
+         FROM sale_credits sc WHERE sc.sale_id = ?`,
       )
       .get(sale.id);
-    const creditPart = credit ? Math.min(refund, credit.open) : 0;
+    const customer = credit ? findCustomer(db, credit.customer_id) : null;
+    const creditPart = customer ? Math.max(0, Math.min(refund, credit.open, customer.balanceCents)) : 0;
     db.prepare('INSERT INTO sale_returns (id, sale_id, reason, refund_cents, user_id, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(
       id,
       sale.id,
@@ -812,12 +826,15 @@ export function registerReturn(db, actor, args = {}, { now = () => new Date() } 
       action: 'sale_returned',
       entity: 'sale',
       entityId: sale.id,
+      before: creditPart > 0 ? { balanceCents: customer.balanceCents } : null,
       after: {
         saleCode: sale.code,
         returnedLines: lines.map((l) => ({ itemName: l.line.item_name, qtyMilli: l.qty, unitName: l.line.unit_name })),
         refundCents: refund,
         returnReason: reason,
-        ...(creditPart > 0 ? { customerName: credit.name, creditCents: creditPart } : {}),
+        ...(creditPart > 0
+          ? { customerName: customer.name, creditCents: creditPart, balanceCents: customer.balanceCents - creditPart }
+          : {}),
       },
       at,
     });

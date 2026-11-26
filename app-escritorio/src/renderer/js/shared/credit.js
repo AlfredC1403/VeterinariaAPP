@@ -3,14 +3,9 @@ import { cleanText } from './items.js';
 import { formatMoney } from './format.js';
 import { normalizeText } from './text.js';
 
-export const CUSTOMER_NAME_MAX = 80;
-export const IDENTITY_MAX = 20;
-export const PHONE_MAX = 20;
-export const CUSTOMER_SEARCH = {
-  maxlength: CUSTOMER_NAME_MAX,
-  'aria-label': 'Buscar por nombre o identidad',
-  placeholder: 'Nombre o identidad',
-};
+const CUSTOMER_NAME_MAX = 80;
+const IDENTITY_MAX = 20;
+const PHONE_MAX = 20;
 // Código del error cuando la venta pasa el límite: la pantalla pregunta y vuelve a mandar con overLimitAccepted.
 export const CREDIT_OVER_LIMIT = 'credit_over_limit';
 export const CUSTOMER_NOT_FOUND = 'customer_not_found';
@@ -19,20 +14,6 @@ export const PAYMENT_REPEATED = 'Este abono ya se registró con otros datos. Vol
 export const NOTHING_OWED = 'Este cliente no tiene saldo pendiente: no hay nada que abonar.';
 export const PAYMENT_ALREADY_VOIDED = 'Este abono ya está anulado. Volver a abrir el cliente para ver su saldo.';
 export const ZERO_LIMIT = 'El límite de crédito tiene que ser mayor que 0.';
-export const OWING_OPTIONS = [
-  { value: 'all', label: 'Con y sin saldo' },
-  { value: 'owing', label: 'Con saldo pendiente' },
-];
-
-// Lo que mueve el saldo de un cliente, como se ve en su historial.
-export const MOVEMENT_LABELS = {
-  credit_sale: 'Compra a crédito',
-  sale_void: 'Venta anulada',
-  sale_return: 'Devolución',
-  payment: 'Abono',
-  payment_void: 'Abono anulado',
-};
-
 // "0801-1990-12345" y "0801199012345" son la misma identidad.
 export const identityKey = (text) => normalizeText(cleanText(text)).replace(/[\s-]/g, '').toUpperCase();
 export const customerKey = (text) => normalizeText(cleanText(text));

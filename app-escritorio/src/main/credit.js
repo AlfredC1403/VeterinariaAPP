@@ -1,6 +1,6 @@
 import { UserError } from './errors.js';
 import { recordAudit } from './audit.js';
-import { checkId, flag, money } from './items.js';
+import { flag, money } from './items.js';
 import { operationId } from './inventory.js';
 import { checkPayments } from './payments.js';
 import { pageOf } from './list-page.js';
@@ -32,32 +32,40 @@ const SEARCH_LIMIT = 10;
 const LIKE_ESCAPE = /[\\%_]/g;
 // Clientes: activos primero y por nombre. La tabla customers va con el alias c en las consultas de listas.
 const CUSTOMER_ORDER = 'c.active DESC, c.name_key, c.id';
-const BALANCES = 'SELECT customer_id, sum(amount_cents) AS balance FROM customer_movements GROUP BY customer_id';
-const CUSTOMER_SQL = `SELECT c.*, coalesce(b.balance, 0) AS balance FROM customers c LEFT JOIN (${BALANCES}) b ON b.customer_id = c.id`;
 
-const fromRow = (row) => ({
+const fromRow = (row, balance) => ({
   id: row.id,
   name: row.name,
   identity: row.identity,
   phone: row.phone,
   creditLimitCents: row.credit_limit_cents,
-  balanceCents: row.balance,
+  balanceCents: balance,
   active: row.active === 1,
 });
 
 const snapshot = (c) => ({ name: c.name, identity: c.identity, phone: c.phone, creditLimitCents: c.creditLimitCents });
 
+// Con el cliente como valor fijo, SQLite filtra cada parte de la vista por su índice; en una subconsulta
+// correlacionada o en un JOIN con la vista agrupada, recorre todos los movimientos.
 export function balanceOf(db, customerId) {
-  return db.prepare('SELECT coalesce(sum(amount_cents), 0) FROM customer_movements WHERE customer_id = ?').pluck().get(customerId);
+  return db.prepare('SELECT coalesce(sum(amount_cents), 0) FROM customer_balance_moves WHERE customer_id = ?').pluck().get(customerId);
 }
 
-export function findCustomer(db, id) {
-  const row = db.prepare(`${CUSTOMER_SQL} WHERE c.id = ?`).get(checkId(id, CUSTOMER_MISSING, CUSTOMER_NOT_FOUND));
-  if (!row) throw new UserError(CUSTOMER_MISSING, { code: CUSTOMER_NOT_FOUND });
-  return fromRow(row);
+// Saldo de cada cliente con movimientos, en una sola pasada.
+function allBalances(db) {
+  const rows = db.prepare('SELECT customer_id, sum(amount_cents) FROM customer_balance_moves GROUP BY customer_id').raw().all();
+  return new Map(rows);
+}
+
+// field: junto a qué campo va el aviso, como customerId en la venta.
+export function findCustomer(db, id, field = null) {
+  const row = Number.isSafeInteger(id) && id > 0 ? db.prepare('SELECT * FROM customers WHERE id = ?').get(id) : undefined;
+  if (!row) throw new UserError(CUSTOMER_MISSING, { code: CUSTOMER_NOT_FOUND, field });
+  return fromRow(row, balanceOf(db, row.id));
 }
 
 function optionalText(value, problemOf, field) {
+  if (value !== null && value !== undefined && typeof value !== 'string') throw new TypeError(`${field} tiene que ser texto`);
   const problem = problemOf(value);
   if (problem) throw new UserError(problem, { field });
   return cleanText(value) || null;
@@ -79,7 +87,8 @@ function checkCustomer(db, args, exceptId = null) {
   return values;
 }
 
-function customerFilter(args) {
+// owingIds: los clientes con saldo pendiente, solo para el filtro owing.
+function customerFilter(args, owingIds = []) {
   const where = ['1'];
   const params = [];
   const status = STATUSES.includes(args.status) ? args.status : 'active';
@@ -92,15 +101,21 @@ function customerFilter(args) {
     params.push(like(customerKey(text)));
     if (identity) params.push(like(identity));
   }
-  if (args.owing === 'owing') where.push('coalesce(b.balance, 0) > 0');
+  if (args.owing === 'owing') {
+    where.push('c.id IN (SELECT value FROM json_each(?))');
+    params.push(JSON.stringify(owingIds));
+  }
   return { where: where.join(' AND '), params };
 }
 
 // Clientes con búsqueda por nombre o identidad, filtro por estado y por saldo, y paginación (RD-18). Con showId
 // devuelve la página donde está ese cliente. anyCustomer dice si hay alguno, aunque no se muestre.
 export function listCustomers(db, args = {}) {
-  const { where, params } = customerFilter(args);
-  const from = `customers c LEFT JOIN (${BALANCES}) b ON b.customer_id = c.id`;
+  const balances = allBalances(db);
+  const owing = [...balances].filter(([, balance]) => balance > 0);
+  const owingIds = owing.map(([id]) => id);
+  const { where, params } = customerFilter(args, owingIds);
+  const from = 'customers c';
   const total = db
     .prepare(`SELECT count(*) FROM ${from} WHERE ${where}`)
     .pluck()
@@ -108,11 +123,18 @@ export function listCustomers(db, args = {}) {
   const page = pageOf(db, { from, where, params, order: CUSTOMER_ORDER, id: args.showId, pageSize: args.pageSize }) ?? args.page;
   const info = pageInfo({ total, page, pageSize: args.pageSize });
   const rows = db
-    .prepare(`${CUSTOMER_SQL} WHERE ${where} ORDER BY ${CUSTOMER_ORDER} LIMIT ? OFFSET ?`)
+    .prepare(`SELECT c.* FROM customers c WHERE ${where} ORDER BY ${CUSTOMER_ORDER} LIMIT ? OFFSET ?`)
     .all(...params, info.pageSize, info.offset);
-  const owed = db.prepare(`SELECT coalesce(sum(balance), 0) FROM (${BALANCES}) WHERE balance > 0`).pluck().get();
+  const owed = owing.reduce((sum, [, balance]) => sum + balance, 0);
   const anyCustomer = total > 0 || Boolean(db.prepare('SELECT 1 FROM customers LIMIT 1').get());
-  return { rows: rows.map(fromRow), total: info.total, page: info.page, pageSize: info.pageSize, anyCustomer, owedCents: owed };
+  return {
+    rows: rows.map((row) => fromRow(row, balances.get(row.id) ?? 0)),
+    total: info.total,
+    page: info.page,
+    pageSize: info.pageSize,
+    anyCustomer,
+    owedCents: owed,
+  };
 }
 
 // Clientes activos para elegir al vender a crédito, por nombre o identidad; la identidad exacta va primero.
@@ -120,10 +142,13 @@ export function searchCustomers(db, args = {}) {
   const text = typeof args.search === 'string' ? args.search.trim().slice(0, SEARCH_MAX) : '';
   if (!text) return { rows: [] };
   const { where, params } = customerFilter({ search: text, status: 'active' });
+  // Un texto sin letras ni números no es una identidad: entonces solo ordena por nombre.
+  const identity = identityKey(text);
+  const exactFirst = identity ? 'c.identity_key IS ? DESC, ' : '';
   const rows = db
-    .prepare(`${CUSTOMER_SQL} WHERE ${where} ORDER BY c.identity_key IS ? DESC, c.name_key, c.id LIMIT ?`)
-    .all(...params, identityKey(text) || null, SEARCH_LIMIT);
-  return { rows: rows.map(fromRow) };
+    .prepare(`SELECT c.* FROM customers c WHERE ${where} ORDER BY ${exactFirst}c.name_key, c.id LIMIT ?`)
+    .all(...params, ...(identity ? [identity] : []), SEARCH_LIMIT);
+  return { rows: rows.map((row) => fromRow(row, balanceOf(db, row.id))) };
 }
 
 export function getCustomer(db, args = {}) {
@@ -139,11 +164,11 @@ export function listCustomerHistory(db, args = {}) {
   const rows = db
     .prepare(
       `SELECT m.*, u.full_name AS user_name, pv.id AS payment_voided FROM (
-         SELECT *, sum(amount_cents) OVER (ORDER BY created_at, rank, code ROWS UNBOUNDED PRECEDING) AS balance_after
+         SELECT *, sum(amount_cents) OVER (ORDER BY created_at, rank, code, id ROWS UNBOUNDED PRECEDING) AS balance_after
          FROM customer_movements WHERE customer_id = ?
        ) m JOIN users u ON u.id = m.user_id
        LEFT JOIN credit_payment_voids pv ON m.kind = 'payment' AND pv.payment_id = m.ref_id
-       ORDER BY m.created_at DESC, m.rank DESC, m.code DESC LIMIT ? OFFSET ?`,
+       ORDER BY m.created_at DESC, m.rank DESC, m.code DESC, m.id DESC LIMIT ? OFFSET ?`,
     )
     .all(customer.id, info.pageSize, info.offset);
   const methods = db.prepare('SELECT method, amount_cents FROM credit_payment_methods WHERE payment_id = ? ORDER BY id');
@@ -259,12 +284,17 @@ export function registerCreditPayment(db, actor, args = {}, { now = () => new Da
   const at = now();
   return db.transaction(() => {
     const customer = findCustomer(db, args.customerId);
-    const previous = db.prepare('SELECT customer_id, user_id, amount_cents FROM credit_payments WHERE id = ?').get(id);
+    const previous = db.prepare('SELECT customer_id, user_id FROM credit_payments WHERE id = ?').get(id);
     if (previous) {
-      const asked = Array.isArray(args.payments) ? args.payments.reduce((sum, p) => sum + (p?.amountCents ?? 0), 0) : null;
-      if (previous.customer_id !== customer.id || previous.user_id !== actor.id || previous.amount_cents !== asked) {
-        throw new UserError(PAYMENT_REPEATED);
-      }
+      // Un reintento tiene que traer los mismos métodos y montos, en cualquier orden.
+      const saved = db.prepare('SELECT method, amount_cents FROM credit_payment_methods WHERE payment_id = ?').all(id);
+      const asked = Array.isArray(args.payments) ? args.payments : [];
+      const same =
+        previous.customer_id === customer.id &&
+        previous.user_id === actor.id &&
+        saved.length === asked.length &&
+        saved.every((p) => asked.some((a) => a?.method === p.method && a?.amountCents === p.amount_cents));
+      if (!same) throw new UserError(PAYMENT_REPEATED);
       return { duplicate: true, payment: getCreditPayment(db, { id }) };
     }
     if (customer.balanceCents <= 0) throw new UserError(NOTHING_OWED);
@@ -274,7 +304,7 @@ export function registerCreditPayment(db, actor, args = {}, { now = () => new Da
     const payments = checkPayments(args.payments, args.cashReceivedCents, null);
     if (payments.paid > customer.balanceCents) {
       throw new UserError(
-        `El abono pasa el saldo por ${formatMoney(payments.paid - customer.balanceCents)}. El saldo es ${formatMoney(customer.balanceCents)}.`,
+        `El abono pasa el saldo por ${formatMoney(payments.paid - customer.balanceCents)}. Bajar el abono a ${formatMoney(customer.balanceCents)} o menos.`,
         { field: 'payments' },
       );
     }
