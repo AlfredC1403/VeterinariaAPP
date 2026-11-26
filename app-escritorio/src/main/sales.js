@@ -12,7 +12,7 @@ import { DEFAULT_TIME_ZONE, formatMoney, formatQuantityWithUnit, pluralUnit, tod
 import { MAX_MONEY_CENTS } from '../renderer/js/shared/money.js';
 import { MAX_QUANTITY_MILLI, QUANTITY_SCALE, QUANTITY_TOO_LARGE } from '../renderer/js/shared/quantity.js';
 import { cleanText, itemKey, ZERO_PRICE } from '../renderer/js/shared/items.js';
-import { CREDIT_OVER_LIMIT, overLimitMessage } from '../renderer/js/shared/credit.js';
+import { CREDIT_OVER_LIMIT, inactiveCustomerMessage, NOTHING_ON_CREDIT, overLimitMessage } from '../renderer/js/shared/credit.js';
 import {
   ALREADY_VOIDED,
   baseQuantity,
@@ -216,16 +216,11 @@ function checkCredit(db, credit, payments, total) {
   if (credit === null) return null;
   const customer = findCustomer(db, credit.customerId, 'customerId');
   if (!customer.active) {
-    throw new UserError(
-      `El cliente ${customer.name} está desactivado y ya no compra a crédito. Activarlo en Clientes o elegir otro cliente.`,
-      { field: 'customerId' },
-    );
+    throw new UserError(inactiveCustomerMessage(customer.name), { field: 'customerId' });
   }
   const creditCents = total - payments.paid;
   if (creditCents === 0) {
-    throw new UserError('Lo pagado cubre todo el total y no queda nada a crédito. Quitar A crédito o bajar lo pagado.', {
-      field: 'payments',
-    });
+    throw new UserError(NOTHING_ON_CREDIT, { field: 'payments' });
   }
   const balance = customer.balanceCents;
   const overLimit = balance + creditCents > customer.creditLimitCents;

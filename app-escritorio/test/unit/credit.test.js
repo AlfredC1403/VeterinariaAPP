@@ -6,7 +6,9 @@ import {
   customerNameProblem,
   identityKey,
   identityProblem,
+  inactiveCustomerMessage,
   overLimitMessage,
+  owesText,
   paymentCode,
   phoneProblem,
 } from '../../src/renderer/js/shared/credit.js';
@@ -38,6 +40,14 @@ test('saldo, código del abono y aviso del límite', () => {
   assert.equal(balanceText(70000), 'L 700.00');
   assert.equal(balanceText(0), 'L 0.00');
   assert.equal(balanceText(-1), 'L 0.01 a favor');
+  // Con saldo a favor no dice "Debe": la línea se contradiría.
+  assert.equal(owesText(70050), 'Debe L 700.50');
+  assert.equal(owesText(0), 'Debe L 0.00');
+  assert.equal(owesText(-5000), 'L 50.00 a favor');
+  assert.equal(
+    inactiveCustomerMessage('Juan'),
+    'El cliente Juan está desactivado y ya no compra a crédito. Activarlo en Clientes con crédito o elegir otro cliente.',
+  );
   assert.equal(paymentCode('P', 12), 'P-A-000012');
   assert.equal(
     overLimitMessage({ name: 'Juan', balanceCents: 70001, creditCents: 40000, limitCents: 100000 }),

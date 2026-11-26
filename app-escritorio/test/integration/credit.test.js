@@ -257,7 +257,7 @@ test('la venta a crédito revisa el cliente y lo pagado', async (t) => {
   fails(
     c.sell(juan.id, 2, 20000),
     'payments',
-    'Lo pagado cubre todo el total y no queda nada a crédito. Quitar A crédito o bajar lo pagado.',
+    'Lo pagado cubre todo el total y no queda nada a crédito. Quitar Vender a crédito o bajar lo pagado.',
   );
   fails(c.sell(juan.id, 2, 30000), 'payments', 'Los pagos pasan el total por L 100.00. Revisar los montos.');
   // Sin crédito, faltar dinero sigue avisando como en la Fase 5.
@@ -590,7 +590,7 @@ test('mensajes de la venta a crédito y del abono dicen qué hacer', async (t) =
   fails(
     c.sell(juan.id, 2, 0),
     'customerId',
-    'El cliente Juan Pérez está desactivado y ya no compra a crédito. Activarlo en Clientes o elegir otro cliente.',
+    'El cliente Juan Pérez está desactivado y ya no compra a crédito. Activarlo en Clientes con crédito o elegir otro cliente.',
   );
 });
 

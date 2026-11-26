@@ -11,7 +11,15 @@ import { emptyState, errorState, loadingState } from '../ui/states.js';
 import { toast } from '../ui/toast.js';
 import { ApiError, call } from '../api.js';
 import { reportError } from '../errors.js';
-import { formatCount, formatDateTime, formatMoney, formatQuantity, formatQuantityWithUnit, todayLocal } from '../shared/format.js';
+import {
+  formatCount,
+  formatDateTime,
+  formatMoney,
+  formatQuantity,
+  formatQuantityWithUnit,
+  formatSignedMoney,
+  todayLocal,
+} from '../shared/format.js';
 import { listMemory } from '../shared/pagination.js';
 import { can } from '../shared/permissions.js';
 import {
@@ -23,15 +31,17 @@ import {
   REASON_MAX,
   SALE_CHANGED,
   SALE_STATUS_LABELS,
+  shownSaleStatus,
 } from '../shared/sales.js';
 
 const LIST_KEY = 'ventas';
 const SEARCH_DELAY_MS = 250;
 const FIX_DATE = 'Corregir la fecha para ver las ventas.';
-const STATUS_CHIPS = { active: 'chip-ok', returned: 'chip-yellow', voided: 'chip-red' };
+const STATUS_CHIPS = { active: 'chip-ok', credit: 'chip-yellow', returned: 'chip-yellow', voided: 'chip-red' };
 
-export function saleStatusChip(status) {
-  return h('span', { class: `chip ${STATUS_CHIPS[status]}` }, SALE_STATUS_LABELS[status]);
+export function saleStatusChip(status, creditCents = 0) {
+  const shown = shownSaleStatus(status, creditCents);
+  return h('span', { class: `chip ${STATUS_CHIPS[shown]}` }, SALE_STATUS_LABELS[shown]);
 }
 
 export function renderSales(main, { user }) {
@@ -124,15 +134,16 @@ export function renderSales(main, { user }) {
         h('td', { class: 'nowrap' }, h('a', { href: `#/ventas/${s.id}` }, s.code)),
         h('td', { class: 'nowrap' }, formatDateTime(s.createdAt)),
         h('td', {}, s.userName),
-        h('td', {}, saleStatusChip(s.status)),
+        h('td', {}, saleStatusChip(s.status, s.creditCents)),
         // Lo devuelto va debajo del total, no en su propia columna: así el total cabe a 1024 px sin desplazar.
         h(
           'td',
           { class: 'num nowrap' },
           h('span', { class: s.status === 'voided' ? 'sale-total-voided' : null }, formatMoney(s.totalCents)),
           s.refundedCents
-            ? h('span', { class: 'cell-note' }, 'Devuelto ', h('span', { class: 'nowrap' }, `-${formatMoney(s.refundedCents)}`))
+            ? h('span', { class: 'cell-note' }, 'Devuelto ', h('span', { class: 'nowrap' }, formatSignedMoney(-s.refundedCents)))
             : null,
+          s.creditCents ? h('span', { class: 'cell-note' }, `A crédito: ${s.customerName}`) : null,
         ),
       ),
     );
@@ -181,7 +192,7 @@ export function renderSales(main, { user }) {
 }
 
 // "-L 30.00 (10 %)" o "-L 30.00".
-const discountText = (cents, rate) => (cents ? `-${formatMoney(cents)}${rate ? ` (${formatRate(rate)})` : ''}` : '');
+const discountText = (cents, rate) => (cents ? `${formatSignedMoney(-cents)}${rate ? ` (${formatRate(rate)})` : ''}` : '');
 
 function factRows(pairs) {
   return h(
@@ -259,7 +270,7 @@ export function renderSaleDetail(main, { user, id }) {
         h(
           'td',
           { class: 'num nowrap' },
-          l.discountCents ? `-${formatMoney(l.discountCents)}` : '',
+          l.discountCents ? formatSignedMoney(-l.discountCents) : '',
           l.discountRate ? h('span', { class: 'cell-note' }, formatRate(l.discountRate)) : null,
         ),
         h('td', { class: 'num nowrap' }, h('strong', {}, formatMoney(l.grossCents - l.discountCents))),
@@ -271,7 +282,7 @@ export function renderSaleDetail(main, { user, id }) {
         'div',
         { class: 'page-head' },
         h('div', {}, title, h('p', { class: 'muted' }, `${formatDateTime(sale.createdAt)} · Atendió ${sale.userName}`)),
-        saleStatusChip(sale.status),
+        saleStatusChip(sale.status, sale.credit?.creditCents ?? 0),
       ),
       actions,
       sale.void
@@ -322,21 +333,24 @@ export function renderSaleDetail(main, { user, id }) {
           h('h2', { id: 'sale-totals-title' }, 'Total'),
           factRows([
             ['Subtotal', formatMoney(sale.subtotalCents)],
-            sale.linesDiscountCents ? ['Descuentos de las líneas', `-${formatMoney(sale.linesDiscountCents)}`] : null,
+            sale.linesDiscountCents ? ['Descuentos de las líneas', formatSignedMoney(-sale.linesDiscountCents)] : null,
             sale.totalDiscountCents ? ['Descuento al total', discountText(sale.totalDiscountCents, sale.totalDiscountRate)] : null,
             ['Total', h('strong', {}, formatMoney(sale.totalCents))],
-            sale.refundedCents ? ['Devuelto', `-${formatMoney(sale.refundedCents)}`] : null,
+            sale.refundedCents ? ['Devuelto', formatSignedMoney(-sale.refundedCents)] : null,
           ]),
         ),
         h(
           'section',
           { class: 'panel', 'aria-labelledby': 'sale-payments-title' },
           h('h2', { id: 'sale-payments-title' }, 'Pago'),
-          sale.payments.length
+          sale.payments.length || sale.credit
             ? factRows([
                 ...sale.payments.map((p) => [PAYMENT_METHODS[p.method], formatMoney(p.amountCents)]),
                 sale.cashReceivedCents !== null ? ['Efectivo recibido', formatMoney(sale.cashReceivedCents)] : null,
                 sale.cashReceivedCents !== null ? ['Cambio', formatMoney(sale.changeCents)] : null,
+                sale.credit ? ['A crédito', formatMoney(sale.credit.creditCents)] : null,
+                sale.credit ? ['Cliente', h('a', { href: `#/clientes/${sale.credit.customerId}` }, sale.credit.customerName)] : null,
+                sale.credit?.overLimit ? ['Límite de crédito', 'Se pasó al vender'] : null,
               ])
             : h('p', { class: 'muted' }, `Venta de ${formatMoney(0)}, sin pago.`),
         ),
@@ -353,7 +367,8 @@ export function renderSaleDetail(main, { user, id }) {
                 h(
                   'li',
                   {},
-                  h('p', {}, h('strong', {}, `${formatDateTime(r.createdAt)} · ${r.userName} · -${formatMoney(r.refundCents)}`)),
+                  h('p', {}, h('strong', {}, `${formatDateTime(r.createdAt)} · ${r.userName} · ${formatSignedMoney(-r.refundCents)}`)),
+                  r.creditCents ? h('p', {}, `Bajó el saldo de ${sale.credit.customerName} en ${formatMoney(r.creditCents)}.`) : null,
                   h('p', {}, `Motivo: ${r.reason}`),
                   h('p', { class: 'muted' }, r.lines.map((l) => `${l.name}: ${formatQuantityWithUnit(l.qtyMilli, l.unitName)}`).join(', ')),
                 ),
@@ -379,7 +394,9 @@ function openVoid(sale, done) {
     size: 'sm',
     danger: true,
     submitLabel: 'Anular venta',
-    intro: `Total ${formatMoney(sale.totalCents)}. Los productos vuelven a los lotes de los que salieron, y la venta deja de contar en lo vendido. La venta y su anulación quedan en el historial y en la auditoría.`,
+    intro: `Total ${formatMoney(sale.totalCents)}. Los productos vuelven a los lotes de los que salieron, y la venta deja de contar en lo vendido.${
+      sale.credit ? ` El saldo de ${sale.credit.customerName} baja ${formatMoney(sale.credit.creditCents)}.` : ''
+    } La venta y su anulación quedan en el historial y en la auditoría.`,
     defs: [
       {
         name: 'reason',
@@ -415,6 +432,12 @@ function openReturn(sale, done) {
   const reasonField = field({ label: 'Motivo de la devolución', control: reason });
   const totalAmount = h('strong', { class: 'num' }, formatMoney(0));
   const total = h('p', { class: 'sale-total checkout-total' }, h('span', {}, 'Se devuelve'), totalAmount);
+  // En una venta a crédito, lo devuelto baja primero lo que queda debiendo de ella; el resto se entrega en efectivo.
+  // Lo que el cliente ya abonó de esta venta vuelve en efectivo, igual que en la capa de datos.
+  const openCredit = sale.credit
+    ? Math.max(Math.min(sale.credit.creditCents - sale.credit.returnedCreditCents, sale.credit.balanceCents), 0)
+    : 0;
+  const split = h('p', { 'aria-live': 'polite' });
 
   // El aviso de cada cantidad sale al escribir (RD-22); el de "al menos un producto" se quita al escribir cualquiera.
   for (const row of rows) row.input.addEventListener('input', update);
@@ -432,6 +455,11 @@ function openReturn(sale, done) {
       sum += cents;
     }
     totalAmount.textContent = formatMoney(sum);
+    const fromCredit = Math.min(sum, openCredit);
+    split.textContent =
+      sale.credit && sum > 0
+        ? `${formatMoney(fromCredit)} bajan el saldo de ${sale.credit.customerName} y ${formatMoney(sum - fromCredit)} se entregan en efectivo.`
+        : '';
   }
 
   const setError = (row, message) => {
@@ -491,6 +519,7 @@ function openReturn(sale, done) {
       ),
       reasonField.el,
       total,
+      split,
     ),
     onSubmit: async () => {
       let first = null;

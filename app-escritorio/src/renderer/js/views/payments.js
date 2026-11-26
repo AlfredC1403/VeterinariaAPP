@@ -1,4 +1,4 @@
-// Pago mixto: una fila por método, con el efectivo recibido y el cambio. Lo usa el cobro y, en la Fase 6, el abono.
+// Pago mixto: una fila por método, con el efectivo recibido y el cambio. Lo usan el cobro, la venta a crédito y el abono.
 import { h } from '../ui/dom.js';
 import { field } from '../ui/field.js';
 import { textInput } from '../ui/list-filters.js';
@@ -19,7 +19,12 @@ const sumOf = (rows) =>
   }, 0);
 const shortBy = (received, amount) => `El efectivo recibido no alcanza: faltan ${formatMoney(amount - received)}.`;
 
-export function createPaymentsEditor({ total }) {
+// Con open, total es el máximo y no hace falta llegar a él: en una venta a crédito lo que falta queda fiado, y en un abono
+// lo que no se paga sigue debiéndose. open: { rest(cents) -> texto de lo que falta, over(cents) -> aviso si pasa,
+// empty -> aviso sin monto, o null si se acepta pagar 0 }. onChange avisa cada cambio de lo pagado.
+// setOpen cambia de modo sin perder lo escrito, como al marcar o quitar el crédito en el cobro.
+export function createPaymentsEditor({ total, open: initialOpen = null, onChange = () => {} }) {
+  let open = initialOpen;
   const rows = [];
   // Filas en el orden de los pagos que se mandaron, para ubicar un aviso "payments.N" de la capa de datos.
   let sent = [];
@@ -89,17 +94,28 @@ export function createPaymentsEditor({ total }) {
   // Mientras no se escriba en el primer método, este toma lo que falta para el total, y basta con escribir los otros.
   function fillFirst() {
     const first = rows[0];
-    if (first.typed) return;
+    if (first.typed || open) return;
     const others = sumOf(rows.slice(1));
     first.amount.value = total > others ? centsToPlain(total - others) : '';
   }
 
   const cashRow = () => rows.find((r) => r.method.value === 'cash');
 
+  // Lleva al monto de ese método, y lo agrega si no está.
+  function focusMethod(method) {
+    const row = rows.find((r) => r.method.value === method) ?? addRow(method);
+    row?.amount.focus();
+    row?.amount.select();
+  }
+
   function update() {
     const paid = sumOf(rows);
-    status.textContent =
-      paid < total
+    onChange(paid);
+    status.textContent = open
+      ? paid > total
+        ? open.over(paid - total)
+        : open.rest(total - paid)
+      : paid < total
         ? `Faltan ${formatMoney(total - paid)} para completar el total.`
         : paid > total
           ? `Los pagos pasan el total por ${formatMoney(paid - total)}. Revisar los montos.`
@@ -130,11 +146,11 @@ export function createPaymentsEditor({ total }) {
       const amount = amountOf(row);
       const problem = !amount.ok
         ? amount.error
-        : !amount.value && (rows.length > 1 || total > 0)
-          ? rows.length > 1
-            ? 'Ingresar el monto o quitar este método.'
-            : 'Ingresar el monto.'
-          : '';
+        : !amount.value && rows.length > 1
+          ? 'Ingresar el monto o quitar este método.'
+          : !amount.value && (open ? open.empty : total > 0)
+            ? (open?.empty ?? 'Ingresar el monto.')
+            : '';
       mark(row.amountField, row.amount, problem);
       if (!problem && amount.value) {
         payments.push({ method: row.method.value, amountCents: amount.value });
@@ -153,7 +169,7 @@ export function createPaymentsEditor({ total }) {
       } else cashReceivedCents = received.value;
     }
     const paid = payments.reduce((sum, p) => sum + p.amountCents, 0);
-    if (!first && paid !== total) mark(rows[0].amountField, rows[0].amount, status.textContent);
+    if (!first && (open ? paid > total : paid !== total)) mark(rows[0].amountField, rows[0].amount, status.textContent);
     if (first) {
       first.focus();
       return null;
@@ -175,21 +191,37 @@ export function createPaymentsEditor({ total }) {
     return true;
   }
 
-  addRow('cash', total ? centsToPlain(total) : '');
+  addRow('cash', total && !open ? centsToPlain(total) : '');
 
   return {
     el: h('div', { class: 'stack' }, list, add, status, change),
     collect,
     showError,
+    paid: () => sumOf(rows),
     focus: () => {
       rows[0].amount.focus();
       rows[0].amount.select();
     },
-    // Alt+1, Alt+2 y Alt+3 llevan al monto de ese método, y lo agregan si no está.
-    focusMethod(method) {
-      const row = rows.find((r) => r.method.value === method) ?? addRow(method);
-      row?.amount.focus();
-      row?.amount.select();
+    focusMethod,
+    // Alt+1, Alt+2 y Alt+3 en la ventana: devuelve true si la tecla era de un método.
+    handleKey(event) {
+      const method = event.altKey && METHOD_ORDER[Number(event.key) - 1];
+      if (!method) return false;
+      event.preventDefault();
+      focusMethod(method);
+      return true;
+    },
+    setOpen(next) {
+      open = next;
+      const first = rows[0];
+      // Sin nada escrito a mano, la primera fila vuelve a lo de cada modo: vacía con open, o el total en un cobro normal.
+      if (!rows.some((r) => r.amount.value.trim()) || !first.typed) {
+        first.typed = false;
+        if (open) first.amount.value = '';
+        else fillFirst();
+      }
+      for (const row of rows) row.amountField.setError('');
+      update();
     },
   };
 }

@@ -165,6 +165,8 @@ test('Fase 4 de punta a punta: tres lotes, una salida que toma dos, la anulació
     assert.deepEqual(await guides.allTextContents(), [
       'Hacer una venta',
       'Registrar una devolución',
+      'Vender a crédito',
+      'Recibir un abono',
       'Registrar mercadería',
       'Hacer un ajuste de inventario',
     ]);

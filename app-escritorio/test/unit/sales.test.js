@@ -17,6 +17,8 @@ import {
   RETURN_TOO_PRECISE,
   SALE_TOO_LARGE,
   saleCode,
+  SALE_STATUS_LABELS,
+  shownSaleStatus,
 } from '../../src/renderer/js/shared/sales.js';
 import { MAX_MONEY_CENTS } from '../../src/renderer/js/shared/money.js';
 
@@ -209,4 +211,12 @@ test('el monto de una devolución sale de lo cobrado, con decimales y redondeo',
   // 1.25 de 2.5 libras: la mitad de 26.25 es 13.125, que sube a 13.13; la otra mitad devuelve 13.12.
   assert.equal(lineRefund(pounds, 1250), 1313);
   assert.equal(lineRefund({ ...pounds, returnedQtyMilli: 1250 }, 1250), 1312);
+});
+
+test('una venta activa con una parte a crédito se muestra A crédito; devuelta o anulada sigue con su estado', () => {
+  assert.equal(SALE_STATUS_LABELS[shownSaleStatus('active', 1)], 'A crédito');
+  assert.equal(SALE_STATUS_LABELS[shownSaleStatus('active', 0)], 'Pagada');
+  assert.equal(SALE_STATUS_LABELS[shownSaleStatus('active', null)], 'Pagada');
+  assert.equal(SALE_STATUS_LABELS[shownSaleStatus('returned', 40000)], 'Con devolución');
+  assert.equal(SALE_STATUS_LABELS[shownSaleStatus('voided', 40000)], 'Anulada');
 });

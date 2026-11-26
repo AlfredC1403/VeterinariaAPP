@@ -575,6 +575,12 @@ main:focus-visible {
   justify-content: flex-end;
   gap: var(--space-2);
 }
+/* Acciones de la página de un registro, como Registrar devolución y Anular venta: a la izquierda, bajo el título. */
+.actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
 
 /* Controles propios (RD-20). Todos son botones o campos de texto, así que heredan el anillo de foco de :focus-visible. */
 
@@ -1219,6 +1225,14 @@ tbody tr:hover {
   justify-content: space-between;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-5);
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+  font-weight: var(--font-weight-semibold);
+}
+/* Aviso que no impide seguir, como pasar el límite de crédito: quien vende decide. */
+.form-warning {
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
   background: var(--color-warning-soft);
   color: var(--color-warning);
   font-weight: var(--font-weight-semibold);

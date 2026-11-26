@@ -563,6 +563,50 @@ test('campo: la etiqueta nombra el control y el error aparece junto a él, con a
   assert.equal(await page.locator('.field-error').first().isVisible(), false);
 });
 
+test('formulario que anula: el aviso de un campo se quita al corregirlo, sin esperar a confirmar otra vez', async () => {
+  await page.evaluate(async () => {
+    const { openFormModal } = await import('app://local/js/ui/form.js');
+    const { h } = await import('app://local/js/ui/dom.js');
+    openFormModal({
+      title: 'Anular el abono',
+      size: 'sm',
+      danger: true,
+      submitLabel: 'Anular abono',
+      defs: [
+        {
+          name: 'reason',
+          label: 'Motivo',
+          input: h('input', { class: 'input', type: 'text' }),
+          check: (v) => (v.trim().length >= 3 ? '' : 'Escribir el motivo, de al menos 3 letras.'),
+        },
+      ],
+      send: async (v) => window.__events.push(v.reason),
+      done: () => {},
+    });
+  });
+  const dialog = page.getByRole('dialog', { name: 'Anular el abono' });
+  await dialog.locator('.modal-foot').getByRole('button', { name: 'Anular abono' }).click();
+  await dialog.locator('.modal-bar').getByRole('button', { name: 'Anular abono' }).click();
+  const error = dialog.locator('.field-error');
+  await error.getByText('Escribir el motivo, de al menos 3 letras.').waitFor();
+  const reason = dialog.getByRole('textbox', { name: 'Motivo' });
+  assert.equal(await reason.getAttribute('aria-invalid'), 'true');
+  // Todavía corto: el aviso sigue. Ya corregido: se quita mientras se escribe.
+  await page.keyboard.type('ab');
+  assert.equal(await error.innerText(), 'Escribir el motivo, de al menos 3 letras.');
+  await page.keyboard.type('c');
+  assert.equal(await error.innerText(), '');
+  assert.equal(await reason.getAttribute('aria-invalid'), null);
+  // Un campo sin marcar no avisa mientras se escribe por primera vez.
+  await page.keyboard.press('Backspace');
+  assert.equal(await error.innerText(), '');
+  await page.keyboard.type('c');
+  await dialog.locator('.modal-foot').getByRole('button', { name: 'Anular abono' }).click();
+  await dialog.locator('.modal-bar').getByRole('button', { name: 'Anular abono' }).click();
+  await page.locator('.modal').waitFor({ state: 'detached' });
+  assert.deepEqual(await events(), ['abc']);
+});
+
 test('estados de pantalla: cargando, vacío con su acción y error con qué hacer', async () => {
   await page.evaluate(async () => {
     const { emptyState, errorState, loadingState } = await import('app://local/js/ui/states.js');

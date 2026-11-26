@@ -37,15 +37,27 @@ export function formFields(defs) {
   }));
   const valueOf = (item) => (item.control ? item.control.value : item.input.value);
   const focus = (item) => (item.control ?? item.input).focus();
+  const fieldValues = () => Object.fromEntries(items.map((item) => [item.name, valueOf(item)]));
+  const mark = (item, message) => {
+    item.marked = Boolean(message);
+    item.ui.setError(message);
+  };
+  // Un campo ya marcado se vuelve a revisar al escribir: el aviso cambia o se quita apenas se corrige, sin esperar a
+  // Guardar. Uno sin marcar no avisa mientras se escribe por primera vez.
+  for (const item of items) {
+    item.ui.el.addEventListener('input', () => {
+      if (item.marked) mark(item, item.check?.(valueOf(item), fieldValues()) ?? '');
+    });
+  }
   return {
     els: items.map((item) => item.ui.el),
     // Muestra u oculta un campo. Uno oculto no se revisa ni marca error.
     show(name, visible) {
       const item = items.find((i) => i.name === name);
       item.ui.el.hidden = !visible;
-      if (!visible) item.ui.setError('');
+      if (!visible) mark(item, '');
     },
-    values: () => Object.fromEntries(items.map((item) => [item.name, valueOf(item)])),
+    values: fieldValues,
     // Marca cada campo y pone el foco en el primero con problema. Devuelve true si todo está bien.
     validate() {
       const values = this.values();
@@ -53,7 +65,7 @@ export function formFields(defs) {
       for (const item of items) {
         if (item.ui.el.hidden) continue;
         const problem = item.check?.(valueOf(item), values) ?? '';
-        item.ui.setError(problem);
+        mark(item, problem);
         if (problem && !first) first = item;
       }
       if (first) focus(first);
@@ -63,7 +75,7 @@ export function formFields(defs) {
     showError(error) {
       const item = error instanceof ApiError && error.field ? items.find((i) => i.name === error.field) : null;
       if (!item) return false;
-      item.ui.setError(error.message);
+      mark(item, error.message);
       focus(item);
       return true;
     },

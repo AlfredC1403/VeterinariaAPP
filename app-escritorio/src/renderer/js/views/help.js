@@ -1,6 +1,6 @@
 import { h } from '../ui/dom.js';
 import { HELP_GUIDES, HELP_PAGES, helpPage, isGuide } from '../help/pages.js';
-import { searchHelp } from '../shared/help-search.js';
+import { pageRefs, searchHelp } from '../shared/help-search.js';
 
 function section(title, items, tag = 'ul') {
   if (!items?.length) return null;
@@ -11,10 +11,14 @@ function section(title, items, tag = 'ul') {
     h(
       tag,
       {},
-      items.map((item) => h('li', {}, item)),
+      items.map((item) => h('li', {}, typeof item === 'string' ? withLinks(item) : item)),
     ),
   );
 }
+
+// "Ver la página ..." dentro de un paso lleva a esa página.
+const withLinks = (text) =>
+  pageRefs(text, HELP_PAGES).map((part) => (part.key ? h('a', { href: `#/ayuda/${part.key}` }, part.title) : part.text));
 
 // Página de ayuda de una pantalla. backHref es la pantalla desde la que se abrió.
 export function renderHelpPage(main, { key, backHref }) {

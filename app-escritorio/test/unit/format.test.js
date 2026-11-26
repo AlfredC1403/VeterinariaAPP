@@ -11,6 +11,7 @@ import {
   formatMoney,
   formatQuantity,
   formatQuantityWithUnit,
+  formatSignedMoney,
   formatTime,
   pluralUnit,
   splitMoney,
@@ -87,6 +88,15 @@ test('formatMoney usa el formato L 1,250.00', () => {
   assert.equal(formatMoney(5), 'L 0.05');
   assert.equal(formatMoney(-123456789), '-L 1,234,567.89');
   assert.equal(formatMoney(null), 'Sin dato');
+});
+
+test('formatSignedMoney pone + a lo que sube y - a lo que baja, y nada al cero', () => {
+  assert.equal(formatSignedMoney(5050), '+L 50.50');
+  assert.equal(formatSignedMoney(-1), '-L 0.01');
+  assert.equal(formatSignedMoney(-123456789), '-L 1,234,567.89');
+  assert.equal(formatSignedMoney(0), 'L 0.00');
+  assert.equal(formatSignedMoney(-0), 'L 0.00');
+  assert.equal(formatSignedMoney(null), 'Sin dato');
 });
 
 test('formatQuantity quita ceros sobrantes y agrupa miles', () => {
