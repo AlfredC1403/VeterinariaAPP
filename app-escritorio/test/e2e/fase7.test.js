@@ -9,8 +9,12 @@ import { formatMoney } from '../../src/renderer/js/shared/format.js';
 // cierre a las 12:05 AM, los reintentos y los permisos, en test/integration/cash.test.js.
 
 // Efectivo que tiene que haber, contado directo de las tablas y sin el resumen de la app (plan, Fase 7).
+// Suma todas las filas, así que vale solo con una caja y sin ventas ni abonos anulados.
 function expectedFromTables(dataDir) {
   const one = (sql) => readDb(dataDir, sql)[0].n;
+  assert.equal(one('SELECT count(*) AS n FROM cash_sessions'), 1);
+  assert.equal(one('SELECT count(*) AS n FROM sale_voids'), 0);
+  assert.equal(one('SELECT count(*) AS n FROM credit_payment_voids'), 0);
   return (
     one('SELECT opening_fund_cents AS n FROM cash_sessions') +
     one("SELECT coalesce(sum(amount_cents), 0) AS n FROM sale_payments WHERE method = 'cash'") +
@@ -29,6 +33,9 @@ function expectedFromTables(dataDir) {
 // Lo que muestra Caja en Efectivo esperado tiene que ser lo de las tablas, y lo esperado.
 async function checkExpected(page, dataDir, cents) {
   assert.equal(expectedFromTables(dataDir), cents);
+  // Volver a la misma dirección no redibuja Caja; pasar por Vender sí.
+  await goTo(page, '#/vender');
+  await waitForScreen(page, '#/vender', 'Vender');
   await goTo(page, '#/caja');
   await waitForScreen(page, '#/caja', 'Caja');
   const row = page.locator('.cash-table tfoot tr', { hasText: 'Efectivo esperado' });
@@ -42,7 +49,7 @@ async function closeCash(page, countedText, differenceText) {
   await close.getByText(`Diferencia: ${differenceText}`).waitFor();
   await close.getByRole('button', { name: 'Cerrar caja' }).click();
   await page.locator('.toast', { hasText: differenceText }).waitFor();
-  await page.locator('.page-head').getByText('Cerrada').waitFor();
+  await page.locator('.page-head').getByText('Cerrada', { exact: true }).waitFor();
 }
 
 test('Fase 7 de punta a punta: el día completo con mercadería, venta mixta, crédito, abono, devolución y gasto, cuadrado al centavo', async (t) => {
@@ -98,6 +105,8 @@ test('Fase 7 de punta a punta: el día completo con mercadería, venta mixta, cr
   await closeSaved(page, saved);
   const [sale] = readDb(dataDir, 'SELECT id FROM sales');
   const [line] = readDb(dataDir, 'SELECT id FROM sale_lines WHERE sale_id = ?', sale.id);
+  // 1,000 de fondo + 180 en efectivo.
+  await checkExpected(page, dataDir, 118000);
 
   // Crédito de la Fase 6 con L 50 pagados, abono mixto y devolución de una pastilla de la primera venta.
   const customer = await api(page, 'customers.create', { name: 'María Gómez', creditLimitCents: 100000 });
@@ -138,8 +147,9 @@ test('Fase 7 de punta a punta: el día completo con mercadería, venta mixta, cr
 
   // Los métodos de pago suman ventas y abonos.
   const methods = page.locator('section', { has: page.getByRole('heading', { name: 'Por método de pago' }) });
-  await methods.locator('tr', { hasText: 'Tarjeta' }).getByText('L 120.00').first().waitFor();
-  await methods.locator('tr', { hasText: 'Transferencia' }).getByText('L 20.00').first().waitFor();
+  const total = (name) => methods.locator('tbody tr', { hasText: name }).locator('td').last().textContent();
+  assert.equal(await total('Tarjeta'), 'L 120.00');
+  assert.equal(await total('Transferencia'), 'L 20.00');
 
   // Cierre con faltante.
   await closeCash(page, '1,130', 'Faltan L 4.50');

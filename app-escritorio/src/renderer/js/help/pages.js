@@ -381,7 +381,7 @@ export const HELP_PAGES = [
     key: 'caja',
     title: 'Caja',
     purpose:
-      'Muestra la caja del día: con cuánto se abrió, lo que entró y salió en efectivo, las ventas y los abonos por método de pago, las salidas para gastos y el cierre. Debajo están las cajas de los días anteriores.',
+      'Muestra la caja del día: con cuánto se abrió, lo que entró y salió en efectivo, las ventas y los abonos por método de pago, las salidas para gastos y el cierre. Debajo están las cajas de cada día.',
     capture: 'Pantalla Caja con la caja de hoy abierta y el cuadre del efectivo',
     steps: [
       'Hacer clic en Caja, en el grupo General del menú. Arriba dice de qué día es la caja y su estado: Sin abrir, Abierta, Abierta desde otro día o Cerrada.',

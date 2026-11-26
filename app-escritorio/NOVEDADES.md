@@ -2,7 +2,7 @@
 
 ## Versión 0.7.0
 
-- Nueva pantalla Caja, en el grupo General del menú. Muestra la caja del día: con cuánto se abrió, el efectivo que debería haber en la gaveta y de dónde sale, lo cobrado por cada método de pago, las ventas, abonos y devoluciones del día, y las salidas para gastos. Debajo están las cajas de los días anteriores.
+- Nueva pantalla Caja, en el grupo General del menú. Muestra la caja del día: con cuánto se abrió, el efectivo que debería haber en la gaveta y de dónde sale, lo cobrado por cada método de pago, las ventas, abonos y devoluciones del día, y las salidas para gastos. Debajo están las cajas de cada día.
 - Cada día se abre una caja con el fondo fijo de Configuración ya escrito, que se puede corregir si se contó otro monto. Si se intenta cobrar, recibir un abono, anular o devolver sin la caja abierta, la ventana para abrirla aparece sola y después se sigue con lo que se estaba haciendo.
 - Las salidas para gastos, como el agua o la gasolina, se registran con monto y motivo y se restan del efectivo esperado. Una salida registrada por error se anula con su motivo.
 - Al final del día se cierra la caja con el efectivo contado. Mientras se escribe aparece si cuadra, si sobra o si falta, y cuánto. El cierre queda guardado con una nota opcional y ya no cambia.
