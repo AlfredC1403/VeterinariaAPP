@@ -167,6 +167,7 @@ test('Fase 4 de punta a punta: tres lotes, una salida que toma dos, la anulació
       'Registrar una devolución',
       'Vender a crédito',
       'Recibir un abono',
+      'Cerrar la caja',
       'Registrar mercadería',
       'Hacer un ajuste de inventario',
     ]);

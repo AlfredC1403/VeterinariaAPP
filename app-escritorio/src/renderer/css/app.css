@@ -1921,6 +1921,10 @@ kbd {
   margin-bottom: var(--dash-gap);
   max-width: var(--form-max);
 }
+/* Cada recuadro carga por su cuenta dentro de su hueco, que no cuenta para la cuadrícula. */
+.dash-slot {
+  display: contents;
+}
 .stat-tile {
   display: flex;
   flex-direction: column;
@@ -2058,7 +2062,11 @@ kbd {
 .cash-difference {
   margin: 0;
   font-weight: var(--font-weight-semibold);
-  color: var(--color-brand-text);
+  color: var(--color-success);
+}
+/* Sobran o Faltan: la palabra dice qué pasa; el color solo la acompaña. */
+.cash-difference.is-off {
+  color: var(--color-warning);
 }
 .cash-closings {
   margin: 0;
@@ -2091,4 +2099,6 @@ kbd {
 }
 .stat-value.is-text {
   font-size: var(--font-size-xl);
+  line-height: var(--line-height-tight);
+  white-space: normal;
 }

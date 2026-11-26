@@ -45,7 +45,10 @@ function cashTile(status) {
       bigMoney(session.summary.expectedCashCents),
       `Efectivo esperado en la gaveta. Abierta a las ${formatTime(session.openedAt)}.`,
     ],
-    stale: () => [text(`Abierta desde el ${session.businessDate}`), 'Cerrarla con el efectivo contado antes de abrir la de hoy.'],
+    stale: () => [
+      text(['Abierta desde el ', h('span', { class: 'nowrap' }, session.businessDate)]),
+      'Cerrarla con el efectivo contado antes de abrir la de hoy.',
+    ],
     closed: () => [text('Cerrada'), `${differenceText(session.closing.differenceCents)}. Se puede reabrir con un motivo.`],
     clock: () => [text('Revisar la fecha'), clockBehindMessage(status.today, session.businessDate)],
     none: () => [text('Sin abrir'), 'Se abre con el fondo fijo antes de la primera venta o abono.'],
@@ -83,15 +86,16 @@ function alertItem({ alert, count, label, tone }) {
 
 export function renderHome(main) {
   const alerts = h('div', {}, loadingState('Cargando las alertas...'));
-  const sold = h('div', { class: 'dash-top' }, loadingState('Cargando lo vendido y la caja de hoy...'));
+  const soldSlot = h('div', { class: 'dash-slot' }, loadingState('Cargando lo vendido hoy...'));
+  const cashSlot = h('div', { class: 'dash-slot' }, loadingState('Cargando la caja de hoy...'));
 
-  async function loadSales() {
+  // Cada recuadro carga y falla por su cuenta: si la caja no responde, Vendido hoy se sigue viendo.
+  async function loadTile(slot, request, tile) {
     try {
-      const [summary, cash] = await Promise.all([call('sales.summary', {}), call('cash.status')]);
-      sold.replaceChildren(soldTile(summary), cashTile(cash));
+      slot.replaceChildren(tile(await request()));
     } catch (error) {
       if (!(error instanceof ApiError)) reportError(error);
-      sold.replaceChildren(errorState({ retry: loadSales }));
+      slot.replaceChildren(errorState({ retry: () => loadTile(slot, request, tile) }));
     }
   }
 
@@ -108,7 +112,7 @@ export function renderHome(main) {
 
   main.replaceChildren(
     h('div', { class: 'page-head' }, h('h1', {}, 'Inicio')),
-    sold,
+    h('div', { class: 'dash-top' }, soldSlot, cashSlot),
     h(
       'section',
       { class: 'panel', 'aria-labelledby': 'home-alerts' },
@@ -130,5 +134,6 @@ export function renderHome(main) {
     ),
   );
   load();
-  loadSales();
+  loadTile(soldSlot, () => call('sales.summary', {}), soldTile);
+  loadTile(cashSlot, () => call('cash.status'), cashTile);
 }

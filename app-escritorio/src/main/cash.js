@@ -390,8 +390,8 @@ export function voidWithdrawal(db, actor, args = {}, { now = () => new Date() } 
     if (db.prepare('SELECT 1 FROM cash_withdrawal_voids WHERE withdrawal_id = ?').get(withdrawal.id))
       throw new UserError(WITHDRAWAL_VOIDED);
     if (activeClosing(db, session.id)) throw new UserError(WITHDRAWAL_CLOSED);
-    // Como al registrarla: solo en la caja de hoy, no en una que quedó abierta de otro día.
-    if (requireOpenCash(db, at).id !== session.id) throw new UserError(WITHDRAWAL_CLOSED);
+    // Sin cierre, su caja es la única abierta. Como al registrarla, tiene que ser la de hoy y no una de otro día.
+    requireOpenCash(db, at);
     const problem = reasonProblem(args.reason, 'anulación');
     if (problem) throw new UserError(problem, { field: 'reason' });
     const reason = cleanText(args.reason);

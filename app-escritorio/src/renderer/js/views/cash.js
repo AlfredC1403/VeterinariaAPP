@@ -1,14 +1,14 @@
 import { h } from '../ui/dom.js';
 import { textInput } from '../ui/list-filters.js';
-import { formFields } from '../ui/form.js';
-import { openModal } from '../ui/modal.js';
+import { openFormModal } from '../ui/form.js';
+import { confirmDialog } from '../ui/modal.js';
 import { pagination } from '../ui/pagination.js';
 import { emptyState, errorState, loadingState } from '../ui/states.js';
 import { toast } from '../ui/toast.js';
 import { rowActions, rowButton } from '../ui/row-actions.js';
 import { ApiError, call } from '../api.js';
 import { reportError } from '../errors.js';
-import { formatDateTime, formatMoney, formatSignedMoney, formatTime } from '../shared/format.js';
+import { formatCount, formatDateTime, formatMoney, formatSignedMoney, formatTime } from '../shared/format.js';
 import { centsToPlain, parseMoney } from '../shared/money.js';
 import { cleanText, moneyTextProblem } from '../shared/items.js';
 import { can } from '../shared/permissions.js';
@@ -22,41 +22,12 @@ const STATE_CHIPS = { open: 'chip-ok', stale: 'chip-yellow', closed: 'chip-none'
 const moneyInput = (value = '') => textInput({ inputmode: 'decimal', maxlength: 18, value });
 const reasonInput = () => textInput({ maxlength: REASON_MAX + 10 });
 const stateChip = (state) => h('span', { class: `chip ${STATE_CHIPS[state]}` }, CASH_STATES[state]);
-const countText = (n, one, many) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
-
-// Modal con campos que resuelve una promesa al cerrarse: true si se guardó. Así el paso siguiente (por ejemplo,
-// abrir la caja después de cerrar la de ayer) abre su modal cuando este ya se cerró, nunca encima (RD-17).
-function formModal({ title, size, intro, defs, submitLabel, danger = false, extra = null, send, onReady }) {
-  return new Promise((resolve) => {
-    const fields = formFields(defs);
-    let saved = null;
-    const modal = openModal({
-      title,
-      size,
-      submitLabel,
-      danger,
-      body: h('div', { class: 'stack' }, intro ?? null, extra, fields.els),
-      onSubmit: async () => {
-        if (!fields.validate()) return false;
-        try {
-          saved = await send(fields.values());
-        } catch (error) {
-          if (fields.showError(error)) return false;
-          throw error;
-        }
-        return true;
-      },
-      onClose: () => resolve(saved),
-    });
-    if (!modal) resolve(null);
-    else onReady?.(fields);
-  });
-}
+const countText = (n, one, many) => (n === 1 ? `1 ${one}` : `${formatCount(n)} ${many}`);
 
 // Abrir la caja de hoy con el fondo fijo ya escrito; se puede corregir si se contó otro monto.
 export function openCashModal(fixedFundCents) {
   const id = crypto.randomUUID();
-  return formModal({
+  return openFormModal({
     title: 'Abrir caja',
     size: 'sm',
     submitLabel: 'Abrir caja',
@@ -90,32 +61,37 @@ export function closeCashModal(session) {
   const expected = session.summary.expectedCashCents;
   const difference = h('p', { class: 'cash-difference', 'aria-live': 'polite' });
   const counted = moneyInput();
+  const countedProblem = (v) => moneyTextProblem(v, { empty: 'Ingresar el efectivo contado en la gaveta.' });
+  // Solo con un monto que el campo acepta; el color acompaña a la palabra, que ya dice si cuadra.
   const showDifference = () => {
-    const parsed = parseMoney(counted.value);
-    difference.textContent = counted.value.trim() && parsed.ok ? `Diferencia: ${differenceText(parsed.value - expected)}` : '';
+    const cents = countedProblem(counted.value) ? null : parseMoney(counted.value).value - expected;
+    difference.textContent = cents === null ? '' : `Diferencia: ${differenceText(cents)}`;
+    difference.classList.toggle('is-off', cents !== null && cents !== 0);
   };
   counted.addEventListener('input', showDifference);
-  return formModal({
+  return openFormModal({
     title: `Cerrar la caja del ${session.businessDate}`,
-    size: 'md',
+    size: 'sm',
     submitLabel: 'Cerrar caja',
-    intro: h(
-      'p',
-      { class: 'sale-total checkout-total' },
-      h('span', {}, 'Efectivo esperado'),
-      h('strong', { class: 'num' }, formatMoney(expected)),
-    ),
-    extra: h(
-      'p',
-      { class: 'muted small' },
-      'Fondo, más ventas y abonos en efectivo, menos devoluciones y salidas. El cierre ya no cambia después.',
-    ),
+    intro: [
+      h(
+        'p',
+        { class: 'sale-total checkout-total' },
+        h('span', {}, 'Efectivo esperado'),
+        h('strong', { class: 'num' }, formatMoney(expected)),
+      ),
+      h(
+        'p',
+        { class: 'muted small' },
+        'Fondo, más ventas y abonos en efectivo, menos devoluciones y salidas. El cierre ya no cambia después.',
+      ),
+    ],
     defs: [
       {
         name: 'counted',
         label: 'Efectivo contado en la gaveta (L)',
         input: counted,
-        check: (v) => moneyTextProblem(v, { empty: 'Ingresar el efectivo contado en la gaveta.' }),
+        check: countedProblem,
       },
       {
         name: 'note',
@@ -136,7 +112,7 @@ export function closeCashModal(session) {
 
 function withdrawalModal() {
   const id = crypto.randomUUID();
-  return formModal({
+  return openFormModal({
     title: 'Registrar salida para gastos',
     size: 'sm',
     submitLabel: 'Registrar salida',
@@ -161,7 +137,7 @@ function withdrawalModal() {
 
 function voidWithdrawalModal(withdrawal) {
   const id = crypto.randomUUID();
-  return formModal({
+  return openFormModal({
     title: 'Anular la salida',
     size: 'sm',
     danger: true,
@@ -178,7 +154,7 @@ function voidWithdrawalModal(withdrawal) {
 
 function reopenModal(session) {
   const id = crypto.randomUUID();
-  return formModal({
+  return openFormModal({
     title: `Reabrir la caja del ${session.businessDate}`,
     size: 'sm',
     submitLabel: 'Reabrir caja',
@@ -195,31 +171,13 @@ function reopenModal(session) {
   });
 }
 
-function infoModal({ title, message, actionLabel }) {
-  return new Promise((resolve) => {
-    let accepted = false;
-    const modal = openModal({
-      title,
-      size: 'sm',
-      body: h('p', {}, message),
-      submitLabel: actionLabel,
-      busyLabel: actionLabel,
-      onSubmit: () => {
-        accepted = true;
-      },
-      onClose: () => resolve(accepted),
-    });
-    if (!modal) resolve(false);
-  });
-}
-
 // La caja de otro día que sigue abierta: pide cerrarla con lo contado y después abrir la de hoy. Devuelve la caja
 // de hoy abierta, o null si se dejó para después.
 export async function closeStaleCash(status) {
-  const go = await infoModal({
+  const go = await confirmDialog({
     title: 'Caja de otro día abierta',
     message: `La caja del ${status.session.businessDate} sigue abierta. Cerrarla con el efectivo contado antes de abrir la de hoy.`,
-    actionLabel: 'Cerrar esa caja',
+    confirmLabel: 'Cerrar esa caja',
   });
   if (!go || !(await closeCashModal(status.session))) return null;
   return openCashModal(status.fixedFundCents);
@@ -244,10 +202,10 @@ export async function ensureCashOpen() {
   }
   if (status.state === 'stale') return Boolean(await closeStaleCash(status));
   if (status.state === 'closed') {
-    const go = await infoModal({
+    const go = await confirmDialog({
       title: 'La caja de hoy ya se cerró',
       message: 'Para registrar algo más hoy, reabrir el cierre con un motivo. Después hay que cerrarla de nuevo.',
-      actionLabel: 'Reabrir la caja',
+      confirmLabel: 'Reabrir la caja',
     });
     return Boolean(go && (await reopenModal(status.session)));
   }
@@ -364,14 +322,16 @@ function dayPanel(summary) {
       [`Abonos (${countText(s.creditPayments.count, 'abono', 'abonos')})`, formatMoney(s.creditPayments.totalCents)],
       [`Devoluciones (${countText(s.returns.count, 'devolución', 'devoluciones')})`, formatMoney(s.returns.totalCents)],
       s.returns.creditCents ? ['De eso, bajó deudas de clientes', formatMoney(s.returns.creditCents)] : null,
-      s.voidedSales.count ? [`Ventas anuladas en esta caja (${s.voidedSales.count})`, formatMoney(s.voidedSales.totalCents)] : null,
+      s.voidedSales.count
+        ? [`Ventas anuladas en esta caja (${formatCount(s.voidedSales.count)})`, formatMoney(s.voidedSales.totalCents)]
+        : null,
     ]),
     h('p', { class: 'muted small' }, 'Las ventas anuladas en la misma caja no cuentan en las ventas ni en el efectivo.'),
   );
 }
 
 function withdrawalsPanel(session, { user, onChange }) {
-  const voidable = session.state !== 'closed' && can(user, 'cash.withdraw');
+  const voidable = session.state === 'open' && can(user, 'cash.withdraw');
   const rows = session.withdrawals.map((w) =>
     h(
       'tr',
@@ -476,9 +436,10 @@ function closingsPanel(session) {
 }
 
 // Lo de una caja: acciones según su estado, cuadre, métodos, movimientos, salidas y cierres.
+// onChange(focusKey) redibuja la caja; focusKey es el data-focus del botón que se usó.
 function sessionSections(session, { user, onChange }) {
-  const run = async (step) => {
-    if (await step()) onChange();
+  const run = async (focusKey, step) => {
+    if (await step()) onChange(focusKey);
   };
   const actions = h(
     'div',
@@ -489,8 +450,9 @@ function sessionSections(session, { user, onChange }) {
           {
             type: 'button',
             class: 'btn',
+            'data-focus': 'withdraw',
             onclick: () =>
-              run(async () => {
+              run('withdraw', async () => {
                 const saved = await withdrawalModal();
                 if (saved) toast('Salida registrada.');
                 return saved;
@@ -502,12 +464,16 @@ function sessionSections(session, { user, onChange }) {
     session.state !== 'closed' && can(user, 'cash.close')
       ? h(
           'button',
-          { type: 'button', class: 'btn btn-primary', onclick: () => run(() => closeCashModal(session)) },
+          { type: 'button', class: 'btn btn-primary', 'data-focus': 'close', onclick: () => run('close', () => closeCashModal(session)) },
           `Cerrar la caja del ${session.businessDate}`,
         )
       : null,
     session.reopenable && can(user, 'cash.reopen')
-      ? h('button', { type: 'button', class: 'btn', onclick: () => run(() => reopenModal(session)) }, 'Reabrir la caja')
+      ? h(
+          'button',
+          { type: 'button', class: 'btn', 'data-focus': 'reopen', onclick: () => run('reopen', () => reopenModal(session)) },
+          'Reabrir la caja',
+        )
       : null,
   );
   return [
@@ -520,11 +486,18 @@ function sessionSections(session, { user, onChange }) {
         : '.',
     ),
     actions.children.length ? actions : null,
-    session.state === 'stale'
+    session.state === 'stale' && can(user, 'cash.close')
       ? h(
           'p',
           { class: 'form-warning', role: 'note' },
           'Esta caja es de otro día y sigue abierta. Cerrarla con el efectivo contado para abrir la de hoy.',
+        )
+      : null,
+    session.state === 'stale' && !can(user, 'cash.close')
+      ? h(
+          'p',
+          { class: 'muted' },
+          'Esta caja es de otro día y sigue abierta. La cierra el cajero o el administrador con el efectivo contado.',
         )
       : null,
     h('div', { class: 'cash-grid' }, balancePanel(session.summary, session.closing), methodsPanel(session.summary)),
@@ -561,7 +534,7 @@ function historyPanel() {
                 'tr',
                 {},
                 ['Día', 'Abrió', 'Estado', 'Esperado', 'Contado', 'Diferencia'].map((t) =>
-                  h('th', { scope: 'col', class: ['Esperado', 'Contado'].includes(t) ? 'num' : null }, t),
+                  h('th', { scope: 'col', class: ['Esperado', 'Contado', 'Diferencia'].includes(t) ? 'num' : null }, t),
                 ),
               ),
             ),
@@ -582,7 +555,7 @@ function historyPanel() {
                   ),
                   h('td', { class: 'num nowrap' }, r.expectedCashCents === null ? '' : formatMoney(r.expectedCashCents)),
                   h('td', { class: 'num nowrap' }, r.countedCashCents === null ? '' : formatMoney(r.countedCashCents)),
-                  h('td', { class: 'nowrap' }, r.differenceCents === null ? '' : differenceText(r.differenceCents)),
+                  h('td', { class: 'num nowrap' }, r.differenceCents === null ? '' : differenceText(r.differenceCents)),
                 ),
               ),
             ),
@@ -599,19 +572,27 @@ function historyPanel() {
   return h('section', { class: 'panel', 'aria-labelledby': 'cash-history' }, h('h2', { id: 'cash-history' }, 'Cajas de cada día'), body);
 }
 
+// Después de guardar la caja se dibuja de nuevo: el foco vuelve al botón que se usó o, si ya no está (Cerrar pasa a
+// Reabrir), a la primera acción; sin acciones, al título. Así no queda en la página, como en Productos.
+function restoreFocus(holder, focusKey, title) {
+  const target = (focusKey && holder.querySelector(`[data-focus="${focusKey}"]`)) ?? holder.querySelector('.actions-row .btn');
+  if (target) target.focus();
+  else title.focus({ preventScroll: true });
+}
+
 // Caja: la de hoy (o la de ayer sin cerrar) y la lista de cajas anteriores.
 export function renderCash(main, { user }) {
-  const holder = h('div', { class: 'wide-panels stack' }, loadingState('Cargando la caja...'));
   const title = h('h1', { tabindex: '-1' }, 'Caja');
+  const holder = h('div', { class: 'wide-panels stack' }, h('div', { class: 'page-head' }, title), loadingState('Cargando la caja...'));
   main.replaceChildren(holder);
 
-  async function load({ focus = false } = {}) {
+  async function load({ focus = false, focusKey = null } = {}) {
     let status;
     try {
       status = await call('cash.status');
     } catch (error) {
       if (!(error instanceof ApiError)) reportError(error);
-      holder.replaceChildren(errorState({ retry: () => load() }));
+      holder.replaceChildren(h('div', { class: 'page-head' }, title), errorState({ retry: () => load() }));
       return;
     }
     const session = ['none', 'clock'].includes(status.state) ? null : status.session;
@@ -630,7 +611,7 @@ export function renderCash(main, { user }) {
       status.state === 'clock'
         ? [clockWarning]
         : session
-          ? sessionSections(session, { user, onChange: () => load({ focus: true }) })
+          ? sessionSections(session, { user, onChange: (key) => load({ focus: true, focusKey: key }) })
           : [
               emptyState({
                 message:
@@ -648,31 +629,37 @@ export function renderCash(main, { user }) {
               }),
             ];
     holder.replaceChildren(head, ...content, historyPanel());
-    if (focus) title.focus();
+    if (focus) restoreFocus(holder, focusKey, title);
   }
   load();
 }
 
 export function renderCashDetail(main, { user, id }) {
-  const holder = h('div', { class: 'wide-panels stack' }, loadingState('Cargando la caja...'));
+  const holder = h(
+    'div',
+    { class: 'wide-panels stack' },
+    h('div', { class: 'page-head' }, h('h1', {}, 'Caja')),
+    loadingState('Cargando la caja...'),
+  );
   main.replaceChildren(h('p', {}, h('a', { href: '#/caja', class: 'back-link' }, 'Volver a Caja')), holder);
 
-  async function load({ focus = false } = {}) {
+  async function load({ focus = false, focusKey = null } = {}) {
     try {
       const session = await call('cash.get', { id });
       const title = h('h1', { tabindex: '-1' }, `Caja del ${session.businessDate}`);
       holder.replaceChildren(
         h('div', { class: 'page-head' }, h('div', {}, title), stateChip(session.state)),
-        ...sessionSections(session, { user, onChange: () => load({ focus: true }) }),
+        ...sessionSections(session, { user, onChange: (key) => load({ focus: true, focusKey: key }) }),
       );
-      if (focus) title.focus();
+      if (focus) restoreFocus(holder, focusKey, title);
     } catch (error) {
-      if (error instanceof ApiError && error.code !== 'session_closed') {
-        holder.replaceChildren(emptyState({ message: error.message, action: h('a', { href: '#/caja', class: 'btn' }, 'Ir a Caja') }));
-        return;
-      }
       if (!(error instanceof ApiError)) reportError(error);
-      holder.replaceChildren(errorState({ retry: () => load() }));
+      // La capa de datos dice qué pasó, por ejemplo que la caja no es de esta computadora; Volver a Caja queda arriba.
+      const state =
+        error instanceof ApiError && error.code !== 'session_closed'
+          ? emptyState({ message: error.message })
+          : errorState({ retry: () => load() });
+      holder.replaceChildren(h('div', { class: 'page-head' }, h('h1', {}, 'Caja')), state);
     }
   }
   load();
