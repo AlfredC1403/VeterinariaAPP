@@ -11,6 +11,7 @@ import { emptyState, errorState, loadingState } from '../ui/states.js';
 import { toast } from '../ui/toast.js';
 import { ApiError, call } from '../api.js';
 import { reportError } from '../errors.js';
+import { ensureCashOpen } from './cash.js';
 import {
   formatCount,
   formatDateTime,
@@ -387,7 +388,8 @@ export function renderSaleDetail(main, { user, id }) {
 const staleMessage = (sale) => `No se guardó nada: la venta ${sale.code} cambió en otra sesión. Se muestra su estado actual.`;
 const isStale = (error) => error instanceof ApiError && error.code === SALE_CHANGED;
 
-function openVoid(sale, done) {
+async function openVoid(sale, done) {
+  if (!(await ensureCashOpen())) return;
   const id = crypto.randomUUID();
   openFormModal({
     title: `Anular la venta ${sale.code}`,
@@ -418,7 +420,8 @@ function openVoid(sale, done) {
 }
 
 // Devolución parcial: una cantidad por producto, en la unidad en que se vendió, y el motivo.
-function openReturn(sale, done) {
+async function openReturn(sale, done) {
+  if (!(await ensureCashOpen())) return;
   const id = crypto.randomUUID();
   const rows = sale.lines
     .filter((l) => l.returnableQtyMilli > 0)

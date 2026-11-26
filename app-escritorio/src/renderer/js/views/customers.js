@@ -32,6 +32,7 @@ import {
   ZERO_LIMIT,
 } from '../shared/credit.js';
 import { createPaymentsEditor } from './payments.js';
+import { ensureCashOpen } from './cash.js';
 
 const LIST_KEY = 'clientes';
 // Los espacios de más no cuentan y se quitan al guardar: el campo deja escribir un poco más que el máximo.
@@ -99,7 +100,8 @@ function openCustomerForm({ customer = null, done }) {
 }
 
 // Abono con pago mixto: lo pagado baja el saldo y no puede pasarlo.
-function openPayment(customer, done) {
+async function openPayment(customer, done) {
+  if (!(await ensureCashOpen())) return;
   const id = crypto.randomUUID();
   const editor = createPaymentsEditor({
     total: customer.balanceCents,
@@ -147,7 +149,8 @@ function openPayment(customer, done) {
   editor.focus();
 }
 
-function openVoidPayment(row, done) {
+async function openVoidPayment(row, done) {
+  if (!(await ensureCashOpen())) return;
   const id = crypto.randomUUID();
   openFormModal({
     title: `Anular el abono ${row.code}`,

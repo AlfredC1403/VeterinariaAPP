@@ -4,7 +4,7 @@ import { flag, money } from './items.js';
 import { operationId } from './inventory.js';
 import { checkPayments } from './payments.js';
 import { pageOf } from './list-page.js';
-import { requireOpenCash } from './cash.js';
+import { requireCashForVoid, requireOpenCash } from './cash.js';
 import { pageInfo } from '../renderer/js/shared/pagination.js';
 import { formatMoney } from '../renderer/js/shared/format.js';
 import { cleanText } from '../renderer/js/shared/items.js';
@@ -397,6 +397,11 @@ export function voidCreditPayment(db, actor, args = {}, { now = () => new Date()
     const problem = reasonProblem(args.reason, 'anulación');
     if (problem) throw new UserError(problem, { field: 'reason' });
     const reason = cleanText(args.reason);
+    const cashBack = db
+      .prepare("SELECT coalesce(sum(amount_cents), 0) FROM credit_payment_methods WHERE payment_id = ? AND method = 'cash'")
+      .pluck()
+      .get(payment.id);
+    requireCashForVoid(db, cash, cashBack);
     const balance = balanceOf(db, payment.customer_id);
     db.prepare(
       'INSERT INTO credit_payment_voids (id, payment_id, reason, user_id, created_at, cash_session_id) VALUES (?, ?, ?, ?, ?, ?)',

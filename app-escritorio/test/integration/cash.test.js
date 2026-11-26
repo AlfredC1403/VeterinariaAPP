@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { auditRows, loginReady, PASSWORDS, preparedDb } from './helpers.js';
 import { FORBIDDEN } from '../../src/main/auth/sessions.js';
 import { auditDetail } from '../../src/renderer/js/shared/audit-detail.js';
-import { CASH_DAY_CLOSED, CASH_NOT_OPEN, CASH_STALE } from '../../src/renderer/js/shared/cash.js';
+import { CASH_CLOCK_BEHIND, CASH_DAY_CLOSED, CASH_NOT_OPEN, CASH_STALE } from '../../src/renderer/js/shared/cash.js';
 
 const ok = (response) => {
   assert.equal(response.ok, true, response.message);
@@ -20,6 +20,7 @@ const code = (response) => {
 };
 const uuid = () => crypto.randomUUID();
 const REPEATED = 'Esta operación de caja ya se registró con otros datos. Volver a abrir Caja para ver su estado.';
+const ONLY_TODAY = 'Solo se puede reabrir la caja de hoy. Lo que faltó de otro día se registra en la caja de hoy.';
 
 // El reloj empieza el 2026-11-15 a las 09:00 en Honduras. Fondo fijo de L 1,000.00.
 async function shop(t, { username = 'cajero' } = {}) {
@@ -65,7 +66,8 @@ test('sin caja abierta no se vende, no se abona, no se devuelve, no se anula ni 
   assert.deepEqual([c.status().state, c.status().fixedFundCents, c.status().session], ['none', 100000, null]);
   assert.equal(code(c.sell([c.pills(1)], [{ method: 'cash', amountCents: 10000 }])), CASH_NOT_OPEN);
   assert.equal(code(c.call('cash.withdraw', { id: uuid(), amountCents: 100, reason: 'x' })), CASH_NOT_OPEN);
-  assert.equal(code(c.call('cash.close', { id: uuid(), countedCashCents: 0 })), CASH_NOT_OPEN);
+  const close = c.call('cash.close', { id: uuid(), countedCashCents: 0 });
+  assert.deepEqual([close.code, close.message], [CASH_NOT_OPEN, 'No hay una caja abierta para cerrar. La caja se abre en Caja.']);
   const customer = ok(c.call('customers.create', { name: 'Juan', creditLimitCents: 100000 }));
   assert.equal(
     code(c.call('credit.pay', { id: uuid(), customerId: customer.id, payments: [{ method: 'cash', amountCents: 1 }] })),
@@ -216,7 +218,7 @@ test('caja de ayer sin cerrar: hay que cerrarla antes de vender o abrir la de ho
   const sale = c.sell([c.pills(1)], [{ method: 'cash', amountCents: 10000 }]);
   assert.deepEqual(
     [sale.code, sale.message],
-    [CASH_STALE, 'La caja del 2026-11-15 sigue abierta. Cerrarla en Caja antes de abrir la de hoy.'],
+    [CASH_STALE, 'La caja del 2026-11-15 sigue abierta. Cerrarla en Caja y después abrir la de hoy.'],
   );
   assert.equal(code(c.open()), CASH_STALE);
   assert.equal(code(c.call('cash.withdraw', { id: uuid(), amountCents: 100, reason: 'x' })), CASH_STALE);
@@ -233,7 +235,7 @@ test('caja de ayer sin cerrar: hay que cerrarla antes de vender o abrir la de ho
   );
 });
 
-test('reabrir: el cajero y el administrador, con motivo y auditoría; solo el último cierre', async (t) => {
+test('reabrir: el cajero y el administrador, con motivo y auditoría; solo la caja de hoy', async (t) => {
   const c = await shop(t);
   const first = ok(c.open()).session;
   fails(
@@ -256,17 +258,16 @@ test('reabrir: el cajero y el administrador, con motivo y auditoría; solo el ú
     'Caja del día: 2026-11-15. Efectivo esperado: L 1,000.00. Efectivo contado: L 1,000.00. Diferencia: Cuadra. Motivo: Llegó un cliente',
   );
 
-  // El día siguiente, la caja del 15 ya no se reabre.
+  // El día siguiente, la caja del 15 ya no se reabre: ni antes de abrir la del 16 ni después.
   await c.later(60 * 24);
   await c.switchTo('administrador');
+  assert.equal(c.status().session.reopenable, false);
+  fails(c.call('cash.reopen', { id: uuid(), sessionId: first.id, reason: 'x' }), null, ONLY_TODAY);
   ok(c.open());
   const today = c.status().session;
   ok(c.call('cash.close', { id: uuid(), countedCashCents: 100000 }));
-  fails(
-    c.call('cash.reopen', { id: uuid(), sessionId: first.id, reason: 'x' }),
-    null,
-    'Solo se puede reabrir el cierre de la última caja.',
-  );
+  assert.equal(ok(c.call('cash.get', { id: first.id })).reopenable, false);
+  fails(c.call('cash.reopen', { id: uuid(), sessionId: first.id, reason: 'x' }), null, ONLY_TODAY);
   ok(c.call('cash.reopen', { id: uuid(), sessionId: today.id, reason: 'Revisar el conteo' }));
   fails(c.call('cash.reopen', { id: uuid(), sessionId: 'no-existe', reason: 'x' }), null, 'No se encontró la caja. Volver a Caja.');
 });
@@ -367,7 +368,11 @@ test('reintentos del cierre con otros datos se rechazan, y lo repetido no cierra
   ok(c.call('cash.close', { id, countedCashCents: 100000 }));
   assert.equal(ok(c.call('cash.close', { id, countedCashCents: 100000 })).duplicate, true);
   fails(c.call('cash.close', { id, countedCashCents: 1 }), null, REPEATED);
-  fails(c.call('cash.close', { id: uuid(), countedCashCents: 1 }), null, 'La caja de hoy ya está cerrada.');
+  const again = c.call('cash.close', { id: uuid(), countedCashCents: 1 });
+  assert.deepEqual(
+    [again.code, again.message],
+    [CASH_DAY_CLOSED, 'La caja de hoy ya está cerrada. Para corregir el cierre, reabrirlo en Caja.'],
+  );
   assert.equal(c.call('cash.close', { id: uuid(), countedCashCents: 1, note: 5 }).ok, false);
   assert.throws(() => c.db.prepare('DELETE FROM cash_sessions').run(), /no se pueden borrar/);
   assert.throws(() => c.db.prepare('UPDATE cash_closings SET counted_cash_cents = 0').run(), /no se pueden cambiar/);
@@ -419,4 +424,190 @@ test('la lista de cajas va de la más reciente a la más antigua, con paginació
       ['2026-11-15', 0],
     ],
   );
+});
+
+test('reloj atrasado después de abrir una caja: nada se registra hasta corregir la fecha', async (t) => {
+  const c = await shop(t);
+  // La computadora estaba un día adelantada: abrió y cerró la caja del 16 el 15.
+  await c.later(60 * 24);
+  ok(c.open());
+  ok(c.sell([c.pills(1)], [{ method: 'cash', amountCents: 10000 }]));
+  const sale = c.db.prepare('SELECT id FROM sales').pluck().get();
+  const line = c.db.prepare('SELECT id FROM sale_lines WHERE sale_id = ?').pluck().get(sale);
+  const withdrawal = ok(c.call('cash.withdraw', { id: uuid(), amountCents: 100, reason: 'Agua' })).session.withdrawals[0];
+  const customer = ok(c.call('customers.create', { name: 'Ana', creditLimitCents: 100000 }));
+  ok(c.sell([c.pills(1)], [], { credit: { customerId: customer.id, overLimitAccepted: false } }));
+  const payment = ok(
+    c.call('credit.pay', { id: uuid(), customerId: customer.id, payments: [{ method: 'cash', amountCents: 10 }] }),
+  ).payment;
+  // Se corrige el reloj con la caja del 16 todavía abierta.
+  await c.later(-60 * 24);
+  const message =
+    'La fecha de la computadora (2026-11-15) es anterior a la de la última caja (2026-11-16). Revisar la fecha y la hora de la computadora.';
+  const status = c.status();
+  assert.deepEqual(
+    [status.today, status.state, status.session.businessDate, status.session.reopenable],
+    ['2026-11-15', 'clock', '2026-11-16', false],
+  );
+  const opened = c.open();
+  assert.deepEqual([opened.code, opened.message], [CASH_CLOCK_BEHIND, message]);
+  for (const response of [
+    c.sell([c.pills(1)], [{ method: 'cash', amountCents: 10000 }]),
+    c.call('cash.withdraw', { id: uuid(), amountCents: 1, reason: 'x' }),
+    c.call('cash.voidWithdrawal', { id: uuid(), withdrawalId: withdrawal.id, reason: 'x' }),
+    c.call('cash.close', { id: uuid(), countedCashCents: 0 }),
+    c.call('credit.pay', { id: uuid(), customerId: customer.id, payments: [{ method: 'cash', amountCents: 1 }] }),
+    c.call('credit.voidPayment', { id: uuid(), paymentId: payment.id, reason: 'x' }),
+    c.call('sales.void', { id: uuid(), saleId: sale, reason: 'x' }),
+    c.call('sales.return', { id: uuid(), saleId: sale, reason: 'x', lines: [{ saleLineId: line, quantityMilli: 1000 }] }),
+  ]) {
+    assert.deepEqual([response.code, response.message], [CASH_CLOCK_BEHIND, message]);
+  }
+  assert.equal(c.db.prepare('SELECT count(*) FROM cash_sessions').pluck().get(), 1);
+
+  // Con la caja del 16 cerrada y el reloj en el 15, tampoco se abre otra ni se reabre.
+  await c.later(60 * 24);
+  ok(c.call('cash.close', { id: uuid(), countedCashCents: 99910 }));
+  await c.later(-60 * 24);
+  assert.equal(c.status().state, 'clock');
+  assert.equal(code(c.open()), CASH_CLOCK_BEHIND);
+  assert.equal(code(c.open()), CASH_CLOCK_BEHIND);
+  assert.equal(code(c.call('cash.reopen', { id: uuid(), sessionId: status.session.id, reason: 'x' })), CASH_CLOCK_BEHIND);
+  assert.deepEqual(c.logged, []);
+  // Al llegar el 17 se abre normal.
+  await c.later(60 * 48);
+  assert.equal(c.status().state, 'none');
+  assert.equal(ok(c.open()).session.businessDate, '2026-11-17');
+});
+
+test('una devolución o una anulación no entrega más efectivo del que debería haber en la caja', async (t) => {
+  const c = await shop(t);
+  ok(c.open(0));
+  const card = ok(c.sell([c.pills(1)], [{ method: 'card', amountCents: 10000 }])).sale;
+  const giveBack = () =>
+    c.call('sales.return', { id: uuid(), saleId: card.id, reason: 'x', lines: [{ saleLineId: card.lines[0].id, quantityMilli: 1000 }] });
+  fails(
+    giveBack(),
+    'lines',
+    'La devolución entrega L 100.00 en efectivo y pasa el efectivo que debería haber en la caja (L 0.00). Revisar las cantidades o devolver cuando haya ese efectivo.',
+  );
+  // En la misma caja, la salida ya se llevó parte del efectivo de la venta que se quiere anular.
+  const cash = ok(c.sell([c.pills(1)], [{ method: 'cash', amountCents: 10000 }])).sale;
+  ok(c.call('cash.withdraw', { id: uuid(), amountCents: 5000, reason: 'Agua' }));
+  fails(
+    c.call('sales.void', { id: uuid(), saleId: cash.id, reason: 'Error' }),
+    null,
+    'La anulación devuelve L 100.00 en efectivo y pasa el efectivo que debería haber en la caja (L 50.00). Anular cuando haya ese efectivo en la caja.',
+  );
+  ok(c.sell([c.pills(1)], [{ method: 'cash', amountCents: 10000 }]));
+  ok(giveBack());
+  assert.equal(c.status().session.summary.expectedCashCents, 5000);
+
+  const customer = ok(c.call('customers.create', { name: 'Ana', creditLimitCents: 100000 }));
+  ok(c.sell([c.pills(1)], [], { credit: { customerId: customer.id, overLimitAccepted: false } }));
+  const payment = ok(
+    c.call('credit.pay', { id: uuid(), customerId: customer.id, payments: [{ method: 'cash', amountCents: 3000 }] }),
+  ).payment;
+  ok(c.call('cash.close', { id: uuid(), countedCashCents: 8000 }));
+  // Al día siguiente, anular devuelve el efectivo desde la caja nueva.
+  await c.later(60 * 24);
+  ok(c.open(3000));
+  fails(
+    c.call('sales.void', { id: uuid(), saleId: cash.id, reason: 'Error' }),
+    null,
+    'La anulación devuelve L 100.00 en efectivo y pasa el efectivo que debería haber en la caja (L 30.00). Anular cuando haya ese efectivo en la caja.',
+  );
+  // Justo lo que hay sí se devuelve.
+  ok(c.call('credit.voidPayment', { id: uuid(), paymentId: payment.id, reason: 'Error' }));
+  assert.equal(c.status().session.summary.expectedCashCents, 0);
+});
+
+test('una salida de una caja que quedó abierta de otro día no se anula hasta cerrarla', async (t) => {
+  const c = await shop(t);
+  ok(c.open());
+  const id = uuid();
+  const withdrawal = ok(c.call('cash.withdraw', { id: uuid(), amountCents: 500, reason: 'Agua' })).session.withdrawals[0];
+  const other = ok(c.call('cash.withdraw', { id: uuid(), amountCents: 100, reason: 'Café' })).session.withdrawals[1];
+  ok(c.call('cash.voidWithdrawal', { id, withdrawalId: withdrawal.id, reason: 'Era otro monto' }));
+  // El reintento con el mismo id no anula dos veces; con otra salida se rechaza.
+  assert.equal(ok(c.call('cash.voidWithdrawal', { id, withdrawalId: withdrawal.id, reason: 'Era otro monto' })).duplicate, true);
+  fails(c.call('cash.voidWithdrawal', { id, withdrawalId: other.id, reason: 'Era otro monto' }), null, REPEATED);
+  assert.equal(c.db.prepare('SELECT count(*) FROM cash_withdrawal_voids').pluck().get(), 1);
+
+  await c.later(60 * 24);
+  const stale = c.call('cash.voidWithdrawal', { id: uuid(), withdrawalId: other.id, reason: 'x' });
+  assert.deepEqual(
+    [stale.code, stale.message],
+    [CASH_STALE, 'La caja del 2026-11-15 sigue abierta. Cerrarla en Caja y después abrir la de hoy.'],
+  );
+  ok(c.call('cash.close', { id: uuid(), countedCashCents: 99900 }));
+  ok(c.open());
+  fails(
+    c.call('cash.voidWithdrawal', { id: uuid(), withdrawalId: other.id, reason: 'x' }),
+    null,
+    'La caja de esta salida ya se cerró. Una salida solo se anula con su caja abierta.',
+  );
+});
+
+test('la auditoría del cierre, la reapertura y la anulación de una salida guarda el valor anterior', async (t) => {
+  const c = await shop(t);
+  const session = ok(c.open()).session;
+  const withdrawal = ok(c.call('cash.withdraw', { id: uuid(), amountCents: 2500, reason: 'Agua' })).session.withdrawals[0];
+  ok(c.call('cash.voidWithdrawal', { id: uuid(), withdrawalId: withdrawal.id, reason: 'Era otro monto' }));
+  ok(c.call('cash.close', { id: uuid(), countedCashCents: 99990, note: 'Faltó' }));
+  ok(c.call('cash.reopen', { id: uuid(), sessionId: session.id, reason: 'Se volvió a contar' }));
+  const rows = Object.fromEntries(
+    auditRows(c.db)
+      .filter((r) => ['cash_withdrawal_voided', 'cash_closed', 'cash_reopened'].includes(r.action))
+      .map((r) => [r.action, r]),
+  );
+  const values = (r) => [JSON.parse(r.before_value), JSON.parse(r.after_value)];
+  const detail = (r) => auditDetail({ action: r.action, entity: r.entity, before: values(r)[0], after: values(r)[1] });
+  assert.deepEqual(values(rows.cash_withdrawal_voided), [
+    { businessDate: '2026-11-15', withdrawalCents: 2500, cashReason: 'Agua', voided: false },
+    { businessDate: '2026-11-15', withdrawalCents: 2500, cashReason: 'Agua', voidReason: 'Era otro monto', voided: true },
+  ]);
+  assert.equal(
+    detail(rows.cash_withdrawal_voided),
+    'Caja del día: 2026-11-15. Monto de la salida: L 25.00. Motivo: Agua. Motivo de la anulación: Era otro monto',
+  );
+  assert.deepEqual(values(rows.cash_closed), [
+    { businessDate: '2026-11-15', state: 'open', expectedCashCents: 100000 },
+    {
+      businessDate: '2026-11-15',
+      state: 'closed',
+      expectedCashCents: 100000,
+      countedCashCents: 99990,
+      differenceCents: -10,
+      note: 'Faltó',
+    },
+  ]);
+  assert.equal(
+    detail(rows.cash_closed),
+    'Caja del día: 2026-11-15. Efectivo esperado: L 1,000.00. Efectivo contado: L 999.90. Diferencia: Faltan L 0.10. Nota: Faltó',
+  );
+  const closing = { businessDate: '2026-11-15', expectedCashCents: 100000, countedCashCents: 99990, differenceCents: -10 };
+  assert.deepEqual(values(rows.cash_reopened), [
+    { ...closing, state: 'closed' },
+    { ...closing, state: 'open', cashReason: 'Se volvió a contar' },
+  ]);
+});
+
+test('una venta anterior a la caja (sin caja) o solo a crédito, anulada hoy, cuenta como anulación de otro día', async (t) => {
+  const c = await shop(t);
+  ok(c.open());
+  const old = ok(c.sell([c.pills(1)], [{ method: 'cash', amountCents: 10000 }])).sale;
+  const customer = ok(c.call('customers.create', { name: 'Ana', creditLimitCents: 100000 }));
+  const credit = ok(c.sell([c.pills(1)], [], { credit: { customerId: customer.id, overLimitAccepted: false } })).sale;
+  ok(c.call('cash.close', { id: uuid(), countedCashCents: 110000 }));
+  // Como una venta hecha antes de esta fase: sin caja.
+  c.db.exec('DROP TRIGGER sales_no_update');
+  c.db.prepare('UPDATE sales SET cash_session_id = NULL WHERE id = ?').run(old.id);
+  await c.later(60 * 24);
+  ok(c.open());
+  ok(c.call('sales.void', { id: uuid(), saleId: old.id, reason: 'Error' }));
+  ok(c.call('sales.void', { id: uuid(), saleId: credit.id, reason: 'Error' }));
+  const summary = c.status().session.summary;
+  assert.deepEqual(summary.earlierVoids, { count: 2, byMethod: { cash: 10000, transfer: 0, card: 0 } });
+  assert.deepEqual([summary.voidedSales.count, summary.expectedCashCents], [0, 90000]);
 });

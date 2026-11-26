@@ -123,7 +123,7 @@ test('Ventas registradas: lista del día, detalle, devolución parcial, anulaci�
   await page.getByRole('link', { name: 'Inicio' }).click();
   // 258.90 de P-000001 menos 2.97 devueltos.
   await page.locator('.stat-tile', { hasText: '1 venta.' }).waitFor();
-  assert.match(await page.locator('.stat-tile').textContent(), /L\s*255\.93/);
+  assert.match(await page.locator('.stat-tile', { hasText: 'Vendido hoy' }).textContent(), /L\s*255\.93/);
 });
 
 const setSize = (app, width, height) =>

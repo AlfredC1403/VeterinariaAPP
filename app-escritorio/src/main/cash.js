@@ -3,32 +3,36 @@ import { recordAudit } from './audit.js';
 import { money } from './items.js';
 import { operationId } from './inventory.js';
 import { pageInfo } from '../renderer/js/shared/pagination.js';
-import { DEFAULT_TIME_ZONE, todayLocal } from '../renderer/js/shared/format.js';
+import { DEFAULT_TIME_ZONE, formatMoney, todayLocal } from '../renderer/js/shared/format.js';
 import { cleanText } from '../renderer/js/shared/items.js';
 import { METHOD_ORDER, reasonProblem } from '../renderer/js/shared/sales.js';
 import {
+  CASH_CLOCK_BEHIND,
   CASH_DAY_CLOSED,
   CASH_DAY_CLOSED_MESSAGE,
   CASH_NOT_OPEN,
   CASH_NOT_OPEN_MESSAGE,
   CASH_STALE,
+  clockBehindMessage,
   expectedCash,
   noteProblem,
   staleCashMessage,
 } from '../renderer/js/shared/cash.js';
-import { formatMoney } from '../renderer/js/shared/format.js';
 
 const SESSION_MISSING = 'No se encontró la caja. Volver a Caja.';
 const WITHDRAWAL_MISSING = 'No se encontró la salida. Volver a Caja.';
 const ALREADY_OPEN = 'La caja de hoy ya está abierta.';
 const REPEATED = 'Esta operación de caja ya se registró con otros datos. Volver a abrir Caja para ver su estado.';
-const ONLY_LATEST = 'Solo se puede reabrir el cierre de la última caja.';
+const ONLY_TODAY = 'Solo se puede reabrir la caja de hoy. Lo que faltó de otro día se registra en la caja de hoy.';
+const CLOSED_AGAIN = 'La caja de hoy ya está cerrada. Para corregir el cierre, reabrirlo en Caja.';
+const NOTHING_TO_CLOSE = 'No hay una caja abierta para cerrar. La caja se abre en Caja.';
 const NOT_CLOSED = 'Esta caja no está cerrada: no hay cierre que reabrir.';
 const WITHDRAWAL_VOIDED = 'Esta salida ya está anulada.';
 const WITHDRAWAL_CLOSED = 'La caja de esta salida ya se cerró. Una salida solo se anula con su caja abierta.';
 
 const zeroMethods = () => Object.fromEntries(METHOD_ORDER.map((m) => [m, 0]));
 const today = (now) => todayLocal(DEFAULT_TIME_ZONE, now);
+const fixedFund = (db) => db.prepare('SELECT fixed_fund_cents FROM branch_settings WHERE id = 1').pluck().get();
 
 // Cierre vigente de cada caja: el último, si no se reabrió. Sin él, la caja está abierta.
 function activeClosing(db, sessionId) {
@@ -53,24 +57,48 @@ function findSession(db, id) {
   return row;
 }
 
-// Estado de la caja para hoy: none (hay que abrirla), open, stale (sigue abierta la de otro día) o closed (la de hoy
-// ya se cerró). session es la última caja, abierta o cerrada.
+// Estado de la caja para hoy: none (hay que abrirla), open, stale (sigue abierta la de otro día), closed (la de hoy
+// ya se cerró) o clock (la última caja es de una fecha posterior a hoy). session es la última caja, abierta o cerrada.
 export function cashState(db, now) {
   const date = today(now);
   const session = latestSession(db);
   if (!session) return { today: date, state: 'none', session: null };
+  // Sin esto, con el reloj atrasado se abriría una caja que nunca queda como la última.
+  if (date < session.business_date) return { today: date, state: 'clock', session };
   const closed = activeClosing(db, session.id) !== null;
   if (!closed) return { today: date, state: session.business_date === date ? 'open' : 'stale', session };
   return { today: date, state: session.business_date === date ? 'closed' : 'none', session };
 }
 
-// La caja abierta de hoy, para una operación que mueve dinero. Sin ella, el error le dice a la pantalla qué ofrecer.
+// Error de cashState cuando no hay caja de hoy abierta. code le dice a la pantalla qué ofrecer.
+function stateError({ today: date, state, session }) {
+  if (state === 'clock') return new UserError(clockBehindMessage(date, session.business_date), { code: CASH_CLOCK_BEHIND });
+  if (state === 'stale') return new UserError(staleCashMessage(session.business_date), { code: CASH_STALE });
+  if (state === 'closed') return new UserError(CASH_DAY_CLOSED_MESSAGE, { code: CASH_DAY_CLOSED });
+  return new UserError(CASH_NOT_OPEN_MESSAGE, { code: CASH_NOT_OPEN });
+}
+
+// La caja abierta de hoy, para una operación que mueve dinero.
 export function requireOpenCash(db, now) {
-  const { state, session } = cashState(db, now);
-  if (state === 'open') return session;
-  if (state === 'stale') throw new UserError(staleCashMessage(session.business_date), { code: CASH_STALE });
-  if (state === 'closed') throw new UserError(CASH_DAY_CLOSED_MESSAGE, { code: CASH_DAY_CLOSED });
-  throw new UserError(CASH_NOT_OPEN_MESSAGE, { code: CASH_NOT_OPEN });
+  const current = cashState(db, now);
+  if (current.state !== 'open') throw stateError(current);
+  return current.session;
+}
+
+// Lo que sale en efectivo no puede dejar la gaveta por debajo de 0. message recibe lo que debería haber.
+export function requireCashFor(db, session, cents, message, { field = null } = {}) {
+  const available = summarizeSession(db, session).expectedCashCents;
+  if (cents > available) throw new UserError(message(formatMoney(Math.max(0, available))), { field });
+}
+
+export function requireCashForVoid(db, session, cents) {
+  requireCashFor(
+    db,
+    session,
+    cents,
+    (available) =>
+      `La anulación devuelve ${formatMoney(cents)} en efectivo y pasa el efectivo que debería haber en la caja (${available}). Anular cuando haya ese efectivo en la caja.`,
+  );
 }
 
 function addPayments(target, rows) {
@@ -119,41 +147,24 @@ export function summarizeSession(db, session) {
       )
       .all(id, id),
   );
+  // Una fila por método de cada anulación; LEFT JOIN para contar también la venta fiada entera, que no tiene pagos.
+  const earlier = db
+    .prepare(
+      `SELECT v.id, p.method, p.amount_cents AS amount FROM sale_voids v JOIN sales s ON s.id = v.sale_id
+         LEFT JOIN sale_payments p ON p.sale_id = s.id
+       WHERE v.cash_session_id = ? AND s.cash_session_id IS NOT ?
+       UNION ALL
+       SELECT v.id, m.method, m.amount_cents FROM credit_payment_voids v JOIN credit_payments p ON p.id = v.payment_id
+         LEFT JOIN credit_payment_methods m ON m.payment_id = p.id
+       WHERE v.cash_session_id = ? AND p.cash_session_id IS NOT ?`,
+    )
+    .all(id, id, id, id);
   const earlierByMethod = zeroMethods();
   addPayments(
     earlierByMethod,
-    db
-      .prepare(
-        `SELECT p.method, sum(p.amount_cents) AS amount FROM sale_voids v JOIN sales s ON s.id = v.sale_id
-           JOIN sale_payments p ON p.sale_id = s.id
-         WHERE v.cash_session_id = ? AND s.cash_session_id IS NOT ? GROUP BY p.method`,
-      )
-      .all(id, id),
+    earlier.filter((r) => r.method !== null),
   );
-  addPayments(
-    earlierByMethod,
-    db
-      .prepare(
-        `SELECT m.method, sum(m.amount_cents) AS amount FROM credit_payment_voids v JOIN credit_payments p ON p.id = v.payment_id
-           JOIN credit_payment_methods m ON m.payment_id = p.id
-         WHERE v.cash_session_id = ? AND p.cash_session_id IS NOT ? GROUP BY m.method`,
-      )
-      .all(id, id),
-  );
-  const earlierCount =
-    db
-      .prepare(
-        'SELECT count(*) FROM sale_voids v JOIN sales s ON s.id = v.sale_id WHERE v.cash_session_id = ? AND s.cash_session_id IS NOT ?',
-      )
-      .pluck()
-      .get(id, id) +
-    db
-      .prepare(
-        `SELECT count(*) FROM credit_payment_voids v JOIN credit_payments p ON p.id = v.payment_id
-         WHERE v.cash_session_id = ? AND p.cash_session_id IS NOT ?`,
-      )
-      .pluck()
-      .get(id, id);
+  const earlierCount = new Set(earlier.map((r) => r.id)).size;
   // Lo devuelto de una venta a crédito baja primero la deuda; solo el resto sale de la gaveta.
   const returns = db
     .prepare(
@@ -221,6 +232,7 @@ function sessionOut(db, session, now) {
   const closings = db.prepare('SELECT * FROM cash_closings WHERE session_id = ? ORDER BY created_at, rowid').all(session.id);
   const latest = latestSession(db);
   const open = closing === null;
+  const date = today(now);
   return {
     id: session.id,
     businessDate: session.business_date,
@@ -228,20 +240,19 @@ function sessionOut(db, session, now) {
     fixedFundCents: session.fixed_fund_cents,
     openedAt: session.created_at,
     openedBy: userName(db, session.user_id),
-    state: open ? (session.business_date === today(now) ? 'open' : 'stale') : 'closed',
+    state: open ? (session.business_date === date ? 'open' : 'stale') : 'closed',
     summary: open ? summarizeSession(db, session) : JSON.parse(closing.summary),
     closing: closing ? closingOut(db, closing) : null,
     closings: closings.map((c) => closingOut(db, c)),
     withdrawals: withdrawalsOf(db, session.id),
-    reopenable: !open && latest.id === session.id,
+    reopenable: !open && session.business_date === date && latest.id === session.id,
   };
 }
 
 export function getCashStatus(db, _args = {}, { now = () => new Date() } = {}) {
   const at = now();
   const { today: date, state, session } = cashState(db, at);
-  const fixed = db.prepare('SELECT fixed_fund_cents FROM branch_settings WHERE id = 1').pluck().get();
-  return { today: date, state, fixedFundCents: fixed, session: session ? sessionOut(db, session, at) : null };
+  return { today: date, state, fixedFundCents: fixedFund(db), session: session ? sessionOut(db, session, at) : null };
 }
 
 export function getCashSession(db, args = {}, { now = () => new Date() } = {}) {
@@ -292,12 +303,11 @@ export function openCash(db, actor, args = {}, { now = () => new Date() } = {}) 
       if (previous.user_id !== actor.id || previous.opening_fund_cents !== args.openingFundCents) throw new UserError(REPEATED);
       return { duplicate: true, session: sessionOut(db, previous, at) };
     }
-    const { state, session } = cashState(db, at);
-    if (state === 'open') throw new UserError(ALREADY_OPEN);
-    if (state === 'stale') throw new UserError(staleCashMessage(session.business_date), { code: CASH_STALE });
-    if (state === 'closed') throw new UserError(CASH_DAY_CLOSED_MESSAGE, { code: CASH_DAY_CLOSED });
+    const current = cashState(db, at);
+    if (current.state === 'open') throw new UserError(ALREADY_OPEN);
+    if (current.state !== 'none') throw stateError(current);
     const fund = money(args.openingFundCents, 'openingFundCents', { empty: 'Ingresar el fondo con que se abre la caja.' });
-    const fixed = db.prepare('SELECT fixed_fund_cents FROM branch_settings WHERE id = 1').pluck().get();
+    const fixed = fixedFund(db);
     const date = today(at);
     db.prepare(
       'INSERT INTO cash_sessions (id, business_date, opening_fund_cents, fixed_fund_cents, user_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
@@ -333,15 +343,13 @@ export function registerWithdrawal(db, actor, args = {}, { now = () => new Date(
     const problem = reasonProblem(args.reason, 'salida');
     if (problem) throw new UserError(problem, { field: 'reason' });
     const reason = cleanText(args.reason);
-    const available = summarizeSession(db, session).expectedCashCents;
-    if (amount > available) {
-      throw new UserError(
-        `La salida pasa el efectivo que debería haber en la caja (${formatMoney(Math.max(0, available))}). Revisar el monto.`,
-        {
-          field: 'amountCents',
-        },
-      );
-    }
+    requireCashFor(
+      db,
+      session,
+      amount,
+      (available) => `La salida pasa el efectivo que debería haber en la caja (${available}). Revisar el monto.`,
+      { field: 'amountCents' },
+    );
     db.prepare('INSERT INTO cash_withdrawals (id, session_id, amount_cents, reason, user_id, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(
       id,
       session.id,
@@ -382,9 +390,16 @@ export function voidWithdrawal(db, actor, args = {}, { now = () => new Date() } 
     if (db.prepare('SELECT 1 FROM cash_withdrawal_voids WHERE withdrawal_id = ?').get(withdrawal.id))
       throw new UserError(WITHDRAWAL_VOIDED);
     if (activeClosing(db, session.id)) throw new UserError(WITHDRAWAL_CLOSED);
+    // Como al registrarla: solo en la caja de hoy, no en una que quedó abierta de otro día.
+    if (requireOpenCash(db, at).id !== session.id) throw new UserError(WITHDRAWAL_CLOSED);
     const problem = reasonProblem(args.reason, 'anulación');
     if (problem) throw new UserError(problem, { field: 'reason' });
     const reason = cleanText(args.reason);
+    const withdrawalValues = {
+      businessDate: session.business_date,
+      withdrawalCents: withdrawal.amount_cents,
+      cashReason: withdrawal.reason,
+    };
     db.prepare('INSERT INTO cash_withdrawal_voids (id, withdrawal_id, reason, user_id, created_at) VALUES (?, ?, ?, ?, ?)').run(
       id,
       withdrawal.id,
@@ -397,7 +412,8 @@ export function voidWithdrawal(db, actor, args = {}, { now = () => new Date() } 
       action: 'cash_withdrawal_voided',
       entity: 'cash_session',
       entityId: session.id,
-      after: { businessDate: session.business_date, withdrawalCents: withdrawal.amount_cents, voidReason: reason },
+      before: { ...withdrawalValues, voided: false },
+      after: { ...withdrawalValues, voidReason: reason, voided: true },
       at,
     });
     return { duplicate: false, session: sessionOut(db, session, at) };
@@ -415,9 +431,11 @@ export function closeCash(db, actor, args = {}, { now = () => new Date() } = {})
       if (previous.user_id !== actor.id || previous.counted_cash_cents !== args.countedCashCents) throw new UserError(REPEATED);
       return { duplicate: true, session: sessionOut(db, findSession(db, previous.session_id), at) };
     }
-    const { state, session } = cashState(db, at);
-    if (state === 'closed') throw new UserError('La caja de hoy ya está cerrada.');
-    if (state === 'none') throw new UserError('No hay una caja abierta para cerrar.', { code: CASH_NOT_OPEN });
+    const current = cashState(db, at);
+    const { state, session } = current;
+    if (state === 'closed') throw new UserError(CLOSED_AGAIN, { code: CASH_DAY_CLOSED });
+    if (state === 'none') throw new UserError(NOTHING_TO_CLOSE, { code: CASH_NOT_OPEN });
+    if (state === 'clock') throw stateError(current);
     const counted = money(args.countedCashCents, 'countedCashCents', { empty: 'Ingresar el efectivo contado en la gaveta.' });
     if (args.note !== null && args.note !== undefined && typeof args.note !== 'string') throw new TypeError('note tiene que ser texto');
     const problem = noteProblem(args.note ?? '');
@@ -434,8 +452,10 @@ export function closeCash(db, actor, args = {}, { now = () => new Date() } = {})
       action: 'cash_closed',
       entity: 'cash_session',
       entityId: session.id,
+      before: { businessDate: session.business_date, state: 'open', expectedCashCents: summary.expectedCashCents },
       after: {
         businessDate: session.business_date,
+        state: 'closed',
         expectedCashCents: summary.expectedCashCents,
         countedCashCents: counted,
         differenceCents: difference,
@@ -447,7 +467,7 @@ export function closeCash(db, actor, args = {}, { now = () => new Date() } = {})
   })();
 }
 
-// Reabre el cierre de la última caja, con motivo (plan, Fase 7). El cierre queda guardado y el siguiente es otro.
+// Reabre el cierre de la caja de hoy, con motivo (plan, Fase 7). El cierre queda guardado y el siguiente es otro.
 // args: { id, sessionId, reason }.
 export function reopenCash(db, actor, args = {}, { now = () => new Date() } = {}) {
   const id = operationId(args.id);
@@ -463,10 +483,19 @@ export function reopenCash(db, actor, args = {}, { now = () => new Date() } = {}
     }
     const closing = activeClosing(db, session.id);
     if (!closing) throw new UserError(NOT_CLOSED);
-    if (latestSession(db).id !== session.id) throw new UserError(ONLY_LATEST);
+    const current = cashState(db, at);
+    if (current.state === 'clock') throw stateError(current);
+    // Reabrir otro día dejaría una caja vieja abierta que frena las ventas de hoy.
+    if (session.business_date !== current.today) throw new UserError(ONLY_TODAY);
     const problem = reasonProblem(args.reason, 'reapertura');
     if (problem) throw new UserError(problem, { field: 'reason' });
     const reason = cleanText(args.reason);
+    const closingValues = {
+      businessDate: session.business_date,
+      expectedCashCents: closing.expected_cash_cents,
+      countedCashCents: closing.counted_cash_cents,
+      differenceCents: closing.counted_cash_cents - closing.expected_cash_cents,
+    };
     db.prepare('INSERT INTO cash_reopenings (id, closing_id, reason, user_id, created_at) VALUES (?, ?, ?, ?, ?)').run(
       id,
       closing.id,
@@ -479,13 +508,8 @@ export function reopenCash(db, actor, args = {}, { now = () => new Date() } = {}
       action: 'cash_reopened',
       entity: 'cash_session',
       entityId: session.id,
-      after: {
-        businessDate: session.business_date,
-        expectedCashCents: closing.expected_cash_cents,
-        countedCashCents: closing.counted_cash_cents,
-        differenceCents: closing.counted_cash_cents - closing.expected_cash_cents,
-        cashReason: reason,
-      },
+      before: { ...closingValues, state: 'closed' },
+      after: { ...closingValues, state: 'open', cashReason: reason },
       at,
     });
     return { duplicate: false, session: sessionOut(db, session, at) };

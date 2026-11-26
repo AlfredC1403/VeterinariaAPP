@@ -6,7 +6,8 @@ import { ApiError, call } from '../api.js';
 import { reportError } from '../errors.js';
 import { alertSummaryItems } from '../shared/inventory.js';
 import { rememberAlertFilter } from './inventory.js';
-import { formatCount, splitMoney } from '../shared/format.js';
+import { formatCount, formatTime, splitMoney } from '../shared/format.js';
+import { clockBehindMessage, differenceText } from '../shared/cash.js';
 
 // "L" pequeña y la cifra grande, como en los bocetos: la cifra es lo que se lee primero. El signo va delante, como en
 // formatMoney: hoy puede quedar en negativo si se devuelve una venta de otro día.
@@ -35,6 +36,35 @@ function soldTile(summary) {
   );
 }
 
+// Caja de hoy: el efectivo que debería haber en la gaveta, o qué falta hacer con la caja. Abre Caja.
+function cashTile(status) {
+  const session = status.session;
+  const text = (value) => h('span', { class: 'stat-value is-text' }, value);
+  const content = {
+    open: () => [
+      bigMoney(session.summary.expectedCashCents),
+      `Efectivo esperado en la gaveta. Abierta a las ${formatTime(session.openedAt)}.`,
+    ],
+    stale: () => [text(`Abierta desde el ${session.businessDate}`), 'Cerrarla con el efectivo contado antes de abrir la de hoy.'],
+    closed: () => [text('Cerrada'), `${differenceText(session.closing.differenceCents)}. Se puede reabrir con un motivo.`],
+    clock: () => [text('Revisar la fecha'), clockBehindMessage(status.today, session.businessDate)],
+    none: () => [text('Sin abrir'), 'Se abre con el fondo fijo antes de la primera venta o abono.'],
+  }[status.state]();
+  const [value, note] = content;
+  return h(
+    'a',
+    { class: 'stat-tile is-plain', href: '#/caja' },
+    h(
+      'span',
+      { class: 'stat-head' },
+      h('span', { class: 'tile-icon', 'aria-hidden': 'true' }, icon('cash')),
+      h('span', { class: 'stat-label' }, 'Caja de hoy'),
+    ),
+    Array.isArray(value) ? h('span', { class: 'stat-value' }, value) : value,
+    h('span', { class: 'stat-note' }, note),
+  );
+}
+
 // Cada alerta lleva a Inventario con su filtro puesto. Con 0 queda en gris: no pide atención.
 function alertItem({ alert, count, label, tone }) {
   return h(
@@ -53,11 +83,12 @@ function alertItem({ alert, count, label, tone }) {
 
 export function renderHome(main) {
   const alerts = h('div', {}, loadingState('Cargando las alertas...'));
-  const sold = h('div', { class: 'dash-top' }, loadingState('Cargando lo vendido hoy...'));
+  const sold = h('div', { class: 'dash-top' }, loadingState('Cargando lo vendido y la caja de hoy...'));
 
   async function loadSales() {
     try {
-      sold.replaceChildren(soldTile(await call('sales.summary', {})));
+      const [summary, cash] = await Promise.all([call('sales.summary', {}), call('cash.status')]);
+      sold.replaceChildren(soldTile(summary), cashTile(cash));
     } catch (error) {
       if (!(error instanceof ApiError)) reportError(error);
       sold.replaceChildren(errorState({ retry: loadSales }));
@@ -95,7 +126,7 @@ export function renderHome(main) {
       { class: 'panel', 'aria-labelledby': 'home-status' },
       h('h2', { id: 'home-status' }, 'Base de la aplicación lista'),
       h('p', {}, 'Los datos se guardan en esta computadora y la aplicación funciona sin internet.'),
-      h('p', { class: 'muted' }, 'Caja y reportes se agregan en las próximas versiones.'),
+      h('p', { class: 'muted' }, 'Los reportes se agregan en una próxima versión.'),
     ),
   );
   load();

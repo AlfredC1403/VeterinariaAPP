@@ -95,6 +95,7 @@ test('cada guía enlaza páginas que existen y la Fase 4 tiene sus páginas y su
       'Registrar una devolución',
       'Vender a crédito',
       'Recibir un abono',
+      'Cerrar la caja',
       'Registrar mercadería',
       'Hacer un ajuste de inventario',
     ],
@@ -175,4 +176,19 @@ test('"Ver la página ..." se vuelve un enlace, y cada una de esas páginas exis
       }
     }
   }
+});
+
+test('la caja tiene sus páginas, con mensajes, y la guía del cierre', () => {
+  for (const key of ['caja', 'abrir-caja', 'salidas-para-gastos', 'cerrar-caja', 'reabrir-un-cierre']) {
+    assert.ok(helpPage(key)?.messages.length, key);
+  }
+  assert.deepEqual(
+    helpPage('guia-cerrar-la-caja').screens.map((s) => s.key),
+    ['caja', 'salidas-para-gastos', 'cerrar-caja', 'reabrir-un-cierre'],
+  );
+  assert.deepEqual(
+    searchHelp(HELP_GUIDES, 'contar efectivo').map((g) => g.key),
+    ['guia-cerrar-la-caja'],
+  );
+  assert.doesNotMatch(helpPage('inicio').purpose, /próxima versión/);
 });

@@ -2026,3 +2026,69 @@ kbd {
   color: var(--color-ink-muted);
   text-decoration: line-through;
 }
+
+/* Caja: el cuadre y los métodos lado a lado en pantallas anchas; en una tableta van uno debajo del otro. */
+.cash-grid {
+  display: grid;
+  gap: var(--space-4);
+  align-items: start;
+}
+.wide-panels .cash-grid .panel + .panel {
+  margin-top: 0;
+}
+@media (min-width: 80rem) {
+  .cash-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.cash-table tbody th {
+  font-weight: var(--font-weight-regular);
+}
+/* Lo esperado, lo contado y la diferencia cierran la cuenta: van separados de las filas que los forman. */
+.cash-table tfoot th,
+.cash-table tfoot td {
+  border-top: var(--border-width-strong) solid var(--color-border-strong);
+  border-bottom: 0;
+  font-weight: var(--font-weight-semibold);
+}
+.cash-table tfoot tr + tr th,
+.cash-table tfoot tr + tr td {
+  border-top: 0;
+}
+.cash-difference {
+  margin: 0;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-brand-text);
+}
+.cash-closings {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cash-closings li + li {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: var(--border-width) solid var(--color-border);
+}
+.cash-closings p {
+  margin: 0;
+}
+/* Caja de hoy en Inicio: al lado de lo vendido, sin competir con él. */
+.stat-tile.is-plain {
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-border);
+  color: var(--color-ink);
+}
+.stat-tile.is-plain:hover {
+  border-color: var(--color-border-strong);
+}
+.stat-tile.is-plain .tile-icon {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+.stat-tile.is-plain .stat-note {
+  color: var(--color-ink-muted);
+}
+.stat-value.is-text {
+  font-size: var(--font-size-xl);
+}

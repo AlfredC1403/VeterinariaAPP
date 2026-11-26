@@ -380,6 +380,8 @@ Pruebas integrales: el día completo encadenando fases 4 a 6 (apertura al primer
 
 Ayudas: "Abrir caja", "Salidas para gastos", "Cerrar caja", "Reabrir un cierre". Guía: cerrar la caja.
 
+**Decisiones de la capa de datos:** solo se reabre el cierre de la caja de hoy; lo que faltó de otro día se registra en la caja de hoy, porque reabrir una caja vieja frena las ventas del día. Una salida se anula solo en la caja de hoy abierta, igual que se registra. Ninguna operación deja el efectivo esperado por debajo de 0: una salida, una devolución (lo que se entrega en efectivo después de bajar la deuda) o una anulación (lo cobrado en efectivo, de esa caja o de otro día) que pasa lo que debería haber en la gaveta se rechaza y dice cuánto hay. Si la fecha de la computadora queda antes de la última caja (el reloj estaba adelantado y se corrigió), no se abre caja ni se registra nada que mueva dinero hasta corregir la fecha, y Caja muestra el aviso.
+
 ### Fase 8. Ticket de venta (1 semana)
 
 **Objetivo:** imprimir el ticket cuando haya impresora, sin depender de ella.
@@ -557,7 +559,7 @@ El modo pruebas no se ve en pantallas ni en el manual; solo lo ve el superadmin.
 | 12 | Reportes del cajero | El cajero ve los 11 reportes de su sucursal, con costo, ganancia y movimientos, igual que el administrador. Lo que solo hace el administrador: usuarios y configuración. Reabrir cierres también lo hace el cajero desde la decisión 15. (2026-11-12) |
 | 13 | Migración desde la web temporal | Se hace al final, con la app ya terminada, en la Fase 15. La Fase 3 queda solo con productos y servicios. (2026-11-15) |
 | 14 | Diseño de la app | El cliente eligió el diseño Terracota de los bocetos (marco, letras Inter y Plus Jakarta Sans, radios y medidas) con los colores del diseño Actual, en modo claro y en modo oscuro. Del diseño Actual solo se conserva, además de los colores, el recuadro Vendido hoy de Inicio: rojo de la marca en degradado de arriba abajo, con el aro decorativo al fondo y el texto claro. Se aplicó en la app en la versión 0.2.1; los pasos para portar las pantallas siguientes están en [`bocetos/aplicar-diseno.md`](bocetos/aplicar-diseno.md), sección Diseño elegido. (2026-11-16) |
-| 15 | Reabrir un cierre de caja | Lo hacen el cajero y el administrador, con motivo y auditoría. El administrador no puede estar en las tres sucursales, y el cajero hace casi todo. Cambia lo que dice la propuesta (sección 2.7, solo el administrador). (2026-11-26) |
+| 15 | Reabrir un cierre de caja | Moises confirmó que lo hacen el cajero y el administrador, con motivo y auditoría. El administrador no puede estar en las tres sucursales, y el cajero hace casi todo. Cambia lo que dice la propuesta (sección 2.7, solo el administrador). (2026-11-26) |
 
 ### Abiertas
 

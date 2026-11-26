@@ -5,7 +5,7 @@ import { allocateOutput } from './fefo.js';
 import { money } from './items.js';
 import { checkPayments } from './payments.js';
 import { balanceOf, findCustomer } from './credit.js';
-import { requireOpenCash } from './cash.js';
+import { requireCashFor, requireCashForVoid, requireOpenCash } from './cash.js';
 import { getInventoryItem, insertLot, insertMovements, insertOperation, lotsOf, operationId, quantity, stockOf } from './inventory.js';
 import { pageInfo } from '../renderer/js/shared/pagination.js';
 import { localDayEnd, localDayStart } from '../renderer/js/shared/dates.js';
@@ -661,6 +661,12 @@ export function voidSale(db, actor, args = {}, { now = () => new Date() } = {}) 
     const problem = reasonProblem(args.reason, 'anulación');
     if (problem) throw new UserError(problem, { field: 'reason' });
     const reason = cleanText(args.reason);
+    const cashBack = db
+      .prepare("SELECT coalesce(sum(amount_cents), 0) FROM sale_payments WHERE sale_id = ? AND method = 'cash'")
+      .pluck()
+      .get(sale.id);
+    // En la misma caja también: lo cobrado ya pudo salir en una salida para gastos.
+    requireCashForVoid(db, cash, cashBack);
     const createdAt = at.toISOString();
     // Anular una venta a crédito baja el saldo del cliente en lo que quedó debiendo de ella (plan, Fase 6).
     const credit = db.prepare('SELECT customer_id, credit_cents FROM sale_credits WHERE sale_id = ?').get(sale.id);
@@ -797,6 +803,14 @@ export function registerReturn(db, actor, args = {}, { now = () => new Date() } 
       .get(sale.id);
     const customer = credit ? findCustomer(db, credit.customer_id) : null;
     const creditPart = customer ? Math.max(0, Math.min(refund, credit.open, customer.balanceCents)) : 0;
+    requireCashFor(
+      db,
+      cash,
+      refund - creditPart,
+      (available) =>
+        `La devolución entrega ${formatMoney(refund - creditPart)} en efectivo y pasa el efectivo que debería haber en la caja (${available}). Revisar las cantidades o devolver cuando haya ese efectivo.`,
+      { field: 'lines' },
+    );
     db.prepare(
       'INSERT INTO sale_returns (id, sale_id, reason, refund_cents, user_id, created_at, cash_session_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
     ).run(id, sale.id, reason, refund, actor.id, createdAt, cash.id);
