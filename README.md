@@ -8,11 +8,11 @@ Sistema de ventas e inventario para una veterinaria con 3 sucursales.
 - Ticket opcional en impresora térmica, 11 reportes con descarga en PDF y Excel, y manual de ayuda dentro de la app.
 - Uso interno: no emite factura fiscal.
 
-**Estado:** Fase 6 del plan terminada (ventas a crédito en la aplicación de escritorio, en `app-escritorio/`). Sigue la Fase 7, caja y cierre del día. Ya funciona la web temporal de inventario (`inventario-temporal/`).
+**Estado:** Fase 7 del plan terminada (caja y cierre del día en la aplicación de escritorio, en `app-escritorio/`). Sigue la Fase 8, ticket de venta. Ya funciona la web temporal de inventario (`inventario-temporal/`).
 
 ## App de escritorio (`app-escritorio/`)
 
-Aplicación con Electron y SQLite que guarda en la computadora sin internet. Tiene el inicio de sesión con usuario y clave, Usuarios, Auditoría y Configuración de la sucursal, el catálogo de productos y servicios, el inventario por lotes con entradas y ajustes, la pantalla Vender, que se usa entera con el teclado, Ventas registradas, con anulaciones y devoluciones, y Clientes con crédito, con la venta a crédito, el saldo de cada cliente y sus abonos. También tiene la ayuda, la copia diaria y un instalador de prueba para Windows. Ver [`app-escritorio/README.md`](app-escritorio/README.md) y los cambios por versión en [`app-escritorio/NOVEDADES.md`](app-escritorio/NOVEDADES.md).
+Aplicación con Electron y SQLite que guarda en la computadora sin internet. Tiene el inicio de sesión con usuario y clave, Usuarios, Auditoría y Configuración de la sucursal, el catálogo de productos y servicios, el inventario por lotes con entradas y ajustes, la pantalla Vender, que se usa entera con el teclado, Ventas registradas, con anulaciones y devoluciones, Clientes con crédito, con la venta a crédito, el saldo de cada cliente y sus abonos, y Caja, con la apertura, las salidas para gastos y el cierre del día. También tiene la ayuda, la copia diaria y un instalador de prueba para Windows. Ver [`app-escritorio/README.md`](app-escritorio/README.md) y los cambios por versión en [`app-escritorio/NOVEDADES.md`](app-escritorio/NOVEDADES.md).
 
 ## Inventario temporal (`inventario-temporal/`)
 

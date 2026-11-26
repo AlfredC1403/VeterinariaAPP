@@ -1,5 +1,18 @@
 # Novedades
 
+## Versión 0.7.0
+
+- Nueva pantalla Caja, en el grupo General del menú. Muestra la caja del día: con cuánto se abrió, el efectivo que debería haber en la gaveta y de dónde sale, lo cobrado por cada método de pago, las ventas, abonos y devoluciones del día, y las salidas para gastos. Debajo están las cajas de cada día.
+- Cada día se abre una caja con el fondo fijo de Configuración ya escrito, que se puede corregir si se contó otro monto. Si se intenta cobrar, recibir un abono, anular o devolver sin la caja abierta, la ventana para abrirla aparece sola y después se sigue con lo que se estaba haciendo.
+- Las salidas para gastos, como el agua o la gasolina, se registran con monto y motivo y se restan del efectivo esperado. Una salida registrada por error se anula con su motivo.
+- Al final del día se cierra la caja con el efectivo contado. Mientras se escribe aparece si cuadra, si sobra o si falta, y cuánto. El cierre queda guardado con una nota opcional y ya no cambia.
+- Si después del cierre falta registrar algo del día, el cajero o el administrador reabren la caja con un motivo, registran lo que faltaba y la cierran de nuevo. Los dos cierres quedan a la vista.
+- Si la caja de ayer quedó abierta, al entrar la aplicación pide cerrarla con lo contado antes de abrir la de hoy.
+- Si la fecha de la computadora está atrasada, la aplicación lo avisa y no deja registrar ventas hasta corregirla.
+- Inicio tiene el recuadro Caja de hoy, con el efectivo que debería haber en la gaveta o lo que falta hacer con la caja.
+- La Auditoría registra la apertura, las salidas y sus anulaciones, cada cierre con lo esperado, lo contado y la diferencia, y cada reapertura con su motivo.
+- En la Ayuda, nuevas páginas de Caja, Abrir caja, Salidas para gastos, Cerrar caja y Reabrir un cierre, y la guía Cerrar la caja.
+
 ## Versión 0.6.0
 
 - Nueva pantalla Clientes con crédito, en el grupo General del menú. Lista los clientes con su límite y lo que debe cada uno, y arriba dice cuánto deben entre todos. Se buscan por nombre o por identidad, sin importar tildes ni guiones, y se puede ver solo a quienes deben o a los desactivados.
