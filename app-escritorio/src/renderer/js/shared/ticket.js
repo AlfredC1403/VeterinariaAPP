@@ -20,11 +20,18 @@ export function ticketWidthProblem(value) {
   return Number.isInteger(value) && value >= TICKET_WIDTH_MIN && value <= TICKET_WIDTH_MAX ? '' : TICKET_WIDTH_PROBLEM;
 }
 
+// Espacio que no parte el renglón: un monto como "L 950.00" queda junto y se imprime con espacio normal.
+const KEEP = '\u00a0';
+const keepTogether = (text) => text.replace(/ /g, KEEP);
+
 // Parte el texto en renglones de cols caracteres, por palabras; una palabra más larga que el renglón se corta.
 export function wrapText(text, cols) {
   const lines = [];
   let current = '';
-  for (const word of String(text).trim().split(/\s+/).filter(Boolean)) {
+  for (const word of String(text)
+    .trim()
+    .split(/[^\S\u00a0]+/)
+    .filter(Boolean)) {
     let rest = word;
     while (rest.length > cols) {
       if (current) lines.push(current);
@@ -41,18 +48,20 @@ export function wrapText(text, cols) {
     }
   }
   if (current) lines.push(current);
-  return lines;
+  return lines.map((line) => line.replaceAll(KEEP, ' '));
 }
 
 export function centerText(text, cols) {
   return wrapText(text, cols).map((line) => `${' '.repeat(Math.floor((cols - line.length) / 2))}${line}`.trimEnd());
 }
 
-// Texto a la izquierda y monto a la derecha. Si no caben juntos, el monto baja al renglón siguiente.
+// Texto a la izquierda y monto a la derecha. Si no caben juntos, el texto se parte y el monto va en su último renglón,
+// o en uno aparte si tampoco cabe ahí.
 export function amountRow(label, amount, cols, indent = '') {
-  const one = `${indent}${label}`;
-  if (one.length + 1 + amount.length <= cols) return [`${one}${' '.repeat(cols - one.length - amount.length)}${amount}`];
-  return [...wrapText(label, cols - indent.length).map((l) => `${indent}${l}`), amount.padStart(cols)];
+  const rows = wrapText(label, cols - indent.length).map((l) => `${indent}${l}`);
+  const last = rows.pop() ?? '';
+  if (last.length + 1 + amount.length <= cols) return [...rows, `${last}${' '.repeat(cols - last.length - amount.length)}${amount}`];
+  return [...rows, last, amount.padStart(cols)];
 }
 
 function lineQuantity(line) {
@@ -61,12 +70,35 @@ function lineQuantity(line) {
 
 function lineRows(line, cols) {
   const rows = wrapText(line.name, cols);
-  rows.push(...amountRow(`${lineQuantity(line)} x ${formatMoney(line.priceCents)}`, formatMoney(line.grossCents), cols, '  '));
+  rows.push(
+    ...amountRow(`${lineQuantity(line)} ${keepTogether(`x ${formatMoney(line.priceCents)}`)}`, formatMoney(line.grossCents), cols, '  '),
+  );
   if (line.discountCents) {
-    const label = line.discountRate ? `Descuento ${formatRate(line.discountRate)}` : 'Descuento';
+    const label = line.discountRate ? `Descuento ${keepTogether(formatRate(line.discountRate))}` : 'Descuento';
     rows.push(...amountRow(label, formatSignedMoney(-line.discountCents), cols, '  '));
   }
   return rows;
+}
+
+// El nombre de la sucursal puede empezar ya con "Sucursal": no se repite la palabra.
+export function branchLine(branchName) {
+  return /^sucursal\b/i.test(branchName) ? branchName : `Sucursal ${branchName}`;
+}
+
+export const VOID_TITLE = 'VENTA ANULADA';
+
+// Lo que quedó a crédito. Al cobrar, es lo que queda debiendo; en una reimpresión no se sabe qué abonó el cliente
+// después, así que se dice lo que fue a crédito y lo que bajaron las devoluciones.
+function creditRows(sale, reprinted, row) {
+  const { creditCents, returnedCreditCents = 0 } = sale.credit;
+  if (sale.void) return row('Crédito anulado', creditCents);
+  if (!reprinted) return row('Queda a crédito', creditCents);
+  if (!returnedCreditCents) return row('Fue a crédito', creditCents);
+  return [
+    ...row('Fue a crédito', creditCents),
+    ...row('Devuelto del crédito', -returnedCreditCents, true),
+    ...row('Crédito neto', creditCents - returnedCreditCents),
+  ];
 }
 
 // sale es lo que devuelve sales.get. reprintedAt: fecha de la reimpresión, o null en la primera impresión.
@@ -75,23 +107,24 @@ export function ticketLines(sale, { branchName, widthMm, reprintedAt = null, tit
   const rule = '-'.repeat(cols);
   const row = (label, cents, signed = false) => amountRow(label, signed ? formatSignedMoney(cents) : formatMoney(cents), cols);
   const out = [...centerText(BUSINESS_NAME, cols)];
-  if (branchName) out.push(...centerText(`Sucursal ${branchName}`, cols));
+  if (branchName) out.push(...centerText(branchLine(branchName), cols));
+  if (sale.void) out.push('', ...centerText(VOID_TITLE, cols));
   if (title) out.push(...centerText(title, cols));
   out.push('', ...wrapText(`Venta ${sale.code}`, cols), ...wrapText(`Fecha: ${formatDateTime(sale.createdAt)}`, cols));
   out.push(...wrapText(`Atendió: ${sale.userName}`, cols));
   if (reprintedAt) out.push(...wrapText(`Reimpresión: ${formatDateTime(reprintedAt)}`, cols));
-  if (sale.void) out.push(...wrapText(`Venta anulada: ${formatDateTime(sale.void.createdAt)}`, cols));
+  if (sale.void) out.push(...wrapText(`Anulada: ${formatDateTime(sale.void.createdAt)}`, cols));
   out.push(rule);
   for (const line of sale.lines) out.push(...lineRows(line, cols));
   out.push(rule, ...row('Subtotal', sale.subtotalCents));
   if (sale.linesDiscountCents) out.push(...row('Descuentos de las líneas', -sale.linesDiscountCents, true));
   if (sale.totalDiscountCents) {
-    const label = sale.totalDiscountRate ? `Descuento al total ${formatRate(sale.totalDiscountRate)}` : 'Descuento al total';
+    const label = sale.totalDiscountRate ? `Descuento al total ${keepTogether(formatRate(sale.totalDiscountRate))}` : 'Descuento al total';
     out.push(...row(label, -sale.totalDiscountCents, true));
   }
   out.push(...row('Total', sale.totalCents));
   if (reprintedAt && sale.refundedCents) out.push(...row('Devuelto', -sale.refundedCents, true));
-  if (sale.payments.length || sale.credit) out.push(rule);
+  if (sale.payments.length) out.push(rule);
   for (const p of sale.payments) out.push(...row(PAYMENT_METHODS[p.method], p.amountCents));
   if (sale.cashReceivedCents !== null) {
     out.push(...row('Efectivo recibido', sale.cashReceivedCents), ...row('Cambio', sale.changeCents));
@@ -99,9 +132,9 @@ export function ticketLines(sale, { branchName, widthMm, reprintedAt = null, tit
   if (sale.credit) {
     const paid = sale.payments.reduce((sum, p) => sum + p.amountCents, 0);
     out.push(rule, ...wrapText(`Cliente: ${sale.credit.customerName}`, cols));
-    out.push(...row('Pagado', paid), ...row('Queda a crédito', sale.credit.creditCents));
+    out.push(...row('Pagado', paid), ...creditRows(sale, reprintedAt !== null, row));
   }
-  out.push(rule, ...centerText('Gracias por la compra.', cols));
+  out.push(rule, ...centerText(sale.void ? 'Ticket sin valor, venta anulada.' : 'Gracias por la compra.', cols));
   return out;
 }
 

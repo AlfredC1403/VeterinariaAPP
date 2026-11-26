@@ -132,7 +132,10 @@ function start() {
     backups = scheduleDailyBackups({ db, dir: backupDir(dataDir), logError });
 
     mainWindow = createMainWindow({ title: TITLE });
-    mainWindow.on('closed', () => (mainWindow = null));
+    mainWindow.on('closed', () => {
+      mainWindow = null;
+      printer.close?.();
+    });
     const allowReload = createReloadLimit({ max: 3, windowMs: 60_000 });
     // Si la pantalla se cae, se vuelve a cargar sola: lo guardado está en la base (RD-35).
     mainWindow.webContents.on('render-process-gone', (_event, details) => {

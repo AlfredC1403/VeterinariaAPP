@@ -11,7 +11,6 @@ Meloxicam 15 mg
 Subtotal                  L 5.00
 Total                     L 5.00
 --------------------------------
---------------------------------
 Cliente: Juan Pérez Hernández
 Pagado                    L 0.00
 Queda a crédito           L 5.00

@@ -1,11 +1,13 @@
                Veterinaria Castro
                Sucursal Principal
 
+                 VENTA ANULADA
+
 Venta P-000006
 Fecha: 2026-11-15 09:00
 Atendió: Cajero
 Reimpresión: 2026-11-15 09:00
-Venta anulada: 2026-11-15 09:00
+Anulada: 2026-11-15 09:00
 ------------------------------------------------
 Meloxicam 15 mg
   1 pastilla x L 2.50                     L 2.50
@@ -15,4 +17,4 @@ Total                                     L 2.50
 ------------------------------------------------
 Efectivo                                  L 2.50
 ------------------------------------------------
-             Gracias por la compra.
+        Ticket sin valor, venta anulada.

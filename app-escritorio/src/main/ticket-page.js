@@ -1,4 +1,6 @@
 // Página que se manda a la impresora: los renglones del ticket en letra de ancho fijo, del ancho del papel.
+import { ticketColumns } from '../renderer/js/shared/ticket.js';
+
 const SIDE_MM = 4;
 const TOP_MM = 3;
 // Espacio al final para que el corte del papel no se coma el último renglón.
@@ -14,10 +16,11 @@ export function ticketPageSize(lineCount, widthMm) {
   return { width: widthMm * MICRONS_PER_MM, height: Math.ceil(heightMm * MICRONS_PER_MM) };
 }
 
-// La letra se calcula para que cols caracteres llenen el ancho imprimible: una letra de ancho fijo mide 0.6 de su alto.
-export function ticketHtml(lines, widthMm, cols) {
+// La letra se calcula para que los caracteres del renglón llenen el ancho imprimible: una letra de ancho fijo mide 0.6
+// de su alto. La letra se repite aquí y no sale de tokens.css porque esta página se imprime sola, sin la hoja de estilos.
+export function ticketHtml(lines, widthMm) {
   const printable = widthMm - 2 * SIDE_MM;
-  const fontMm = (printable / (cols * 0.6)).toFixed(3);
+  const fontMm = (printable / (ticketColumns(widthMm) * 0.6)).toFixed(3);
   const { height } = ticketPageSize(lines.length, widthMm);
   return `<!doctype html>
 <html lang="es"><head><meta charset="utf-8">

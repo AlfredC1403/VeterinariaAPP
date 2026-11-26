@@ -49,11 +49,12 @@ function checkPrinterArgs(args) {
   return { printerName, ticketWidthMm: args.ticketWidthMm };
 }
 
-// Guarda la impresora (o ninguna, con null) y el ancho del papel. La impresora tiene que estar instalada en Windows.
-// Si nada cambió no escribe ni deja fila en la auditoría.
+// Guarda la impresora (o ninguna, con null) y el ancho del papel. Una impresora nueva tiene que estar instalada en
+// Windows; la ya guardada no, para poder cambiar solo el ancho aunque esté desconectada. Si nada cambió no escribe ni
+// deja fila en la auditoría.
 export async function updatePrinterSettings(db, actor, args = {}, { printer, logError, now = () => new Date(), recheck = () => {} }) {
   const next = checkPrinterArgs(args);
-  if (next.printerName !== null) {
+  if (next.printerName !== null && next.printerName !== getPrinterSettings(db).printerName) {
     const printers = await installedPrinters(printer, logError);
     if (!printers.some((p) => p.name === next.printerName)) {
       throw new UserError(printerNotInstalled(next.printerName), { field: 'printerName' });

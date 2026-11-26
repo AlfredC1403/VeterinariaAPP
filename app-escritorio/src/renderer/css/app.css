@@ -366,7 +366,7 @@ main:focus-visible {
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-black);
 }
-/* Pares etiqueta y valor, como los datos de la configuración. */
+/* Vista previa del ticket: el papel blanco con la letra de la impresora, en los dos temas. */
 .ticket-preview {
   align-self: flex-start;
   max-width: 100%;
@@ -383,6 +383,7 @@ main:focus-visible {
   white-space: pre;
 }
 
+/* Pares etiqueta y valor, como los datos de la configuración. */
 .facts {
   display: grid;
   grid-template-columns: minmax(var(--facts-label-min), max-content) 1fr;

@@ -12,7 +12,7 @@ import { toast } from '../ui/toast.js';
 import { ApiError, call } from '../api.js';
 import { reportError } from '../errors.js';
 import { ensureCashOpen } from './cash.js';
-import { printTicket } from './ticket.js';
+import { printTicket, REPEAT_PRINT_MS } from './ticket.js';
 import {
   formatCount,
   formatDateTime,
@@ -231,15 +231,19 @@ export function renderSaleDetail(main, { user, id }) {
   }
 
   // Reimprime el ticket tal como se cobró, con la fecha de la reimpresión (plan, Fase 8).
+  let printedAt = 0;
   async function reprint(button) {
-    if (button.getAttribute('aria-disabled') === 'true') return;
+    if (button.getAttribute('aria-disabled') === 'true' || Date.now() - printedAt < REPEAT_PRINT_MS) return;
     button.setAttribute('aria-disabled', 'true');
     button.textContent = 'Imprimiendo...';
     const { problem } = await printTicket({ saleId: id, reprint: true });
     button.removeAttribute('aria-disabled');
     button.textContent = 'Reimprimir ticket';
     if (problem) toast(problem, { type: 'error' });
-    else toast('Ticket enviado a la impresora.');
+    else {
+      printedAt = Date.now();
+      toast('Ticket enviado a la impresora.');
+    }
   }
 
   function draw(sale) {

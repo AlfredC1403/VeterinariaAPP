@@ -6,6 +6,7 @@ import path from 'node:path';
 import { api, auditLog, closeSaved, errorLog, launchTemp, readDb, waitForScreen } from './helpers.js';
 import { DISCONNECTED_FILE, OFF_PRINTER, TEST_PRINTER } from '../../src/main/folder-printer.js';
 import { NO_PRINTER, PRINT_FAILED } from '../../src/main/tickets.js';
+import { PRINTER_GONE } from '../../src/renderer/js/views/printer.js';
 
 // Carpeta donde la impresora de prueba deja cada ticket como ticket-001.txt.
 function printersDir(t) {
@@ -20,6 +21,30 @@ const tickets = (dir) =>
     .filter((name) => name.startsWith('ticket-'))
     .sort()
     .map((name) => fs.readFileSync(path.join(dir, name), 'utf8'));
+
+// Cambia cómo responde la app a una función: con hold el pedido espera hasta releaseApi(); con value responde eso.
+// apiCalls cuenta cuántas veces llegó el pedido.
+async function patchApi(app, name, { hold = false, value = null } = {}) {
+  await app.evaluate(
+    ({ ipcMain }, opts) => {
+      globalThis.originalApi ??= ipcMain._invokeHandlers.get('api');
+      const original = globalThis.originalApi;
+      globalThis.apiCalls = 0;
+      ipcMain._invokeHandlers.set('api', async (event, called, args) => {
+        if (called !== opts.name) return original(event, called, args);
+        globalThis.apiCalls += 1;
+        if (opts.value) return { ok: true, value: opts.value };
+        if (opts.hold) await new Promise((resolve) => (globalThis.releaseApi = resolve));
+        return original(event, called, args);
+      });
+    },
+    { name, hold, value },
+  );
+}
+
+const releaseApi = (app) => app.evaluate(() => globalThis.releaseApi());
+const apiCalls = (app) => app.evaluate(() => globalThis.apiCalls);
+const restoreApi = (app) => app.evaluate(({ ipcMain }) => ipcMain._invokeHandlers.set('api', globalThis.originalApi));
 
 async function catalog(page) {
   const category = await api(page, 'categories.create', { name: 'Medicinas' });
@@ -91,23 +116,54 @@ test('el cajero elige la impresora y el ancho, ve la vista previa e imprime el t
   await page.getByText('58 mm, 32 letras por renglón').waitFor();
   assert.equal(await longest(), 32);
 
-  await page.getByRole('button', { name: 'Imprimir ticket de prueba' }).click();
+  // Un doble clic saca un solo ticket de prueba, aunque el primero termine antes del segundo clic.
+  await page.getByRole('button', { name: 'Imprimir ticket de prueba' }).dblclick();
   await page.locator('.toast', { hasText: 'Ticket de prueba enviado a la impresora.' }).waitFor();
+  await page.waitForTimeout(300);
+  assert.equal(tickets(dir).length, 1);
   const [printed] = tickets(dir);
   assert.match(printed, new RegExp(`^${TEST_PRINTER}\\n58 mm\\n`));
   assert.match(printed, /Ticket de prueba/);
 
   // Con la impresora desconectada, el ticket de prueba avisa qué revisar.
+  await page.waitForTimeout(1100);
   fs.writeFileSync(path.join(dir, DISCONNECTED_FILE), '');
   await page.getByRole('button', { name: 'Imprimir ticket de prueba' }).click();
   await page.locator('.toast-error', { hasText: PRINT_FAILED }).waitFor();
   assert.equal(tickets(dir).length, 1);
 
+  // Si Windows ya no tiene la impresora guardada, la pantalla lo avisa y se puede cambiar solo el ancho.
+  await patchApi(app, 'printer.list', { value: { printers: [{ name: OFF_PRINTER, isDefault: false }] } });
+  await page.evaluate(() => (location.hash = '#/'));
+  await page.getByRole('link', { name: 'Impresora' }).click();
+  await waitForScreen(page, '#/impresora', 'Impresora');
+  await page.locator('.form-warning', { hasText: PRINTER_GONE }).waitFor();
+  await page.getByRole('button', { name: 'Cambiar impresora' }).click();
+  await dialog.getByRole('combobox', { name: 'Impresora' }).filter({ hasText: TEST_PRINTER }).waitFor();
+  await dialog.getByLabel('Ancho del papel (mm)').fill('80');
+  await dialog.getByRole('button', { name: 'Guardar' }).click();
+  await page.locator('.toast', { hasText: 'Impresora guardada.' }).last().waitFor();
+  await page.getByText('80 mm, 48 letras por renglón').waitFor();
+  await restoreApi(app);
+
+  // Sin impresora se elige de la lista con el teclado y se guarda como ninguna.
+  await page.getByRole('button', { name: 'Cambiar impresora' }).click();
+  await dialog.getByRole('combobox', { name: 'Impresora' }).focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Sin impresora');
+  await page.keyboard.press('Enter');
+  await dialog.getByRole('button', { name: 'Guardar' }).click();
+  await page.getByText('Sin impresora: las ventas se guardan sin imprimir ticket.').waitFor();
+  assert.equal((await api(page, 'printer.get')).printerName, null);
+
   await page.keyboard.press('F1');
   await page.locator('main h1', { hasText: 'Configurar la impresora' }).waitFor();
 
   const changes = auditLog(dataDir).filter((r) => r.action === 'settings_updated');
-  assert.deepEqual(JSON.parse(changes.at(-1).after_value), { printerName: TEST_PRINTER, ticketWidthMm: 58 });
+  assert.deepEqual(
+    changes.slice(-3).map((r) => JSON.parse(r.after_value)),
+    [{ printerName: TEST_PRINTER, ticketWidthMm: 58 }, { ticketWidthMm: 80 }, { printerName: null }],
+  );
   assert.equal(changes.at(-1).username, 'cajero');
   assert.deepEqual(
     (await waitForErrors(dataDir, 1)).map((r) => r.screen),
@@ -123,7 +179,7 @@ async function waitForErrors(dataDir, count) {
 
 test('al cobrar sale el ticket; si la impresora falla la venta queda guardada y se reimprime desde la misma ventana', async (t) => {
   const dir = printersDir(t);
-  const { page, dataDir } = await launchTemp(t, { user: 'cajero', env: { VETCASTRO_TEST_PRINTERS: dir } });
+  const { app, page, dataDir } = await launchTemp(t, { user: 'cajero', env: { VETCASTRO_TEST_PRINTERS: dir } });
   await catalog(page);
 
   // Sin impresora elegida la venta se guarda y no se intenta imprimir.
@@ -145,12 +201,15 @@ test('al cobrar sale el ticket; si la impresora falla la venta queda guardada y 
   await saved.getByText(`La venta quedó guardada. ${PRINT_FAILED}`).waitFor();
   const reprint = saved.getByRole('button', { name: 'Reimprimir ticket' });
   fs.rmSync(path.join(dir, DISCONNECTED_FILE));
-  await reprint.click();
+  // Un doble clic saca un ticket y deja el foco en Cerrar, para que Enter cierre la ventana.
+  await reprint.dblclick();
   await saved.getByText('Ticket enviado a la impresora.').waitFor();
   assert.equal(await reprint.isVisible(), false);
-  assert.match(tickets(dir)[1], /Venta P-000003/);
-  // Reimprimir desde esta ventana no es una reimpresión: la venta recién se cobró.
-  assert.doesNotMatch(tickets(dir)[1], /Reimpresión/);
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Cerrar');
+  await page.waitForTimeout(300);
+  assert.equal(tickets(dir).length, 2);
+  // Lleva la línea Reimpresión: si el primer ticket salió tarde, los dos se distinguen.
+  assert.match(tickets(dir)[1], /Venta P-000003[\s\S]*Reimpresión: /);
   await closeSaved(page, saved);
 
   // Con la impresora apagada pasa lo mismo.
@@ -159,8 +218,24 @@ test('al cobrar sale el ticket; si la impresora falla la venta queda guardada y 
   await saved.getByText(`La venta quedó guardada. ${PRINT_FAILED}`).waitFor();
   await closeSaved(page, saved);
 
+  // Si la impresión falla con la ventana ya cerrada, un aviso dice qué venta no imprimió.
+  await api(page, 'printer.update', { printerName: TEST_PRINTER, ticketWidthMm: 80 });
+  await patchApi(app, 'tickets.print', { hold: true });
+  saved = await sellOne(page, 'P-000005');
+  await saved.getByText('Imprimiendo el ticket...').waitFor();
+  await closeSaved(page, saved);
+  fs.writeFileSync(path.join(dir, DISCONNECTED_FILE), '');
+  await releaseApi(app);
+  await page
+    .locator('.toast-error', {
+      hasText: `Venta P-000005: ${PRINT_FAILED} El ticket se reimprime desde Ventas registradas.`,
+    })
+    .waitFor();
+  await restoreApi(app);
+  fs.rmSync(path.join(dir, DISCONNECTED_FILE));
+
   // Ninguna venta se repitió por los fallos de la impresora.
-  assert.equal(readDb(dataDir, 'SELECT count(*) AS n FROM sales')[0].n, 4);
+  assert.equal(readDb(dataDir, 'SELECT count(*) AS n FROM sales')[0].n, 5);
 });
 
 test('Reimprimir ticket en el detalle de una venta: sin impresora, con ella y desconectada', async (t) => {
@@ -185,25 +260,22 @@ test('Reimprimir ticket en el detalle de una venta: sin impresora, con ella y de
   assert.match(printed, /^Térmica de prueba\n58 mm\n/);
   assert.match(printed, /Venta P-000001\nFecha: \d{4}-\d{2}-\d{2} \d{2}:\d{2}\nAtendió: Cajero\nReimpresión: /);
 
-  // Mientras imprime, el botón no se puede volver a usar.
-  await app.evaluate(({ ipcMain }) => {
-    const original = ipcMain._invokeHandlers.get('api');
-    globalThis.restoreApi = () => ipcMain._invokeHandlers.set('api', original);
-    ipcMain._invokeHandlers.set('api', async (event, name, args) => {
-      if (name === 'tickets.print') await new Promise((resolve) => (globalThis.releasePrint = resolve));
-      return original(event, name, args);
-    });
-  });
+  // Mientras imprime, el botón no se puede volver a usar: el pedido llega una sola vez.
+  await page.waitForTimeout(1100);
+  await patchApi(app, 'tickets.print', { hold: true });
   await button.click();
   await page.getByRole('button', { name: 'Imprimiendo...' }).waitFor();
   await page.getByRole('button', { name: 'Imprimiendo...' }).click({ force: true });
-  await app.evaluate(() => {
-    globalThis.releasePrint();
-    globalThis.restoreApi();
-  });
+  await page.keyboard.press('Enter');
+  await releaseApi(app);
   await page.getByRole('button', { name: 'Reimprimir ticket' }).waitFor();
-  await page.waitForFunction(() => document.querySelectorAll('.toast').length >= 1);
+  assert.equal(await apiCalls(app), 1);
+  await restoreApi(app);
   assert.equal(tickets(dir).length, 2);
+  // Un segundo clic justo después de que salió tampoco saca otro.
+  await button.click();
+  assert.equal(tickets(dir).length, 2);
+  await page.waitForTimeout(1100);
 
   fs.writeFileSync(path.join(dir, DISCONNECTED_FILE), '');
   await button.click();

@@ -10,10 +10,14 @@ import { reportError } from '../errors.js';
 import { formatMillimeters } from '../shared/format.js';
 import { WHOLE_TEXT_MAX, wholeNumber } from '../shared/branch-settings.js';
 import { sampleSale, TEST_TICKET_TITLE, ticketColumns, ticketLines, ticketWidthProblem } from '../shared/ticket.js';
+import { REPEAT_PRINT_MS } from './ticket.js';
 
-const NONE = 'none';
+// Valor de Sin impresora: no es texto, así que no choca con una impresora que se llame igual.
+const NONE = Symbol('sin impresora');
 const NONE_LABEL = 'Sin impresora';
 const NO_PRINTERS_HINT = 'Windows no tiene impresoras instaladas. Instalar la impresora con su programa y volver a abrir esta ventana.';
+export const PRINTER_GONE =
+  'Windows ya no tiene esta impresora. Revisar que esté conectada y encendida, o elegir otra. El ancho del papel se puede cambiar igual.';
 
 function printerDefs(current, printers) {
   const options = [
@@ -47,6 +51,7 @@ export function renderPrinter(main, { user }) {
   const content = h('div', { class: 'stack' });
   let current = null;
   let busy = false;
+  let testPrintedAt = 0;
   const editButton = h(
     'button',
     { type: 'button', class: 'btn btn-primary', 'aria-disabled': 'true', onclick: () => edit() },
@@ -67,12 +72,13 @@ export function renderPrinter(main, { user }) {
   }
 
   async function printTest(button) {
-    if (busy) return;
+    if (busy || Date.now() - testPrintedAt < REPEAT_PRINT_MS) return;
     busy = true;
     button.setAttribute('aria-disabled', 'true');
     button.textContent = 'Imprimiendo...';
     try {
       await call('printer.test');
+      testPrintedAt = Date.now();
       toast('Ticket de prueba enviado a la impresora.');
     } catch (error) {
       if (!(error instanceof ApiError)) reportError(error);
@@ -84,15 +90,30 @@ export function renderPrinter(main, { user }) {
     }
   }
 
+  // Revisa aparte si Windows todavía tiene la impresora guardada; si no da la lista, no avisa nada.
+  async function warnIfGone(printerName, gone) {
+    try {
+      const { printers } = await call('printer.list');
+      if (current?.printerName === printerName && !printers.some((p) => p.name === printerName)) {
+        gone.textContent = PRINTER_GONE;
+        gone.hidden = false;
+      }
+    } catch (error) {
+      if (!(error instanceof ApiError)) reportError(error);
+    }
+  }
+
   function draw() {
     const s = current;
     editButton.removeAttribute('aria-disabled');
+    const gone = h('p', { class: 'form-warning', role: 'status', hidden: true });
+    if (s.printerName) warnIfGone(s.printerName, gone);
     const testButton = h(
       'button',
       { type: 'button', class: 'btn', onclick: (event) => printTest(event.currentTarget) },
       'Imprimir ticket de prueba',
     );
-    const preview = ticketLines(sampleSale({ userName: user.fullName, now: new Date() }), {
+    const preview = ticketLines(sampleSale({ userName: user.fullName ?? user.username, now: new Date() }), {
       branchName: s.branchName,
       widthMm: s.ticketWidthMm,
       title: TEST_TICKET_TITLE,
@@ -110,6 +131,7 @@ export function renderPrinter(main, { user }) {
           h('dt', {}, 'Ancho del papel'),
           h('dd', {}, `${formatMillimeters(s.ticketWidthMm)}, ${ticketColumns(s.ticketWidthMm)} letras por renglón`),
         ),
+        gone,
         s.printerName ? h('div', { class: 'actions-row' }, testButton) : null,
       ),
       h(

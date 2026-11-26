@@ -169,6 +169,24 @@ test('la capa de datos rechaza una impresora que Windows no tiene y un ancho fue
   ok(await c.call('printer.update', { printerName: THERMAL, ticketWidthMm: 80 }));
 });
 
+test('con la impresora guardada desconectada se puede cambiar solo el ancho; otra que Windows no tiene, no', async (t) => {
+  const c = await shop(t);
+  ok(await c.call('printer.update', { printerName: THERMAL, ticketWidthMm: 80 }));
+  c.printer.installed = [{ name: 'Microsoft Print to PDF' }];
+  assert.deepEqual(ok(await c.call('printer.update', { printerName: THERMAL, ticketWidthMm: 58 })), {
+    printerName: THERMAL,
+    ticketWidthMm: 58,
+    branchName: 'Principal',
+  });
+  assert.deepEqual(JSON.parse(auditRows(c.db).at(-1).after_value), { ticketWidthMm: 58 });
+  // Sin tocar la impresora no hace falta la lista de Windows.
+  c.printer.listFails = true;
+  ok(await c.call('printer.update', { printerName: THERMAL, ticketWidthMm: 70 }));
+  c.printer.listFails = false;
+  const other = await c.call('printer.update', { printerName: 'Epson nueva', ticketWidthMm: 70 });
+  assert.deepEqual([other.ok, other.message], [false, printerNotInstalled('Epson nueva')]);
+});
+
 test('si Windows no da la lista de impresoras, la pantalla dice qué hacer y el detalle va al log', async (t) => {
   const c = await shop(t);
   c.printer.listFails = true;
@@ -303,7 +321,29 @@ test('el ticket de cada tipo de venta, a 80 y a 58 mm, coincide con su referenci
       lines: [{ saleLineId: returned.lines[0].id, quantityMilli: 1000 }],
     }),
   );
-  const reprints = { 'reimpresion-anulada': voided, 'reimpresion-con-devolucion': returned };
+  const voidedCredit = sell(c, [line(consulta, 1000)], {
+    payments: [{ method: 'cash', amountCents: 10000 }],
+    credit: { customerId: customer.id, overLimitAccepted: false },
+  });
+  ok(c.call('sales.void', { id: uuid(), saleId: voidedCredit.id, reason: 'El cliente no se llevó nada' }));
+  const returnedCredit = sell(c, [line(meloxicam, 8000)], {
+    payments: [],
+    credit: { customerId: customer.id, overLimitAccepted: false },
+  });
+  ok(
+    c.call('sales.return', {
+      id: uuid(),
+      saleId: returnedCredit.id,
+      reason: 'Sobraron',
+      lines: [{ saleLineId: returnedCredit.lines[0].id, quantityMilli: 2000 }],
+    }),
+  );
+  const reprints = {
+    'reimpresion-anulada': voided,
+    'reimpresion-con-devolucion': returned,
+    'reimpresion-credito-anulado': voidedCredit,
+    'reimpresion-credito-con-devolucion': returnedCredit,
+  };
 
   for (const width of [80, 58]) {
     ok(await c.call('printer.update', { printerName: THERMAL, ticketWidthMm: width }));

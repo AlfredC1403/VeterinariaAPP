@@ -230,8 +230,9 @@ export const HELP_PAGES = [
       'Al confirmar el cobro, si hay impresora elegida en Impresora, el ticket sale solo. La ventana de la venta guardada dice Ticket enviado a la impresora.',
       'Sin impresora elegida, la venta se guarda y no se imprime nada. La ventana no menciona el ticket.',
       'Si la impresora está apagada, sin papel o desconectada, la ventana dice que no se pudo imprimir el ticket. La venta ya quedó guardada: no cobrarla de nuevo. Revisar la impresora y hacer clic en Reimprimir ticket en la misma ventana, o más tarde desde Ventas registradas.',
+      'Si la ventana de la venta guardada ya se cerró cuando el ticket falla, aparece un aviso con el número de la venta que no imprimió. Reimprimirlo desde Ventas registradas.',
       'Arriba, el ticket lleva Veterinaria Castro, el nombre de la sucursal, el número de la venta, la fecha y hora, y quién atendió.',
-      'Después, cada producto o servicio con la cantidad, el precio y el importe, y debajo su descuento si lo tiene.',
+      'Después, cada producto o servicio con la cantidad, el precio y el importe, y debajo su descuento si lo tiene. Un monto nunca se parte en dos renglones.',
       'Luego el subtotal, los descuentos de las líneas, el descuento al total y el total.',
       'Al final, lo pagado con cada método, el efectivo recibido y el cambio. En una venta a crédito, también el cliente, lo pagado en el momento y lo que queda a crédito.',
       'El ticket se ajusta al ancho del papel: en el de 80 mm entran 48 letras por renglón y en el de 58 mm, 32. Un nombre largo pasa al renglón siguiente.',
@@ -241,6 +242,7 @@ export const HELP_PAGES = [
       '"Ticket enviado a la impresora." Windows ya lo tiene: si no sale, revisar el papel y la impresora.',
       '"La venta quedó guardada. No se pudo imprimir el ticket. Revisar que la impresora esté encendida, conectada y con papel, y reimprimirlo." Revisar la impresora y hacer clic en Reimprimir ticket.',
       '"La venta quedó guardada. Windows ya no tiene la impresora ..." La impresora se desconectó o se desinstaló. Conectarla y reimprimir, o elegir otra en Impresora.',
+      '"Venta ...: No se pudo imprimir el ticket. ... El ticket se reimprime desde Ventas registradas." Aparece si la ventana de la venta guardada ya se cerró. Revisar la impresora y reimprimir el ticket desde Ventas registradas.',
     ],
   },
   {
@@ -250,10 +252,11 @@ export const HELP_PAGES = [
     capture: 'Detalle de una venta con el botón Reimprimir ticket',
     steps: [
       'Abrir Ventas registradas y hacer clic en el número de la venta.',
-      'Hacer clic en Reimprimir ticket, arriba en el detalle. Mientras imprime, el botón dice Imprimiendo... y no se puede volver a tocar.',
+      'Hacer clic en Reimprimir ticket, arriba en el detalle. Mientras imprime, el botón dice Imprimiendo... y no se puede volver a tocar. Un segundo clic justo después de que el ticket salió no saca otro.',
       'El ticket sale igual que al cobrar, con una línea más: Reimpresión, con la fecha y hora en que se volvió a imprimir.',
-      'Si la venta está anulada, el ticket dice Venta anulada con la fecha. Si tiene devoluciones, dice cuánto se devolvió.',
-      'Justo después de cobrar, si el ticket no salió, la ventana de la venta guardada también tiene Reimprimir ticket.',
+      'Si la venta está anulada, el ticket lleva arriba VENTA ANULADA, la fecha de la anulación y, al final, Ticket sin valor, venta anulada. En una venta a crédito anulada dice Crédito anulado en vez de lo que queda a crédito.',
+      'Si tiene devoluciones, dice cuánto se devolvió. En una venta a crédito, el ticket dice Fue a crédito, con lo que se cobró a crédito al vender, y, si una devolución lo bajó, Devuelto del crédito y Crédito neto. No incluye los abonos del cliente: su saldo de hoy está en su página de Clientes.',
+      'Justo después de cobrar, si el ticket no salió, la ventana de la venta guardada también tiene Reimprimir ticket. Ese ticket también lleva la línea Reimpresión, para distinguirlo si el primero salió tarde.',
     ],
     fields: [],
     messages: [
@@ -276,7 +279,7 @@ export const HELP_PAGES = [
       'En Ancho del papel, escribir el ancho del rollo en milímetros: 80 o 58 son los más comunes. Hacer clic en Guardar.',
       'Imprimir ticket de prueba saca un ticket con productos de ejemplo, para revisar que la impresora responde y que el texto cabe en el papel. Si un renglón se corta, revisar el ancho.',
       'La Vista previa muestra cómo sale el ticket con el ancho guardado.',
-      'Si se elige una impresora que después se desconecta, la lista la muestra con Windows ya no la tiene.',
+      'Si Windows ya no tiene la impresora guardada, la pantalla lo avisa debajo del dato y la lista la muestra con Windows ya no la tiene. Se puede cambiar solo el ancho del papel sin elegir otra impresora.',
     ],
     fields: [
       'Impresora: una de las impresoras instaladas en Windows, o Sin impresora.',
@@ -284,6 +287,9 @@ export const HELP_PAGES = [
     ],
     messages: [
       '"Elegir una impresora, o Sin impresora."',
+      '"Elegir una impresora de la lista." El nombre de la impresora llegó vacío. Abrir la lista y elegir una.',
+      '"El nombre de la impresora admite hasta 200 caracteres." Elegir otra impresora de la lista o acortar su nombre en Windows.',
+      '"Windows ya no tiene esta impresora. Revisar que esté conectada y encendida, o elegir otra. El ancho del papel se puede cambiar igual." Aparece debajo de la impresora guardada.',
       '"El ancho del ticket tiene que ser un número entero de 58 a 80." Escribir solo cifras, sin decimales.',
       '"Windows no tiene una impresora llamada ... Elegir una de la lista." La impresora se desinstaló mientras la ventana estaba abierta.',
       '"Windows no tiene impresoras instaladas." Instalar la impresora con su programa y volver a abrir la ventana.',
