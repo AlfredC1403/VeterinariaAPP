@@ -200,3 +200,31 @@ test('en un servicio, el precio se nombra Precio sugerido, como en su pantalla',
     'Servicio: Consulta general. Nombre: Consulta general. Código: SRV-1. Precio sugerido: L 250.00',
   );
 });
+
+test('abonos y ventas a crédito: código del abono, saldo a favor y límite pasado', () => {
+  assert.equal(
+    auditDetail(
+      row({
+        action: 'credit_payment_voided',
+        entity: 'customer',
+        before: { balanceCents: -5000 },
+        after: { paymentCode: 'P-A-000012', paymentCents: 20000, voidReason: 'Cliente equivocado', balanceCents: 15000 },
+      }),
+    ),
+    'Abono: P-A-000012. Motivo de la anulación: Cliente equivocado. Monto del abono: L 200.00. Saldo: de L 50.00 a favor a L 150.00',
+  );
+  assert.equal(
+    auditDetail(
+      row({
+        action: 'credit_sale',
+        entity: 'customer',
+        targetId: 3,
+        targetName: 'Juan Pérez',
+        before: { balanceCents: 0 },
+        after: { saleCode: 'P-000001', creditCents: 1, overLimit: false, balanceCents: 1 },
+      }),
+    ),
+    'Cliente: Juan Pérez. Venta: P-000001. A crédito: L 0.01. Pasó el límite: no. Saldo: de L 0.00 a L 0.01',
+  );
+  assert.match(auditDetail(row({ action: 'credit_sale', after: { overLimit: true } })), /Pasó el límite: sí/);
+});

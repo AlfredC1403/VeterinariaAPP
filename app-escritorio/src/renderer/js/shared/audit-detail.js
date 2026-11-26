@@ -2,6 +2,7 @@ import { ROLE_LABELS } from './permissions.js';
 import { formatDateTime, formatDays, formatMillimeters, formatMoney, formatQuantity, formatQuantityWithUnit, NOT_SET } from './format.js';
 import { ADJUSTMENT_REASONS, NO_EXPIRY, OPERATION_LABELS } from './inventory.js';
 import { formatRate } from './sales.js';
+import { balanceText } from './credit.js';
 
 const yesNo = (v) => (v ? 'sí' : 'no');
 // "L 25.00 (10 %)" con porcentaje; solo el monto sin él.
@@ -13,6 +14,8 @@ const FIELDS = {
   saleUnitName: { label: 'Unidad de venta', always: true },
   // Ventas: el número dice de qué venta habla el resto.
   saleCode: { label: 'Venta', always: true },
+  paymentCode: { label: 'Abono', always: true },
+  customerName: { label: 'Cliente', always: true },
   fullName: { label: 'Nombre' },
   name: { label: 'Nombre' },
   code: { label: 'Código' },
@@ -78,9 +81,18 @@ const FIELDS = {
   refundCents: { label: 'Monto devuelto', always: true, show: formatMoney },
   returnReason: { label: 'Motivo de la devolución', always: true },
   stockMilli: { label: 'Existencia', show: (v, values) => formatQuantityWithUnit(v, values.productUnitName) },
+  identity: { label: 'Identidad' },
+  phone: { label: 'Teléfono' },
+  creditLimitCents: { label: 'Límite de crédito', show: formatMoney },
+  saleLimitCents: { label: 'Límite de crédito', always: true, show: formatMoney },
+  paidCents: { label: 'Pagado al vender', always: true, show: formatMoney },
+  creditCents: { label: 'A crédito', always: true, show: formatMoney },
+  paymentCents: { label: 'Monto del abono', always: true, show: formatMoney },
+  overLimit: { label: 'Pasó el límite', always: true, show: yesNo },
+  balanceCents: { label: 'Saldo', show: balanceText },
 };
 
-const TARGET_LABELS = { category: 'Categoría', unit: 'Unidad', product: 'Producto', service: 'Servicio' };
+const TARGET_LABELS = { category: 'Categoría', unit: 'Unidad', product: 'Producto', service: 'Servicio', customer: 'Cliente' };
 
 const labelOf = (key, entity) => FIELDS[key].labels?.[entity] ?? FIELDS[key].label;
 
