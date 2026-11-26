@@ -1,9 +1,9 @@
 [Unit]
-Description=Revisa cada 5 minutos si hay una versión nueva del inventario temporal
+Description=Revisa cada 2 horas si hay una versión nueva del inventario temporal
 
 [Timer]
 OnBootSec=2min
-OnUnitActiveSec=5min
+OnUnitActiveSec=2h
 
 [Install]
 WantedBy=timers.target
