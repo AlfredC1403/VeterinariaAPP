@@ -94,29 +94,43 @@ function plainField(control, hint) {
 }
 
 // Modal con campos: valida en la pantalla, y lo que rechaza la capa de datos aparece junto al campo (RD-22, RD-32).
-// send recibe los valores y lo que devuelve pasa a done, que corre al cerrar el modal.
-// grid pone los campos en dos columnas, para los modales grandes. danger: la acción anula y va en rojo, con confirmación.
+// send recibe los valores y lo que devuelve pasa a done, que corre al guardar, antes de cerrar el modal.
+// Devuelve una promesa que se cumple al cerrarse el modal, con lo que devolvió send o null si no se guardó: así el paso
+// siguiente puede abrir otro modal sin quedar encima de este (RD-17).
+// intro: un texto, que va en un párrafo, o elementos ya hechos. grid pone los campos en dos columnas, para los modales
+// grandes. danger: la acción anula y va en rojo, con confirmación.
 // onReady recibe los campos ya dibujados, para mostrar u ocultar uno según lo que se elige en otro.
 export function openFormModal({ title, size, defs, submitLabel, intro = null, grid = false, danger = false, onReady, send, done }) {
-  const fields = formFields(defs);
-  const modal = openModal({
-    title,
-    size,
-    submitLabel,
-    danger,
-    body: h('div', { class: 'stack' }, intro ? h('p', {}, intro) : null, grid ? h('div', { class: 'form-grid' }, fields.els) : fields.els),
-    onSubmit: async () => {
-      if (!fields.validate()) return false;
-      let result;
-      try {
-        result = await send(fields.values());
-      } catch (error) {
-        if (fields.showError(error)) return false;
-        throw error;
-      }
-      done(result);
-      return true;
-    },
+  return new Promise((resolve) => {
+    const fields = formFields(defs);
+    let saved = null;
+    const modal = openModal({
+      title,
+      size,
+      submitLabel,
+      danger,
+      body: h(
+        'div',
+        { class: 'stack' },
+        typeof intro === 'string' ? h('p', {}, intro) : intro,
+        grid ? h('div', { class: 'form-grid' }, fields.els) : fields.els,
+      ),
+      onSubmit: async () => {
+        if (!fields.validate()) return false;
+        let result;
+        try {
+          result = await send(fields.values());
+        } catch (error) {
+          if (fields.showError(error)) return false;
+          throw error;
+        }
+        saved = result;
+        done?.(result);
+        return true;
+      },
+      onClose: () => resolve(saved),
+    });
+    if (!modal) resolve(null);
+    else onReady?.(fields);
   });
-  if (modal) onReady?.(fields);
 }

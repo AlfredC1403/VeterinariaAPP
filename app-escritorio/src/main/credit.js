@@ -4,6 +4,7 @@ import { flag, money } from './items.js';
 import { operationId } from './inventory.js';
 import { checkPayments } from './payments.js';
 import { pageOf } from './list-page.js';
+import { requireCashForVoid, requireOpenCash } from './cash.js';
 import { pageInfo } from '../renderer/js/shared/pagination.js';
 import { formatMoney } from '../renderer/js/shared/format.js';
 import { cleanText } from '../renderer/js/shared/items.js';
@@ -297,6 +298,7 @@ export function registerCreditPayment(db, actor, args = {}, { now = () => new Da
       if (!same) throw new UserError(PAYMENT_REPEATED);
       return { duplicate: true, payment: getCreditPayment(db, { id }) };
     }
+    const cash = requireOpenCash(db, at);
     if (customer.balanceCents <= 0) throw new UserError(NOTHING_OWED);
     if (!Array.isArray(args.payments) || args.payments.length === 0) {
       throw new UserError('Ingresar el monto del abono.', { field: 'payments' });
@@ -313,7 +315,7 @@ export function registerCreditPayment(db, actor, args = {}, { now = () => new Da
     const code = paymentCode(prefix, number);
     db.prepare(
       `INSERT INTO credit_payments (id, number, code, customer_id, amount_cents, balance_before_cents, cash_received_cents,
-         change_cents, user_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         change_cents, user_id, created_at, cash_session_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id,
       number,
@@ -325,6 +327,7 @@ export function registerCreditPayment(db, actor, args = {}, { now = () => new Da
       payments.change,
       actor.id,
       at.toISOString(),
+      cash.id,
     );
     const insert = db.prepare('INSERT INTO credit_payment_methods (payment_id, method, amount_cents) VALUES (?, ?, ?)');
     for (const p of payments.list) insert.run(id, p.method, p.amountCents);
@@ -389,17 +392,20 @@ export function voidCreditPayment(db, actor, args = {}, { now = () => new Date()
       return { duplicate: true, payment: getCreditPayment(db, { id: payment.id }) };
     }
     if (payment.void_reason !== null) throw new UserError(PAYMENT_ALREADY_VOIDED);
+    // Anular devuelve lo abonado: queda en la caja de hoy, aunque el abono sea de otro día.
+    const cash = requireOpenCash(db, at);
     const problem = reasonProblem(args.reason, 'anulación');
     if (problem) throw new UserError(problem, { field: 'reason' });
     const reason = cleanText(args.reason);
+    const cashBack = db
+      .prepare("SELECT coalesce(sum(amount_cents), 0) FROM credit_payment_methods WHERE payment_id = ? AND method = 'cash'")
+      .pluck()
+      .get(payment.id);
+    requireCashForVoid(db, cash, cashBack);
     const balance = balanceOf(db, payment.customer_id);
-    db.prepare('INSERT INTO credit_payment_voids (id, payment_id, reason, user_id, created_at) VALUES (?, ?, ?, ?, ?)').run(
-      id,
-      payment.id,
-      reason,
-      actor.id,
-      at.toISOString(),
-    );
+    db.prepare(
+      'INSERT INTO credit_payment_voids (id, payment_id, reason, user_id, created_at, cash_session_id) VALUES (?, ?, ?, ?, ?, ?)',
+    ).run(id, payment.id, reason, actor.id, at.toISOString(), cash.id);
     recordAudit(db, {
       actor,
       action: 'credit_payment_voided',

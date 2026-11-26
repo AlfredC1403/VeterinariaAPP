@@ -38,6 +38,16 @@ import {
   voidCreditPayment,
 } from './credit.js';
 import { createService, listServices, setServiceActive, updateService } from './services.js';
+import {
+  closeCash,
+  getCashSession,
+  getCashStatus,
+  listCashSessions,
+  openCash,
+  registerWithdrawal,
+  reopenCash,
+  voidWithdrawal,
+} from './cash.js';
 import { createUser, listUsers, resetPassword, setUserActive, updateUser } from './users.js';
 
 function text(value) {
@@ -128,6 +138,14 @@ export function createApi({ db, version, logError, sessions, now = () => new Dat
     'credit.payment': { access: 'business.view', run: (args) => getCreditPayment(db, args) },
     'credit.pay': { access: 'credit.pay', run: (args, user) => registerCreditPayment(db, user, args, clock) },
     'credit.voidPayment': { access: 'credit.pay', run: (args, user) => voidCreditPayment(db, user, args, clock) },
+    'cash.status': { access: 'business.view', run: (args) => getCashStatus(db, args, clock) },
+    'cash.list': { access: 'business.view', run: (args) => listCashSessions(db, args, clock) },
+    'cash.get': { access: 'business.view', run: (args) => getCashSession(db, args, clock) },
+    'cash.open': { access: 'cash.open', run: (args, user) => openCash(db, user, args, clock) },
+    'cash.withdraw': { access: 'cash.withdraw', run: (args, user) => registerWithdrawal(db, user, args, clock) },
+    'cash.voidWithdrawal': { access: 'cash.withdraw', run: (args, user) => voidWithdrawal(db, user, args, clock) },
+    'cash.close': { access: 'cash.close', run: (args, user) => closeCash(db, user, args, clock) },
+    'cash.reopen': { access: 'cash.reopen', run: (args, user) => reopenCash(db, user, args, clock) },
   };
 
   return {

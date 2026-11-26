@@ -96,7 +96,7 @@ Los bocetos se abren con doble clic, sin servidor ni internet. La barra gris de 
 | Salidas para gastos con monto y motivo | Caja, Salida para gastos | Boceto |
 | Resumen por método, abonos, gastos y efectivo esperado | Caja, Resumen del día | Boceto |
 | Efectivo contado y diferencia | Caja, Cierre: la diferencia se calcula al escribir | Boceto |
-| Un cierre por día; solo el administrador lo reabre | Caja, Cierres anteriores, Reabrir (solo como administrador). Al cerrar otra vez, el cierre nuevo reemplaza al reabierto | Boceto |
+| Un cierre por día; el cajero y el administrador lo reabren con motivo (decisión 15 del plan) | Caja, Cierres anteriores, Reabrir. Al cerrar otra vez, el cierre nuevo reemplaza al reabierto | Boceto |
 | No se vende ni se recibe un abono sin caja abierta | Cobrar y Recibir abono piden abrir la caja | Boceto |
 
 ## Reportes (2.8)
@@ -125,5 +125,5 @@ La estructura completa del manual está en [`08_estructura_manual.md`](08_estruc
 |---|---|---|
 | El cajero y el administrador venden, cobran, dan descuentos, anulan, devuelven, crean productos, cambian precios, registran mercadería, hacen ajustes, abren y cierran caja | Todas las pantallas como cajero | Boceto |
 | Usuarios, configuración de alertas y de la sucursal, solo administrador | Usuarios y Configuración aparecen en el menú solo como administrador; como cajero muestran que son del administrador | Boceto |
-| Reabrir un cierre, solo administrador | Caja, Cierres anteriores | Boceto |
+| Reabrir un cierre, el cajero y el administrador (decisión 15 del plan) | Caja, Cierres anteriores | Boceto |
 | Los 11 reportes de la sucursal, con costo, ganancia y movimientos, para los dos puestos | Reportes, como cajero y como administrador | Boceto |

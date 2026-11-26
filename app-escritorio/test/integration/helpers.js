@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import Database from 'better-sqlite3';
 import { migrate } from '../../src/main/db/migrate.js';
 import { createSessions, runSetup } from '../../src/main/auth/sessions.js';
@@ -50,4 +51,11 @@ export async function loginReady(sessions, username, password = PASSWORDS[userna
   const next = `${password}-nueva`;
   await sessions.changePassword({ currentPassword: password, newPassword: next });
   return { user: sessions.status().user, password: next };
+}
+
+// Abre la caja de hoy con el fondo dado: sin ella no se vende ni se abona (plan, Fase 7).
+export function openCashToday(api, openingFundCents = 0) {
+  const response = api.call('cash.open', { id: crypto.randomUUID(), openingFundCents });
+  if (!response.ok) throw new Error(response.message);
+  return response.value.session;
 }

@@ -24,6 +24,7 @@ import { renderEntry } from './views/entry.js';
 import { clearSaleDraft, renderSell } from './views/sell.js';
 import { renderSaleDetail, renderSales } from './views/sales.js';
 import { renderCustomer, renderCustomers } from './views/customers.js';
+import { closeStaleCash, renderCash, renderCashDetail } from './views/cash.js';
 import { ApiError, call, handleSessionClosed } from './api.js';
 import { attentionLabel } from './shared/inventory.js';
 import { can } from './shared/permissions.js';
@@ -37,6 +38,7 @@ import { installErrorHandlers, reportError, showError } from './errors.js';
 const NAV = [
   { key: 'inicio', group: 'General', href: '#/inicio', icon: 'home', label: 'Inicio' },
   { key: 'vender', group: 'General', href: '#/vender', icon: 'cart', label: 'Vender', permission: 'sales.create' },
+  { key: 'caja', group: 'General', href: '#/caja', icon: 'cash', label: 'Caja', permission: 'business.view' },
   { key: 'ventas', group: 'General', href: '#/ventas', icon: 'receipt', label: 'Ventas registradas', permission: 'business.view' },
   { key: 'clientes', group: 'General', href: '#/clientes', icon: 'customer', label: 'Clientes con crédito', permission: 'business.view' },
   {
@@ -82,6 +84,14 @@ const FOOT_NAV = [{ key: 'ayuda', href: '#/ayuda', icon: 'help', label: 'Ayuda' 
 const ROUTES = [
   { pattern: /^#\/inicio$/, nav: 'inicio', help: 'inicio', render: renderHome },
   { pattern: /^#\/vender$/, nav: 'vender', help: 'vender', permission: 'sales.create', render: renderSell },
+  { pattern: /^#\/caja$/, nav: 'caja', help: 'caja', permission: 'business.view', render: (main) => renderCash(main, { user }) },
+  {
+    pattern: /^#\/caja\/([0-9a-f-]{36})$/,
+    nav: 'caja',
+    help: 'caja',
+    permission: 'business.view',
+    render: (main, [id]) => renderCashDetail(main, { user, id }),
+  },
   {
     pattern: /^#\/ventas$/,
     nav: 'ventas',
@@ -535,8 +545,21 @@ function showFor(status, { expired = false, message = '', remember = true } = {}
     return;
   }
   renderShell();
-  if (!previous || previous.mustChangePassword) history.replaceState(null, '', resume.userId === user.id ? resume.hash : '#/inicio');
+  const entered = !previous || previous.mustChangePassword;
+  if (entered) history.replaceState(null, '', resume.userId === user.id ? resume.hash : '#/inicio');
   route({ focus: true });
+  if (entered) askToCloseStaleCash();
+}
+
+// Al entrar, si la caja de otro día sigue abierta, la pide cerrar antes de empezar el día (plan, Fase 7).
+async function askToCloseStaleCash() {
+  if (!can(user, 'cash.close')) return;
+  try {
+    const status = await call('cash.status');
+    if (status.state === 'stale' && !document.querySelector('.modal-backdrop') && (await closeStaleCash(status))) route();
+  } catch (error) {
+    if (!(error instanceof ApiError)) reportError(error);
+  }
 }
 
 handleSessionClosed(async (error) => {

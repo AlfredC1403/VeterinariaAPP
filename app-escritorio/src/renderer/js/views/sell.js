@@ -25,6 +25,7 @@ import {
   SERVICE_WHOLE,
 } from '../shared/sales.js';
 import { openCheckout } from './checkout.js';
+import { ensureCashOpen } from './cash.js';
 
 const BASE = 'base';
 export const SALE_SHORTCUTS = [
@@ -652,10 +653,12 @@ export function renderSell(main) {
     ref.row.scrollIntoView({ block: 'nearest' });
   }
 
-  function checkout() {
+  async function checkout() {
     if (!sale.lines.length) return;
     const { sums } = totals(sale.lines, sale.totalDiscount);
     if (focusProblem(sums)) return;
+    // Sin caja abierta, primero se abre (plan, Fase 7); la venta en curso queda como estaba.
+    if (!(await ensureCashOpen())) return;
     openCheckout({
       total: sums.total,
       send: (payments) =>

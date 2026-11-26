@@ -607,6 +607,43 @@ test('formulario que anula: el aviso de un campo se quita al corregirlo, sin esp
   assert.deepEqual(await events(), ['abc']);
 });
 
+test('formulario: la promesa se cumple al cerrarse, con lo guardado o null, y el modal siguiente no queda encima', async () => {
+  const run = () =>
+    page.evaluate(async () => {
+      const { openFormModal } = await import('app://local/js/ui/form.js');
+      const { h } = await import('app://local/js/ui/dom.js');
+      window.__answer = 'pendiente';
+      openFormModal({
+        title: 'Cerrar la caja',
+        size: 'sm',
+        submitLabel: 'Cerrar caja',
+        intro: [h('p', {}, 'Efectivo esperado'), h('p', {}, 'El cierre ya no cambia.')],
+        defs: [{ name: 'counted', label: 'Contado', input: h('input', { class: 'input', type: 'text' }) }],
+        send: async (v) => ({ counted: v.counted }),
+      }).then(async (saved) => {
+        window.__answer = saved;
+        if (!saved) return;
+        const { confirmDialog } = await import('app://local/js/ui/modal.js');
+        confirmDialog({ title: 'Siguiente', message: 'Abrir la de hoy.', confirmLabel: 'Seguir' });
+      });
+    });
+  await run();
+  const dialog = page.getByRole('dialog', { name: 'Cerrar la caja' });
+  await dialog.getByText('El cierre ya no cambia.').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('.modal').waitFor({ state: 'detached' });
+  assert.equal(await page.evaluate(() => window.__answer), null);
+
+  await run();
+  await dialog.getByRole('textbox', { name: 'Contado' }).fill('500');
+  await dialog.getByRole('button', { name: 'Cerrar caja' }).click();
+  await page.getByRole('dialog', { name: 'Siguiente' }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.__answer), { counted: '500' });
+  assert.equal(await page.locator('.modal').count(), 1);
+  await page.keyboard.press('Escape');
+  await page.locator('.modal').waitFor({ state: 'detached' });
+});
+
 test('estados de pantalla: cargando, vacío con su acción y error con qué hacer', async () => {
   await page.evaluate(async () => {
     const { emptyState, errorState, loadingState } = await import('app://local/js/ui/states.js');

@@ -5,6 +5,7 @@ import { allocateOutput } from './fefo.js';
 import { money } from './items.js';
 import { checkPayments } from './payments.js';
 import { balanceOf, findCustomer } from './credit.js';
+import { requireCashFor, requireCashForVoid, requireOpenCash } from './cash.js';
 import { getInventoryItem, insertLot, insertMovements, insertOperation, lotsOf, operationId, quantity, stockOf } from './inventory.js';
 import { pageInfo } from '../renderer/js/shared/pagination.js';
 import { localDayEnd, localDayStart } from '../renderer/js/shared/dates.js';
@@ -267,6 +268,7 @@ export function registerSale(db, actor, args = {}, { now = () => new Date() } = 
       if (!same) throw new UserError(SALE_REPEATED);
       return { duplicate: true, sale: getSale(db, { id }) };
     }
+    const cash = requireOpenCash(db, at);
     if (!Array.isArray(args.lines) || args.lines.length === 0) throw new UserError('Agregar al menos un producto o servicio a la venta.');
     if (args.lines.length > SALE_LINES_MAX) {
       throw new UserError(`Una venta admite hasta ${SALE_LINES_MAX} líneas. Cobrar estas y registrar el resto en otra venta.`);
@@ -294,8 +296,8 @@ export function registerSale(db, actor, args = {}, { now = () => new Date() } = 
     const createdAt = at.toISOString();
     db.prepare(
       `INSERT INTO sales (id, number, code, subtotal_cents, lines_discount_cents, total_discount_rate, total_discount_cents,
-         total_cents, cash_received_cents, change_cents, user_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         total_cents, cash_received_cents, change_cents, user_id, created_at, cash_session_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id,
       number,
@@ -309,6 +311,7 @@ export function registerSale(db, actor, args = {}, { now = () => new Date() } = 
       payments.change,
       actor.id,
       createdAt,
+      cash.id,
     );
     const insertLine = db.prepare(
       `INSERT INTO sale_lines (id, sale_id, position, item_id, item_kind, item_name, sale_unit_id, unit_name, factor_milli,
@@ -651,11 +654,19 @@ export function voidSale(db, actor, args = {}, { now = () => new Date() } = {}) 
       return { duplicate: true, sale: getSale(db, { id: sale.id }) };
     }
     if (sale.void_reason !== null) throw new UserError(ALREADY_VOIDED, { code: SALE_CHANGED });
+    // Anular devuelve lo cobrado: queda en la caja de hoy, aunque la venta sea de otro día.
+    const cash = requireOpenCash(db, at);
     if (db.prepare('SELECT 1 FROM sale_returns WHERE sale_id = ?').get(sale.id))
       throw new UserError(VOID_WITH_RETURNS, { code: SALE_CHANGED });
     const problem = reasonProblem(args.reason, 'anulación');
     if (problem) throw new UserError(problem, { field: 'reason' });
     const reason = cleanText(args.reason);
+    const cashBack = db
+      .prepare("SELECT coalesce(sum(amount_cents), 0) FROM sale_payments WHERE sale_id = ? AND method = 'cash'")
+      .pluck()
+      .get(sale.id);
+    // En la misma caja también: lo cobrado ya pudo salir en una salida para gastos.
+    requireCashForVoid(db, cash, cashBack);
     const createdAt = at.toISOString();
     // Anular una venta a crédito baja el saldo del cliente en lo que quedó debiendo de ella (plan, Fase 6).
     const credit = db.prepare('SELECT customer_id, credit_cents FROM sale_credits WHERE sale_id = ?').get(sale.id);
@@ -673,12 +684,13 @@ export function voidSale(db, actor, args = {}, { now = () => new Date() } = {}) 
       const unregistered = lineOperation(db, line.id, 'unregistered_stock');
       if (unregistered) reverseOperation(db, actor, { target: unregistered, ...values });
     }
-    db.prepare('INSERT INTO sale_voids (id, sale_id, reason, user_id, created_at) VALUES (?, ?, ?, ?, ?)').run(
+    db.prepare('INSERT INTO sale_voids (id, sale_id, reason, user_id, created_at, cash_session_id) VALUES (?, ?, ?, ?, ?, ?)').run(
       id,
       sale.id,
       reason,
       actor.id,
       createdAt,
+      cash.id,
     );
     recordAudit(db, {
       actor,
@@ -743,6 +755,7 @@ export function registerReturn(db, actor, args = {}, { now = () => new Date() } 
       return { duplicate: true, sale: getSale(db, { id: sale.id }) };
     }
     if (sale.void_reason !== null) throw new UserError('Esta venta está anulada: ya no tiene nada que devolver.', { code: SALE_CHANGED });
+    const cash = requireOpenCash(db, at);
     const returned = returnedByLine(db, sale.id);
     const products = db.prepare("SELECT id, qty_milli FROM sale_lines WHERE sale_id = ? AND item_kind = 'product'").all(sale.id);
     if (products.length === 0) throw new UserError(ONLY_SERVICES);
@@ -790,14 +803,17 @@ export function registerReturn(db, actor, args = {}, { now = () => new Date() } 
       .get(sale.id);
     const customer = credit ? findCustomer(db, credit.customer_id) : null;
     const creditPart = customer ? Math.max(0, Math.min(refund, credit.open, customer.balanceCents)) : 0;
-    db.prepare('INSERT INTO sale_returns (id, sale_id, reason, refund_cents, user_id, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(
-      id,
-      sale.id,
-      reason,
-      refund,
-      actor.id,
-      createdAt,
+    requireCashFor(
+      db,
+      cash,
+      refund - creditPart,
+      (available) =>
+        `La devolución entrega ${formatMoney(refund - creditPart)} en efectivo y pasa el efectivo que debería haber en la caja (${available}). Revisar las cantidades o devolver cuando haya ese efectivo.`,
+      { field: 'lines' },
     );
+    db.prepare(
+      'INSERT INTO sale_returns (id, sale_id, reason, refund_cents, user_id, created_at, cash_session_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    ).run(id, sale.id, reason, refund, actor.id, createdAt, cash.id);
     if (creditPart > 0) {
       db.prepare('INSERT INTO sale_return_credits (return_id, customer_id, credit_cents) VALUES (?, ?, ?)').run(
         id,
