@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Actualización automática de la web temporal. La ejecuta root con inventario-update.timer cada 5 minutos,
+# Actualización automática de la web temporal. La ejecuta root con inventario-update.timer cada 2 horas,
 # desde la copia instalada en /usr/local/sbin/inventario-auto-update.
 # Si la rama main tiene una versión nueva: respaldo, descarga, dependencias, servicios y scripts si cambiaron,
 # reinicio y comprobación de que la aplicación responde. Si algo falla después de descargar, vuelve a la
@@ -43,7 +43,7 @@ fi
 error() { echo "$ERR$*" >&2; }
 warn() { echo "$WARN$*" >&2; }
 
-# setpriv en lugar de sudo para no dejar una sesión de sudo en el journal cada 5 minutos.
+# setpriv en lugar de sudo para no dejar una sesión de sudo en el journal en cada revisión.
 as_app() {
   setpriv --reuid="$APP_USER" --regid="$APP_USER" --init-groups \
     env HOME="$APP_HOME" USER="$APP_USER" LOGNAME="$APP_USER" \

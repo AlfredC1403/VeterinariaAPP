@@ -324,7 +324,8 @@ test('Vencimientos lista los lotes por vencer de la sucursal, filtra y descarga 
     salePrice: '150',
     cost: '90',
   });
-  const soon = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
+  // La fecha se cuenta desde el día local de la sucursal: en UTC, de noche ya es el día siguiente.
+  const soon = toIso(addDays(fromIso(todayLocal(TEST_CONFIG.timeZone)), 10));
   await api.post('/api/operations/entry', {
     id: newId(),
     productId: created.data.id,
@@ -362,7 +363,7 @@ test('Vencimientos lista los lotes por vencer de la sucursal, filtra y descarga 
   await page.getByRole('heading', { name: 'Vencimientos' }).waitFor();
   const table = page.getByRole('table', { name: 'Lotes por vencer' });
   await table.getByRole('cell', { name: 'VR-10', exact: true }).waitFor();
-  await table.getByText(/Faltan (9|10) días/).waitFor();
+  await table.getByText('Faltan 10 días').waitFor();
   await table.getByRole('cell', { name: 'L 360.00' }).waitFor();
   assert.ok(await statusFits(), 'la opción de Estado se ve completa');
 

@@ -424,3 +424,9 @@ test('no pisa cambios hechos a mano en el servidor', () =>
     assert.match(diverged.stderr, /commits que no están en main/);
     assert.deepEqual(await calls(ctx), []);
   }));
+
+test('el temporizador revisa main cada 2 horas', async () => {
+  const timer = await readFile(fileURLToPath(new URL('../../deploy/inventario-update.timer', import.meta.url)), 'utf8');
+  assert.match(timer, /^OnUnitActiveSec=2h$/m);
+  assert.match(timer, /^Description=Revisa cada 2 horas /m);
+});

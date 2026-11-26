@@ -472,7 +472,7 @@ El respaldo se ejecuta todos los días a las 02:30 hora de Honduras (`America/Te
 
 ## 12. Activar la actualización automática
 
-Un temporizador revisa cada 5 minutos si la rama `main` tiene una versión nueva. Si la hay, hace un respaldo, descarga el código, instala las dependencias, los servicios y los scripts si cambiaron, reinicia la aplicación y comprueba que responde. Si algo falla después de descargar, vuelve a la versión anterior y no vuelve a intentar ese commit hasta que `main` tenga otro. Usa la deploy key de la sección 5, que solo puede leer.
+Un temporizador revisa cada 2 horas si la rama `main` tiene una versión nueva. Si la hay, hace un respaldo, descarga el código, instala las dependencias, los servicios y los scripts si cambiaron, reinicia la aplicación y comprueba que responde. Si algo falla después de descargar, vuelve a la versión anterior y no vuelve a intentar ese commit hasta que `main` tenga otro. Usa la deploy key de la sección 5, que solo puede leer.
 
 En un servidor que ya funcionaba sin actualización automática, haz primero una vez [Actualizar a mano](#actualizar-a-mano) y después sigue esta sección.
 
@@ -506,7 +506,7 @@ En un servidor que ya funcionaba sin actualización automática, haz primero una
    systemctl list-timers inventario-update.timer
    ```
 
-   La columna `NEXT` muestra la próxima revisión, dentro de 5 minutos o menos.
+   La columna `NEXT` muestra la próxima revisión, dentro de 2 horas o menos.
 
 ## Operación
 
