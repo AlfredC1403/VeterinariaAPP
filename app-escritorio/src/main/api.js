@@ -25,6 +25,18 @@ import {
   voidOperation,
 } from './inventory.js';
 import { getSale, listSales, registerReturn, registerSale, salesSummary, searchSellable, voidSale } from './sales.js';
+import {
+  createCustomer,
+  getCreditPayment,
+  getCustomer,
+  listCustomerHistory,
+  listCustomers,
+  registerCreditPayment,
+  searchCustomers,
+  setCustomerActive,
+  updateCustomer,
+  voidCreditPayment,
+} from './credit.js';
 import { createService, listServices, setServiceActive, updateService } from './services.js';
 import { createUser, listUsers, resetPassword, setUserActive, updateUser } from './users.js';
 
@@ -106,6 +118,16 @@ export function createApi({ db, version, logError, sessions, now = () => new Dat
     'sales.create': { access: 'sales.create', run: (args, user) => registerSale(db, user, args, clock) },
     'sales.void': { access: 'sales.void', run: (args, user) => voidSale(db, user, args, clock) },
     'sales.return': { access: 'sales.return', run: (args, user) => registerReturn(db, user, args, clock) },
+    'customers.list': { access: 'business.view', run: (args) => listCustomers(db, args) },
+    'customers.search': { access: 'business.view', run: (args) => searchCustomers(db, args) },
+    'customers.get': { access: 'business.view', run: (args) => getCustomer(db, args) },
+    'customers.history': { access: 'business.view', run: (args) => listCustomerHistory(db, args) },
+    'customers.create': { access: 'customers.manage', run: (args, user) => createCustomer(db, user, args, clock) },
+    'customers.update': { access: 'customers.manage', run: (args, user) => updateCustomer(db, user, args, clock) },
+    'customers.setActive': { access: 'customers.manage', run: (args, user) => setCustomerActive(db, user, args, clock) },
+    'credit.payment': { access: 'business.view', run: (args) => getCreditPayment(db, args) },
+    'credit.pay': { access: 'credit.pay', run: (args, user) => registerCreditPayment(db, user, args, clock) },
+    'credit.voidPayment': { access: 'credit.pay', run: (args, user) => voidCreditPayment(db, user, args, clock) },
   };
 
   return {

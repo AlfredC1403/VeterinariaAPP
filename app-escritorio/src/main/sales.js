@@ -3,6 +3,8 @@ import { UserError } from './errors.js';
 import { recordAudit } from './audit.js';
 import { allocateOutput } from './fefo.js';
 import { money } from './items.js';
+import { checkPayments } from './payments.js';
+import { balanceOf, findCustomer } from './credit.js';
 import { getInventoryItem, insertLot, insertMovements, insertOperation, lotsOf, operationId, quantity, stockOf } from './inventory.js';
 import { pageInfo } from '../renderer/js/shared/pagination.js';
 import { localDayEnd, localDayStart } from '../renderer/js/shared/dates.js';
@@ -10,6 +12,7 @@ import { DEFAULT_TIME_ZONE, formatMoney, formatQuantityWithUnit, pluralUnit, tod
 import { MAX_MONEY_CENTS } from '../renderer/js/shared/money.js';
 import { MAX_QUANTITY_MILLI, QUANTITY_SCALE, QUANTITY_TOO_LARGE } from '../renderer/js/shared/quantity.js';
 import { cleanText, itemKey, ZERO_PRICE } from '../renderer/js/shared/items.js';
+import { CREDIT_OVER_LIMIT, overLimitMessage } from '../renderer/js/shared/credit.js';
 import {
   ALREADY_VOIDED,
   baseQuantity,
@@ -17,9 +20,7 @@ import {
   computeSale,
   DISCOUNT_KINDS,
   FULL_RATE,
-  METHOD_ORDER,
   NOTHING_TO_RETURN,
-  PAYMENT_METHODS,
   reasonProblem,
   refundFor,
   RETURN_TOO_PRECISE,
@@ -161,44 +162,6 @@ function checkLine(db, line) {
   };
 }
 
-function checkPayments(payments, cashReceived, total) {
-  if (!Array.isArray(payments)) throw new TypeError('payments tiene que ser una lista');
-  const seen = new Set();
-  const list = payments.map((p, index) => {
-    const field = `payments.${index}.amountCents`;
-    if (!Object.hasOwn(PAYMENT_METHODS, p?.method)) throw new TypeError('Método de pago desconocido');
-    if (seen.has(p.method)) {
-      throw new UserError(`${PAYMENT_METHODS[p.method]} está dos veces. Juntar los montos en una sola fila.`, { field });
-    }
-    seen.add(p.method);
-    const amount = money(p.amountCents, field, { empty: 'Ingresar el monto.', zero: 'Ingresar el monto o quitar este método.' });
-    return { method: p.method, amountCents: amount };
-  });
-  const paid = list.reduce((sum, p) => sum + p.amountCents, 0);
-  if (paid !== total) {
-    const gap = Math.abs(total - paid);
-    throw new UserError(
-      paid < total
-        ? `Faltan ${formatMoney(gap)} para completar el total.`
-        : `Los pagos pasan el total por ${formatMoney(gap)}. Revisar los montos.`,
-      { field: 'payments' },
-    );
-  }
-  const cash = list.find((p) => p.method === 'cash');
-  let change = 0;
-  if (cashReceived !== null && cashReceived !== undefined) {
-    if (!cash) throw new UserError('El efectivo recibido solo va con un pago en efectivo.', { field: 'cashReceivedCents' });
-    const received = money(cashReceived, 'cashReceivedCents', { empty: 'Ingresar el efectivo recibido.' });
-    if (received < cash.amountCents) {
-      throw new UserError('El efectivo recibido no alcanza para el monto en efectivo. Revisar lo recibido.', {
-        field: 'cashReceivedCents',
-      });
-    }
-    change = received - cash.amountCents;
-  }
-  return { list: METHOD_ORDER.map((m) => list.find((p) => p.method === m)).filter(Boolean), received: cashReceived ?? null, change };
-}
-
 // Costo de lo que salió: cada lote aporta cantidad × costo / factor, redondeado al centavo.
 function costOf(db, moves) {
   const lot = db.prepare('SELECT unit_cost_cents, cost_factor_milli FROM lots WHERE id = ?');
@@ -247,6 +210,39 @@ function takeStock(db, actor, { line, lineId, sale, at }) {
   return costOf(db, moves);
 }
 
+// Venta a crédito: lo que no se pagó queda a cuenta del cliente. Pasar el límite se permite solo si quien vende lo
+// aceptó en la pantalla (plan, Fase 6); sin aceptarlo, el aviso vuelve con el código CREDIT_OVER_LIMIT.
+function checkCredit(db, credit, payments, total) {
+  if (credit === null) return null;
+  const customer = findCustomer(db, credit.customerId);
+  if (!customer.active) {
+    throw new UserError(`${customer.name} está desactivado y ya no compra a crédito. Activarlo en Clientes o elegir otro.`, {
+      field: 'customerId',
+    });
+  }
+  if (payments.paid > total) {
+    throw new UserError(`Los pagos pasan el total por ${formatMoney(payments.paid - total)}. Revisar los montos.`, { field: 'payments' });
+  }
+  const creditCents = total - payments.paid;
+  if (creditCents === 0) {
+    throw new UserError('Lo pagado cubre todo el total y no queda nada a crédito. Quitar A crédito o bajar lo pagado.', {
+      field: 'payments',
+    });
+  }
+  const balance = balanceOf(db, customer.id);
+  const overLimit = balance + creditCents > customer.creditLimitCents;
+  if (overLimit && credit.overLimitAccepted !== true) {
+    throw new UserError(
+      overLimitMessage({ name: customer.name, balanceCents: balance, creditCents, limitCents: customer.creditLimitCents }),
+      {
+        code: CREDIT_OVER_LIMIT,
+        field: 'customerId',
+      },
+    );
+  }
+  return { customer, creditCents, paidCents: payments.paid, balance, overLimit };
+}
+
 function salePrefix(db) {
   return branchPrefix(db.prepare('SELECT branch_name FROM branch_settings WHERE id = 1').pluck().get());
 }
@@ -287,7 +283,9 @@ export function registerSale(db, actor, args = {}, { now = () => new Date() } = 
     if (sums.problem) {
       throw new UserError(sums.problem, { field: sums.index === null ? 'totalDiscount' : `lines.${sums.index}.${sums.field}` });
     }
-    const payments = checkPayments(args.payments, args.cashReceivedCents, sums.total);
+    const credit = args.credit ?? null;
+    const payments = checkPayments(args.payments, args.cashReceivedCents, credit ? null : sums.total);
+    const onCredit = checkCredit(db, credit, payments, sums.total);
     const number = db.prepare('SELECT coalesce(max(number), 0) + 1 FROM sales').pluck().get();
     const sale = { id, number, code: saleCode(salePrefix(db), number) };
     const createdAt = at.toISOString();
@@ -354,6 +352,30 @@ export function registerSale(db, actor, args = {}, { now = () => new Date() } = 
     }
     const insertPayment = db.prepare('INSERT INTO sale_payments (sale_id, method, amount_cents) VALUES (?, ?, ?)');
     for (const p of payments.list) insertPayment.run(id, p.method, p.amountCents);
+    if (onCredit) {
+      const { customer, creditCents, balance } = onCredit;
+      db.prepare(
+        `INSERT INTO sale_credits (sale_id, customer_id, credit_cents, balance_before_cents, credit_limit_cents, over_limit)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      ).run(id, customer.id, creditCents, balance, customer.creditLimitCents, onCredit.overLimit ? 1 : 0);
+      recordAudit(db, {
+        actor,
+        action: 'credit_sale',
+        entity: 'customer',
+        entityId: customer.id,
+        before: { balanceCents: balance },
+        after: {
+          saleCode: sale.code,
+          totalCents: sums.total,
+          paidCents: onCredit.paidCents,
+          creditCents,
+          balanceCents: balance + creditCents,
+          saleLimitCents: customer.creditLimitCents,
+          overLimit: onCredit.overLimit,
+        },
+        at,
+      });
+    }
     if (sums.linesDiscount > 0 || sums.totalDiscount > 0) {
       recordAudit(db, {
         actor,
@@ -448,6 +470,15 @@ export function getSale(db, args = {}) {
      JOIN sale_lines l ON l.id = rl.sale_line_id WHERE rl.return_id = ? ORDER BY l.position`,
   );
   const refunded = returns.reduce((sum, r) => sum + r.refund_cents, 0);
+  const credit = db
+    .prepare(
+      `SELECT sc.*, c.name AS customer_name,
+         (SELECT coalesce(sum(rc.credit_cents), 0) FROM sale_return_credits rc JOIN sale_returns r ON r.id = rc.return_id
+          WHERE r.sale_id = sc.sale_id) AS returned
+       FROM sale_credits sc JOIN customers c ON c.id = sc.customer_id WHERE sc.sale_id = ?`,
+    )
+    .get(row.id);
+  const returnCredit = db.prepare('SELECT credit_cents FROM sale_return_credits WHERE return_id = ?').pluck();
   return {
     id: row.id,
     code: row.code,
@@ -467,6 +498,16 @@ export function getSale(db, args = {}) {
       .prepare('SELECT method, amount_cents FROM sale_payments WHERE sale_id = ? ORDER BY id')
       .all(row.id)
       .map((p) => ({ method: p.method, amountCents: p.amount_cents })),
+    // creditCents es lo que quedó a crédito al vender; returnedCreditCents, lo que ya bajaron las devoluciones.
+    credit: credit
+      ? {
+          customerId: credit.customer_id,
+          customerName: credit.customer_name,
+          creditCents: credit.credit_cents,
+          returnedCreditCents: credit.returned,
+          overLimit: credit.over_limit === 1,
+        }
+      : null,
     void: row.void_reason === null ? null : { reason: row.void_reason, createdAt: row.voided_at, userName: row.voided_by },
     returns: returns.map((r) => ({
       id: r.id,
@@ -474,6 +515,7 @@ export function getSale(db, args = {}) {
       userName: r.user_name,
       reason: r.reason,
       refundCents: r.refund_cents,
+      creditCents: returnCredit.get(r.id) ?? 0,
       lines: returnLines
         .all(r.id)
         .map((l) => ({ name: l.item_name, unitName: l.unit_name, qtyMilli: l.qty_milli, refundCents: l.refund_cents })),
@@ -522,6 +564,7 @@ export function listSales(db, args = {}) {
     params.push(range.from, range.to);
   }
   const from = `FROM sales s JOIN users u ON u.id = s.user_id LEFT JOIN sale_voids v ON v.sale_id = s.id
+    LEFT JOIN sale_credits sc ON sc.sale_id = s.id LEFT JOIN customers c ON c.id = sc.customer_id
     LEFT JOIN (SELECT sale_id, sum(refund_cents) AS refund, count(*) AS n FROM sale_returns GROUP BY sale_id) r ON r.sale_id = s.id
     WHERE ${where.join(' AND ')}`;
   const totals = db
@@ -534,7 +577,7 @@ export function listSales(db, args = {}) {
   const rows = db
     .prepare(
       `SELECT s.id, s.code, s.created_at, s.total_cents, u.full_name AS user_name, v.reason AS void_reason,
-         coalesce(r.refund, 0) AS refund, coalesce(r.n, 0) AS returns ${from}
+         coalesce(r.refund, 0) AS refund, coalesce(r.n, 0) AS returns, sc.credit_cents, c.name AS customer_name ${from}
        ORDER BY s.created_at DESC, s.number DESC LIMIT ? OFFSET ?`,
     )
     .all(...params, info.pageSize, info.offset);
@@ -546,6 +589,8 @@ export function listSales(db, args = {}) {
       userName: r.user_name,
       totalCents: r.total_cents,
       refundedCents: r.refund,
+      creditCents: r.credit_cents ?? 0,
+      customerName: r.customer_name,
       status: statusOf({ void_reason: r.void_reason, has_returns: r.returns > 0 }, r.refund),
     })),
     total: info.total,
@@ -607,6 +652,11 @@ export function voidSale(db, actor, args = {}, { now = () => new Date() } = {}) 
     if (problem) throw new UserError(problem, { field: 'reason' });
     const reason = cleanText(args.reason);
     const createdAt = at.toISOString();
+    // Anular una venta a crédito baja el saldo del cliente en lo que quedó debiendo de ella (plan, Fase 6).
+    const credit = db
+      .prepare('SELECT sc.credit_cents, c.id, c.name FROM sale_credits sc JOIN customers c ON c.id = sc.customer_id WHERE sc.sale_id = ?')
+      .get(sale.id);
+    const voidedCredit = credit ? { customerName: credit.name, creditCents: credit.credit_cents } : {};
     const lines = db
       .prepare("SELECT id, item_id FROM sale_lines WHERE sale_id = ? AND item_kind = 'product' ORDER BY position")
       .all(sale.id);
@@ -629,7 +679,7 @@ export function voidSale(db, actor, args = {}, { now = () => new Date() } = {}) 
       action: 'sale_voided',
       entity: 'sale',
       entityId: sale.id,
-      after: { saleCode: sale.code, totalCents: sale.total_cents, voidReason: reason },
+      after: { saleCode: sale.code, totalCents: sale.total_cents, voidReason: reason, ...voidedCredit },
       at,
     });
     return { duplicate: false, sale: getSale(db, { id: sale.id }) };
@@ -722,6 +772,15 @@ export function registerReturn(db, actor, args = {}, { now = () => new Date() } 
     const reason = cleanText(args.reason);
     const createdAt = at.toISOString();
     const refund = lines.reduce((sum, l) => sum + l.refund, 0);
+    // En una venta a crédito, lo devuelto baja primero lo que quedó debiendo de esa venta; el resto sale de la caja.
+    const credit = db
+      .prepare(
+        `SELECT sc.customer_id, c.name, sc.credit_cents - coalesce((SELECT sum(rc.credit_cents) FROM sale_return_credits rc
+           JOIN sale_returns r ON r.id = rc.return_id WHERE r.sale_id = sc.sale_id), 0) AS open
+         FROM sale_credits sc JOIN customers c ON c.id = sc.customer_id WHERE sc.sale_id = ?`,
+      )
+      .get(sale.id);
+    const creditPart = credit ? Math.min(refund, credit.open) : 0;
     db.prepare('INSERT INTO sale_returns (id, sale_id, reason, refund_cents, user_id, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(
       id,
       sale.id,
@@ -730,6 +789,13 @@ export function registerReturn(db, actor, args = {}, { now = () => new Date() } 
       actor.id,
       createdAt,
     );
+    if (creditPart > 0) {
+      db.prepare('INSERT INTO sale_return_credits (return_id, customer_id, credit_cents) VALUES (?, ?, ?)').run(
+        id,
+        credit.customer_id,
+        creditPart,
+      );
+    }
     const insertLine = db.prepare(
       'INSERT INTO sale_return_lines (id, return_id, sale_line_id, qty_milli, base_qty_milli, refund_cents) VALUES (?, ?, ?, ?, ?, ?)',
     );
@@ -751,6 +817,7 @@ export function registerReturn(db, actor, args = {}, { now = () => new Date() } 
         returnedLines: lines.map((l) => ({ itemName: l.line.item_name, qtyMilli: l.qty, unitName: l.line.unit_name })),
         refundCents: refund,
         returnReason: reason,
+        ...(creditPart > 0 ? { customerName: credit.name, creditCents: creditPart } : {}),
       },
       at,
     });
