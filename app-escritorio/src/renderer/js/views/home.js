@@ -95,7 +95,7 @@ export function renderHome(main) {
       { class: 'panel', 'aria-labelledby': 'home-status' },
       h('h2', { id: 'home-status' }, 'Base de la aplicación lista'),
       h('p', {}, 'Los datos se guardan en esta computadora y la aplicación funciona sin internet.'),
-      h('p', { class: 'muted' }, 'Caja, clientes y reportes se agregan en las próximas versiones.'),
+      h('p', { class: 'muted' }, 'Caja y reportes se agregan en las próximas versiones.'),
     ),
   );
   load();

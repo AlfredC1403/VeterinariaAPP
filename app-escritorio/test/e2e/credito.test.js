@@ -1,10 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { api, launchTemp, readDb, waitForScreen } from './helpers.js';
+import { api, closeSaved, goTo, launchTemp, readDb, waitForScreen } from './helpers.js';
 
 const saleCount = (dataDir) => readDb(dataDir, 'SELECT count(*) AS n FROM sales')[0].n;
 
-const goTo = (page, hash) => page.evaluate((h) => (location.hash = h), hash);
 const balanceOf = (dataDir, customerId) =>
   readDb(dataDir, 'SELECT coalesce(sum(amount_cents), 0) AS b FROM customer_movements WHERE customer_id = ?', customerId)[0].b;
 
@@ -25,7 +24,8 @@ async function catalog(page) {
   return product;
 }
 
-test('Clientes con crédito: crear cliente, vender a crédito con aviso de límite, abono mixto y anulación', async (t) => {
+// La venta con el teclado, el aviso del límite, el abono mixto y la anulación de la venta están en fase6.test.js.
+test('Clientes con crédito: lista y límite vacíos, venta que pasó el límite, abono solo por transferencia y su anulación', async (t) => {
   const { page, dataDir } = await launchTemp(t, { user: 'cajero' });
   const product = await catalog(page);
 
@@ -36,7 +36,6 @@ test('Clientes con crédito: crear cliente, vender a crédito con aviso de lími
   await page.locator('.page-head').getByRole('button', { name: 'Nuevo cliente' }).click();
   const form = page.getByRole('dialog', { name: 'Nuevo cliente' });
   await form.getByLabel('Nombre', { exact: true }).fill('Juan Pérez');
-  await form.getByLabel('Número de identidad (opcional)').fill('0801-1990-12345');
   await form.getByRole('button', { name: 'Crear cliente' }).click();
   await form.getByText('Ingresar el límite de crédito.').waitFor();
   await form.getByLabel('Límite de crédito (L)').fill('1,000');
@@ -45,7 +44,7 @@ test('Clientes con crédito: crear cliente, vender a crédito con aviso de lími
   await page.locator('tbody tr', { hasText: 'Juan Pérez' }).getByText('L 1,000.00').waitFor();
   const [customer] = readDb(dataDir, 'SELECT id FROM customers');
 
-  // Ya debe L 700: una venta de L 400 a crédito pasa el límite.
+  // Debe L 700 y una venta de L 400 a crédito pasó el límite.
   await api(page, 'sales.create', {
     id: crypto.randomUUID(),
     lines: [{ itemId: product.id, saleUnitId: null, quantityMilli: 12000, priceCents: 10000, discount: null }],
@@ -54,59 +53,34 @@ test('Clientes con crédito: crear cliente, vender a crédito con aviso de lími
     cashReceivedCents: null,
     credit: { customerId: customer.id, overLimitAccepted: false },
   });
-  assert.equal(balanceOf(dataDir, customer.id), 70000);
-
-  // La venta se hace con el teclado: Alt+4 marca Vender a crédito en la ventana Cobrar.
-  await goTo(page, '#/vender');
-  await waitForScreen(page, '#/vender', 'Vender');
-  await page.keyboard.type('melo');
-  await page.locator('.search-option', { hasText: 'Meloxicam 15 mg' }).waitFor();
-  await page.keyboard.press('Enter');
-  await page.keyboard.press('F4');
-  await page.keyboard.type('4');
-  await page.locator('.sale-summary .sale-total', { hasText: 'L 400.00' }).waitFor();
-  await page.keyboard.press('F8');
-  const checkout = page.getByRole('dialog', { name: 'Cobrar' });
-  await checkout.waitFor();
-  await page.keyboard.press('Alt+4');
-  await page.keyboard.type('0801199');
-  await checkout.locator('.search-option', { hasText: 'Juan Pérez' }).waitFor();
-  await page.keyboard.press('Enter');
-  await checkout.getByText('Queda a crédito: L 400.00.').waitFor();
-  await checkout
-    .getByText('Con esta venta, Juan Pérez quedaría debiendo L 1,100.00 y su límite es L 1,000.00.', { exact: false })
-    .waitFor();
-  // Sin marcar la casilla del límite no se guarda. El foco queda en la casilla: Espacio la marca y Enter confirma.
-  await page.keyboard.press('Enter');
-  await checkout.getByText('Marcar la casilla para vender pasando el límite, o pagar más en el momento.').waitFor();
-  await page.keyboard.press('Space');
-  await page.keyboard.press('Enter');
-  const saved = page.getByRole('dialog', { name: 'Venta P-000002 guardada' });
-  await saved.getByText('A crédito de Juan Pérez').waitFor();
-  await closeSaved(saved);
+  await api(page, 'sales.create', {
+    id: crypto.randomUUID(),
+    lines: [{ itemId: product.id, saleUnitId: null, quantityMilli: 4000, priceCents: 10000, discount: null }],
+    totalDiscount: null,
+    payments: [],
+    cashReceivedCents: null,
+    credit: { customerId: customer.id, overLimitAccepted: true },
+  });
   assert.equal(balanceOf(dataDir, customer.id), 110000);
-  assert.deepEqual(readDb(dataDir, 'SELECT over_limit FROM sale_credits ORDER BY rowid'), [{ over_limit: 0 }, { over_limit: 1 }]);
 
-  // Abono mixto desde la página del cliente: L 100 por transferencia y L 50.50 en efectivo con L 100 recibidos.
+  // Abono solo por transferencia: la fila del efectivo queda vacía y no hay que quitarla.
   await goTo(page, `#/clientes/${customer.id}`);
   await waitForScreen(page, `#/clientes/${customer.id}`, 'Juan Pérez');
-  await page.locator('.facts', { hasText: 'Pasa el límite por' }).getByText('L 100.00').waitFor();
   await page.getByRole('button', { name: 'Recibir abono' }).click();
   const payment = page.getByRole('dialog', { name: 'Abono de Juan Pérez' });
   await page.keyboard.press('Alt+2');
-  await page.keyboard.type('100');
-  await page.keyboard.press('Alt+1');
   await page.keyboard.type('5000');
-  await payment.getByText('El abono pasa el saldo por L 4,000.00. Escribir un monto menor.').first().waitFor();
-  await page.keyboard.press('Control+A');
-  await page.keyboard.type('50.50');
-  await payment.getByRole('textbox', { name: 'Efectivo recibido (L)' }).fill('100');
-  await payment.getByText('Queda debiendo L 949.50.').waitFor();
-  await payment.locator('.sale-change', { hasText: 'L 49.50' }).waitFor();
+  await payment.getByText('El abono pasa el saldo por L 3,900.00. Escribir un monto menor.').first().waitFor();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.type('100');
+  await payment.getByText('Queda debiendo L 1,000.00.').waitFor();
   await payment.getByRole('button', { name: 'Registrar abono' }).click();
   await page.locator('.toast', { hasText: 'Abono P-A-000001 registrado.' }).waitFor();
-  assert.equal(balanceOf(dataDir, customer.id), 94950);
-  await page.locator('tbody tr', { hasText: 'P-A-000001' }).getByText('Efectivo L 50.50, Transferencia L 100.00').waitFor();
+  assert.equal(balanceOf(dataDir, customer.id), 100000);
+  assert.deepEqual(readDb(dataDir, 'SELECT method, amount_cents AS amount FROM credit_payment_methods'), [
+    { method: 'transfer', amount: 10000 },
+  ]);
+  await page.locator('tbody tr', { hasText: 'P-A-000001' }).getByText('Transferencia L 100.00').waitFor();
 
   // Anular el abono pide motivo y confirmación; el saldo vuelve a subir.
   await page.getByRole('button', { name: 'Anular abono: P-A-000001' }).click();
@@ -118,10 +92,9 @@ test('Clientes con crédito: crear cliente, vender a crédito con aviso de lími
   assert.equal(balanceOf(dataDir, customer.id), 110000);
   await page.locator('tbody tr', { hasText: 'Abono anulado' }).getByText('Motivo: Se registró dos veces').waitFor();
 
-  // Ventas registradas dice a quién se fió, y el detalle lleva al cliente.
+  // El detalle de la venta dice que se pasó del límite y lleva al cliente.
   await goTo(page, '#/ventas');
   await waitForScreen(page, '#/ventas', 'Ventas registradas');
-  await page.locator('tbody tr', { hasText: 'P-000002' }).getByText('A crédito: Juan Pérez').waitFor();
   await page.getByRole('link', { name: 'P-000002' }).click();
   await page.getByRole('heading', { name: 'Venta P-000002' }).waitFor();
   await page.locator('.facts', { hasText: 'A crédito' }).getByText('Se pasó al vender').waitFor();
@@ -134,14 +107,6 @@ test('Clientes con crédito: crear cliente, vender a crédito con aviso de lími
   await page.locator('.help').getByRole('link', { name: 'Vender a crédito' }).click();
   await waitForScreen(page, '#/ayuda/vender-a-credito', 'Ayuda: Vender a crédito');
 });
-
-async function closeSaved(saved) {
-  // La ventana de la venta guardada no hace caso a un clic en los primeros instantes: se repite hasta que cierra.
-  for (let tries = 0; tries < 30 && (await saved.count()); tries += 1) {
-    await saved.locator('.modal-foot').getByRole('button', { name: 'Cerrar' }).click();
-    await saved.waitFor({ state: 'detached', timeout: 100 }).catch(() => {});
-  }
-}
 
 const creditSale = (page, product, customerId, units) =>
   api(page, 'sales.create', {
@@ -269,7 +234,7 @@ test('Venta a crédito: estado, devolución antes y después de un abono, anulac
   await page.keyboard.press('Enter');
   await checkout.locator('.field-error', { hasText: nothing }).waitFor();
   assert.equal(saleCount(dataDir), 2);
-  await page.keyboard.press('Control+A');
+  await page.keyboard.press('ControlOrMeta+A');
   await page.keyboard.press('Backspace');
   await checkout.getByText('Queda a crédito: L 100.00.').waitFor();
 
@@ -297,7 +262,7 @@ test('Venta a crédito: estado, devolución antes y después de un abono, anulac
   await page.keyboard.press('Enter');
   const saved = page.getByRole('dialog', { name: 'Venta P-000003 guardada' });
   await saved.getByText('A crédito de Ana López').waitFor();
-  await closeSaved(saved);
+  await closeSaved(page, saved);
   assert.equal(balanceOf(dataDir, ana.id), 10000);
   assert.deepEqual(readDb(dataDir, 'SELECT over_limit FROM sale_credits WHERE customer_id = ?', ana.id), [{ over_limit: 1 }]);
 });

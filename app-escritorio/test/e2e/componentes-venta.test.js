@@ -213,6 +213,30 @@ test('pagos en modo abierto: no se llena el total, acepta 0, y setOpen cambia de
   assert.deepEqual(pageErrors, []);
 });
 
+test('pagos del abono: una fila vacía no estorba si otra tiene monto, pero sí la que tiene efectivo recibido', async () => {
+  await page.evaluate(async () => {
+    const { createPaymentsEditor } = await import('app://local/js/views/payments.js');
+    const open = { rest: (cents) => `Falta ${cents}`, over: (cents) => `Pasa ${cents}`, empty: 'Ingresar el monto del abono.' };
+    window.__payments = createPaymentsEditor({ total: 40000, open, ignoreEmptyRows: true });
+    document.getElementById('stage').append(window.__payments.el);
+  });
+  // Todas vacías: se pide el monto, como sin la opción.
+  assert.equal(await page.evaluate(() => window.__payments.collect()), null);
+  await page.getByText('Ingresar el monto del abono.').waitFor();
+  await page.evaluate(() => window.__payments.focusMethod('card'));
+  await page.keyboard.type('100');
+  assert.deepEqual(await page.evaluate(() => window.__payments.collect()), {
+    payments: [{ method: 'card', amountCents: 10000 }],
+    cashReceivedCents: null,
+  });
+  assert.equal(await page.getByText('Ingresar el monto del abono.').count(), 0);
+  // Con efectivo recibido escrito, la fila del efectivo cuenta y necesita su monto.
+  await page.getByRole('textbox', { name: 'Efectivo recibido (L)' }).fill('50');
+  assert.equal(await page.evaluate(() => window.__payments.collect()), null);
+  await page.locator('.pay-row').first().getByText('Ingresar el monto o quitar este método.').waitFor();
+  assert.deepEqual(pageErrors, []);
+});
+
 async function mountCheckout(total) {
   await page.evaluate(async (total) => {
     const { openCheckout } = await import('app://local/js/views/checkout.js');

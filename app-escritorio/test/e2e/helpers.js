@@ -117,10 +117,21 @@ export function waitForHash(page, hash) {
   return page.waitForFunction((expected) => location.hash === expected, hash, { timeout: 5000 });
 }
 
+export const goTo = (page, hash) => page.evaluate((h) => (location.hash = h), hash);
+
 // Espera a que la pantalla ya esté dibujada, no solo a que cambie la dirección.
 export async function waitForScreen(page, hash, title) {
   await waitForHash(page, hash);
   await page.waitForFunction((expected) => document.querySelector('main h1')?.textContent === expected, title, { timeout: 5000 });
+}
+
+// La ventana de la venta guardada no hace caso al Enter en los primeros instantes: se repite hasta que cierra.
+export async function closeSaved(page, saved) {
+  for (let tries = 0; tries < 30 && (await saved.count()); tries += 1) {
+    await page.keyboard.press('Enter');
+    await saved.waitFor({ state: 'detached', timeout: 100 }).catch(() => {});
+  }
+  await saved.waitFor({ state: 'detached' });
 }
 
 export function errorLog(dataDir) {

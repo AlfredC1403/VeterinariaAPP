@@ -108,6 +108,7 @@ function openPayment(customer, done) {
       over: (cents) => `El abono pasa el saldo por ${formatMoney(cents)}. Escribir un monto menor.`,
       empty: 'Ingresar el monto del abono.',
     },
+    ignoreEmptyRows: true,
   });
   let saved = null;
   const modal = openModal({

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { api, launchTemp, readDb, waitForScreen } from './helpers.js';
+import { api, closeSaved, goTo, launchTemp, readDb, waitForScreen } from './helpers.js';
 
 // Lo que esta prueba no repite: el proceso que muere a mitad del guardado está en test/integration/sales-interrupted.test.js,
 // los avisos de cada pantalla en vender.test.js y ventas.test.js, y el doble Enter al cobrar en vender.test.js.
@@ -13,8 +13,6 @@ const lotQuantities = (dataDir, itemId) =>
      WHERE l.item_id = ? GROUP BY l.id ORDER BY l.expires_on, l.id`,
     itemId,
   ).map((r) => r.total);
-
-const goTo = (page, hash) => page.evaluate((h) => (location.hash = h), hash);
 
 test('Fase 5 de punta a punta: venta con el teclado que toma dos lotes, devolución, anulación, Vendido hoy y las ayudas', async (t) => {
   // Todo lo hace el cajero, también el catálogo y la entrada de mercadería.
@@ -124,12 +122,7 @@ test('Fase 5 de punta a punta: venta con el teclado que toma dos lotes, devoluci
   await page.keyboard.press('Enter');
   const saved = page.getByRole('dialog', { name: 'Venta P-000001 guardada' });
   await saved.locator('.checkout-total', { hasText: 'L 8.53' }).waitFor();
-  // La ventana del cambio no hace caso al Enter en los primeros instantes: se repite hasta que cierra.
-  for (let tries = 0; tries < 30 && (await saved.count()); tries += 1) {
-    await page.keyboard.press('Enter');
-    await saved.waitFor({ state: 'detached', timeout: 100 }).catch(() => {});
-  }
-  await saved.waitFor({ state: 'detached' });
+  await closeSaved(page, saved);
   await page.getByText('La venta está vacía.', { exact: false }).waitFor();
 
   // Una sola venta, con el pago mixto y el cambio.
