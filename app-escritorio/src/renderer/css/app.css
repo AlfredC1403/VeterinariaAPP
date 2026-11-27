@@ -2191,6 +2191,26 @@ kbd {
   font-weight: var(--font-weight-semibold);
   text-align: left;
 }
+/* Las cifras se leen sin desplazar a 1024 px: celdas más juntas, encabezados en dos renglones y los textos largos
+   partidos; los importes no se parten. */
+.report-table th,
+.report-table td {
+  padding-inline: var(--space-2);
+}
+.report-table th:first-child,
+.report-table td:first-child {
+  padding-left: var(--space-3);
+}
+.report-table th:last-child,
+.report-table td:last-child {
+  padding-right: var(--space-3);
+}
+.report-table thead th {
+  white-space: normal;
+}
+.report-table .cell-note.nowrap {
+  white-space: nowrap;
+}
 /* La fila de total cierra la tabla, separada de las filas que suma, como en el cuadre de Caja. */
 .report-table tfoot th,
 .report-table tfoot td {

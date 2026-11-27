@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { api, errorLog, goTo, launchTemp, PASSWORDS, signIn, signOut, waitForScreen } from './helpers.js';
 import { todayLocal } from '../../src/renderer/js/shared/format.js';
-import { monthLabel, RANGE_ORDER } from '../../src/renderer/js/shared/reports.js';
+import { futureDay, monthLabel, RANGE_ORDER } from '../../src/renderer/js/shared/reports.js';
 
 // Los totales de cada reporte, calculados a mano con un conjunto fijo de datos, están en
 // test/integration/reports.test.js; aquí se recorre la pantalla como la usa el cajero.
@@ -48,7 +48,7 @@ async function seed(page) {
 }
 
 test('el cajero abre varios reportes, cambia el periodo, pagina y abre la ayuda con F1', async (t) => {
-  const { page, dataDir } = await launchTemp(t, { user: 'cajero' });
+  const { app, page, dataDir } = await launchTemp(t, { user: 'cajero' });
   await seed(page);
   const today = todayLocal();
 
@@ -64,10 +64,9 @@ test('el cajero abre varios reportes, cambia el periodo, pagina y abre la ayuda 
   assert.equal(await summaryValue(page, 'Total vendido'), 'L 325.00');
   assert.equal(await summaryValue(page, 'Productos'), 'L 25.00');
   assert.equal(await summaryValue(page, 'Servicios'), 'L 300.00');
-  assert.deepEqual(await panel(page, 'Productos').locator('tbody tr td').allTextContents(), [
-    'MED-001',
-    'Meloxicam 15 mg',
-    '2 pastillas',
+  // El código y la cantidad van debajo del nombre, para que las cifras quepan a 1024 px.
+  assert.deepEqual(await panel(page, 'Productos').locator('tbody tr td').allInnerTexts(), [
+    'Meloxicam 15 mg\nMED-001\nCantidad: 2 pastillas',
     'L 25.00',
     'L 0.00',
     'L 25.00',
@@ -88,18 +87,29 @@ test('el cajero abre varios reportes, cambia el periodo, pagina y abre la ayuda 
   );
   assert.equal(await summaryValue(page, 'Total vendido'), 'L 325.00');
 
-  // Rango al revés: el aviso va junto a Hasta y el reporte pide corregir el periodo.
+  // Rango al revés: el aviso va junto a Hasta, el reporte pide corregir el periodo y la línea del periodo se vacía.
   await page.keyboard.press('ArrowRight');
   await page.getByLabel('Hasta', { exact: true }).fill('2020-01-01');
   await page.getByLabel('Hasta', { exact: true }).press('Tab');
   await page.getByText('Corregir el periodo para ver el reporte.').waitFor();
   assert.equal(await fieldError(page, 'Hasta'), RANGE_ORDER);
+  assert.equal(await page.locator('main .page-head p[aria-live]').textContent(), '');
   await page.getByLabel('Desde', { exact: true }).fill('2019-12-01');
   await page.getByLabel('Desde', { exact: true }).press('Tab');
   await panel(page, 'Productos').locator('.report-empty').waitFor();
   assert.equal(await fieldError(page, 'Hasta'), '');
   assert.equal(await summaryValue(page, 'Total vendido'), 'L 0.00');
   assert.equal(await panel(page, 'Productos').locator('.report-empty').textContent(), 'No se vendieron productos en este periodo.');
+
+  // Un día que todavía no pasó se rechaza junto al campo.
+  await page.getByLabel('Hasta', { exact: true }).fill('2099-01-01');
+  await page.getByLabel('Hasta', { exact: true }).press('Tab');
+  await page.getByText('Corregir el periodo para ver el reporte.').waitFor();
+  assert.equal(await fieldError(page, 'Hasta'), futureDay(today));
+  await page.getByLabel('Hasta', { exact: true }).fill(today);
+  await page.getByLabel('Hasta', { exact: true }).press('Tab');
+  await panel(page, 'Productos').locator('tbody tr').first().waitFor();
+  assert.equal(await page.locator('main .page-head p[aria-live]').textContent(), `Periodo: 2019-12-01 a ${today}`);
 
   // F1 abre la ayuda del reporte abierto.
   await page.keyboard.press('F1');
@@ -108,6 +118,13 @@ test('el cajero abre varios reportes, cambia el periodo, pagina y abre la ayuda 
   await waitForScreen(page, '#/reportes/ventas', 'Ventas');
   // Al volver conserva el rango.
   assert.equal(await page.getByLabel('Desde', { exact: true }).inputValue(), '2019-12-01');
+
+  // A 1024 x 768 las tablas de Cierre de caja caben sin desplazarse de lado.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1024, 768));
+  await goTo(page, '#/reportes/cierre-de-caja');
+  await waitForScreen(page, '#/reportes/cierre-de-caja', 'Cierre de caja');
+  await panel(page, 'Cajas').locator('tbody tr').first().waitFor();
+  assert.deepEqual(await page.locator('.table-wrap').evaluateAll((wraps) => wraps.map((w) => w.scrollWidth - w.clientWidth)), [0, 0]);
 
   // Salidas de caja: 27 filas en páginas de 25, con el total de todas.
   await goTo(page, '#/reportes/salidas-de-caja');

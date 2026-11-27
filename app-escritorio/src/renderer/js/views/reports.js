@@ -27,6 +27,15 @@ const FIX_PERIOD = 'Corregir el periodo para ver el reporte.';
 // Columnas de texto corto que no se parten: un número de venta o un código partido se lee mal.
 const NOWRAP_TEXT = new Set(['code', 'rank']);
 
+// El dato principal y, debajo, los datos secundarios de la columna (column.notes), cada uno con su nombre si lo lleva.
+function cellContent(column, row) {
+  const notes = (column.notes ?? [])
+    .map((n) => [n, formatCell(n, row)])
+    .filter(([, text]) => text !== '')
+    .map(([n, text]) => h('span', { class: n.nowrap ? 'cell-note nowrap' : 'cell-note' }, n.label ? `${n.label}: ${text}` : text));
+  return [formatCell(column, row), ...notes];
+}
+
 export function renderReports(main) {
   main.replaceChildren(
     h(
@@ -75,7 +84,7 @@ function defaultPeriod(today) {
 
 function reportTable(s) {
   const numeric = (c) => NUMERIC_TYPES.has(c.type);
-  const cellClass = (c) => (numeric(c) ? 'num nowrap' : NOWRAP_TEXT.has(c.key) || c.type.startsWith('date') ? 'nowrap' : null);
+  const cellClass = (c) => (numeric(c) ? 'num nowrap' : NOWRAP_TEXT.has(c.key) || c.type === 'date' ? 'nowrap' : null);
   const totals = s.totals
     ? h(
         'tfoot',
@@ -114,7 +123,7 @@ function reportTable(s) {
           h(
             'tr',
             { class: row.voided ? 'is-voided' : null },
-            s.columns.map((c) => h('td', { class: cellClass(c) }, formatCell(c, row))),
+            s.columns.map((c) => h('td', { class: cellClass(c) }, cellContent(c, row))),
           ),
         ),
       ),
@@ -188,6 +197,7 @@ export function renderReport(main, { key }) {
   function showPeriodProblem(fieldName, message) {
     fields[fieldName]?.setError(message);
     token += 1;
+    asOf.textContent = '';
     results.replaceChildren(emptyState({ message: FIX_PERIOD }));
   }
 
@@ -197,11 +207,11 @@ export function renderReport(main, { key }) {
     load();
   }
 
-  async function load({ only = null } = {}) {
+  async function load({ paged = null } = {}) {
     const asked = current();
     if (def.periodic) {
       for (const f of Object.values(fields)) f.setError('');
-      const resolved = resolvePeriod(asked);
+      const resolved = resolvePeriod(asked, todayLocal());
       if (!resolved.ok) {
         showPeriodProblem(resolved.field, resolved.message);
         return;
@@ -212,15 +222,7 @@ export function renderReport(main, { key }) {
     try {
       const report = await call('reports.get', { key, period: def.periodic ? asked : null, pages });
       if (mine !== token) return;
-      if (only) {
-        const panel = results.querySelector(`[data-section="${only}"]`);
-        const s = report.sections.find((x) => x.key === only);
-        if (panel && s) {
-          panel.replaceWith(sectionPanel(s));
-          return;
-        }
-      }
-      draw(report);
+      draw(report, paged);
     } catch (error) {
       if (mine !== token) return;
       if (error instanceof ApiError && error.field && fields[error.field]) {
@@ -249,15 +251,19 @@ export function renderReport(main, { key }) {
               pageSize: s.pageSize,
               onChange: (next) => {
                 pages[s.key] = next;
-                load({ only: s.key });
+                load({ paged: s.key });
               },
             }),
           ],
     );
   }
 
-  function draw(report) {
+  // Al cambiar de página se redibuja todo con el cálculo nuevo, para que el resumen y las tablas no queden de dos
+  // momentos distintos. La sección paginada se arma primero: su paginación es la que recupera el foco.
+  function draw(report, paged = null) {
     asOf.textContent = report.asOf ? `Al ${formatDateTime(report.asOf)}` : `Periodo: ${report.period.label}`;
+    const first = paged ? report.sections.find((x) => x.key === paged) : null;
+    const firstPanel = first ? sectionPanel(first) : null;
     results.replaceChildren(
       h(
         'section',
@@ -275,7 +281,7 @@ export function renderReport(main, { key }) {
           ),
         ),
       ),
-      ...report.sections.map(sectionPanel),
+      ...report.sections.map((x) => (x === first ? firstPanel : sectionPanel(x))),
     );
   }
 

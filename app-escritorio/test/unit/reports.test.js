@@ -5,6 +5,8 @@ import {
   RANGE_ORDER,
   daysLeftText,
   formatCell,
+  futureDay,
+  futureMonth,
   lotCost,
   monthLabel,
   monthOptions,
@@ -13,6 +15,8 @@ import {
   resolvePeriod,
 } from '../../src/renderer/js/shared/reports.js';
 import { HELP_PAGES } from '../../src/renderer/js/help/pages.js';
+
+const TODAY = '2026-12-31';
 
 test('los 11 reportes de la propuesta, cada uno con su página de ayuda', () => {
   assert.equal(REPORTS.length, 11);
@@ -33,27 +37,27 @@ test('los 11 reportes de la propuesta, cada uno con su página de ayuda', () => 
 });
 
 test('el periodo por día, por mes o por rango da los días locales que abarca', () => {
-  assert.deepEqual(resolvePeriod({ mode: 'day', date: ' 2026-11-15 ' }), {
+  assert.deepEqual(resolvePeriod({ mode: 'day', date: ' 2026-11-15 ' }, TODAY), {
     ok: true,
     from: '2026-11-15',
     to: '2026-11-15',
     label: '2026-11-15',
   });
-  assert.deepEqual(resolvePeriod({ mode: 'month', month: '2026-02' }), {
+  assert.deepEqual(resolvePeriod({ mode: 'month', month: '2026-02' }, TODAY), {
     ok: true,
     from: '2026-02-01',
     to: '2026-02-28',
     label: 'febrero de 2026 (2026-02-01 a 2026-02-28)',
   });
-  assert.equal(resolvePeriod({ mode: 'month', month: '2028-02' }).to, '2028-02-29');
-  assert.equal(resolvePeriod({ mode: 'month', month: '2026-12' }).to, '2026-12-31');
-  assert.equal(resolvePeriod({ mode: 'range', from: '2026-11-01', to: '2026-11-15' }).label, '2026-11-01 a 2026-11-15');
-  assert.equal(resolvePeriod({ mode: 'range', from: '2026-11-15', to: '2026-11-15' }).label, '2026-11-15');
+  assert.equal(resolvePeriod({ mode: 'month', month: '2028-02' }, '2028-03-01').to, '2028-02-29');
+  assert.equal(resolvePeriod({ mode: 'month', month: '2026-12' }, TODAY).to, '2026-12-31');
+  assert.equal(resolvePeriod({ mode: 'range', from: '2026-11-01', to: '2026-11-15' }, TODAY).label, '2026-11-01 a 2026-11-15');
+  assert.equal(resolvePeriod({ mode: 'range', from: '2026-11-15', to: '2026-11-15' }, TODAY).label, '2026-11-15');
 });
 
 test('un periodo incompleto o al revés dice qué campo corregir', () => {
   const problem = (period) => {
-    const r = resolvePeriod(period);
+    const r = resolvePeriod(period, TODAY);
     assert.equal(r.ok, false);
     return [r.field, r.message];
   };
@@ -75,6 +79,23 @@ test('un periodo incompleto o al revés dice qué campo corregir', () => {
     'La fecha 2026-02-30 no existe. Revisar el día y el mes.',
   ]);
   assert.deepEqual(problem({ mode: 'range', from: '2026-11-02', to: '2026-11-01' }), ['to', RANGE_ORDER]);
+});
+
+test('un periodo con días que todavía no pasaron se rechaza en el campo que los pide', () => {
+  const today = '2026-11-27';
+  const problem = (period) => {
+    const r = resolvePeriod(period, today);
+    return r.ok ? 'ok' : [r.field, r.message];
+  };
+  assert.equal(problem({ mode: 'day', date: today }), 'ok');
+  assert.deepEqual(problem({ mode: 'day', date: '2026-11-28' }), ['date', futureDay(today)]);
+  assert.equal(futureDay(today), 'La fecha no puede ser posterior a hoy, 2026-11-27. Elegir hoy o un día anterior.');
+  assert.deepEqual(problem({ mode: 'range', from: '2026-11-28', to: '2026-11-29' }), ['from', futureDay(today)]);
+  assert.deepEqual(problem({ mode: 'range', from: '2026-11-01', to: '2026-11-28' }), ['to', futureDay(today)]);
+  assert.equal(problem({ mode: 'range', from: '2026-11-01', to: today }), 'ok');
+  assert.equal(problem({ mode: 'month', month: '2026-11' }), 'ok');
+  assert.deepEqual(problem({ mode: 'month', month: '2026-12' }), ['month', futureMonth(today)]);
+  assert.equal(futureMonth(today), 'El mes no puede ser posterior al actual. Seleccionar noviembre de 2026 o un mes anterior.');
 });
 
 test('los meses para elegir van del actual hacia atrás y cruzan el año', () => {

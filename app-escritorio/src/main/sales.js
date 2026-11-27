@@ -41,6 +41,8 @@ const LIKE_ESCAPE = /[\\%_]/g;
 const RETURN_REPEATED = 'Esta devolución ya se registró con otros datos. Volver a abrir la venta para ver su estado.';
 const VOID_REPEATED = 'Esta anulación ya se registró para otra venta. Volver a abrir la venta para ver su estado.';
 const ONLY_SERVICES = 'Esta venta solo tiene servicios: no hay productos para devolver.';
+// Condición SQL de una venta s que no está anulada, en ninguna caja.
+export const NOT_VOIDED = 'NOT EXISTS (SELECT 1 FROM sale_voids v WHERE v.sale_id = s.id)';
 
 // El aviso de una línea lleva su número en field, "lines.1.quantityMilli", para mostrarlo junto a su campo.
 function lineError(index, error) {
@@ -614,7 +616,7 @@ export function salesSummary(db, _args = {}, { now = () => new Date() } = {}) {
   const sales = db
     .prepare(
       `SELECT count(*) AS count, coalesce(sum(s.total_cents), 0) AS total FROM sales s
-       WHERE s.created_at >= ? AND s.created_at < ? AND NOT EXISTS (SELECT 1 FROM sale_voids v WHERE v.sale_id = s.id)`,
+       WHERE s.created_at >= ? AND s.created_at < ? AND ${NOT_VOIDED}`,
     )
     .get(range.from, range.to);
   const refunded = db

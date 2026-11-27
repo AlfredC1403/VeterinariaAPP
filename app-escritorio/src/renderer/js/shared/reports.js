@@ -100,6 +100,9 @@ export const REPORT_GROUPS = ['Ventas y caja', 'Inventario'];
 export const PERIOD_MODES = { day: 'Por día', month: 'Por mes', range: 'Rango de fechas' };
 export const REPORT_MISSING = 'Ese reporte no existe. Volver a Reportes y elegir uno de la lista.';
 export const RANGE_ORDER = 'La fecha final tiene que ser la misma o posterior a la de inicio.';
+export const futureDay = (today) => `La fecha no puede ser posterior a hoy, ${today}. Elegir hoy o un día anterior.`;
+export const futureMonth = (today) =>
+  `El mes no puede ser posterior al actual. Seleccionar ${monthLabel(today.slice(0, 7))} o un mes anterior.`;
 
 export const reportOf = (key) => REPORTS.find((r) => r.key === key) ?? null;
 export const reportHelpKey = (key) => `reporte-${key}`;
@@ -124,19 +127,20 @@ export function monthOptions(today, count = 60) {
   return options;
 }
 
-function dateProblem(text, empty) {
+function dateProblem(text, empty, today) {
   if (!text) return empty;
-  return dateTextError(text);
+  return dateTextError(text) || (text > today ? futureDay(today) : '');
 }
 
-// Días locales que abarca el periodo pedido (RD-36), con su nombre. { ok: false, field, message } si falta algo.
+// Días locales que abarca el periodo pedido (RD-36), con su nombre. { ok: false, field, message } si falta algo o pide
+// días después de today, el día local de hoy.
 // period: { mode: 'day', date } | { mode: 'month', month: 'aaaa-mm' } | { mode: 'range', from, to }.
-export function resolvePeriod(period) {
+export function resolvePeriod(period, today) {
   const p = period && typeof period === 'object' ? period : {};
   const text = (v) => (typeof v === 'string' ? v.trim() : '');
   if (p.mode === 'day') {
     const date = text(p.date);
-    const problem = dateProblem(date, 'Ingresar el día del reporte.');
+    const problem = dateProblem(date, 'Ingresar el día del reporte.', today);
     if (problem) return { ok: false, field: 'date', message: problem };
     return { ok: true, from: date, to: date, label: date };
   }
@@ -145,15 +149,16 @@ export function resolvePeriod(period) {
     const m = MONTH_TEXT.exec(month);
     const first = m ? fromIso(`${month}-01`) : null;
     if (!first || dateTextError(`${month}-01`)) return { ok: false, field: 'month', message: 'Seleccionar el mes del reporte.' };
+    if (month > today.slice(0, 7)) return { ok: false, field: 'month', message: futureMonth(today) };
     const last = toIso(new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)));
     return { ok: true, from: `${month}-01`, to: last, label: `${monthLabel(month)} (${month}-01 a ${last})` };
   }
   if (p.mode === 'range') {
     const from = text(p.from);
     const to = text(p.to);
-    const fromProblem = dateProblem(from, 'Ingresar el primer día del rango.');
+    const fromProblem = dateProblem(from, 'Ingresar el primer día del rango.', today);
     if (fromProblem) return { ok: false, field: 'from', message: fromProblem };
-    const toProblem = dateProblem(to, 'Ingresar el último día del rango.');
+    const toProblem = dateProblem(to, 'Ingresar el último día del rango.', today);
     if (toProblem) return { ok: false, field: 'to', message: toProblem };
     if (to < from) return { ok: false, field: 'to', message: RANGE_ORDER };
     return { ok: true, from, to, label: from === to ? from : `${from} a ${to}` };

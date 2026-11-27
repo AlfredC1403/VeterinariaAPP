@@ -3,6 +3,7 @@
 // Excel usará buildReport con todas las filas. Dinero en centavos y cantidades en milésimas (RD-26).
 import { UserError } from './errors.js';
 import { activeClosing, summarizeSession } from './cash.js';
+import { NOT_VOIDED } from './sales.js';
 import { getBranchSettings } from './settings.js';
 import { pageInfo } from '../renderer/js/shared/pagination.js';
 import { localDayEnd, localDayStart } from '../renderer/js/shared/dates.js';
@@ -25,15 +26,20 @@ import {
   daysBetween,
   expiryStatus,
 } from '../renderer/js/shared/inventory.js';
-import { METHOD_ORDER, PAYMENT_METHODS, lineGross } from '../renderer/js/shared/sales.js';
+import { METHOD_ORDER, PAYMENT_METHODS, SALE_STATUS_LABELS, lineGross } from '../renderer/js/shared/sales.js';
 import { REPORT_MISSING, lotCost, reportOf, resolvePeriod } from '../renderer/js/shared/reports.js';
 
 // Días que mira "Vendido en 30 días" del reporte Por acabarse, contando hoy.
 const RECENT_DAYS = 30;
 const KIND_LABELS = { product: 'Producto', service: 'Servicio' };
-const NOT_VOIDED = 'NOT EXISTS (SELECT 1 FROM sale_voids v WHERE v.sale_id = s.id)';
+const CREDIT_LABEL = SALE_STATUS_LABELS.credit;
 
 const col = (key, label, type = 'text', extra = {}) => ({ key, label, type, ...extra });
+// Dato que va debajo del principal en la misma celda, con su nombre delante si lo lleva: así caben las cifras a 1024 px.
+const note = (key, type = 'text', label = null, extra = {}) => ({ key, type, label, ...extra });
+// Un código o una identidad partidos en dos renglones se leen mal.
+const KEEP_WHOLE = { nowrap: true };
+const nameCol = (label) => col('name', label, 'text', { notes: [note('code', 'text', null, KEEP_WHOLE)] });
 const sum = (rows, key) => rows.reduce((total, r) => total + (r[key] ?? 0), 0);
 const byName = (a, b) => (a.nameKey < b.nameKey ? -1 : a.nameKey > b.nameKey ? 1 : a.id - b.id);
 
@@ -119,7 +125,7 @@ function productStock(db) {
   for (const r of rows) {
     const s = stock.get(r.item_id) ?? { stockMilli: 0, valueCents: 0 };
     s.stockMilli += r.stock;
-    if (r.stock > 0) s.valueCents += lotCost(r.stock, r.unit_cost_cents, r.cost_factor_milli);
+    s.valueCents += lotCost(r.stock, r.unit_cost_cents, r.cost_factor_milli);
     stock.set(r.item_id, s);
   }
   return stock;
@@ -133,6 +139,43 @@ function products(db) {
     .sort(byName);
 }
 
+// Lo anulado en las cajas del periodo de ventas y abonos de otra caja, por método. La parte a crédito de una venta va
+// aparte: no salió de la gaveta, pero la venta entera deja de contar.
+function earlierVoids(db, period) {
+  const where = 'cs.business_date BETWEEN ? AND ?';
+  const sales = db
+    .prepare(
+      `SELECT coalesce(sum(s.total_cents), 0) AS total, coalesce(sum(sc.credit_cents), 0) AS credit
+       FROM sale_voids v JOIN cash_sessions cs ON cs.id = v.cash_session_id JOIN sales s ON s.id = v.sale_id
+         LEFT JOIN sale_credits sc ON sc.sale_id = s.id
+       WHERE ${where} AND s.cash_session_id IS NOT v.cash_session_id`,
+    )
+    .get(period.from, period.to);
+  const salesByMethod = db
+    .prepare(
+      `SELECT p.method, sum(p.amount_cents) AS amount
+       FROM sale_voids v JOIN cash_sessions cs ON cs.id = v.cash_session_id JOIN sales s ON s.id = v.sale_id
+         JOIN sale_payments p ON p.sale_id = s.id
+       WHERE ${where} AND s.cash_session_id IS NOT v.cash_session_id GROUP BY p.method`,
+    )
+    .all(period.from, period.to);
+  const paymentsByMethod = db
+    .prepare(
+      `SELECT m.method, sum(m.amount_cents) AS amount
+       FROM credit_payment_voids v JOIN cash_sessions cs ON cs.id = v.cash_session_id JOIN credit_payments p ON p.id = v.payment_id
+         JOIN credit_payment_methods m ON m.payment_id = p.id
+       WHERE ${where} AND p.cash_session_id IS NOT v.cash_session_id GROUP BY m.method`,
+    )
+    .all(period.from, period.to);
+  const byMethod = (rows) => Object.fromEntries(METHOD_ORDER.map((m) => [m, rows.find((r) => r.method === m)?.amount ?? 0]));
+  return {
+    salesCents: sales.total,
+    salesCreditCents: sales.credit,
+    salesByMethod: byMethod(salesByMethod),
+    paymentsByMethod: byMethod(paymentsByMethod),
+  };
+}
+
 function cashReport(db, period, at) {
   const today = todayLocal(DEFAULT_TIME_ZONE, at);
   const reopenings = db.prepare(
@@ -141,7 +184,8 @@ function cashReport(db, period, at) {
   const sessions = db
     .prepare('SELECT * FROM cash_sessions WHERE business_date BETWEEN ? AND ? ORDER BY business_date')
     .all(period.from, period.to);
-  const methods = Object.fromEntries(METHOD_ORDER.map((m) => [m, { sales: 0, payments: 0, earlier: 0 }]));
+  const methods = Object.fromEntries(METHOD_ORDER.map((m) => [m, { sales: 0, payments: 0 }]));
+  let creditSales = 0;
   let voidedSales = 0;
   const rows = sessions.map((s) => {
     const closing = activeClosing(db, s.id);
@@ -149,8 +193,8 @@ function cashReport(db, period, at) {
     for (const m of METHOD_ORDER) {
       methods[m].sales += summary.sales.byMethod[m];
       methods[m].payments += summary.creditPayments.byMethod[m];
-      methods[m].earlier += summary.earlierVoids.byMethod[m];
     }
+    creditSales += summary.sales.creditCents;
     voidedSales += summary.voidedSales.totalCents;
     const reopened = reopenings.pluck().get(s.id);
     const state = closing ? 'closed' : s.business_date === today ? 'open' : 'stale';
@@ -167,14 +211,25 @@ function cashReport(db, period, at) {
     };
   });
   const closed = rows.filter((r) => r.differenceCents !== null);
-  const methodRows = METHOD_ORDER.map((m) => ({
-    method: PAYMENT_METHODS[m],
-    salesCents: methods[m].sales,
-    paymentsCents: methods[m].payments,
-    earlierCents: -methods[m].earlier,
-    totalCents: methods[m].sales + methods[m].payments - methods[m].earlier,
-  }));
-  const earlierTotal = sum(methodRows, 'earlierCents');
+  const earlier = earlierVoids(db, period);
+  const methodRow = (method, sales, payments, earlierSales, earlierPayments) => ({
+    method,
+    salesCents: sales,
+    paymentsCents: payments,
+    earlierSalesCents: earlierSales,
+    earlierPaymentsCents: earlierPayments,
+    totalCents: sales + (payments ?? 0) - earlierSales - (earlierPayments ?? 0),
+  });
+  const methodRows = [
+    ...METHOD_ORDER.map((m) =>
+      methodRow(PAYMENT_METHODS[m], methods[m].sales, methods[m].payments, earlier.salesByMethod[m], earlier.paymentsByMethod[m]),
+    ),
+    methodRow(CREDIT_LABEL, creditSales, null, earlier.salesCreditCents, null),
+  ];
+  const earlierPayments = sum(methodRows, 'earlierPaymentsCents');
+  const shortages = closed.filter((r) => r.differenceCents < 0);
+  const surpluses = closed.filter((r) => r.differenceCents > 0);
+  const noClosings = { empty: 'Sin cierres' };
   return {
     summary: [
       { label: 'Cajas', value: rows.length, type: 'count' },
@@ -183,53 +238,54 @@ function cashReport(db, period, at) {
       { label: 'Devoluciones', value: sum(rows, 'returnsCents'), type: 'money' },
       { label: 'Salidas para gastos', value: sum(rows, 'withdrawalsCents'), type: 'money' },
       {
-        label: 'Diferencia de los cierres',
-        value: closed.length ? sum(closed, 'differenceCents') : null,
-        type: 'difference',
-        empty: 'Sin cierres',
+        label: `Faltantes (${shortages.length})`,
+        value: closed.length ? Math.abs(sum(shortages, 'differenceCents')) : null,
+        type: 'money',
+        ...noClosings,
+      },
+      {
+        label: `Sobrantes (${surpluses.length})`,
+        value: closed.length ? sum(surpluses, 'differenceCents') : null,
+        type: 'money',
+        ...noClosings,
       },
       { label: 'Ventas anuladas en la misma caja, que no cuentan', value: voidedSales, type: 'money' },
-      ...(earlierTotal ? [{ label: 'Anulado de ventas o abonos de otros días', value: earlierTotal, type: 'signedMoney' }] : []),
+      { label: 'Ventas anuladas de otros días', value: earlier.salesCents, type: 'money' },
+      ...(earlierPayments ? [{ label: 'Abonos anulados de otros días', value: earlierPayments, type: 'money' }] : []),
     ],
     sections: [
       section(
-        'cajas',
+        'sessions',
         'Cajas',
         [
-          col('date', 'Día', 'date'),
-          col('state', 'Estado'),
+          col('date', 'Día', 'date', { notes: [note('state')] }),
+          col('expectedCents', 'Esperado', 'money', {
+            notes: [note('returnsCents', 'money', 'Devoluciones'), note('withdrawalsCents', 'money', 'Salidas')],
+          }),
+          col('countedCents', 'Contado', 'money', { notes: [note('differenceCents', 'difference')] }),
           col('salesCents', 'Ventas', 'money'),
           col('paymentsCents', 'Abonos', 'money'),
-          col('returnsCents', 'Devoluciones', 'money'),
-          col('withdrawalsCents', 'Salidas', 'money'),
-          col('expectedCents', 'Esperado', 'money'),
-          col('countedCents', 'Contado', 'money'),
-          col('differenceCents', 'Diferencia', 'difference'),
         ],
         rows,
         {
           totals: {
             label: 'Total',
-            values: {
-              salesCents: sum(rows, 'salesCents'),
-              paymentsCents: sum(rows, 'paymentsCents'),
-              returnsCents: sum(rows, 'returnsCents'),
-              withdrawalsCents: sum(rows, 'withdrawalsCents'),
-              differenceCents: closed.length ? sum(closed, 'differenceCents') : null,
-            },
+            values: { salesCents: sum(rows, 'salesCents'), paymentsCents: sum(rows, 'paymentsCents') },
           },
           empty: 'No hay cajas en este periodo. Elegir otro periodo.',
-          note: 'Una caja abierta muestra lo calculado hasta ahora; una cerrada, lo que quedó guardado en su cierre. Las ventas anuladas en la misma caja no cuentan.',
+          note: 'Debajo del día va el estado de la caja; debajo de lo esperado, las devoluciones y las salidas para gastos de esa caja, y debajo de lo contado, si cuadró, sobró o faltó. Los totales de devoluciones y salidas están en el resumen. Una caja abierta muestra lo calculado hasta ahora; una cerrada, lo que quedó guardado en su cierre. Las ventas anuladas en la misma caja no cuentan.',
         },
       ),
       section(
-        'metodos',
+        'methods',
         'Por método de pago',
         [
           col('method', 'Método'),
           col('salesCents', 'Ventas', 'money'),
           col('paymentsCents', 'Abonos', 'money'),
-          col('earlierCents', 'Anulado de otros días', 'signedMoney'),
+          col('earlierSalesCents', 'Ventas anuladas de otros días', 'money'),
+          // Sin abonos anulados de otros días la columna no se muestra, para que el resto quepa a 1024 px.
+          ...(earlierPayments ? [col('earlierPaymentsCents', 'Abonos anulados de otros días', 'money')] : []),
           col('totalCents', 'Total', 'money'),
         ],
         rows.length ? methodRows : [],
@@ -240,12 +296,14 @@ function cashReport(db, period, at) {
                 values: {
                   salesCents: sum(methodRows, 'salesCents'),
                   paymentsCents: sum(methodRows, 'paymentsCents'),
-                  earlierCents: earlierTotal,
+                  earlierSalesCents: sum(methodRows, 'earlierSalesCents'),
+                  earlierPaymentsCents: earlierPayments,
                   totalCents: sum(methodRows, 'totalCents'),
                 },
               }
             : null,
           empty: 'No hay cajas en este periodo.',
+          note: 'Ventas suma lo cobrado por cada método y lo que quedó A crédito: su total es el de Ventas de arriba. Las anulaciones de otros días son las que se hicieron en estas cajas, de ventas y abonos de una caja anterior. Total es Ventas más Abonos, menos lo anulado de otros días.',
         },
       ),
     ],
@@ -310,12 +368,12 @@ function salesReport(db, period) {
     ],
     sections: [
       section(
-        'productos',
+        'products',
         'Productos',
         [
-          col('code', 'Código'),
-          col('name', 'Producto'),
-          col('qtyMilli', 'Cantidad', 'quantity', { unitKey: 'unit' }),
+          col('name', 'Producto', 'text', {
+            notes: [note('code', 'text', null, KEEP_WHOLE), note('qtyMilli', 'quantity', 'Cantidad', { unitKey: 'unit' })],
+          }),
           col('soldCents', 'Vendido', 'money'),
           col('refundCents', 'Devuelto', 'money'),
           col('netCents', 'Neto', 'money'),
@@ -324,13 +382,13 @@ function salesReport(db, period) {
         {
           totals: { label: 'Total', values: productTotals },
           empty: 'No se vendieron productos en este periodo.',
-          note: 'Vendido ya resta los descuentos. Devuelto cuenta el día en que se hizo la devolución, aunque la venta sea de otro día.',
+          note: 'Debajo de cada producto van su código y la cantidad vendida. Vendido ya resta los descuentos. Devuelto cuenta el día en que se hizo la devolución, aunque la venta sea de otro día.',
         },
       ),
       section(
-        'servicios',
+        'services',
         'Servicios',
-        [col('code', 'Código'), col('name', 'Servicio'), col('qtyMilli', 'Cantidad', 'quantity'), col('soldCents', 'Vendido', 'money')],
+        [nameCol('Servicio'), col('qtyMilli', 'Cantidad', 'quantity'), col('soldCents', 'Vendido', 'money')],
         serviceRows,
         {
           totals: { label: 'Total', values: { soldCents: sum(serviceRows, 'soldCents') } },
@@ -338,15 +396,12 @@ function salesReport(db, period) {
         },
       ),
       section(
-        'anuladas',
+        'voided',
         'Ventas anuladas',
         [
-          col('code', 'Número'),
-          col('createdAt', 'Fecha y hora', 'datetime'),
-          col('userName', 'Atendió'),
+          col('code', 'Venta', 'text', { notes: [note('createdAt', 'datetime'), note('userName', 'text', 'Atendió')] }),
           col('totalCents', 'Total', 'money'),
-          col('voidedAt', 'Anulada', 'datetime'),
-          col('voidedBy', 'Anuló'),
+          col('voidedAt', 'Anulada', 'datetime', { notes: [note('voidedBy', 'text', 'Anuló')] }),
           col('reason', 'Motivo'),
         ],
         voided.map((v) => ({ ...v, voided: true })),
@@ -396,12 +451,12 @@ function profitReport(db, period) {
     ],
     sections: [
       section(
-        'productos',
+        'products',
         'Productos',
         [
-          col('code', 'Código'),
-          col('name', 'Producto'),
-          col('qtyMilli', 'Cantidad', 'quantity', { unitKey: 'unit' }),
+          col('name', 'Producto', 'text', {
+            notes: [note('code', 'text', null, KEEP_WHOLE), note('qtyMilli', 'quantity', 'Cantidad', { unitKey: 'unit' })],
+          }),
           col('soldCents', 'Vendido', 'money'),
           col('costCents', 'Costo', 'money'),
           col('profitCents', 'Ganancia', 'money'),
@@ -410,13 +465,13 @@ function profitReport(db, period) {
         {
           totals: { label: 'Total', values: p },
           empty: 'No se vendieron productos en este periodo.',
-          note: 'El costo es el del lote del que salió cada unidad. Lo devuelto se resta el día de la devolución, con el costo del lote al que volvió. Las ventas anuladas no cuentan.',
+          note: 'Debajo de cada producto van su código y la cantidad vendida menos la devuelta. El costo es el del lote del que salió cada unidad. Lo devuelto se resta el día de la devolución, con el costo del lote al que volvió. Las ventas anuladas no cuentan.',
         },
       ),
       section(
-        'servicios',
+        'services',
         'Servicios',
-        [col('code', 'Código'), col('name', 'Servicio'), col('qtyMilli', 'Cantidad', 'quantity'), col('soldCents', 'Vendido', 'money')],
+        [nameCol('Servicio'), col('qtyMilli', 'Cantidad', 'quantity'), col('soldCents', 'Vendido', 'money')],
         serviceRows,
         {
           totals: { label: 'Total', values: { soldCents: services } },
@@ -439,10 +494,14 @@ function receivablesReport(db, period) {
         { id: c.id, name: c.name, nameKey: c.name_key, identity: c.identity, opening: 0, credit: 0, payments: 0, reductions: 0 },
       ]),
   );
-  for (const r of db
-    .prepare('SELECT customer_id, sum(amount_cents) AS amount FROM customer_movements WHERE created_at < ? GROUP BY customer_id')
-    .all(range.start)) {
+  // Saldo al inicio: el de hoy menos lo que se movió desde el inicio. Sumar todo lo anterior recorrería años de ventas.
+  for (const r of db.prepare('SELECT customer_id, sum(amount_cents) AS amount FROM customer_balance_moves GROUP BY customer_id').all()) {
     customers.get(r.customer_id).opening = r.amount;
+  }
+  for (const r of db
+    .prepare('SELECT customer_id, sum(amount_cents) AS amount FROM customer_movements WHERE created_at >= ? GROUP BY customer_id')
+    .all(range.start)) {
+    customers.get(r.customer_id).opening -= r.amount;
   }
   const moves = db
     .prepare(
@@ -486,16 +545,15 @@ function receivablesReport(db, period) {
     ],
     sections: [
       section(
-        'clientes',
+        'customers',
         'Saldo de cada cliente',
         [
-          col('name', 'Cliente'),
-          col('identity', 'Identidad'),
+          col('name', 'Cliente', 'text', { notes: [note('identity', 'text', null, KEEP_WHOLE)] }),
+          col('closingCents', 'Saldo al final', 'balance'),
           col('openingCents', 'Saldo al inicio', 'balance'),
           col('creditCents', 'Compras a crédito', 'money'),
           col('paymentsCents', 'Abonos', 'money'),
           col('reductionsCents', 'Devoluciones y anulaciones', 'money'),
-          col('closingCents', 'Saldo al final', 'balance'),
         ],
         rows,
         {
@@ -510,19 +568,17 @@ function receivablesReport(db, period) {
             },
           },
           empty: 'Ningún cliente debía ni tuvo movimientos en este periodo.',
-          note: 'Saldo al final es el saldo al inicio, más las compras a crédito, menos los abonos y menos las devoluciones y anulaciones. Abonos ya resta los abonos anulados.',
+          note: 'Debajo del cliente va su identidad. Saldo al final es el saldo al inicio, más las compras a crédito, menos los abonos y menos las devoluciones y anulaciones. Abonos ya resta los abonos anulados.',
         },
       ),
       section(
-        'movimientos',
+        'movements',
         'Movimientos del periodo',
         [
-          col('createdAt', 'Fecha y hora', 'datetime'),
+          col('createdAt', 'Fecha y hora', 'datetime', { notes: [note('userName', 'text', 'Registró')] }),
           col('customer', 'Cliente'),
-          col('movement', 'Movimiento'),
-          col('code', 'Número'),
+          col('movement', 'Movimiento', 'text', { notes: [note('code', 'text', null, KEEP_WHOLE)] }),
           col('amountCents', 'Cambio en el saldo', 'signedMoney'),
-          col('userName', 'Registró'),
           col('note', 'Motivo'),
         ],
         moves.map((m) => ({
@@ -560,11 +616,10 @@ function inventoryReport(db) {
     ],
     sections: [
       section(
-        'productos',
+        'products',
         'Existencias',
         [
-          col('code', 'Código'),
-          col('name', 'Producto'),
+          nameCol('Producto'),
           col('category', 'Categoría'),
           col('stockMilli', 'Existencia', 'quantity', { unitKey: 'unit' }),
           col('valueCents', 'Valor', 'money'),
@@ -621,7 +676,7 @@ function expiryReport(db, at) {
     ],
     sections: [
       section(
-        'lotes',
+        'lots',
         'Lotes',
         [
           col('name', 'Producto'),
@@ -646,7 +701,8 @@ function expiryReport(db, at) {
 function recentSales(db, first) {
   const rows = db
     .prepare(
-      `SELECT l.item_id, sum(l.base_qty_milli) AS qty FROM sale_lines l JOIN sales s ON s.id = l.sale_id
+      // CROSS JOIN fija el orden: primero las ventas desde first por su índice de fecha, y no todas las líneas.
+      `SELECT l.item_id, sum(l.base_qty_milli) AS qty FROM sales s CROSS JOIN sale_lines l ON l.sale_id = s.id
        WHERE s.created_at >= ? AND ${NOT_VOIDED} GROUP BY l.item_id`,
     )
     .all(localDayStart(first).toISOString());
@@ -678,15 +734,14 @@ function lowStockReport(db, at) {
     ],
     sections: [
       section(
-        'productos',
+        'products',
         'Productos para pedir',
         [
-          col('code', 'Código'),
-          col('name', 'Producto'),
-          col('category', 'Categoría'),
+          nameCol('Producto'),
           col('stockMilli', 'Existencia', 'quantity', { unitKey: 'unit' }),
           col('status', 'Estado'),
           col('recentMilli', `Vendido en ${RECENT_DAYS} días`, 'quantity', { unitKey: 'unit' }),
+          col('category', 'Categoría'),
         ],
         rows,
         {
@@ -716,9 +771,6 @@ function bestSellersReport(db, period) {
       qtyMilli: t.soldQty - t.returnedQty,
       netCents: t.netCents,
     }));
-  const lastSale = db.prepare(
-    `SELECT max(s.created_at) FROM sale_lines l JOIN sales s ON s.id = l.sale_id WHERE l.item_id = ? AND s.created_at < ? AND ${NOT_VOIDED}`,
-  );
   const soldIds = new Set(
     db
       .prepare(
@@ -728,17 +780,25 @@ function bestSellersReport(db, period) {
       .pluck()
       .all(range.start, range.end),
   );
-  const still = products(db)
-    .filter((p) => p.active && !soldIds.has(p.id))
-    .map((p) => ({
-      code: p.code,
-      name: p.name,
-      category: p.category,
-      unit: p.unit,
-      stockMilli: p.stockMilli,
-      valueCents: p.valueCents,
-      lastSaleAt: lastSale.pluck().get(p.id, range.end) ?? null,
-    }));
+  const unsold = products(db).filter((p) => p.active && !soldIds.has(p.id));
+  const lastSales = new Map(
+    db
+      .prepare(
+        `SELECT l.item_id, max(s.created_at) AS last FROM sale_lines l JOIN sales s ON s.id = l.sale_id
+         WHERE l.item_id IN (SELECT value FROM json_each(?)) AND s.created_at < ? AND ${NOT_VOIDED} GROUP BY l.item_id`,
+      )
+      .all(JSON.stringify(unsold.map((p) => p.id)), range.end)
+      .map((r) => [r.item_id, r.last]),
+  );
+  const still = unsold.map((p) => ({
+    code: p.code,
+    name: p.name,
+    category: p.category,
+    unit: p.unit,
+    stockMilli: p.stockMilli,
+    valueCents: p.valueCents,
+    lastSaleAt: lastSales.get(p.id) ?? null,
+  }));
   return {
     summary: [
       { label: 'Productos y servicios vendidos', value: sold.length, type: 'count' },
@@ -747,13 +807,11 @@ function bestSellersReport(db, period) {
     ],
     sections: [
       section(
-        'vendidos',
+        'sold',
         'Más vendidos',
         [
           col('rank', 'Puesto', 'count'),
-          col('code', 'Código'),
-          col('name', 'Producto o servicio'),
-          col('kind', 'Tipo'),
+          col('name', 'Producto o servicio', 'text', { notes: [note('code', 'text', null, KEEP_WHOLE), note('kind')] }),
           col('qtyMilli', 'Cantidad', 'quantity', { unitKey: 'unit' }),
           col('netCents', 'Vendido', 'money'),
         ],
@@ -764,11 +822,10 @@ function bestSellersReport(db, period) {
         },
       ),
       section(
-        'sin-movimiento',
+        'unsold',
         'Sin movimiento',
         [
-          col('code', 'Código'),
-          col('name', 'Producto'),
+          nameCol('Producto'),
           col('category', 'Categoría'),
           col('stockMilli', 'Existencia', 'quantity', { unitKey: 'unit' }),
           col('valueCents', 'Valor', 'money'),
@@ -788,18 +845,19 @@ function bestSellersReport(db, period) {
 function discountsReport(db, period) {
   const range = instants(period);
   const voidedFlag = (r) => (r.voided ? { voided: true, status: 'Anulada' } : { status: '' });
+  // El descuento al total (on_total) va después de los de las líneas de su venta, en el orden de las líneas (ord).
   const discounts = db
     .prepare(
-      `SELECT s.created_at, s.code, s.number, u.full_name AS user_name, l.position AS ord, l.item_name AS target, l.discount_rate AS rate,
-         l.discount_cents AS cents, v.id IS NOT NULL AS voided
+      `SELECT s.created_at AS created_at, s.code, s.number AS number, u.full_name AS user_name, 0 AS on_total, l.position AS ord,
+         l.item_name AS target, l.discount_rate AS rate, l.discount_cents AS cents, v.id IS NOT NULL AS voided
        FROM sale_lines l JOIN sales s ON s.id = l.sale_id JOIN users u ON u.id = s.user_id LEFT JOIN sale_voids v ON v.sale_id = s.id
        WHERE l.discount_cents > 0 AND s.created_at >= ? AND s.created_at < ?
        UNION ALL
-       SELECT s.created_at, s.code, s.number, u.full_name, 1000000, 'Total de la venta', s.total_discount_rate, s.total_discount_cents,
+       SELECT s.created_at, s.code, s.number, u.full_name, 1, NULL, 'Total de la venta', s.total_discount_rate, s.total_discount_cents,
          v.id IS NOT NULL
        FROM sales s JOIN users u ON u.id = s.user_id LEFT JOIN sale_voids v ON v.sale_id = s.id
        WHERE s.total_discount_cents > 0 AND s.created_at >= ? AND s.created_at < ?
-       ORDER BY 1, 3, 5`,
+       ORDER BY created_at, number, on_total, ord`,
     )
     .all(range.start, range.end, range.start, range.end)
     .map((r) => ({
@@ -868,35 +926,30 @@ function discountsReport(db, period) {
     ],
     sections: [
       section(
-        'descuentos',
+        'discounts',
         'Descuentos',
         [
-          col('createdAt', 'Fecha y hora', 'datetime'),
-          col('code', 'Venta'),
-          col('userName', 'Lo dio'),
+          col('code', 'Venta', 'text', { notes: [note('createdAt', 'datetime'), note('userName', 'text', 'Lo dio')] }),
+          col('discountCents', 'Descuento', 'money', { notes: [note('rate', 'rate')] }),
           col('target', 'Aplicado a'),
-          col('rate', 'Porcentaje', 'rate'),
-          col('discountCents', 'Descuento', 'money'),
           col('status', 'Estado'),
         ],
         discounts,
         {
           totals: { label: 'Total', values: { discountCents: sum(counted(discounts), 'discountCents') } },
           empty: 'No se dieron descuentos en este periodo.',
-          note: 'Lo dio quien cobró la venta. Los descuentos de una venta anulada se ven pero no cuentan en el total.',
+          note: 'Lo dio quien cobró la venta. Debajo del descuento va el porcentaje, si fue un porcentaje. Los descuentos de una venta anulada se ven pero no cuentan en el total.',
         },
       ),
       section(
-        'devoluciones',
+        'returns',
         'Devoluciones',
         [
-          col('createdAt', 'Fecha y hora', 'datetime'),
-          col('code', 'Venta'),
-          col('products', 'Productos'),
-          col('reason', 'Motivo'),
-          col('userName', 'Registró'),
+          col('code', 'Venta', 'text', { notes: [note('createdAt', 'datetime'), note('userName', 'text', 'Registró')] }),
           col('refundCents', 'Devuelto', 'money'),
           col('creditCents', 'Bajó deuda', 'money'),
+          col('products', 'Productos'),
+          col('reason', 'Motivo'),
         ],
         returns,
         {
@@ -906,14 +959,11 @@ function discountsReport(db, period) {
         },
       ),
       section(
-        'precios',
+        'prices',
         'Servicios cobrados a otro precio',
         [
-          col('createdAt', 'Fecha y hora', 'datetime'),
-          col('code', 'Venta'),
-          col('name', 'Servicio'),
-          col('userName', 'Atendió'),
-          col('qtyMilli', 'Cantidad', 'quantity'),
+          col('code', 'Venta', 'text', { notes: [note('createdAt', 'datetime'), note('userName', 'text', 'Atendió')] }),
+          col('name', 'Servicio', 'text', { notes: [note('qtyMilli', 'quantity', 'Cantidad')] }),
           col('suggestedCents', 'Sugerido', 'money'),
           col('chargedCents', 'Cobrado', 'money'),
           col('differenceCents', 'Diferencia', 'signedMoney'),
@@ -957,7 +1007,7 @@ function withdrawalsReport(db, period) {
     ],
     sections: [
       section(
-        'salidas',
+        'withdrawals',
         'Salidas para gastos',
         [
           col('date', 'Día', 'date'),
@@ -1029,16 +1079,14 @@ function adjustmentsReport(db, period) {
     ],
     sections: [
       section(
-        'ajustes',
+        'adjustments',
         'Ajustes',
         [
-          col('createdAt', 'Fecha y hora', 'datetime'),
+          col('createdAt', 'Fecha y hora', 'datetime', { notes: [note('userName', 'text', 'Registró')] }),
           col('name', 'Producto'),
-          col('reason', 'Motivo'),
+          col('reason', 'Motivo', 'text', { notes: [note('note', 'text', 'Nota')] }),
           col('qtyMilli', 'Cantidad', 'quantity', { unitKey: 'unit' }),
           col('valueCents', 'Valor', 'signedMoney'),
-          col('userName', 'Registró'),
-          col('note', 'Nota'),
           col('status', 'Estado'),
         ],
         rows.map(({ reasonKey: _reasonKey, ...r }) => r),
@@ -1049,7 +1097,7 @@ function adjustmentsReport(db, period) {
         },
       ),
       section(
-        'motivos',
+        'reasons',
         'Por motivo',
         [col('reason', 'Motivo'), col('count', 'Ajustes', 'count'), col('valueCents', 'Valor', 'signedMoney')],
         rows.length ? byReason : [],
@@ -1112,11 +1160,12 @@ export function pageReport(report, pages = {}) {
 export function getReport(db, args = {}, { now = () => new Date() } = {}) {
   const def = typeof args.key === 'string' ? reportOf(args.key) : null;
   if (!def) throw new UserError(REPORT_MISSING);
+  const at = now();
   let period = null;
   if (def.periodic) {
-    const resolved = resolvePeriod(args.period);
+    const resolved = resolvePeriod(args.period, todayLocal(DEFAULT_TIME_ZONE, at));
     if (!resolved.ok) throw new UserError(resolved.message, { field: resolved.field });
     period = resolved;
   }
-  return pageReport(buildReport(db, def.key, period, now()), args.pages);
+  return pageReport(buildReport(db, def.key, period, at), args.pages);
 }
