@@ -1,5 +1,15 @@
 # Novedades
 
+## Versión 0.9.0
+
+- Nueva pantalla Reportes, en el grupo General del menú. La usan el cajero y el administrador. Tiene los 11 reportes: Cierre de caja, Ventas, Ganancia, Cuentas por cobrar, Inventario, Por vencer y vencidos, Por acabarse, Más vendidos y sin movimiento, Descuentos y devoluciones, Salidas de caja y Pérdidas y ajustes.
+- Los reportes de movimientos se piden por día, por mes o por un rango de fechas. Inventario, Por vencer y vencidos y Por acabarse muestran cómo está todo en el momento de abrirlos.
+- Ventas separa productos y servicios. Las ventas anuladas se ven aparte, con su motivo, y no cuentan en los totales.
+- Ganancia usa lo que costó cada unidad según el lote del que salió. Los servicios se muestran aparte, sin costo.
+- Cierre de caja muestra cada caja con lo esperado, lo contado y si sobró o faltó, y cuánto se vendió con cada método de pago, incluido lo vendido a crédito.
+- Cada reporte se descarga en PDF o en Excel con todas sus filas, la sucursal, el periodo y quién lo generó. En el Excel los montos son números que se pueden sumar, y lo anulado va en su propia columna.
+- En la Ayuda, una página por reporte y la página Descargar en PDF o Excel.
+
 ## Versión 0.8.0
 
 - Nueva pantalla Impresora, en el grupo Administración del menú. La usan el cajero y el administrador. Ahí se elige la impresora de tickets instalada en Windows y el ancho del papel, de 58 a 80 mm (80 mm si no se cambia), y se ve cómo queda el ticket.
