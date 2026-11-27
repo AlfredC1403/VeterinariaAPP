@@ -143,7 +143,8 @@ test('el cajero abre varios reportes, cambia el periodo, pagina y abre la ayuda 
   await salidas.getByRole('button', { name: 'Siguiente' }).click();
   await salidas.getByText('Página 2 de 2').waitFor();
   assert.deepEqual(await salidas.locator('tbody tr td:nth-child(3)').allTextContents(), ['Gasto 26', 'Gasto 27']);
-  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Anterior');
+  // La paginación devuelve el foco en el cuadro siguiente al dibujo (requestAnimationFrame).
+  await page.waitForFunction(() => document.activeElement?.textContent === 'Anterior');
   await page.keyboard.press('F1');
   await waitForScreen(page, '#/ayuda/reporte-salidas-de-caja', 'Ayuda: Salidas de caja');
   await page.getByRole('button', { name: 'Volver' }).click();
