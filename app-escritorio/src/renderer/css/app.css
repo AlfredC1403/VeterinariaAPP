@@ -366,6 +366,23 @@ main:focus-visible {
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-black);
 }
+/* Vista previa del ticket: el papel blanco con la letra de la impresora, en los dos temas. */
+.ticket-preview {
+  align-self: flex-start;
+  max-width: 100%;
+  margin: 0;
+  padding: var(--space-4);
+  overflow-x: auto;
+  background: var(--ticket-paper);
+  color: var(--ticket-ink);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-family-mono);
+  font-size: var(--ticket-font-size);
+  line-height: var(--line-height-tight);
+  white-space: pre;
+}
+
 /* Pares etiqueta y valor, como los datos de la configuración. */
 .facts {
   display: grid;
@@ -1228,6 +1245,10 @@ tbody tr:hover {
   background: var(--color-warning-soft);
   color: var(--color-warning);
   font-weight: var(--font-weight-semibold);
+}
+/* Sin impresora la línea del ticket queda vacía y no deja un hueco en la ventana. */
+.ticket-status:empty {
+  display: none;
 }
 /* Aviso que no impide seguir, como pasar el límite de crédito: quien vende decide. */
 .form-warning {

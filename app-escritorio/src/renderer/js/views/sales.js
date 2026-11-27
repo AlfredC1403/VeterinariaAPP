@@ -12,6 +12,7 @@ import { toast } from '../ui/toast.js';
 import { ApiError, call } from '../api.js';
 import { reportError } from '../errors.js';
 import { ensureCashOpen } from './cash.js';
+import { printTicket, REPEAT_PRINT_MS } from './ticket.js';
 import {
   formatCount,
   formatDateTime,
@@ -229,11 +230,30 @@ export function renderSaleDetail(main, { user, id }) {
     load();
   }
 
+  // Reimprime el ticket tal como se cobró, con la fecha de la reimpresión (plan, Fase 8).
+  let printedAt = 0;
+  async function reprint(button) {
+    if (button.getAttribute('aria-disabled') === 'true' || Date.now() - printedAt < REPEAT_PRINT_MS) return;
+    button.setAttribute('aria-disabled', 'true');
+    button.textContent = 'Imprimiendo...';
+    const { problem } = await printTicket({ saleId: id, reprint: true });
+    button.removeAttribute('aria-disabled');
+    button.textContent = 'Reimprimir ticket';
+    if (problem) toast(problem, { type: 'error' });
+    else {
+      printedAt = Date.now();
+      toast('Ticket enviado a la impresora.');
+    }
+  }
+
   function draw(sale) {
     const title = h('h1', { tabindex: '-1' }, `Venta ${sale.code}`);
     const actions = h(
       'div',
       { class: 'actions-row' },
+      can(user, 'tickets.print')
+        ? h('button', { type: 'button', class: 'btn', onclick: (event) => reprint(event.currentTarget) }, 'Reimprimir ticket')
+        : null,
       sale.returnable && can(user, 'sales.return')
         ? h('button', { type: 'button', class: 'btn', onclick: () => openReturn(sale, afterChange) }, 'Registrar devolución')
         : null,

@@ -18,7 +18,7 @@ export function fakeClock(start = '2026-11-15T15:00:00.000Z') {
 }
 
 // Base en memoria con las migraciones del repositorio y, si se pide, la computadora ya preparada.
-export async function preparedDb(t, { setup = true, clock = fakeClock() } = {}) {
+export async function preparedDb(t, { setup = true, clock = fakeClock(), printer } = {}) {
   const db = new Database(':memory:');
   db.pragma('foreign_keys = ON');
   t.after(() => db.close());
@@ -38,7 +38,7 @@ export async function preparedDb(t, { setup = true, clock = fakeClock() } = {}) 
   }
   const sessions = createSessions({ db, now: clock.now });
   const logged = [];
-  const api = createApi({ db, version: '0.1.0', logError: (entry) => logged.push(entry), sessions, now: clock.now });
+  const api = createApi({ db, version: '0.1.0', logError: (entry) => logged.push(entry), sessions, printer, now: clock.now });
   return { db, sessions, api, clock, logged };
 }
 

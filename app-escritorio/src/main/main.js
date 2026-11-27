@@ -12,6 +12,8 @@ import { createErrorLog, UNEXPECTED_MESSAGE } from './errors.js';
 import { APP_ORIGIN, APP_SCHEME, CONTENT_SECURITY_POLICY, contentType, isAllowedRequest, resolveAppFile } from './security.js';
 import { createMainWindow } from './window.js';
 import { createReloadLimit } from './reload-limit.js';
+import { createElectronPrinter } from './printer-electron.js';
+import { createFolderPrinter, testPrintersDir } from './folder-printer.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const RENDERER_DIR = path.join(here, '..', 'renderer');
@@ -107,7 +109,17 @@ function start() {
 
     lockDownSession();
 
-    const api = createApi({ db, version: app.getVersion(), logError, sessions: createSessions({ db, idleMinutes: idleMinutesFrom() }) });
+    const printersDir = testPrintersDir();
+    const printer = printersDir
+      ? createFolderPrinter(printersDir)
+      : createElectronPrinter({ getWebContents: () => mainWindow?.webContents });
+    const api = createApi({
+      db,
+      version: app.getVersion(),
+      logError,
+      sessions: createSessions({ db, idleMinutes: idleMinutesFrom() }),
+      printer,
+    });
     ipcMain.handle('api', (event, name, args) => {
       // Solo responde a las pantallas de la propia app.
       if (!event.senderFrame?.url?.startsWith(`${APP_ORIGIN}/`)) {
@@ -120,7 +132,10 @@ function start() {
     backups = scheduleDailyBackups({ db, dir: backupDir(dataDir), logError });
 
     mainWindow = createMainWindow({ title: TITLE });
-    mainWindow.on('closed', () => (mainWindow = null));
+    mainWindow.on('closed', () => {
+      mainWindow = null;
+      printer.close?.();
+    });
     const allowReload = createReloadLimit({ max: 3, windowMs: 60_000 });
     // Si la pantalla se cae, se vuelve a cargar sola: lo guardado está en la base (RD-35).
     mainWindow.webContents.on('render-process-gone', (_event, details) => {

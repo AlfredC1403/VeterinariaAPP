@@ -49,6 +49,7 @@ const FIELDS = {
   minQuantityMilli: { label: 'Cantidad mínima', show: formatQuantity, empty: NOT_SET },
   fixedFundCents: { label: 'Fondo fijo', show: formatMoney, empty: NOT_SET },
   ticketWidthMm: { label: 'Ancho del ticket', show: formatMillimeters },
+  printerName: { label: 'Impresora del ticket', empty: 'Sin impresora' },
   // Inventario: la unidad del producto viene en el mismo registro para leer las cantidades.
   voidedKind: {
     label: 'Operación anulada',

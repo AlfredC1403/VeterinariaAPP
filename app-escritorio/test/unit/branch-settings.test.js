@@ -8,16 +8,12 @@ test('un campo entero acepta solo cifras', () => {
   for (const text of ['', '9.5', '-1', '1,000', 'abc', '1e3', '1234567', null]) assert.ok(Number.isNaN(wholeNumber(text)), String(text));
 });
 
-test('los días y el ancho del ticket se revisan en sus bordes', () => {
+test('los días se revisan en sus bordes', () => {
   assert.equal(wholeFieldProblem('expiryWarningDays', 1), '');
   assert.equal(wholeFieldProblem('expiryWarningDays', 365), '');
   assert.match(wholeFieldProblem('expiryWarningDays', 0), /alerta amarilla/);
   assert.match(wholeFieldProblem('expiryWarningDays', 366), /alerta amarilla/);
   assert.match(wholeFieldProblem('expiryWarningDays', Number.NaN), /número entero/);
-  assert.equal(wholeFieldProblem('ticketWidthMm', 58), '');
-  assert.equal(wholeFieldProblem('ticketWidthMm', 80), '');
-  assert.match(wholeFieldProblem('ticketWidthMm', 57), /58 a 80/);
-  assert.match(wholeFieldProblem('ticketWidthMm', 70.5), /58 a 80/);
 });
 
 test('la alerta roja tiene menos días que la amarilla', () => {

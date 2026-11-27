@@ -1,0 +1,17 @@
+       Veterinaria Castro
+       Sucursal Principal
+
+Venta P-000003
+Fecha: 2026-11-15 09:00
+Atendió: Cajero
+--------------------------------
+Concentrado para cerdo de
+engorde, fase de crecimiento
+  2.5 libras x L 10.50   L 26.25
+--------------------------------
+Subtotal                 L 26.25
+Total                    L 26.25
+--------------------------------
+Transferencia            L 26.25
+--------------------------------
+     Gracias por la compra.

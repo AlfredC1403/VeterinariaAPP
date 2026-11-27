@@ -10,7 +10,6 @@ const VALID = {
   expiryUrgentDays: 15,
   minQuantityMilli: 2500,
   fixedFundCents: 150050,
-  ticketWidthMm: 58,
 };
 
 async function as(t, role) {
@@ -23,7 +22,7 @@ async function as(t, role) {
 const changeCount = (db) => db.prepare('SELECT change_count FROM branch_settings').pluck().get();
 const updatedAt = (db) => db.prepare('SELECT updated_at FROM branch_settings').pluck().get();
 
-test('al instalar: 90 y 30 días, ticket de 80 mm, y sin cantidad mínima ni fondo fijo', async (t) => {
+test('al instalar: 90 y 30 días, y sin cantidad mínima ni fondo fijo', async (t) => {
   const { api } = await as(t, 'administrador');
   assert.deepEqual(api.call('settings.branch').value, {
     branchName: 'Principal',
@@ -31,7 +30,6 @@ test('al instalar: 90 y 30 días, ticket de 80 mm, y sin cantidad mínima ni fon
     expiryUrgentDays: 30,
     minQuantityMilli: null,
     fixedFundCents: null,
-    ticketWidthMm: 80,
   });
 });
 
@@ -53,7 +51,6 @@ test('el administrador guarda la configuración y la auditoría guarda solo lo q
     expiryUrgentDays: 30,
     minQuantityMilli: null,
     fixedFundCents: null,
-    ticketWidthMm: 80,
   });
   assert.deepEqual(JSON.parse(row.after_value), VALID);
 
@@ -71,6 +68,12 @@ test('guardar sin cambios no escribe ni deja fila en la auditoría', async (t) =
   assert.deepEqual(api.call('settings.update', VALID).value, VALID);
   assert.equal(auditRows(db).length, rows);
   assert.equal(changeCount(db), count);
+});
+
+test('el ancho del ticket ya no se guarda desde la configuración: va con la impresora', async (t) => {
+  const { db, api } = await as(t, 'administrador');
+  assert.equal(api.call('settings.update', { ...VALID, ticketWidthMm: 58 }).ok, true);
+  assert.equal(db.prepare('SELECT ticket_width_mm FROM branch_settings').pluck().get(), 80);
 });
 
 test('la cantidad mínima y el fondo fijo pueden quedar sin definir, también después de tener valor', async (t) => {
@@ -108,7 +111,6 @@ test('la fila de auditoría de un cambio de nombre guarda el nombre nuevo de la 
     expiryUrgentDays: 30,
     minQuantityMilli: null,
     fixedFundCents: null,
-    ticketWidthMm: 80,
   });
 });
 
@@ -124,8 +126,6 @@ test('la capa de datos rechaza cada valor fuera de rango y dice en qué campo', 
     [{ expiryUrgentDays: 0 }, 'expiryUrgentDays', /alerta roja .* de 1 a 365/],
     [{ expiryUrgentDays: 60 }, 'expiryUrgentDays', 'Los días de la alerta roja tienen que ser menos que los de la amarilla.'],
     [{ expiryUrgentDays: 61 }, 'expiryUrgentDays', /menos que los de la amarilla/],
-    [{ ticketWidthMm: 57 }, 'ticketWidthMm', 'El ancho del ticket tiene que ser un número entero de 58 a 80.'],
-    [{ ticketWidthMm: 81 }, 'ticketWidthMm', /58 a 80/],
     [{ minQuantityMilli: 0 }, 'minQuantityMilli', 'La cantidad tiene que ser mayor que 0.'],
     [{ minQuantityMilli: 2.5 }, 'minQuantityMilli', /mayor que 0/],
     [{ minQuantityMilli: undefined }, 'minQuantityMilli', /mayor que 0/],
@@ -149,7 +149,6 @@ test('la capa de datos rechaza cada valor fuera de rango y dice en qué campo', 
   for (const patch of [
     { expiryWarningDays: 365, expiryUrgentDays: 364 },
     { expiryWarningDays: 2, expiryUrgentDays: 1 },
-    { ticketWidthMm: 80 },
     { minQuantityMilli: 1, fixedFundCents: 0 },
     { minQuantityMilli: MAX_QUANTITY_MILLI, fixedFundCents: MAX_MONEY_CENTS },
   ]) {
@@ -168,7 +167,7 @@ test('el cajero no lee ni cambia la configuración; el superadmin la cambia sin 
   const superadmin = await as(t, 'superadmin');
   const rows = auditRows(superadmin.db).length;
   assert.equal(superadmin.api.call('settings.update', VALID).ok, true);
-  assert.equal(superadmin.api.call('settings.branch').value.ticketWidthMm, 58);
+  assert.equal(superadmin.api.call('settings.branch').value.fixedFundCents, 150050);
   assert.equal(auditRows(superadmin.db).length, rows);
 });
 
@@ -182,6 +181,8 @@ test('la base rechaza por su cuenta valores fuera de rango', async (t) => {
     'UPDATE branch_settings SET ticket_width_mm = 57',
     'UPDATE branch_settings SET ticket_width_mm = 81',
     "UPDATE branch_settings SET fixed_fund_cents = '1.5'",
+    "UPDATE branch_settings SET printer_name = ''",
+    `UPDATE branch_settings SET printer_name = '${'x'.repeat(201)}'`,
   ]) {
     assert.throws(() => db.prepare(sql).run(), /CHECK|cannot store/, sql);
   }

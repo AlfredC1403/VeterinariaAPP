@@ -106,7 +106,7 @@ Lo que la prueba deja como reglas de diseño:
 
 | Tabla | Para qué |
 |---|---|
-| `branch_settings` | Datos de esta sucursal: nombre, fondo fijo, días de alerta, cantidad mínima, ancho del ticket, modo pruebas. Una sola fila. |
+| `branch_settings` | Datos de esta sucursal: nombre, fondo fijo, días de alerta, cantidad mínima, impresora y ancho del ticket, modo pruebas. Una sola fila. |
 | `users`, `login_attempts` | Usuarios con rol `cajero`, `administrador` o `superadmin`, clave con hash, bloqueos. Incluye un usuario `soporte` sin clave ni acceso a la app, que solo sirve como autor de los arreglos que Moises haga directo en la base. |
 | `audit_log` | Auditoría (RD-33). Solo se agregan filas; disparadores de SQLite impiden `UPDATE` y `DELETE`. No registra al superadmin. |
 | `categories`, `units` | Catálogos, con desactivar en lugar de borrar. |
@@ -400,6 +400,8 @@ Incluye:
 Pruebas integrales: generar el ticket de ventas de cada tipo, a 80 y a 58 mm, y compararlo con una referencia aprobada; impresión en una impresora virtual en el CI de Windows; impresora desconectada a mitad de la impresión. La prueba con impresora real queda para cuando la compren.
 
 Ayudas: "Ticket de venta", "Reimprimir un ticket", "Configurar la impresora".
+
+**Decisiones de la Fase 8:** la impresora y el ancho del papel se eligen en la pantalla Impresora, que usan el cajero, el administrador y el superadmin, porque el administrador no está en las tres sucursales (regla de Moises: el cajero hace casi todo). El ancho del ticket sale de Configuración de la sucursal y pasa a esa pantalla. Cada cambio queda en la auditoría, salvo el del superadmin. Con impresora elegida, el ticket sale solo al cobrar; sin ella, no se intenta imprimir. Windows acepta el trabajo aunque la impresora esté apagada, así que la app solo puede avisar cuando Windows rechaza la impresión o ya no tiene la impresora; en ese caso la venta queda guardada y se ofrece reimprimir. La reimpresión lleva la fecha en que se volvió a imprimir y, si corresponde, la anulación y lo devuelto.
 
 ### Fase 9. Reportes (2 semanas)
 

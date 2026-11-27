@@ -53,6 +53,17 @@ jobs:
       - run: node node_modules/electron/install.js
       - run: npm test
       - run: npm run test:e2e
+      # Impresora virtual para el ticket: el controlador Microsoft Print To PDF con un puerto que escribe el PDF a un archivo.
+      - name: Instalar la impresora virtual del ticket
+        shell: pwsh
+        run: |
+          $file = Join-Path $env:RUNNER_TEMP 'ticket-virtual.pdf'
+          Add-PrinterPort -Name $file
+          Add-Printer -Name 'Termica virtual' -DriverName 'Microsoft Print To PDF' -PortName $file
+          "VETCASTRO_VIRTUAL_PRINTER=Termica virtual" >> $env:GITHUB_ENV
+          "VETCASTRO_VIRTUAL_PRINTER_FILE=$file" >> $env:GITHUB_ENV
+      - run: npm run test:printer
+        timeout-minutes: 10
       # Arma el instalador y dist/win-unpacked. La prueba de humo abre dist/win-unpacked sin instalar.
       - run: npm run dist
       - run: npm run test:packaged

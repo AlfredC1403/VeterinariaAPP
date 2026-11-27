@@ -1,0 +1,18 @@
+       Veterinaria Castro
+       Sucursal Principal
+
+Venta P-000001
+Fecha: 2026-11-15 09:00
+Atendió: Cajero
+--------------------------------
+Meloxicam 15 mg
+  3 pastillas x L 2.50    L 7.50
+--------------------------------
+Subtotal                  L 7.50
+Total                     L 7.50
+--------------------------------
+Efectivo                  L 7.50
+Efectivo recibido        L 10.00
+Cambio                    L 2.50
+--------------------------------
+     Gracias por la compra.

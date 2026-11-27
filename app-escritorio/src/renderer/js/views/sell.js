@@ -26,6 +26,7 @@ import {
 } from '../shared/sales.js';
 import { openCheckout } from './checkout.js';
 import { ensureCashOpen } from './cash.js';
+import { printTicket } from './ticket.js';
 
 const BASE = 'base';
 export const SALE_SHORTCUTS = [
@@ -44,6 +45,8 @@ const LINES_FULL = `La venta ya tiene ${SALE_LINES_MAX} líneas. Cobrar esta ven
 const LINES_FULL_KEY = 'sale-full';
 // Un Enter repetido tras confirmar el cobro no cierra la ventana del cambio antes de que el cajero la vea.
 const SAVED_HOLD_MS = 800;
+// Si la impresora tarda más que esto, la ventana dice que está imprimiendo; si no, el aviso no alcanza a parpadear.
+const PRINTING_NOTICE_MS = 300;
 const LINE_FIELD = /^lines\.(\d+)\.(\w+)$/;
 
 // La venta en curso sobrevive a ir a otra pantalla y volver; se descarta al cerrar la sesión.
@@ -237,12 +240,47 @@ async function findSellable(text) {
 }
 
 // Lo guardado, para dar el cambio: el número, el total, los pagos y el cambio en grande.
+// Al guardar la venta se imprime el ticket si hay impresora (plan, Fase 8). Si falla, la venta sigue guardada y la
+// ventana ofrece reimprimir; si ya se cerró, un aviso dice qué venta no imprimió.
 function showSaved(sale, onClose) {
   const openedAt = Date.now();
+  let closed = false;
+  let printing = false;
+  const ticketStatus = h('p', { class: 'ticket-status', role: 'status' });
+  const reprint = h('button', { type: 'button', class: 'btn', hidden: true, onclick: () => print(false) }, 'Reimprimir ticket');
+  // El foco pasa a Cerrar para que Enter siga cerrando la ventana mientras imprime.
+  const focusClose = () => modal?.root.querySelector('.modal-foot button:last-child')?.focus();
+  async function print(first) {
+    if (document.activeElement === reprint) focusClose();
+    if (printing) return;
+    printing = true;
+    reprint.setAttribute('aria-disabled', 'true');
+    ticketStatus.classList.remove('form-warning');
+    const notice = setTimeout(() => (ticketStatus.textContent = 'Imprimiendo el ticket...'), PRINTING_NOTICE_MS);
+    // Reimprimir desde aquí lleva la fecha: si el primer ticket salió tarde, los dos se distinguen.
+    const { printed, problem } = await printTicket({ saleId: sale.id, whenConfigured: first, reprint: !first });
+    clearTimeout(notice);
+    printing = false;
+    reprint.removeAttribute('aria-disabled');
+    if (problem && closed) {
+      toast(`Venta ${sale.code}: ${problem} El ticket se reimprime desde Ventas registradas.`, { type: 'error' });
+    } else if (problem) {
+      ticketStatus.classList.add('form-warning');
+      ticketStatus.textContent = `La venta quedó guardada. ${problem}`;
+      reprint.hidden = false;
+    } else {
+      if (document.activeElement === reprint) focusClose();
+      reprint.hidden = true;
+      ticketStatus.textContent = printed ? 'Ticket enviado a la impresora.' : '';
+    }
+  }
   const modal = openModal({
     title: `Venta ${sale.code} guardada`,
     size: 'sm',
-    onClose,
+    onClose: () => {
+      closed = true;
+      onClose();
+    },
     body: h(
       'div',
       { class: 'stack' },
@@ -268,7 +306,16 @@ function showSaved(sale, onClose) {
             h('strong', { class: 'num' }, formatMoney(sale.changeCents)),
           )
         : null,
+      ticketStatus,
+      reprint,
     ),
+  });
+  // Si la ventana no se pudo abrir, el ticket sale igual y un fallo se avisa aparte.
+  closed = !modal;
+  print(true);
+  // Un clic donde estaba Reimprimir, ya oculto, no deja el foco fuera de la ventana: sigue en Cerrar.
+  modal?.root.addEventListener('mousedown', (event) => {
+    if (!event.target.closest('button')) event.preventDefault();
   });
   // Clic o Enter en Cerrar no cuenta los primeros instantes; Esc sí cierra.
   modal?.root.addEventListener(

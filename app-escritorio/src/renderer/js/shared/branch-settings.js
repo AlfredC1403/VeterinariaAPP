@@ -5,7 +5,6 @@ export const BRANCH_NAME_MAX = 60;
 const WHOLE_FIELDS = {
   expiryWarningDays: { min: 1, max: 365, message: 'Los días de la alerta amarilla tienen que ser un número entero de 1 a 365.' },
   expiryUrgentDays: { min: 1, max: 365, message: 'Los días de la alerta roja tienen que ser un número entero de 1 a 365.' },
-  ticketWidthMm: { min: 58, max: 80, message: 'El ancho del ticket tiene que ser un número entero de 58 a 80.' },
 };
 export const URGENT_NOT_BEFORE_WARNING = 'Los días de la alerta roja tienen que ser menos que los de la amarilla.';
 

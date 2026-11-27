@@ -107,6 +107,11 @@
   --font-weight-black: 800;
   --line-height: 1.5;
   --line-height-tight: 1.25;
+  /* Vista previa del ticket: la letra de ancho fijo de la impresora térmica, sobre papel blanco en los dos temas. */
+  --font-family-mono: 'Courier New', Courier, monospace;
+  --ticket-paper: #ffffff;
+  --ticket-ink: #1c1917;
+  --ticket-font-size: 0.8125rem;
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;

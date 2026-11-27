@@ -55,13 +55,14 @@ Fuera de alcance: factura fiscal y SAR, contabilidad, planilla, tienda en línea
 
 | Acción | Cajero | Administrador |
 |---|:---:|:---:|
-| Vender al contado y a crédito, recibir abonos, imprimir ticket | Sí | Sí |
+| Vender al contado y a crédito, recibir abonos, imprimir y reimprimir el ticket | Sí | Sí |
+| Elegir la impresora del ticket y el ancho del papel (plan, Fase 8) | Sí | Sí |
 | Dar descuentos, anular ventas, registrar devoluciones | Sí | Sí |
 | Crear productos, cambiar precios | Sí | Sí |
 | Registrar mercadería, hacer ajustes de inventario | Sí | Sí |
 | Abrir y cerrar caja, registrar salidas para gastos | Sí | Sí |
 | Ver alertas, inventario, costo y ganancia | Sí | Sí |
-| Usuarios, configuración de alertas y de la sucursal (días de alerta, cantidad mínima, fondo fijo, ancho del ticket) | No | Sí |
+| Usuarios, configuración de alertas y de la sucursal (días de alerta, cantidad mínima, fondo fijo) | No | Sí |
 | Reabrir un cierre | No | Sí |
 | Los 11 reportes de su sucursal, incluidos costo, ganancia y movimientos | Sí | Sí |
 

@@ -20,11 +20,12 @@ Aplicación de ventas e inventario para Windows. Se instala en la computadora de
 
 ## Configuración
 
-| Variable                 | Qué es                                                                                                         | Ejemplo                            | Obligatoria |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------- | ---------------------------------- | ----------- |
-| `VETCASTRO_DATA_DIR`     | Carpeta de la base de datos. Sin ella, la app usa `datos` dentro de la carpeta de datos del usuario de Windows | `C:\datos-de-prueba`               | No          |
-| `VETCASTRO_IDLE_MINUTES` | Minutos sin uso antes de cerrar la sesión. Sin ella, 15. La usan las pruebas de punta a punta                  | `0.05`                             | No          |
-| `VETCASTRO_APP_EXE`      | Ejecutable que abre `npm run test:packaged`. Sin ella, el de `dist\win-unpacked` o `dist/linux-unpacked`       | `C:\prueba\Veterinaria Castro.exe` | No          |
+| Variable                  | Qué es                                                                                                                                                              | Ejemplo                            | Obligatoria |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- | ----------- |
+| `VETCASTRO_DATA_DIR`      | Carpeta de la base de datos. Sin ella, la app usa `datos` dentro de la carpeta de datos del usuario de Windows                                                      | `C:\datos-de-prueba`               | No          |
+| `VETCASTRO_IDLE_MINUTES`  | Minutos sin uso antes de cerrar la sesión. Sin ella, 15. La usan las pruebas de punta a punta                                                                       | `0.05`                             | No          |
+| `VETCASTRO_TEST_PRINTERS` | Carpeta de las impresoras de prueba. Con ella, la app ve dos impresoras falsas y la de prueba deja cada ticket ahí como texto. La usan las pruebas de punta a punta | `C:\prueba\tickets`                | No          |
+| `VETCASTRO_APP_EXE`       | Ejecutable que abre `npm run test:packaged`. Sin ella, el de `dist\win-unpacked` o `dist/linux-unpacked`                                                            | `C:\prueba\Veterinaria Castro.exe` | No          |
 
 ## Ejecución
 

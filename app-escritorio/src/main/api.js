@@ -49,6 +49,15 @@ import {
   voidWithdrawal,
 } from './cash.js';
 import { createUser, listUsers, resetPassword, setUserActive, updateUser } from './users.js';
+import { getPrinterSettings, listPrinters, printSaleTicket, printTestTicket, updatePrinterSettings } from './tickets.js';
+
+// Sin impresora conectada a la app (las pruebas que no la usan): Windows no tiene ninguna instalada.
+const NO_PRINTERS = {
+  list: async () => [],
+  print: async () => {
+    throw new Error('Sin impresoras');
+  },
+};
 
 function text(value) {
   return typeof value === 'string' ? value : null;
@@ -56,8 +65,9 @@ function text(value) {
 
 // access dice quién puede pedir cada función, y la capa de datos lo revisa antes de correrla (RD-32):
 // 'public' sin sesión, 'session' con sesión aunque falte cambiar la clave, o el nombre de un permiso.
-export function createApi({ db, version, logError, sessions, now = () => new Date() }) {
+export function createApi({ db, version, logError, sessions, printer = NO_PRINTERS, now = () => new Date() }) {
   const clock = { now };
+  const printing = { printer, logError, now };
   // Categorías y unidades: todos las consultan; el cajero y el administrador las cambian (RD-32).
   const catalogHandlers = (kind, plural) => ({
     [`${plural}.list`]: { access: 'business.view', run: (args) => listCatalog(db, kind, args) },
@@ -146,6 +156,14 @@ export function createApi({ db, version, logError, sessions, now = () => new Dat
     'cash.voidWithdrawal': { access: 'cash.withdraw', run: (args, user) => voidWithdrawal(db, user, args, clock) },
     'cash.close': { access: 'cash.close', run: (args, user) => closeCash(db, user, args, clock) },
     'cash.reopen': { access: 'cash.reopen', run: (args, user) => reopenCash(db, user, args, clock) },
+    'printer.get': { access: 'printer.manage', run: () => getPrinterSettings(db) },
+    'printer.list': { access: 'printer.manage', run: () => listPrinters(printing) },
+    'printer.update': {
+      access: 'printer.manage',
+      run: (args, user, recheck) => updatePrinterSettings(db, user, args, { ...printing, recheck }),
+    },
+    'printer.test': { access: 'printer.manage', run: (_args, user) => printTestTicket(db, user, printing) },
+    'tickets.print': { access: 'tickets.print', run: (args) => printSaleTicket(db, args, printing) },
   };
 
   return {
