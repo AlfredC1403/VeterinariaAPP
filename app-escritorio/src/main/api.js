@@ -50,6 +50,7 @@ import {
 } from './cash.js';
 import { createUser, listUsers, resetPassword, setUserActive, updateUser } from './users.js';
 import { getReport } from './reports.js';
+import { downloadReport } from './report-download.js';
 import { getPrinterSettings, listPrinters, printSaleTicket, printTestTicket, updatePrinterSettings } from './tickets.js';
 
 // Sin impresora conectada a la app (las pruebas que no la usan): Windows no tiene ninguna instalada.
@@ -60,13 +61,31 @@ const NO_PRINTERS = {
   },
 };
 
+// Sin diálogo para guardar (las pruebas que no descargan reportes).
+const NO_REPORT_FILES = {
+  chooseSavePath: async () => {
+    throw new Error('Sin diálogo para guardar');
+  },
+  renderPdf: async () => {
+    throw new Error('Sin conversión a PDF');
+  },
+};
+
 function text(value) {
   return typeof value === 'string' ? value : null;
 }
 
 // access dice quién puede pedir cada función, y la capa de datos lo revisa antes de correrla (RD-32):
 // 'public' sin sesión, 'session' con sesión aunque falte cambiar la clave, o el nombre de un permiso.
-export function createApi({ db, version, logError, sessions, printer = NO_PRINTERS, now = () => new Date() }) {
+export function createApi({
+  db,
+  version,
+  logError,
+  sessions,
+  printer = NO_PRINTERS,
+  reportFiles = NO_REPORT_FILES,
+  now = () => new Date(),
+}) {
   const clock = { now };
   const printing = { printer, logError, now };
   // Categorías y unidades: todos las consultan; el cajero y el administrador las cambian (RD-32).
@@ -166,6 +185,10 @@ export function createApi({ db, version, logError, sessions, printer = NO_PRINTE
     'printer.test': { access: 'printer.manage', run: (_args, user) => printTestTicket(db, user, printing) },
     'tickets.print': { access: 'tickets.print', run: (args) => printSaleTicket(db, args, printing) },
     'reports.get': { access: 'reports.view', run: (args) => getReport(db, args, clock) },
+    'reports.download': {
+      access: 'reports.view',
+      run: (args, _user, recheck) => downloadReport(db, args, { ...clock, files: reportFiles, logError, recheck }),
+    },
   };
 
   return {

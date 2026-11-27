@@ -1,6 +1,6 @@
 // Los 11 reportes de la propuesta (2.8) calculados de las tablas, sin nada guardado aparte. Cada reporte es datos:
 // resumen, secciones con columnas, filas y totales. La pantalla pide una página de cada sección; la descarga en PDF o
-// Excel usará buildReport con todas las filas. Dinero en centavos y cantidades en milésimas (RD-26).
+// Excel usa buildReport con todas las filas. Dinero en centavos y cantidades en milésimas (RD-26).
 import { UserError } from './errors.js';
 import { activeClosing, summarizeSession } from './cash.js';
 import { NOT_VOIDED } from './sales.js';
@@ -1157,15 +1157,19 @@ export function pageReport(report, pages = {}) {
   };
 }
 
-export function getReport(db, args = {}, { now = () => new Date() } = {}) {
-  const def = typeof args.key === 'string' ? reportOf(args.key) : null;
+// La clave y el periodo pedidos, revisados en la capa de datos (RD-32): { key, period }. at es el momento del pedido;
+// no se piden días que todavía no pasaron en la sucursal.
+export function reportRequest(args, at) {
+  const def = args && typeof args.key === 'string' ? reportOf(args.key) : null;
   if (!def) throw new UserError(REPORT_MISSING);
+  if (!def.periodic) return { key: def.key, period: null };
+  const resolved = resolvePeriod(args.period, todayLocal(DEFAULT_TIME_ZONE, at));
+  if (!resolved.ok) throw new UserError(resolved.message, { field: resolved.field });
+  return { key: def.key, period: resolved };
+}
+
+export function getReport(db, args = {}, { now = () => new Date() } = {}) {
   const at = now();
-  let period = null;
-  if (def.periodic) {
-    const resolved = resolvePeriod(args.period, todayLocal(DEFAULT_TIME_ZONE, at));
-    if (!resolved.ok) throw new UserError(resolved.message, { field: resolved.field });
-    period = resolved;
-  }
-  return pageReport(buildReport(db, def.key, period, at), args.pages);
+  const { key, period } = reportRequest(args, at);
+  return pageReport(buildReport(db, key, period, at), args.pages);
 }
