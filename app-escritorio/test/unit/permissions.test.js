@@ -4,14 +4,23 @@ import { can, PERMISSIONS } from '../../src/renderer/js/shared/permissions.js';
 
 const user = (role, active = true) => ({ role, active });
 
-// Lo que el superadmin sí puede: consultar, la configuración y las herramientas técnicas, y la impresora del ticket.
-const SUPERADMIN = ['business.view', 'users.view', 'audit.view', 'settings.manage', 'tools.technical', 'tickets.print', 'printer.manage'];
+// Lo que el superadmin sí puede: consultar (también los reportes), la configuración, las herramientas técnicas y la impresora.
+const SUPERADMIN = [
+  'business.view',
+  'users.view',
+  'audit.view',
+  'settings.manage',
+  'tools.technical',
+  'tickets.print',
+  'printer.manage',
+  'reports.view',
+];
 // Lo que el superadmin no puede hacer: todo lo que cambia datos del negocio (plan, Fase 2).
 const BUSINESS_CHANGES = PERMISSIONS.filter((p) => !SUPERADMIN.includes(p));
 
 test('el cajero hace todo lo del negocio, también reabrir cierres y elegir la impresora, pero no usuarios, configuración ni auditoría', () => {
   for (const p of BUSINESS_CHANGES.filter((p) => p !== 'users.manage')) assert.ok(can(user('cajero'), p), p);
-  for (const p of ['tickets.print', 'printer.manage']) assert.ok(can(user('cajero'), p), p);
+  for (const p of ['tickets.print', 'printer.manage', 'reports.view']) assert.ok(can(user('cajero'), p), p);
   for (const p of ['users.view', 'users.manage', 'settings.manage', 'audit.view', 'tools.technical']) {
     assert.equal(can(user('cajero'), p), false, p);
   }

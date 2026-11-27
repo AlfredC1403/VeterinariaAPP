@@ -2123,3 +2123,102 @@ kbd {
   line-height: var(--line-height-tight);
   white-space: normal;
 }
+
+/* Reportes: la lista en dos grupos, cada reporte con la línea que dice qué muestra. */
+.report-groups {
+  display: grid;
+  gap: var(--space-4);
+  align-items: start;
+}
+@media (min-width: 80rem) {
+  .report-groups {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.report-groups .panel,
+.report-results .panel {
+  max-width: none;
+}
+.report-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.report-list li + li {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: var(--border-width) solid var(--color-border);
+}
+.report-link {
+  font-weight: var(--font-weight-semibold);
+}
+.report-list p {
+  margin: var(--space-1) 0 0;
+}
+.report-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-4) var(--space-6);
+  margin-bottom: var(--space-4);
+}
+.report-period-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.report-period-fields .field {
+  width: var(--filter-field-max);
+}
+.report-results > * + * {
+  margin-top: var(--space-4);
+}
+/* El resumen se lee antes que las tablas: cifras grandes, sin recuadro propio para cada una. */
+.report-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--summary-col-min), 1fr));
+  gap: var(--space-4) var(--space-5);
+  margin: 0;
+}
+.report-summary dt {
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-sm);
+}
+.report-summary dd {
+  margin: var(--space-1) 0 0;
+  font-family: var(--font-family-display);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+  text-align: left;
+}
+/* Las cifras se leen sin desplazar a 1024 px: celdas más juntas, encabezados en dos renglones y los textos largos
+   partidos; los importes no se parten. */
+.report-table th,
+.report-table td {
+  padding-inline: var(--space-2);
+}
+.report-table th:first-child,
+.report-table td:first-child {
+  padding-left: var(--space-3);
+}
+.report-table th:last-child,
+.report-table td:last-child {
+  padding-right: var(--space-3);
+}
+.report-table thead th {
+  white-space: normal;
+}
+.report-table .cell-note.nowrap {
+  white-space: nowrap;
+}
+/* La fila de total cierra la tabla, separada de las filas que suma, como en el cuadre de Caja. */
+.report-table tfoot th,
+.report-table tfoot td {
+  border-top: var(--border-width-strong) solid var(--color-border-strong);
+  border-bottom: 0;
+  font-weight: var(--font-weight-semibold);
+}
+.report-empty {
+  margin: 0;
+  color: var(--color-ink-muted);
+}

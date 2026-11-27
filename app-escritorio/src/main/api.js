@@ -49,6 +49,7 @@ import {
   voidWithdrawal,
 } from './cash.js';
 import { createUser, listUsers, resetPassword, setUserActive, updateUser } from './users.js';
+import { getReport } from './reports.js';
 import { getPrinterSettings, listPrinters, printSaleTicket, printTestTicket, updatePrinterSettings } from './tickets.js';
 
 // Sin impresora conectada a la app (las pruebas que no la usan): Windows no tiene ninguna instalada.
@@ -164,6 +165,7 @@ export function createApi({ db, version, logError, sessions, printer = NO_PRINTE
     },
     'printer.test': { access: 'printer.manage', run: (_args, user) => printTestTicket(db, user, printing) },
     'tickets.print': { access: 'tickets.print', run: (args) => printSaleTicket(db, args, printing) },
+    'reports.get': { access: 'reports.view', run: (args) => getReport(db, args, clock) },
   };
 
   return {

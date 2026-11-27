@@ -35,7 +35,7 @@ const today = (now) => todayLocal(DEFAULT_TIME_ZONE, now);
 const fixedFund = (db) => db.prepare('SELECT fixed_fund_cents FROM branch_settings WHERE id = 1').pluck().get();
 
 // Cierre vigente de cada caja: el último, si no se reabrió. Sin él, la caja está abierta.
-function activeClosing(db, sessionId) {
+export function activeClosing(db, sessionId) {
   return (
     db
       .prepare(

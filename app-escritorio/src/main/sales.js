@@ -13,6 +13,7 @@ import { DEFAULT_TIME_ZONE, formatMoney, formatQuantityWithUnit, pluralUnit, tod
 import { MAX_MONEY_CENTS } from '../renderer/js/shared/money.js';
 import { MAX_QUANTITY_MILLI, QUANTITY_SCALE, QUANTITY_TOO_LARGE } from '../renderer/js/shared/quantity.js';
 import { cleanText, itemKey, ZERO_PRICE } from '../renderer/js/shared/items.js';
+import { lotCost } from '../renderer/js/shared/reports.js';
 import { CREDIT_OVER_LIMIT, inactiveCustomerMessage, NOTHING_ON_CREDIT, overLimitMessage } from '../renderer/js/shared/credit.js';
 import {
   ALREADY_VOIDED,
@@ -40,6 +41,8 @@ const LIKE_ESCAPE = /[\\%_]/g;
 const RETURN_REPEATED = 'Esta devolución ya se registró con otros datos. Volver a abrir la venta para ver su estado.';
 const VOID_REPEATED = 'Esta anulación ya se registró para otra venta. Volver a abrir la venta para ver su estado.';
 const ONLY_SERVICES = 'Esta venta solo tiene servicios: no hay productos para devolver.';
+// Condición SQL de una venta s que no está anulada, en ninguna caja.
+export const NOT_VOIDED = 'NOT EXISTS (SELECT 1 FROM sale_voids v WHERE v.sale_id = s.id)';
 
 // El aviso de una línea lleva su número en field, "lines.1.quantityMilli", para mostrarlo junto a su campo.
 function lineError(index, error) {
@@ -166,12 +169,10 @@ function checkLine(db, line) {
 // Costo de lo que salió: cada lote aporta cantidad × costo / factor, redondeado al centavo.
 function costOf(db, moves) {
   const lot = db.prepare('SELECT unit_cost_cents, cost_factor_milli FROM lots WHERE id = ?');
-  let sum = 0n;
-  for (const m of moves) {
+  return moves.reduce((sum, m) => {
     const { unit_cost_cents: cost, cost_factor_milli: factor } = lot.get(m.lotId);
-    sum += (BigInt(-m.qtyMilli) * BigInt(cost) * 2n + BigInt(factor)) / (BigInt(factor) * 2n);
-  }
-  return Number(sum);
+    return sum + lotCost(-m.qtyMilli, cost, factor);
+  }, 0);
 }
 
 // Rebaja una línea de producto: primero vence, primero sale. Lo que no alcanza entra antes como venta sin existencia,
@@ -615,7 +616,7 @@ export function salesSummary(db, _args = {}, { now = () => new Date() } = {}) {
   const sales = db
     .prepare(
       `SELECT count(*) AS count, coalesce(sum(s.total_cents), 0) AS total FROM sales s
-       WHERE s.created_at >= ? AND s.created_at < ? AND NOT EXISTS (SELECT 1 FROM sale_voids v WHERE v.sale_id = s.id)`,
+       WHERE s.created_at >= ? AND s.created_at < ? AND ${NOT_VOIDED}`,
     )
     .get(range.from, range.to);
   const refunded = db
