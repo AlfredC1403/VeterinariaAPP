@@ -8,7 +8,8 @@ import { createSelect } from '../ui/select.js';
 import { pagination } from '../ui/pagination.js';
 import { emptyState, errorState, loadingState } from '../ui/states.js';
 import { ApiError, call } from '../api.js';
-import { reportError } from '../errors.js';
+import { reportError, showError } from '../errors.js';
+import { toast } from '../ui/toast.js';
 import { formatDateTime, todayLocal } from '../shared/format.js';
 import { listMemory } from '../shared/pagination.js';
 import {
@@ -24,6 +25,10 @@ import {
 } from '../shared/reports.js';
 
 const FIX_PERIOD = 'Corregir el periodo para ver el reporte.';
+const DOWNLOADS = [
+  { format: 'pdf', label: 'Descargar PDF' },
+  { format: 'xlsx', label: 'Descargar Excel' },
+];
 // Columnas de texto corto que no se parten: un número de venta o un código partido se lee mal.
 const NOWRAP_TEXT = new Set(['code', 'rank']);
 
@@ -285,9 +290,50 @@ export function renderReport(main, { key }) {
     );
   }
 
+  // Los dos botones quedan desactivados mientras se guarda uno, para no generar el archivo dos veces (RD-30).
+  let downloading = false;
+  const downloadButtons = DOWNLOADS.map(({ format, label }) =>
+    h('button', { type: 'button', class: 'btn', dataset: { format }, onclick: () => download(format) }, label),
+  );
+
+  async function download(format) {
+    if (downloading) return;
+    if (def.periodic) {
+      for (const f of Object.values(fields)) f.setError('');
+      const resolved = resolvePeriod(current(), todayLocal());
+      if (!resolved.ok) {
+        showPeriodProblem(resolved.field, resolved.message);
+        return;
+      }
+    }
+    downloading = true;
+    const button = downloadButtons.find((b) => b.dataset.format === format);
+    for (const b of downloadButtons) b.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    button.textContent = 'Guardando...';
+    try {
+      const result = await call('reports.download', { key, format, period: def.periodic ? current() : null });
+      if (result.saved) toast(`Reporte guardado: ${result.fileName}`);
+    } catch (error) {
+      if (error instanceof ApiError && error.field && fields[error.field]) showPeriodProblem(error.field, error.message);
+      else showError(error);
+    } finally {
+      downloading = false;
+      button.removeAttribute('aria-busy');
+      button.textContent = DOWNLOADS.find((d) => d.format === format).label;
+      for (const b of downloadButtons) b.disabled = false;
+      if (button.isConnected) button.focus();
+    }
+  }
+
   main.replaceChildren(
     back,
-    h('div', { class: 'page-head' }, h('div', {}, title, h('p', { class: 'muted' }, def.description), asOf)),
+    h(
+      'div',
+      { class: 'page-head' },
+      h('div', {}, title, h('p', { class: 'muted' }, def.description), asOf),
+      h('div', { class: 'report-downloads', role: 'group', 'aria-label': 'Descargar el reporte' }, downloadButtons),
+    ),
     def.periodic
       ? h(
           'div',

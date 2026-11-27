@@ -14,6 +14,7 @@ import { createMainWindow } from './window.js';
 import { createReloadLimit } from './reload-limit.js';
 import { createElectronPrinter } from './printer-electron.js';
 import { createFolderPrinter, testPrintersDir } from './folder-printer.js';
+import { createReportFiles } from './report-files-electron.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const RENDERER_DIR = path.join(here, '..', 'renderer');
@@ -119,6 +120,7 @@ function start() {
       logError,
       sessions: createSessions({ db, idleMinutes: idleMinutesFrom() }),
       printer,
+      reportFiles: createReportFiles({ getWindow: () => mainWindow, documentsDir: app.getPath('documents') }),
     });
     ipcMain.handle('api', (event, name, args) => {
       // Solo responde a las pantallas de la propia app.

@@ -216,4 +216,5 @@ export function formatCell(column, row) {
   }
 }
 
-export const NUMERIC_TYPES = new Set(['money', 'signedMoney', 'balance', 'difference', 'quantity', 'count']);
+export const MONEY_TYPES = new Set(['money', 'signedMoney', 'balance', 'difference']);
+export const NUMERIC_TYPES = new Set([...MONEY_TYPES, 'quantity', 'count']);

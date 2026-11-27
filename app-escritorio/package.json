@@ -21,7 +21,7 @@
     "test:printer": "node --test --test-concurrency=1 \"test/printer/**/*.test.js\"",
     "dist": "electron-builder --win --x64 --publish never",
     "dist:dir": "electron-builder --dir --publish never",
-    "coverage": "node --test --test-concurrency=1 --experimental-test-coverage --test-coverage-include=\"src/main/**\" --test-coverage-include=\"src/renderer/js/shared/**\" --test-coverage-exclude=\"src/main/main.js\" --test-coverage-exclude=\"src/main/window.js\" --test-coverage-exclude=\"src/main/printer-electron.js\" --test-coverage-lines=80 \"test/unit/**/*.test.js\" \"test/integration/**/*.test.js\""
+    "coverage": "node --test --test-concurrency=1 --experimental-test-coverage --test-coverage-include=\"src/main/**\" --test-coverage-include=\"src/renderer/js/shared/**\" --test-coverage-exclude=\"src/main/main.js\" --test-coverage-exclude=\"src/main/window.js\" --test-coverage-exclude=\"src/main/printer-electron.js\" --test-coverage-exclude=\"src/main/report-files-electron.js\" --test-coverage-lines=80 \"test/unit/**/*.test.js\" \"test/integration/**/*.test.js\""
   },
   "dependencies": {
     "better-sqlite3": "13.2.0"
