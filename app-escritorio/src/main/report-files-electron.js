@@ -2,10 +2,9 @@
 import path from 'node:path';
 import { BrowserWindow, dialog, session } from 'electron';
 import { REPORT_FORMATS } from './report-files.js';
+import { createPdfRenderer } from './pdf-render.js';
 
 const SCHEME = 'vetreporte';
-// Márgenes de la hoja carta en pulgadas, como los pide printToPDF; el de abajo deja lugar al número de página.
-const MARGINS = { top: 0.5, bottom: 0.6, left: 0.4, right: 0.4 };
 
 export function createReportFiles({ getWindow, documentsDir }) {
   // Sesión aparte, sin disco ni permisos: la página del reporte solo tiene texto. Se sirve por un esquema propio y no como
@@ -40,31 +39,28 @@ export function createReportFiles({ getWindow, documentsDir }) {
       return result.filePath;
     },
 
-    async renderPdf(html, { landscape, footer }) {
-      next += 1;
-      const id = `r${next}`;
-      pages.set(id, html);
-      const win = new BrowserWindow({
-        show: false,
-        webPreferences: { session: pdfSession, javascript: false, sandbox: true, contextIsolation: true, nodeIntegration: false },
-      });
-      win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-      win.webContents.on('will-navigate', (event) => event.preventDefault());
-      try {
-        await win.loadURL(`${SCHEME}://${id}/`);
-        return await win.webContents.printToPDF({
-          pageSize: 'Letter',
-          landscape,
-          printBackground: false,
-          margins: MARGINS,
-          displayHeaderFooter: true,
-          headerTemplate: '<span></span>',
-          footerTemplate: footer,
+    renderPdf: createPdfRenderer({
+      createWindow() {
+        next += 1;
+        const id = `r${next}`;
+        const win = new BrowserWindow({
+          show: false,
+          webPreferences: { session: pdfSession, javascript: false, sandbox: true, contextIsolation: true, nodeIntegration: false },
         });
-      } finally {
-        pages.delete(id);
-        if (!win.isDestroyed()) win.destroy();
-      }
-    },
+        win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+        win.webContents.on('will-navigate', (event) => event.preventDefault());
+        return {
+          load(html) {
+            pages.set(id, html);
+            return win.loadURL(`${SCHEME}://${id}/`);
+          },
+          printToPDF: (options) => win.webContents.printToPDF(options),
+          destroy() {
+            pages.delete(id);
+            if (!win.isDestroyed()) win.destroy();
+          },
+        };
+      },
+    }),
   };
 }

@@ -1,9 +1,11 @@
 // El reporte en PDF y en Excel (plan, Fase 9): todas las filas de buildReport, con el resumen, el periodo, la sucursal,
 // cuándo se generó y quién. Las cifras salen de formatCell, el mismo formato de la pantalla (RD-25).
-import { NUMERIC_TYPES, formatCell } from '../renderer/js/shared/reports.js';
+import { MONEY_TYPES, NUMERIC_TYPES, formatCell } from '../renderer/js/shared/reports.js';
 import { formatDate, formatDateTime } from '../renderer/js/shared/format.js';
 import { QUANTITY_SCALE } from '../renderer/js/shared/quantity.js';
+import { splitScaled } from '../renderer/js/shared/scaled.js';
 import { createWorkbook } from './xlsx.js';
+import { PRINT_COLORS as C, PRINT_FONTS, PRINT_SIZES as F, PRINT_SPACE as S } from './print-tokens.js';
 
 export const REPORT_FORMATS = {
   pdf: { extension: 'pdf', filter: 'PDF' },
@@ -30,7 +32,8 @@ const MAX_WIDTH = 60;
 const escapeHtml = (text) =>
   String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
-const lowerFirst = (text) => text.charAt(0).toLowerCase() + text.slice(1);
+// "Reporte Ventas", "Reporte Por vencer y vencidos": el nombre del reporte como lo dice la pantalla.
+export const reportName = (title) => `Reporte ${title}`;
 
 // Días que cubre el reporte, o el día en que se calculó si no es por periodo.
 function reportDays(period, at) {
@@ -38,9 +41,9 @@ function reportDays(period, at) {
   return period.from === period.to ? period.from : `${period.from} a ${period.to}`;
 }
 
-// "Reporte de ventas 2026-11-01 a 2026-11-30.pdf".
+// "Reporte Ventas 2026-11-01 a 2026-11-30.pdf".
 export function reportFileName(title, period, at, format) {
-  return `Reporte de ${lowerFirst(title)} ${reportDays(period, at)}.${REPORT_FORMATS[format].extension}`;
+  return `${reportName(title)} ${reportDays(period, at)}.${REPORT_FORMATS[format].extension}`;
 }
 
 // Las líneas de arriba del archivo. meta: { branchName, userName, generatedAt }.
@@ -85,10 +88,9 @@ function pdfTable(s) {
   return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody>${totals}</table>`;
 }
 
-// La página que se imprime en PDF. Se imprime sola, sin la hoja de estilos de la app: el negro y los grises sobre blanco
-// son los de una hoja impresa y se escriben aquí, como en la página del ticket.
+// La página que se imprime en PDF, con los colores y las medidas de print-tokens.js.
 export function reportHtml(report, meta) {
-  const title = `Reporte de ${lowerFirst(report.title)}`;
+  const title = reportName(report.title);
   const sections = report.sections
     .map(
       (s) =>
@@ -106,25 +108,25 @@ export function reportHtml(report, meta) {
 <title>${escapeHtml(title)}</title>
 <style>
 @page { size: letter ${pdfLandscape(report) ? 'landscape' : 'portrait'}; }
-html, body { margin: 0; background: #fff; color: #000; }
-body { font-family: 'Segoe UI', Arial, sans-serif; font-size: 9pt; line-height: 1.3; }
-h1 { font-size: 16pt; margin: 0 0 4pt; }
-h2 { font-size: 11pt; margin: 14pt 0 4pt; break-after: avoid; }
+html, body { margin: 0; background: ${C.paper}; color: ${C.ink}; }
+body { font-family: ${PRINT_FONTS.text}; font-size: ${F.body}; line-height: ${S.lineHeight}; }
+h1 { font-size: ${F.title}; margin: 0 0 ${S.gapSm}; }
+h2 { font-size: ${F.heading}; margin: ${S.gapLg} 0 ${S.gapSm}; break-after: avoid; }
 .meta { margin: 0; }
-.section-note { margin: 0 0 6pt; color: #333; font-size: 8pt; break-after: avoid; }
+.section-note { margin: 0 0 ${S.gapMd}; color: ${C.inkSoft}; font-size: ${F.small}; break-after: avoid; }
 .empty { margin: 0; }
 table { width: 100%; border-collapse: collapse; }
 thead { display: table-header-group; }
 tfoot { display: table-row-group; }
 tr { break-inside: avoid; }
-th, td { text-align: left; vertical-align: top; padding: 3pt 4pt; border-bottom: 0.5pt solid #999; }
-thead th { border-bottom: 1pt solid #000; }
-tfoot th, tfoot td { font-weight: bold; border-top: 1pt solid #000; }
+th, td { text-align: left; vertical-align: top; padding: ${S.cellY} ${S.cellX}; border-bottom: ${S.ruleThin} solid ${C.rule}; }
+thead th { border-bottom: ${S.ruleThick} solid ${C.ink}; }
+tfoot th, tfoot td { font-weight: bold; border-top: ${S.ruleThick} solid ${C.ink}; }
 .num { text-align: right; white-space: nowrap; }
-.note { display: block; color: #333; font-size: 8pt; }
-.voided td { color: #555; font-style: italic; }
+.note { display: block; color: ${C.inkSoft}; font-size: ${F.small}; }
+.voided td { color: ${C.inkMuted}; font-style: italic; }
 .summary { width: auto; min-width: 50%; }
-.summary th { font-weight: normal; padding-right: 16pt; }
+.summary th { font-weight: normal; padding-right: ${S.gapXl}; }
 </style></head>
 <body>
 <h1>${escapeHtml(title)}</h1>
@@ -138,17 +140,25 @@ ${sections}
 
 // Pie de cada página del PDF, que Chromium llena con el número de página.
 export function pdfFooter(report) {
-  return `<div style="width: 100%; font-size: 8pt; padding: 0 10mm; display: flex; justify-content: space-between; font-family: 'Segoe UI', Arial, sans-serif;"><span>${escapeHtml(
-    `Reporte de ${lowerFirst(report.title)}`,
-  )}</span><span>Página <span class="pageNumber"></span> de <span class="totalPages"></span></span></div>`;
+  const style = `width: 100%; font-size: ${F.small}; padding: 0 ${S.footerSide}; display: flex; justify-content: space-between; font-family: ${PRINT_FONTS.text}; color: ${C.ink};`;
+  return `<div style="${escapeHtml(style)}"><span>${escapeHtml(reportName(report.title))}</span><span>Página <span class="pageNumber"></span> de <span class="totalPages"></span></span></div>`;
 }
 
-// Columnas de una sección en Excel: cada dato en su columna y, junto a la primera cantidad con unidad, la unidad.
+// Columnas de una sección en Excel: cada dato en su columna y, junto a la primera cantidad con unidad, la unidad. Si las
+// anuladas no cuentan en el total, su monto va en la columna Anulado y no en la del total, para que SUMA dé el total.
+// onlyVoided dice en cuál de las dos va cada fila.
 export function sheetColumns(section) {
+  const totaled = (c) => section.voidedApart && NUMERIC_TYPES.has(c.type) && section.totals && Object.hasOwn(section.totals.values, c.key);
+  const split = section.rows.some((r) => r.voided) ? section.columns.filter(totaled) : [];
   const columns = [];
   let unitShown = false;
   for (const c of section.columns) {
-    columns.push({ ...c, header: c.label });
+    if (split.includes(c)) {
+      columns.push({ ...c, header: c.label, onlyVoided: false });
+      columns.push({ ...c, header: split.length > 1 ? `${c.label} anulado` : 'Anulado', onlyVoided: true });
+    } else {
+      columns.push({ ...c, header: c.label });
+    }
     if (c.unitKey && !unitShown) {
       columns.push({ key: c.unitKey, type: 'text', header: 'Unidad' });
       unitShown = true;
@@ -167,17 +177,14 @@ export function sheetColumns(section) {
 // Entero escalado como número decimal exacto en texto: 125050 con escala 100 da "1250.50" (RD-26).
 function decimal(value, scale) {
   const digits = String(scale).length - 1;
-  const abs = Math.abs(value);
-  const whole = Math.floor(abs / scale);
-  const fraction = String(abs % scale).padStart(digits, '0');
-  return `${value < 0 ? '-' : ''}${whole}${digits ? `.${fraction}` : ''}`;
+  const { sign, whole, fraction } = splitScaled(value, scale, digits);
+  return `${sign}${whole.replaceAll(',', '')}${digits ? `.${fraction}` : ''}`;
 }
-
-const MONEY_TYPES = new Set(['money', 'signedMoney', 'balance', 'difference']);
 
 // Celda de Excel: los montos en lempiras, las cantidades y los conteos como números; lo demás, como el texto de la
 // pantalla.
 export function sheetCell(column, row, extra = {}) {
+  if (column.onlyVoided !== undefined && column.onlyVoided !== Boolean(row.voided)) return null;
   const value = row[column.key];
   if (value === null || value === undefined || value === '') return column.empty ? { text: column.empty, ...extra } : null;
   if (MONEY_TYPES.has(column.type)) return { number: decimal(value, 100), format: column.type, ...extra };
@@ -204,36 +211,29 @@ function widthsOf(rows) {
   return widths;
 }
 
+// Las primeras filas de cada hoja: el título, la sucursal, el periodo y quién la generó.
+const sheetTop = (title, report, meta) => [[{ text: title, title: true }], ...reportHeader(report, meta).map((line) => [{ text: line }])];
+
 function summarySheet(report, meta) {
-  const rows = [
-    [{ text: `Reporte de ${lowerFirst(report.title)}`, title: true }],
-    ...reportHeader(report, meta).map((line) => [{ text: line }]),
-    [],
-    [{ text: 'Resumen', bold: true }],
-    ...report.summary.map((item) => [
-      { text: item.label },
-      item.type === 'text' || item.value === null ? { text: summaryText(item) } : sheetCell({ key: 'value', type: item.type }, item),
-    ]),
-  ];
-  const table = rows.slice(5);
+  const table = report.summary.map((item) => [
+    { text: item.label },
+    item.type === 'text' || item.value === null ? { text: summaryText(item) } : sheetCell({ key: 'value', type: item.type }, item),
+  ]);
+  const rows = [...sheetTop(reportName(report.title), report, meta), [], [{ text: 'Resumen', bold: true }], ...table];
   return { name: 'Resumen', rows, widths: widthsOf(table) };
 }
 
 function sectionSheet(report, meta, section) {
   const columns = sheetColumns(section);
-  const top = [
-    [{ text: `${report.title}: ${section.title}`, title: true }],
-    [{ text: reportHeader(report, meta)[1] }],
-    ...(section.note ? [[{ text: section.note }]] : []),
-    [],
-  ];
+  const top = [...sheetTop(`${report.title}: ${section.title}`, report, meta), ...(section.note ? [[{ text: section.note }]] : []), []];
   const header = columns.map((c) => ({ text: c.header, bold: true }));
   const body = section.rows.length ? section.rows.map((row) => columns.map((c) => sheetCell(c, row))) : [[{ text: section.empty }]];
   const totals = section.totals
     ? [
         columns.map((c, i) => {
           if (i === 0) return { text: section.totals.label, bold: true };
-          return Object.hasOwn(section.totals.values, c.key) ? sheetCell(c, section.totals.values, { bold: true }) : null;
+          if (c.onlyVoided || !Object.hasOwn(section.totals.values, c.key)) return null;
+          return sheetCell(c, section.totals.values, { bold: true });
         }),
       ]
     : [];

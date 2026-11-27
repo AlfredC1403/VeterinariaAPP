@@ -97,9 +97,9 @@ test('el cajero descarga un reporte en PDF y en Excel con las cifras de la panta
   await app.evaluate(() => globalThis.releaseDialog());
   await toastText(page, 'Reporte guardado: ventas.pdf').waitFor();
   assert.equal(await pdfButton.isEnabled(), true);
-  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Descargar PDF');
+  await page.waitForFunction(() => document.activeElement?.textContent === 'Descargar PDF');
   const [pdfDialog] = await saveDialogs(app);
-  assert.equal(path.basename(pdfDialog.defaultPath), `Reporte de ventas ${today}.pdf`);
+  assert.equal(path.basename(pdfDialog.defaultPath), `Reporte Ventas ${today}.pdf`);
   assert.deepEqual(pdfDialog.filters, [{ name: 'PDF', extensions: ['pdf'] }]);
   assert.equal(fs.readFileSync(pdfFile).subarray(0, 5).toString(), '%PDF-');
   // Ventas tiene tablas de 4 columnas: hoja carta vertical.
@@ -188,7 +188,7 @@ test('el cajero descarga un reporte en PDF y en Excel con las cifras de la panta
   await waitForScreen(page, '#/reportes/inventario', 'Inventario');
   await page.getByRole('button', { name: 'Descargar PDF' }).click();
   await toastText(page, 'Reporte guardado: inventario.pdf').waitFor();
-  assert.equal(path.basename((await saveDialogs(app)).at(-1).defaultPath), `Reporte de inventario ${today}.pdf`);
+  assert.equal(path.basename((await saveDialogs(app)).at(-1).defaultPath), `Reporte Inventario ${today}.pdf`);
 
   // F1 abre la ayuda del reporte, que lleva a la página de la descarga.
   await page.keyboard.press('F1');

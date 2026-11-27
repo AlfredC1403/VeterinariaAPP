@@ -88,6 +88,7 @@ export function createApi({
 }) {
   const clock = { now };
   const printing = { printer, logError, now };
+  const downloads = { files: reportFiles, logError, now, state: { running: false } };
   // Categorías y unidades: todos las consultan; el cajero y el administrador las cambian (RD-32).
   const catalogHandlers = (kind, plural) => ({
     [`${plural}.list`]: { access: 'business.view', run: (args) => listCatalog(db, kind, args) },
@@ -187,7 +188,7 @@ export function createApi({
     'reports.get': { access: 'reports.view', run: (args) => getReport(db, args, clock) },
     'reports.download': {
       access: 'reports.view',
-      run: (args, _user, recheck) => downloadReport(db, args, { ...clock, files: reportFiles, logError, recheck }),
+      run: (args, _user, recheck) => downloadReport(db, args, { ...downloads, recheck }),
     },
   };
 

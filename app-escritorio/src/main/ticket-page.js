@@ -1,5 +1,6 @@
 // Página que se manda a la impresora: los renglones del ticket en letra de ancho fijo, del ancho del papel.
 import { ticketColumns } from '../renderer/js/shared/ticket.js';
+import { PRINT_COLORS, PRINT_FONTS } from './print-tokens.js';
 
 const SIDE_MM = 4;
 const TOP_MM = 3;
@@ -17,7 +18,7 @@ export function ticketPageSize(lineCount, widthMm) {
 }
 
 // La letra se calcula para que los caracteres del renglón llenen el ancho imprimible: una letra de ancho fijo mide 0.6
-// de su alto. La letra se repite aquí y no sale de tokens.css porque esta página se imprime sola, sin la hoja de estilos.
+// de su alto.
 export function ticketHtml(lines, widthMm) {
   const printable = widthMm - 2 * SIDE_MM;
   const fontMm = (printable / (ticketColumns(widthMm) * 0.6)).toFixed(3);
@@ -27,8 +28,8 @@ export function ticketHtml(lines, widthMm) {
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <style>
 @page { size: ${widthMm}mm ${height / MICRONS_PER_MM}mm; margin: 0; }
-html, body { margin: 0; padding: 0; background: #fff; color: #000; }
-pre { margin: 0; padding: ${TOP_MM}mm ${SIDE_MM}mm 0; font-family: 'Courier New', Courier, monospace; font-size: ${fontMm}mm;
+html, body { margin: 0; padding: 0; background: ${PRINT_COLORS.paper}; color: ${PRINT_COLORS.ink}; }
+pre { margin: 0; padding: ${TOP_MM}mm ${SIDE_MM}mm 0; font-family: ${PRINT_FONTS.mono}; font-size: ${fontMm}mm;
   line-height: ${LINE_MM}mm; white-space: pre; }
 </style></head>
 <body><pre>${escapeHtml(lines.join('\n'))}</pre></body></html>`;

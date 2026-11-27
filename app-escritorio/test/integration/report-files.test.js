@@ -4,10 +4,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { day, ok, range, seeded, shop } from './fixtures/report-shop.js';
-import { LOGIN_REQUIRED } from '../../src/main/auth/sessions.js';
+import { LOGIN_REQUIRED, MUST_CHANGE } from '../../src/main/auth/sessions.js';
 import { buildReport, reportRequest } from '../../src/main/reports.js';
 import { reportHtml, reportWorkbook, sheetColumns } from '../../src/main/report-files.js';
-import { FORMAT_MISSING, SAVE_MESSAGES } from '../../src/main/report-download.js';
+import { DOWNLOAD_RUNNING, FORMAT_MISSING, SAVE_MESSAGES } from '../../src/main/report-download.js';
 import { NUMERIC_TYPES, RANGE_ORDER, REPORT_MISSING, REPORTS, formatCell } from '../../src/renderer/js/shared/reports.js';
 import { readXlsx } from '../xlsx-reader.js';
 
@@ -78,8 +78,10 @@ const expectedPdfCell = (column, row) => [
     .map(([n, text]) => (n.label ? `${n.label}: ${text}` : text)),
 ];
 
-// Lo que debe tener cada celda de Excel: los montos en lempiras y las cantidades en su unidad, como números exactos.
+// Lo que debe tener cada celda de Excel: los montos en lempiras y las cantidades en su unidad, como números exactos. El
+// monto de una fila anulada que no cuenta va en la columna Anulado.
 function expectedSheetValue(column, row) {
+  if (column.onlyVoided !== undefined && column.onlyVoided !== Boolean(row.voided)) return null;
   const value = row[column.key];
   if (value === null || value === undefined || value === '') return column.empty ?? null;
   if (column.type === 'quantity') return value / 1000;
@@ -159,6 +161,12 @@ test('el PDF y el Excel de los 11 reportes tienen las mismas cifras que el repor
       const sheet = book.sheets[i + 1];
       const columns = sheetColumns(s);
       const data = sheet.rows.slice(sheet.freezeRows);
+      // Cada hoja dice la sucursal, el periodo y quién la generó.
+      assert.deepEqual(
+        sheet.rows.slice(1, 4).map((r) => r[0]),
+        book.sheets[0].rows.slice(1, 4).map((r) => r[0]),
+        where,
+      );
       assert.deepEqual(
         sheet.rows[sheet.freezeRows - 1],
         columns.map((col) => col.header),
@@ -177,13 +185,28 @@ test('el PDF y el Excel de los 11 reportes tienen las mismas cifras que el repor
       if (s.totals) {
         const totals = data[s.rows.length];
         const expected = columns.map((col, n) =>
-          n === 0 ? s.totals.label : Object.hasOwn(s.totals.values, col.key) ? expectedSheetValue(col, s.totals.values) : null,
+          n === 0 || col.onlyVoided
+            ? n === 0
+              ? s.totals.label
+              : null
+            : Object.hasOwn(s.totals.values, col.key)
+              ? expectedSheetValue(col, s.totals.values)
+              : null,
         );
         assert.deepEqual(
           columns.map((_col, n) => totals[n] ?? null),
           expected,
           `${where} total`,
         );
+        assert.ok(sheet.bold[sheet.freezeRows + s.rows.length][0], `${where} total en negrita`);
+        // SUMA de cada columna con total da el total, aunque haya filas anuladas (sus montos van en Anulado).
+        columns.forEach((col, n) => {
+          if (typeof totals[n] !== 'number') return;
+          const scale = col.type === 'quantity' ? 1000 : col.type === 'count' ? 1 : 100;
+          const summed = data.slice(0, s.rows.length).reduce((t, r) => t + Math.round((r[n] ?? 0) * scale), 0);
+          assert.equal(summed, Math.round(totals[n] * scale), `${where} SUMA de ${col.header}`);
+          assert.ok(sheet.bold[sheet.freezeRows + s.rows.length][n], `${where} total de ${col.header} en negrita`);
+        });
       }
       assert.equal(data.length, s.rows.length + (s.totals ? 1 : 0), where);
     });
@@ -197,6 +220,20 @@ test('el PDF y el Excel de los 11 reportes tienen las mismas cifras que el repor
       ['P-000003', 37, 'Se arrepintió'],
       ['P-000004', 291.5, 'Cobro repetido'],
       ['Total anulado', 328.5, undefined],
+    ],
+  );
+  // Lo anulado que no cuenta va en Anulado: salidas, descuentos y ajustes del fixture.
+  const withdrawals = readXlsx(
+    reportWorkbook(buildReport(c.db, 'salidas-de-caja', reportRequest({ key: 'salidas-de-caja', period: PERIOD }, at).period, at), meta),
+  ).sheets[1];
+  const header = withdrawals.rows[withdrawals.freezeRows - 1];
+  assert.deepEqual(header.slice(4), ['Monto', 'Anulado', 'Estado']);
+  assert.deepEqual(
+    withdrawals.rows.slice(withdrawals.freezeRows).map((r) => [r[4] ?? null, r[5] ?? null]),
+    [
+      [20, null],
+      [null, 5],
+      [20, null],
     ],
   );
   assert.ok(rowsChecked > 30, `filas revisadas: ${rowsChecked}`);
@@ -214,10 +251,10 @@ test('la descarga pide dónde guardar, guarda el archivo con todas las filas y d
     saved: true,
     fileName: 'ventas.xlsx',
   });
-  assert.deepEqual(files.dialogs.at(-1), { defaultName: 'Reporte de ventas 2026-11-15 a 2026-11-16.xlsx', format: 'xlsx' });
+  assert.deepEqual(files.dialogs.at(-1), { defaultName: 'Reporte Ventas 2026-11-15 a 2026-11-16.xlsx', format: 'xlsx' });
   const book = readXlsx(fs.readFileSync(path.join(dir, 'ventas.xlsx')));
   assert.deepEqual(book.sheets[0].rows.slice(0, 4), [
-    ['Reporte de ventas'],
+    ['Reporte Ventas'],
     ['Sucursal: Principal'],
     ['Periodo: 2026-11-15 a 2026-11-16'],
     [`Generado el 2026-11-17 00:05 por ${user.fullName}`],
@@ -227,9 +264,9 @@ test('la descarga pide dónde guardar, guarda el archivo con todas las filas y d
   // PDF de un reporte ancho: va horizontal; el de por mes nombra el mes entero.
   files.next.path = path.join(dir, 'cxc.pdf');
   ok(await c.call('reports.download', { key: 'cuentas-por-cobrar', format: 'pdf', period: { mode: 'month', month: '2026-11' } }));
-  assert.equal(files.dialogs.at(-1).defaultName, 'Reporte de cuentas por cobrar 2026-11-01 a 2026-11-30.pdf');
+  assert.equal(files.dialogs.at(-1).defaultName, 'Reporte Cuentas por cobrar 2026-11-01 a 2026-11-30.pdf');
   assert.equal(files.pdfs.at(-1).options.landscape, true);
-  assert.match(files.pdfs.at(-1).options.footer, /Reporte de cuentas por cobrar/);
+  assert.match(files.pdfs.at(-1).options.footer, /Reporte Cuentas por cobrar/);
   const written = fs.readFileSync(path.join(dir, 'cxc.pdf'), 'utf8');
   assert.ok(written.startsWith('%PDF-'));
   assert.match(written, /Periodo: noviembre de 2026 \(2026-11-01 a 2026-11-30\)/);
@@ -238,7 +275,7 @@ test('la descarga pide dónde guardar, guarda el archivo con todas las filas y d
   // Un reporte sin periodo no lo pide y nombra el día.
   files.next.path = path.join(dir, 'inventario.pdf');
   ok(await c.call('reports.download', { key: 'inventario', format: 'pdf', period: { mode: 'nada' } }));
-  assert.equal(files.dialogs.at(-1).defaultName, 'Reporte de inventario 2026-11-17.pdf');
+  assert.equal(files.dialogs.at(-1).defaultName, 'Reporte Inventario 2026-11-17.pdf');
   assert.equal(files.pdfs.at(-1).options.landscape, false);
   assert.match(files.pdfs.at(-1).html, /Al 2026-11-17 00:05/);
   assert.deepEqual(c.logged, []);
@@ -281,6 +318,61 @@ test('cancelar no guarda nada; un fallo al guardar dice qué hacer y el detalle 
   assert.equal(fs.existsSync(path.join(dir, 'roto.pdf')), false);
 });
 
+test('una escritura cortada a la mitad deja el archivo anterior como estaba y no deja nada a medias', async (t) => {
+  const files = fakeFiles();
+  const c = await shop(t, { reportFiles: files });
+  const dir = tempDir(t);
+  const target = path.join(dir, 'ventas.xlsx');
+  fs.writeFileSync(target, 'el reporte de ayer');
+  files.writeFile = async (file, content) => {
+    await fs.promises.writeFile(file, content.subarray(0, content.length / 2));
+    throw Object.assign(new Error('ENOSPC: no queda espacio'), { code: 'ENOSPC' });
+  };
+  files.next.path = target;
+  const full = await c.call('reports.download', { key: 'ventas', format: 'xlsx', period: day('2026-11-15') });
+  assert.deepEqual([full.ok, full.message], [false, SAVE_MESSAGES.full]);
+  assert.equal(fs.readFileSync(target, 'utf8'), 'el reporte de ayer');
+  assert.deepEqual(fs.readdirSync(dir), ['ventas.xlsx']);
+  assert.match(c.logged.at(-1).error.message, /ENOSPC/);
+
+  // Si no se puede reemplazar (una carpeta con archivos en ese nombre), tampoco queda el archivo aparte.
+  delete files.writeFile;
+  fs.mkdirSync(path.join(dir, 'ocupado.xlsx'));
+  fs.writeFileSync(path.join(dir, 'ocupado.xlsx', 'dentro.txt'), 'x');
+  files.next.path = path.join(dir, 'ocupado.xlsx');
+  assert.equal((await c.call('reports.download', { key: 'inventario', format: 'xlsx' })).ok, false);
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['ocupado.xlsx', 'ventas.xlsx']);
+
+  // Una escritura entera reemplaza el archivo anterior.
+  files.next.path = target;
+  ok(await c.call('reports.download', { key: 'ventas', format: 'xlsx', period: day('2026-11-15') }));
+  assert.equal(readXlsx(fs.readFileSync(target)).sheets[0].rows[0][0], 'Reporte Ventas');
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['ocupado.xlsx', 'ventas.xlsx']);
+});
+
+test('con un diálogo abierto no se abre otro, aunque se salga de la pantalla y se vuelva', async (t) => {
+  const files = fakeFiles();
+  const c = await shop(t, { reportFiles: files });
+  const dir = tempDir(t);
+  let release;
+  files.next = { path: path.join(dir, 'primero.pdf'), during: () => new Promise((resolve) => (release = resolve)) };
+  const first = c.call('reports.download', { key: 'inventario', format: 'pdf' });
+  await new Promise((resolve) => setImmediate(resolve));
+  const second = await c.call('reports.download', { key: 'ventas', format: 'xlsx', period: day('2026-11-15') });
+  assert.deepEqual([second.ok, second.message], [false, DOWNLOAD_RUNNING]);
+  assert.equal(files.dialogs.length, 1);
+  release();
+  assert.equal(ok(await first).fileName, 'primero.pdf');
+  // Terminada la primera, se puede descargar otra; también después de cancelar o de un fallo.
+  files.next = { path: null };
+  assert.deepEqual(ok(await c.call('reports.download', { key: 'inventario', format: 'pdf' })), { saved: false });
+  files.next = { path: path.join(dir, 'no-existe', 'x.pdf') };
+  assert.equal((await c.call('reports.download', { key: 'inventario', format: 'pdf' })).ok, false);
+  files.next = { path: path.join(dir, 'segundo.pdf') };
+  ok(await c.call('reports.download', { key: 'inventario', format: 'pdf' }));
+  assert.equal(files.dialogs.length, 4);
+});
+
 test('la capa de datos revisa el formato, el periodo y el permiso antes y después del diálogo', async (t) => {
   const files = fakeFiles();
   const c = await shop(t, { reportFiles: files });
@@ -305,4 +397,23 @@ test('la capa de datos revisa el formato, el periodo y el permiso antes y despu�
   assert.equal(fs.existsSync(path.join(dir, 'tarde.pdf')), false);
   assert.equal((await c.call('reports.download', { key: 'inventario', format: 'pdf' })).message, LOGIN_REQUIRED);
   assert.equal(files.dialogs.length, 1);
+});
+
+// reports.view lo tienen todos los puestos, así que con la sesión abierta solo se pierde al desactivar el usuario o al
+// pedirle que cambie la clave.
+test('si con el diálogo abierto se desactiva el usuario o se le pide cambiar la clave, no se guarda nada', async (t) => {
+  const files = fakeFiles();
+  const c = await shop(t, { reportFiles: files });
+  const dir = tempDir(t);
+  const { id } = c.sessions.status().user;
+  files.next = {
+    path: path.join(dir, 'clave.pdf'),
+    during: () => c.db.prepare('UPDATE users SET must_change_password = 1 WHERE id = ?').run(id),
+  };
+  assert.equal((await c.call('reports.download', { key: 'inventario', format: 'pdf' })).message, MUST_CHANGE);
+  c.db.prepare('UPDATE users SET must_change_password = 0 WHERE id = ?').run(id);
+  files.next = { path: path.join(dir, 'inactivo.pdf'), during: () => c.db.prepare('UPDATE users SET active = 0 WHERE id = ?').run(id) };
+  assert.equal((await c.call('reports.download', { key: 'inventario', format: 'pdf' })).message, LOGIN_REQUIRED);
+  assert.equal(files.pdfs.length, 0);
+  assert.deepEqual(fs.readdirSync(dir), []);
 });

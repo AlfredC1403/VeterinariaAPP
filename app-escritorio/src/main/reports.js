@@ -48,8 +48,9 @@ function instants(period) {
   return { start: localDayStart(period.from).toISOString(), end: localDayEnd(period.to).toISOString() };
 }
 
-function section(key, title, columns, rows, { totals = null, empty, note = null } = {}) {
-  return { key, title, columns, rows, totals, empty, note };
+// voidedApart: las filas anuladas se ven pero no cuentan en los totales. En Excel su monto va en la columna Anulado.
+function section(key, title, columns, rows, { totals = null, empty, note = null, voidedApart = false } = {}) {
+  return { key, title, columns, rows, totals, empty, note, voidedApart };
 }
 
 function itemsById(db) {
@@ -939,6 +940,7 @@ function discountsReport(db, period) {
           totals: { label: 'Total', values: { discountCents: sum(counted(discounts), 'discountCents') } },
           empty: 'No se dieron descuentos en este periodo.',
           note: 'Lo dio quien cobró la venta. Debajo del descuento va el porcentaje, si fue un porcentaje. Los descuentos de una venta anulada se ven pero no cuentan en el total.',
+          voidedApart: true,
         },
       ),
       section(
@@ -974,6 +976,7 @@ function discountsReport(db, period) {
           totals: { label: 'Total', values: { differenceCents: sum(counted(prices), 'differenceCents') } },
           empty: 'Ningún servicio se cobró a otro precio en este periodo.',
           note: 'Diferencia es lo cobrado menos el precio sugerido, por la cantidad. Las ventas anuladas no cuentan en el total.',
+          voidedApart: true,
         },
       ),
     ],
@@ -1022,6 +1025,7 @@ function withdrawalsReport(db, period) {
           totals: { label: 'Total', values: { amountCents: sum(counted, 'amountCents') } },
           empty: 'No hubo salidas para gastos en este periodo.',
           note: 'Día es el de la caja en que se registró la salida. Las anuladas se ven pero no cuentan en el total.',
+          voidedApart: true,
         },
       ),
     ],
@@ -1094,6 +1098,7 @@ function adjustmentsReport(db, period) {
           totals: { label: 'Total', values: { valueCents: sum(counted, 'valueCents') } },
           empty: 'No hubo ajustes de inventario en este periodo.',
           note: 'El valor es la cantidad de cada lote por el costo con que entró: negativo si se rebajó y positivo si se sumó. Los anulados se ven pero no cuentan.',
+          voidedApart: true,
         },
       ),
       section(
