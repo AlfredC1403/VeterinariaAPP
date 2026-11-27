@@ -1,5 +1,17 @@
 # Novedades
 
+## Versión 0.8.0
+
+- Nueva pantalla Impresora, en el grupo Administración del menú. La usan el cajero y el administrador. Ahí se elige la impresora de tickets instalada en Windows y el ancho del papel, de 58 a 80 mm (80 mm si no se cambia), y se ve cómo queda el ticket.
+- Con la impresora elegida, el botón Imprimir ticket de prueba saca un ticket de ejemplo para revisar que la impresora responde.
+- Al cobrar, el ticket sale solo. Lleva la sucursal, la fecha y la hora, el número de venta, quién atendió, los productos y servicios con sus descuentos, el total, cómo se pagó, el efectivo recibido y el cambio. En una venta a crédito lleva también el cliente, lo pagado y lo que queda a crédito. El ticket no muestra impuestos: el precio ya es el total.
+- Sin impresora elegida, las ventas se guardan igual y no se intenta imprimir.
+- Si la impresora falla, la venta queda guardada. La ventana de la venta avisa que el ticket no salió y tiene el botón Reimprimir ticket. Si la ventana ya se había cerrado, aparece un aviso con el número de la venta.
+- En Ventas registradas, el detalle de cada venta tiene Reimprimir ticket. La reimpresión lleva la fecha en que se volvió a imprimir y, si corresponde, lo devuelto. Una venta anulada sale marcada como VENTA ANULADA y con la frase Ticket sin valor al pie.
+- El ancho del ticket ya no está en Configuración de la sucursal: pasó a la pantalla Impresora.
+- La Auditoría registra cada cambio de impresora o de ancho del papel.
+- En la Ayuda, nuevas páginas de Ticket de venta, Reimprimir un ticket y Configurar la impresora.
+
 ## Versión 0.7.0
 
 - Nueva pantalla Caja, en el grupo General del menú. Muestra la caja del día: con cuánto se abrió, el efectivo que debería haber en la gaveta y de dónde sale, lo cobrado por cada método de pago, las ventas, abonos y devoluciones del día, y las salidas para gastos. Debajo están las cajas de cada día.
