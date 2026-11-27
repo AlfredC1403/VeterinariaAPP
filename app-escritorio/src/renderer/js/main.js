@@ -26,6 +26,8 @@ import { clearSaleDraft, renderSell } from './views/sell.js';
 import { renderSaleDetail, renderSales } from './views/sales.js';
 import { renderCustomer, renderCustomers } from './views/customers.js';
 import { closeStaleCash, renderCash, renderCashDetail } from './views/cash.js';
+import { renderReport, renderReports } from './views/reports.js';
+import { reportHelpKey, reportOf } from './shared/reports.js';
 import { ApiError, call, handleSessionClosed } from './api.js';
 import { attentionLabel } from './shared/inventory.js';
 import { can } from './shared/permissions.js';
@@ -42,6 +44,7 @@ const NAV = [
   { key: 'caja', group: 'General', href: '#/caja', icon: 'cash', label: 'Caja', permission: 'business.view' },
   { key: 'ventas', group: 'General', href: '#/ventas', icon: 'receipt', label: 'Ventas registradas', permission: 'business.view' },
   { key: 'clientes', group: 'General', href: '#/clientes', icon: 'customer', label: 'Clientes con crédito', permission: 'business.view' },
+  { key: 'reportes', group: 'General', href: '#/reportes', icon: 'report', label: 'Reportes', permission: 'reports.view' },
   {
     key: 'inventario',
     group: 'Inventario',
@@ -82,7 +85,8 @@ const NAV = [
   },
 ];
 const FOOT_NAV = [{ key: 'ayuda', href: '#/ayuda', icon: 'help', label: 'Ayuda' }];
-// help: página de ayuda que abre el botón Ayuda (o F1) desde esa pantalla.
+// help: página de ayuda que abre el botón Ayuda (o F1) desde esa pantalla, o una función que la elige con lo que
+// capturó el patrón.
 const ROUTES = [
   { pattern: /^#\/inicio$/, nav: 'inicio', help: 'inicio', render: renderHome },
   { pattern: /^#\/vender$/, nav: 'vender', help: 'vender', permission: 'sales.create', render: renderSell },
@@ -121,6 +125,14 @@ const ROUTES = [
     help: 'recibir-un-abono',
     permission: 'business.view',
     render: (main, [id]) => renderCustomer(main, { user, id: Number(id) }),
+  },
+  { pattern: /^#\/reportes$/, nav: 'reportes', help: 'reportes', permission: 'reports.view', render: renderReports },
+  {
+    pattern: /^#\/reportes\/([a-z-]+)$/,
+    nav: 'reportes',
+    help: ([key]) => (reportOf(key) ? reportHelpKey(key) : 'reportes'),
+    permission: 'reports.view',
+    render: (main, [key]) => renderReport(main, { key }),
   },
   {
     pattern: /^#\/usuarios$/,
@@ -253,7 +265,10 @@ function openScreenHelp() {
     location.hash = LOGIN_HELP_HASH;
     return;
   }
-  location.hash = `#/ayuda/${findRoute(location.hash || '#/inicio')?.help ?? 'ayuda'}`;
+  const hash = location.hash || '#/inicio';
+  const match = findRoute(hash);
+  const help = typeof match?.help === 'function' ? match.help(match.pattern.exec(hash).slice(1)) : match?.help;
+  location.hash = `#/ayuda/${help ?? 'ayuda'}`;
 }
 
 const idle = {

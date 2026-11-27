@@ -417,6 +417,12 @@ Pruebas integrales: con un conjunto fijo de datos de prueba, cada reporte da exa
 
 Ayudas: una página por reporte, más "Descargar en PDF o Excel".
 
+**Decisiones de la Fase 9:** Inventario, Por vencer y vencidos y Por acabarse no piden periodo: muestran cómo está todo al abrirlos y dicen a qué hora se calcularon. Los demás se piden por día, por mes (los últimos 60 meses) o por un rango de fechas, en la fecha local de la sucursal. Una devolución cuenta el día en que se hizo, aunque la venta sea de otro día, igual que en Caja e Inicio. Una venta anulada sale del reporte de su día y se lista aparte como anulada; si se anuló otro día, el cierre de su caja no cambia y la caja del día de la anulación la resta como "anulado de otros días", así que en un rango las ventas del reporte son las de los cierres menos lo anulado de otros días. La ganancia resta lo devuelto al costo del lote al que volvió cada unidad; los servicios van aparte, sin costo, con un total de ganancia más servicios. Cuentas por cobrar muestra el saldo al empezar y al terminar el periodo, y los abonos ya sin los abonos anulados. Las salidas de caja se agrupan por el día de su caja. Más vendidos se ordena por lo vendido en lempiras, y Sin movimiento lista los productos activos que no se vendieron en el periodo. Por acabarse agrega lo vendido en los últimos 30 días. Cada descuento se atribuye a quien cobró la venta. El permiso nuevo `reports.view` lo tienen el cajero, el administrador y el superadmin, y se comprueba en la capa de datos. Reportes va en el grupo General del menú.
+
+**Estado:** primera parte terminada: los 11 reportes en pantalla con su ayuda. Falta la descarga en PDF y Excel, con su ayuda, en el siguiente cambio.
+
+**Pruebas:** los totales calculados a mano de cada reporte, el cuadre con los cierres, el costo de cada lote, las anulaciones de otro día y la venta de las 11:58 p. m. están en `app-escritorio/test/integration/reports.test.js`. El recorrido del cajero (cambiar el periodo con el teclado, rango al revés, paginar, F1) y el acceso de cada rol están en `app-escritorio/test/e2e/reportes.test.js`.
+
 ### Fase 10. Respaldo silencioso en la nube (1.5 semanas)
 
 **Objetivo:** lo descrito en la sección 5.

@@ -27,6 +27,8 @@ const RULES = {
   'tickets.print': EVERYONE,
   // El cajero elige la impresora y el ancho del papel: el administrador no está en las tres sucursales.
   'printer.manage': EVERYONE,
+  // Decisión 12 del plan: el cajero ve los 11 reportes igual que el administrador. El superadmin consulta todo.
+  'reports.view': EVERYONE,
   'users.view': ['administrador', 'superadmin'],
   'users.manage': ['administrador'],
   'audit.view': ['administrador', 'superadmin'],
