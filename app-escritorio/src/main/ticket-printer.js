@@ -17,8 +17,8 @@ export function createTicketPrinter({
   // Ventana de la impresión en curso y cómo cortarla al cerrar la app.
   const running = new Map();
 
-  async function printOnce({ printerName, widthMm, lines }) {
-    const win = await createWindow(ticketHtml(lines, widthMm));
+  async function printOnce({ printerName, widthMm, rows }) {
+    const win = await createWindow(ticketHtml(rows, widthMm));
     try {
       await new Promise((resolve, reject) => {
         const stop = (error) => {
@@ -33,7 +33,7 @@ export function createTicketPrinter({
             deviceName: printerName,
             printBackground: false,
             margins: { marginType: 'none' },
-            pageSize: ticketPageSize(lines.length, widthMm),
+            pageSize: ticketPageSize(rows, widthMm),
           },
           (success, failureReason) => {
             clearTimer(timer);

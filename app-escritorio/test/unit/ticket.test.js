@@ -9,9 +9,13 @@ import {
   centerText,
   sampleSale,
   ticketColumns,
+  THANKS,
+  TICKET_MESSAGE,
   ticketLines,
+  ticketRows,
   ticketWidthProblem,
   TICKET_WIDTH_PROBLEM,
+  VOID_FOOTER,
   VOID_TITLE,
   wrapText,
 } from '../../src/renderer/js/shared/ticket.js';
@@ -53,19 +57,74 @@ test('un monto dentro del texto de la línea no se parte en dos renglones', () =
     { ...sale.lines[0], name: 'Concentrado', unitName: 'Saco de 100 libras', qtyMilli: 1000, priceCents: 95000, grossCents: 95000 },
   ];
   const lines = ticketLines(sale, { branchName: null, widthMm: 58 });
-  assert.ok(lines.includes('  1 Saco de 100 libras'));
-  assert.ok(lines.includes('  x L 950.00            L 950.00'));
-  assert.ok(lines.every((l) => !l.includes('\u00a0') && l.length <= 32));
-  // Un precio que no cabe ni solo en el renglón deja el monto aparte, sin pasarse del ancho.
+  assert.ok(lines.includes('      1 Saco de 100 libras'));
+  assert.ok(lines.includes('      x L 950.00'));
+  assert.ok(lines.includes('      Descuento 10 % -L 25.00'));
+  assert.ok(lines.every((l) => !l.includes(' ') && l.length <= 32));
+  // Un importe enorme achica la descripción, pero el renglón no se pasa del ancho.
   sale.lines[0] = { ...sale.lines[0], unitName: 'Saco', priceCents: 123456789, grossCents: 123456789 };
   assert.ok(ticketLines(sale, { branchName: null, widthMm: 58 }).every((l) => l.length <= 32));
 });
 
-test('si el nombre de la sucursal ya empieza con Sucursal, no se repite la palabra', () => {
-  assert.equal(branchLine('Centro'), 'Sucursal Centro');
-  assert.equal(branchLine('Sucursal Centro'), 'Sucursal Centro');
-  assert.equal(branchLine('sucursal norte'), 'sucursal norte');
-  assert.equal(branchLine('Sucursales unidas'), 'Sucursal Sucursales unidas');
+test('los productos van en tabla: cantidad, descripción en negrita e importe con su descuento ya restado', () => {
+  const sale = sampleSale({ userName: 'Ana', now: new Date('2026-11-26T20:40:00Z') });
+  const rows = ticketRows(sale, { branchName: null, widthMm: 80 });
+  const at = rows.findIndex((r) => r.text.startsWith('CANT.'));
+  assert.deepEqual(rows[at - 2], { text: 'PRODUCTOS', style: 'section' });
+  assert.equal(rows[at].text, `CANT. DESCRIPCIÓN${' '.repeat(24)}IMPORTE`);
+  assert.equal(rows[at + 1].style, 'rule');
+  assert.deepEqual(rows[at + 2], { text: `2     Producto de ejemplo con un${' '.repeat(8)}L 225.00`, style: 'bold' });
+  assert.deepEqual(rows[at + 3], { text: '      nombre largo', style: 'bold' });
+  assert.deepEqual(rows[at + 4], { text: '      2 unidades x L 125.00', style: 'normal' });
+  assert.deepEqual(rows[at + 5], { text: '      Descuento 10 % -L 25.00', style: 'normal' });
+  // Entre un producto y el siguiente va una línea punteada.
+  assert.equal(rows[at + 6].style, 'dashed');
+  assert.match(rows[at + 7].text, /^1 {5}Servicio de ejemplo +L 1,300\.00$/);
+  // Una cantidad larga ensancha la columna para todos.
+  sale.lines[1] = { ...sale.lines[1], qtyMilli: 1234500 };
+  const wide = ticketLines(sale, { branchName: null, widthMm: 80 });
+  assert.ok(wide.includes(`CANT.   DESCRIPCIÓN${' '.repeat(22)}IMPORTE`));
+  assert.ok(wide.some((l) => l.startsWith('1,234.5 Servicio de ejemplo')));
+});
+
+test('el total a pagar va centrado y a doble tamaño entre dos líneas gruesas, y se achica si no cabe', () => {
+  const sale = sampleSale({ userName: 'Ana', now: new Date('2026-11-26T20:40:00Z') });
+  const rows = ticketRows(sale, { branchName: null, widthMm: 58 });
+  const at = rows.findIndex((r) => r.text.trim() === 'TOTAL A PAGAR');
+  assert.deepEqual(
+    rows.slice(at - 1, at + 3).map((r) => r.style),
+    ['thick', 'bold', 'big', 'thick'],
+  );
+  assert.equal(rows[at + 1].text, '           L 1,525.00');
+  // A doble tamaño en 58 mm caben 16 letras: un total más largo va en letra normal resaltada.
+  const big = { ...sale, totalCents: 123456789000 };
+  const total = ticketRows(big, { branchName: null, widthMm: 58 }).find((r) => r.text.includes('1,234,567,890.00'));
+  assert.equal(total.style, 'bold');
+});
+
+test('el ticket no lleva el efectivo recibido ni el cambio, solo las formas de pago', () => {
+  const sale = {
+    ...sampleSale({ userName: 'Ana', now: new Date('2026-11-26T20:40:00Z') }),
+    payments: [
+      { method: 'cash', amountCents: 100000 },
+      { method: 'card', amountCents: 52500 },
+    ],
+  };
+  const rows = ticketRows(sale, { branchName: null, widthMm: 80 });
+  const text = rows.map((r) => r.text).join('\n');
+  assert.doesNotMatch(text, /recibido|Cambio/i);
+  assert.match(text, /FORMA DE PAGO\n-+\nEfectivo +L 1,000\.00\nTarjeta +L 525\.00\n/);
+  assert.equal(rows.find((r) => r.text === 'FORMA DE PAGO').style, 'section');
+});
+
+test('al final va el agradecimiento y el mensaje de la veterinaria', () => {
+  const sale = sampleSale({ userName: 'Ana', now: new Date('2026-11-26T20:40:00Z') });
+  const rows = ticketRows(sale, { branchName: null, widthMm: 80 });
+  assert.deepEqual(rows.slice(-2), [
+    { text: `${' '.repeat(13)}${THANKS}`, style: 'bold' },
+    { text: `${' '.repeat(6)}${TICKET_MESSAGE}`, style: 'normal' },
+  ]);
+  assert.equal(TICKET_MESSAGE, 'Animales sanos, familias tranquilas.');
 });
 
 const creditSale = (extra = {}) => ({
@@ -77,23 +136,27 @@ const creditSale = (extra = {}) => ({
   ...extra,
 });
 
-test('una venta a crédito sin pago lleva un solo separador antes del cliente', () => {
-  const lines = ticketLines(creditSale(), { branchName: null, widthMm: 80 });
-  const at = lines.findIndex((l) => l.startsWith('Cliente:'));
-  assert.match(lines[at - 1], /^-+$/);
-  assert.doesNotMatch(lines[at - 2], /^-+$/);
-  assert.ok(lines.includes(`Queda a crédito${' '.repeat(23)}L 1,525.00`));
+test('una venta a crédito lleva el cliente arriba y lo que queda a crédito resaltado; sin pago no hay sección de abono', () => {
+  const rows = ticketRows(creditSale(), { branchName: null, widthMm: 80 });
+  const text = rows.map((r) => r.text).join('\n');
+  assert.match(text, /\nCliente +Juan\n/);
+  assert.doesNotMatch(text, /ABONO/);
+  assert.match(text, /CRÉDITO\n-+\nPagado hoy +L 0\.00\nQueda a crédito +L 1,525\.00\n/);
+  assert.equal(rows.find((r) => r.text.startsWith('Queda a crédito')).style, 'bold');
+  const paid = ticketLines(creditSale({ payments: [{ method: 'cash', amountCents: 10000 }] }), { branchName: null, widthMm: 80 });
+  assert.match(paid.join('\n'), /ABONO\n-+\nEfectivo +L 100\.00\n/);
 });
 
 test('la reimpresión de una venta anulada lo dice arriba y no muestra deuda a crédito', () => {
   const sale = creditSale({ void: { createdAt: '2026-11-26T21:00:00Z', reason: 'x', userName: 'Ana' } });
-  const lines = ticketLines(sale, { branchName: 'Centro', widthMm: 58, reprintedAt: new Date('2026-11-27T15:00:00Z') });
-  assert.equal(lines[3], `         ${VOID_TITLE}`);
-  assert.ok(lines.includes('Anulada: 2026-11-26 15:00'));
+  const rows = ticketRows(sale, { branchName: 'Centro', widthMm: 58, reprintedAt: new Date('2026-11-27T15:00:00Z') });
+  assert.deepEqual(rows[3], { text: `         ${VOID_TITLE}`, style: 'bold' });
+  const lines = rows.map((r) => r.text);
+  assert.ok(lines.includes(`Anulada${' '.repeat(9)}2026-11-26 15:00`));
   const text = lines.join('\n');
-  assert.doesNotMatch(text, /Queda a crédito|Gracias/);
-  assert.match(text, /Crédito anulado +L 1,525\.00/);
-  assert.equal(lines.at(-1), 'Ticket sin valor, venta anulada.');
+  assert.doesNotMatch(text, /Queda a crédito|Gracias|Animales/);
+  assert.match(text, /Pagado al vender +L 0\.00\nCrédito anulado +L 1,525\.00/);
+  assert.equal(lines.at(-1), VOID_FOOTER);
 });
 
 test('la reimpresión de un crédito resta lo devuelto y no dice que la deuda sigue vigente', () => {
@@ -119,9 +182,9 @@ test('el ticket no muestra impuestos y cada renglón cabe en el papel', () => {
     );
     const text = lines.join('\n');
     assert.doesNotMatch(text, /ISV|impuesto/i);
-    assert.match(text, /Sucursal Culuco/);
-    assert.match(text, /Fecha: 2026-11-26 14:40/);
-    assert.match(text, /Atendió: Ana López/);
+    assert.match(text, /VETERINARIA CASTRO\n +Sucursal Culuco\n/);
+    assert.match(text, /\nFecha +2026-11-26 14:40\n/);
+    assert.match(text, /\nAtendió +Ana López\n/);
   }
   // Sin nombre de sucursal no queda un renglón vacío de más arriba.
   assert.equal(ticketLines(sale, { branchName: null, widthMm: 80 })[1], '');
@@ -135,19 +198,53 @@ test('un descuento por monto en una línea o al total no muestra porcentaje', ()
   };
   sale.lines = [{ ...sale.lines[0], discountRate: null }];
   const text = ticketLines(sale, { branchName: 'Principal', widthMm: 80 }).join('\n');
-  assert.match(text, /\n {2}Descuento {2,}-L 25\.00\n/);
+  assert.match(text, /\n {6}Descuento -L 25\.00\n/);
   assert.match(text, /\nDescuento al total {2,}-L 10\.00\n/);
 });
 
+test('con descuento al total se muestra la suma de los productos; sin él, no', () => {
+  const now = new Date('2026-11-26T20:40:00Z');
+  const sale = { ...sampleSale({ userName: 'Ana', now }), totalDiscountCents: 7625, totalDiscountRate: 500 };
+  const text = ticketLines(sale, { branchName: null, widthMm: 80 }).join('\n');
+  assert.match(text, /\nSuma de productos +L 1,525\.00\nDescuento 5 % al total +-L 76\.25\n/);
+  assert.doesNotMatch(ticketLines(sampleSale({ userName: 'Ana', now }), { branchName: null, widthMm: 80 }).join('\n'), /Suma de productos/);
+});
+
 test('la página del ticket mide el ancho del papel y el alto de sus renglones, y escapa el texto', () => {
-  assert.deepEqual(ticketPageSize(10, 80), { width: 80000, height: 49000 });
-  assert.deepEqual(ticketPageSize(0, 58), { width: 58000, height: 15000 });
-  const html = ticketHtml(['<b>Perro & gato</b>'], 80);
+  const rows = (n, style = 'normal') => Array.from({ length: n }, () => ({ text: 'x', style }));
+  assert.deepEqual(ticketPageSize(rows(10), 80), { width: 80000, height: 49000 });
+  assert.deepEqual(ticketPageSize([], 58), { width: 58000, height: 15000 });
+  // El total a doble tamaño cuenta como dos renglones.
+  assert.deepEqual(ticketPageSize([...rows(8), ...rows(1, 'big')], 80), { width: 80000, height: 49000 });
+  const html = ticketHtml([{ text: '<b>Perro & gato</b>', style: 'normal' }], 80);
   assert.match(html, /&lt;b&gt;Perro &amp; gato&lt;\/b&gt;/);
   assert.doesNotMatch(html, /<b>/);
   assert.match(html, /size: 80mm 18.4mm/);
   assert.match(html, /font-size: 2.500mm/);
   assert.match(ticketHtml([], 58), /font-size: 2.604mm/);
+});
+
+test('la página dibuja las líneas, la negrita y el total centrado sin los espacios del renglón', () => {
+  const html = ticketHtml(
+    [
+      { text: '----', style: 'thick' },
+      { text: '   L 10.00', style: 'big' },
+      { text: 'Total', style: 'bold' },
+      { text: '', style: 'normal' },
+    ],
+    80,
+  );
+  assert.match(html, /<div class="r thick"><\/div>/);
+  assert.match(html, /<div class="r big">L 10\.00<\/div>/);
+  assert.match(html, /<div class="r bold">Total<\/div>/);
+  assert.match(html, /<div class="r normal"> <\/div>/);
+});
+
+test('si el nombre de la sucursal ya empieza con Sucursal, no se repite la palabra', () => {
+  assert.equal(branchLine('Centro'), 'Sucursal Centro');
+  assert.equal(branchLine('Sucursal Centro'), 'Sucursal Centro');
+  assert.equal(branchLine('sucursal norte'), 'sucursal norte');
+  assert.equal(branchLine('Sucursales unidas'), 'Sucursal Sucursales unidas');
 });
 
 test('la impresora de prueba deja cada ticket en la carpeta, falla apagada y al desconectarla', async (t) => {
@@ -161,11 +258,18 @@ test('la impresora de prueba deja cada ticket en la carpeta, falla apagada y al 
     (await printer.list()).map((p) => p.name),
     [TEST_PRINTER, OFF_PRINTER],
   );
-  await printer.print({ printerName: TEST_PRINTER, widthMm: 58, lines: ['Uno', 'Dos'] });
-  await printer.print({ printerName: TEST_PRINTER, widthMm: 80, lines: ['Tres'] });
+  await printer.print({
+    printerName: TEST_PRINTER,
+    widthMm: 58,
+    rows: [
+      { text: 'Uno', style: 'bold' },
+      { text: 'Dos', style: 'normal' },
+    ],
+  });
+  await printer.print({ printerName: TEST_PRINTER, widthMm: 80, rows: [{ text: 'Tres', style: 'normal' }] });
   assert.equal(fs.readFileSync(path.join(dir, 'tickets', 'ticket-001.txt'), 'utf8'), `${TEST_PRINTER}\n58 mm\nUno\nDos\n`);
   assert.ok(fs.existsSync(path.join(dir, 'tickets', 'ticket-002.txt')));
-  await assert.rejects(printer.print({ printerName: OFF_PRINTER, widthMm: 80, lines: [] }), /apagada/);
+  await assert.rejects(printer.print({ printerName: OFF_PRINTER, widthMm: 80, rows: [] }), /apagada/);
   fs.writeFileSync(path.join(dir, 'tickets', DISCONNECTED_FILE), '');
-  await assert.rejects(printer.print({ printerName: TEST_PRINTER, widthMm: 80, lines: [] }), /desconectó/);
+  await assert.rejects(printer.print({ printerName: TEST_PRINTER, widthMm: 80, rows: [] }), /desconectó/);
 });

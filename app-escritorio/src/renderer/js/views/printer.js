@@ -9,13 +9,22 @@ import { ApiError, call } from '../api.js';
 import { reportError } from '../errors.js';
 import { formatMillimeters } from '../shared/format.js';
 import { WHOLE_TEXT_MAX, wholeNumber } from '../shared/branch-settings.js';
-import { sampleSale, TEST_TICKET_TITLE, ticketColumns, ticketLines, ticketWidthProblem } from '../shared/ticket.js';
+import { sampleSale, TEST_TICKET_TITLE, ticketColumns, ticketRows, ticketWidthProblem } from '../shared/ticket.js';
 import { REPEAT_PRINT_MS } from './ticket.js';
 
 // Valor de Sin impresora: no es texto, así que no choca con una impresora que se llame igual.
 const NONE = Symbol('sin impresora');
 const NONE_LABEL = 'Sin impresora';
 const NO_PRINTERS_HINT = 'Windows no tiene impresoras instaladas. Instalar la impresora con su programa y volver a abrir esta ventana.';
+const PREVIEW_RULES = new Set(['rule', 'dashed', 'thick']);
+
+// Un renglón de la vista previa con el estilo que lleva en papel: las líneas se dibujan y el total va a doble tamaño.
+function previewRow(row) {
+  const cls = `ticket-row ticket-row--${row.style}`;
+  if (PREVIEW_RULES.has(row.style)) return h('div', { class: cls, 'aria-hidden': 'true' });
+  return h('div', { class: cls }, row.style === 'big' ? row.text.trim() : row.text || ' ');
+}
+
 export const PRINTER_GONE =
   'Windows ya no tiene esta impresora. Revisar que esté conectada y encendida, o elegir otra. El ancho del papel se puede cambiar igual.';
 
@@ -113,7 +122,7 @@ export function renderPrinter(main, { user }) {
       { type: 'button', class: 'btn', onclick: (event) => printTest(event.currentTarget) },
       'Imprimir ticket de prueba',
     );
-    const preview = ticketLines(sampleSale({ userName: user.fullName ?? user.username, now: new Date() }), {
+    const preview = ticketRows(sampleSale({ userName: user.fullName ?? user.username, now: new Date() }), {
       branchName: s.branchName,
       widthMm: s.ticketWidthMm,
       title: TEST_TICKET_TITLE,
@@ -139,7 +148,7 @@ export function renderPrinter(main, { user }) {
         { class: 'panel stack', 'aria-labelledby': 'ticket-preview-title' },
         h('h2', { id: 'ticket-preview-title' }, 'Vista previa'),
         h('p', { class: 'muted' }, 'Así sale el ticket con este ancho. Los productos son de ejemplo.'),
-        h('pre', { class: 'ticket-preview', tabindex: '0', 'aria-label': 'Vista previa del ticket' }, preview.join('\n')),
+        h('div', { class: 'ticket-preview', tabindex: '0', 'aria-label': 'Vista previa del ticket' }, ...preview.map(previewRow)),
       ),
     );
   }

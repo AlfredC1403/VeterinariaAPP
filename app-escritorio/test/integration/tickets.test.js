@@ -24,6 +24,8 @@ const ok = (response) => {
   return response.value;
 };
 const uuid = () => crypto.randomUUID();
+// Lo que dice el ticket, renglón por renglón, sin los estilos.
+const jobLines = (job) => job.rows.map((row) => row.text);
 
 // Impresora falsa: guarda lo que se le manda. fail hace que la impresión falle; installed, qué impresoras ve Windows.
 function fakePrinter() {
@@ -250,7 +252,7 @@ test('si la impresora falla o se desconecta, la venta queda guardada y se puede 
   assert.deepEqual(ok(await c.call('tickets.print', { saleId: sale.id, reprint: true })), { printed: true });
   assert.equal(c.printer.jobs.length, 1);
   assert.equal(c.printer.jobs[0].printerName, THERMAL);
-  assert.match(c.printer.jobs[0].lines.join('\n'), /Reimpresión: 2026-11-15 09:00/);
+  assert.match(jobLines(c.printer.jobs[0]).join('\n'), /\nReimpresión +2026-11-15 09:00\n/);
 });
 
 test('una venta que no existe no se imprime', async (t) => {
@@ -269,9 +271,10 @@ test('el ticket de prueba lleva el título, quién lo pidió y el ancho guardado
   assert.deepEqual(ok(await c.call('printer.test')), { printed: true });
   const job = c.printer.jobs[0];
   assert.deepEqual([job.printerName, job.widthMm], [THERMAL, 58]);
-  assert.ok(job.lines.includes('        Ticket de prueba'));
-  assert.ok(job.lines.includes('Atendió: Cajero'));
-  assert.ok(job.lines.every((l) => l.length <= 32));
+  const lines = jobLines(job);
+  assert.ok(lines.includes('        Ticket de prueba'));
+  assert.ok(lines.includes(`Atendió${' '.repeat(19)}Cajero`));
+  assert.ok(lines.every((l) => l.length <= 32));
 });
 
 test('el ticket de cada tipo de venta, a 80 y a 58 mm, coincide con su referencia aprobada', async (t) => {
@@ -353,10 +356,10 @@ test('el ticket de cada tipo de venta, a 80 y a 58 mm, coincide con su referenci
       const [job] = c.printer.jobs;
       assert.equal(job.widthMm, width);
       assert.ok(
-        job.lines.every((l) => l.length <= (width === 80 ? 48 : 32)),
+        jobLines(job).every((l) => l.length <= (width === 80 ? 48 : 32)),
         `${name} a ${width} mm tiene un renglón más ancho que el papel`,
       );
-      compareWithReference(`${name}-${width}mm`, job.lines);
+      compareWithReference(`${name}-${width}mm`, jobLines(job));
     }
   }
 });

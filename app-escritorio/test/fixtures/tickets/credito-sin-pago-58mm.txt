@@ -1,18 +1,27 @@
-       Veterinaria Castro
+       VETERINARIA CASTRO
        Sucursal Principal
 
-Venta P-000005
-Fecha: 2026-11-15 09:00
-Atendió: Cajero
+Venta                   P-000005
+Fecha           2026-11-15 09:00
+Atendió                   Cajero
+Cliente     Juan Pérez Hernández
+
+PRODUCTOS
 --------------------------------
-Meloxicam 15 mg
-  2 pastillas x L 2.50    L 5.00
+CANT. DESCRIPCIÓN        IMPORTE
 --------------------------------
-Subtotal                  L 5.00
-Total                     L 5.00
+2     Meloxicam 15 mg     L 5.00
+      2 pastillas x L 2.50
 --------------------------------
-Cliente: Juan Pérez Hernández
-Pagado                    L 0.00
+         TOTAL A PAGAR
+             L 5.00
+--------------------------------
+
+CRÉDITO
+--------------------------------
+Pagado hoy                L 0.00
 Queda a crédito           L 5.00
---------------------------------
+
      Gracias por la compra.
+    Animales sanos, familias
+          tranquilas.

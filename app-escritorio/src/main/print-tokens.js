@@ -15,6 +15,12 @@ export const PRINT_FONTS = {
   mono: "'Courier New', Courier, monospace",
 };
 
+// Líneas del ticket de la térmica.
+export const PRINT_TICKET = {
+  rule: '0.3mm',
+  ruleThick: '0.8mm',
+};
+
 // Tamaños de letra del reporte en PDF, en puntos.
 export const PRINT_SIZES = {
   title: '16pt',

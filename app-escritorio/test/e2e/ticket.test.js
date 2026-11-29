@@ -86,9 +86,11 @@ test('el cajero elige la impresora y el ancho, ve la vista previa e imprime el t
   await page.getByText('Sin impresora: las ventas se guardan sin imprimir ticket.').waitFor();
   await page.getByText('80 mm, 48 letras por renglón').waitFor();
   const preview = page.getByLabel('Vista previa del ticket');
-  const longest = async () => Math.max(...(await preview.textContent()).split('\n').map((l) => l.length));
+  const longest = async () => Math.max(...(await preview.innerText()).split('\n').map((l) => l.length));
   assert.equal(await longest(), 48);
-  assert.match(await preview.textContent(), /Ticket de prueba[\s\S]*Atendió: Cajero/);
+  assert.match(await preview.innerText(), /Ticket de prueba[\s\S]*Atendió +Cajero[\s\S]*TOTAL A PAGAR/);
+  // El total va a doble tamaño en la vista previa, como en el papel.
+  assert.equal(await preview.locator('.ticket-row--big').count(), 1);
   // Sin impresora no hay ticket de prueba.
   assert.equal(await page.getByRole('button', { name: 'Imprimir ticket de prueba' }).count(), 0);
 
@@ -193,7 +195,7 @@ test('al cobrar sale el ticket; si la impresora falla la venta queda guardada y 
   await api(page, 'printer.update', { printerName: TEST_PRINTER, ticketWidthMm: 80 });
   saved = await sellOne(page, 'P-000002');
   await saved.getByText('Ticket enviado a la impresora.').waitFor();
-  assert.match(tickets(dir)[0], /Venta P-000002[\s\S]*Total +L 3\.00/);
+  assert.match(tickets(dir)[0], /Venta +P-000002[\s\S]*TOTAL A PAGAR\n +L 3\.00/);
   await closeSaved(page, saved);
 
   fs.writeFileSync(path.join(dir, DISCONNECTED_FILE), '');
@@ -209,7 +211,7 @@ test('al cobrar sale el ticket; si la impresora falla la venta queda guardada y 
   await page.waitForTimeout(300);
   assert.equal(tickets(dir).length, 2);
   // Lleva la línea Reimpresión: si el primer ticket salió tarde, los dos se distinguen.
-  assert.match(tickets(dir)[1], /Venta P-000003[\s\S]*Reimpresión: /);
+  assert.match(tickets(dir)[1], /Venta +P-000003[\s\S]*Reimpresión +\d/);
   await closeSaved(page, saved);
 
   // Con la impresora apagada pasa lo mismo.
@@ -258,7 +260,7 @@ test('Reimprimir ticket en el detalle de una venta: sin impresora, con ella y de
   await page.locator('.toast', { hasText: 'Ticket enviado a la impresora.' }).waitFor();
   const [printed] = tickets(dir);
   assert.match(printed, /^Térmica de prueba\n58 mm\n/);
-  assert.match(printed, /Venta P-000001\nFecha: \d{4}-\d{2}-\d{2} \d{2}:\d{2}\nAtendió: Cajero\nReimpresión: /);
+  assert.match(printed, /Venta +P-000001\nFecha +\d{4}-\d{2}-\d{2} \d{2}:\d{2}\nAtendió +Cajero\nReimpresión +\d/);
 
   // Mientras imprime, el botón no se puede volver a usar: el pedido llega una sola vez.
   await page.waitForTimeout(1100);

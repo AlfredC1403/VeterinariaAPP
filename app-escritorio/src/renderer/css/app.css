@@ -382,6 +382,28 @@ main:focus-visible {
   line-height: var(--line-height-tight);
   white-space: pre;
 }
+.ticket-row--bold,
+.ticket-row--title,
+.ticket-row--section {
+  font-weight: var(--font-weight-bold);
+}
+.ticket-row--big {
+  font-size: var(--ticket-big-font-size);
+  font-weight: var(--font-weight-bold);
+  text-align: center;
+}
+.ticket-row--rule,
+.ticket-row--dashed,
+.ticket-row--thick {
+  margin: var(--ticket-rule-gap) 0;
+  border-top: var(--border-width) solid var(--ticket-ink);
+}
+.ticket-row--dashed {
+  border-top-style: dashed;
+}
+.ticket-row--thick {
+  border-top-width: var(--ticket-rule-thick);
+}
 
 /* Pares etiqueta y valor, como los datos de la configuración. */
 .facts {

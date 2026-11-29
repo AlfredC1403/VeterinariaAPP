@@ -1,24 +1,33 @@
-               Veterinaria Castro
+               VETERINARIA CASTRO
                Sucursal Principal
 
                  VENTA ANULADA
 
-Venta P-000008
-Fecha: 2026-11-15 09:00
-Atendió: Cajero
-Reimpresión: 2026-11-15 09:00
-Anulada: 2026-11-15 09:00
+Venta                                   P-000008
+Fecha                           2026-11-15 09:00
+Atendió                                   Cajero
+Cliente                     Juan Pérez Hernández
+Reimpresión                     2026-11-15 09:00
+Anulada                         2026-11-15 09:00
+
+PRODUCTOS
 ------------------------------------------------
-Consulta
-  1 x L 300.00                          L 300.00
+CANT. DESCRIPCIÓN                        IMPORTE
 ------------------------------------------------
-Subtotal                                L 300.00
-Total                                   L 300.00
+1     Consulta                          L 300.00
+      1 x L 300.00
+------------------------------------------------
+                 TOTAL A PAGAR
+                    L 300.00
+------------------------------------------------
+
+ABONO
 ------------------------------------------------
 Efectivo                                L 100.00
+
+CRÉDITO
 ------------------------------------------------
-Cliente: Juan Pérez Hernández
-Pagado                                  L 100.00
+Pagado al vender                        L 100.00
 Crédito anulado                         L 200.00
-------------------------------------------------
+
         Ticket sin valor, venta anulada.
