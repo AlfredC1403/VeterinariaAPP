@@ -64,6 +64,13 @@ export function amountRow(label, amount, cols, indent = '') {
   return [...rows, last, amount.padStart(cols)];
 }
 
+// Un dato del encabezado, como Atendió o Cliente: la etiqueta a la izquierda y el valor a la derecha. Si no caben
+// juntos, el valor va debajo, partido por palabras y alineado a la derecha.
+export function factRows(label, value, cols) {
+  if (label.length + 1 + value.length <= cols) return [`${label}${' '.repeat(cols - label.length - value.length)}${value}`];
+  return [label, ...wrapText(value, cols).map((line) => line.padStart(cols))];
+}
+
 function lineQuantity(line) {
   return line.kind === 'service' ? formatQuantity(line.qtyMilli) : formatQuantityWithUnit(line.qtyMilli, line.unitName);
 }
@@ -78,22 +85,35 @@ const AMOUNT_HEADER = 'IMPORTE';
 function tableColumns(lines, cols) {
   const qty = Math.max(QTY_HEADER.length, ...lines.map((l) => formatQuantity(l.qtyMilli).length)) + 1;
   const amount = Math.max(AMOUNT_HEADER.length, ...lines.map((l) => formatMoney(netCents(l)).length));
-  return { qty, amount, description: Math.max(1, cols - qty - amount - 1) };
+  return { qty, amount, description: cols - qty - amount - 1 };
 }
 
-// Una fila de la tabla: el texto de la descripción en su columna, y la cantidad y el importe solo en su primer renglón.
-// Si la cantidad o el importe no caben en el papel (montos enormes en 58 mm), van en un renglón aparte.
+// Renglones del nombre de un producto. Si todas sus palabras caben en la columna DESCRIPCIÓN, va en ella; si alguna no
+// cabe (una palabra larga en 58 mm, o un importe enorme que angosta la columna), el primer renglón lleva solo la
+// cantidad y el importe, y el nombre va debajo con el ancho de la descripción más el del importe.
+function nameRows(name, widths, cols) {
+  const words = String(name)
+    .trim()
+    .split(/[^\S\u00a0]+/);
+  if (widths.description > 0 && words.every((word) => word.length <= widths.description)) return wrapText(name, widths.description);
+  return ['', ...wrapText(name, cols - widths.qty)];
+}
+
+// Una fila de la tabla: la cantidad y el importe en el primer renglón, el nombre en negrita y debajo los detalles.
 function tableRows(first, details, cols, widths) {
   const indent = ' '.repeat(widths.qty);
-  const rows = [];
-  const nameRows = wrapText(first.text, widths.description);
-  nameRows.forEach((text, i) => {
-    if (i > 0) return rows.push({ text: `${indent}${text}`, style: 'bold' });
-    const left = `${first.qty.padEnd(widths.qty)}${text}`;
-    const gap = cols - left.length - first.amount.length;
-    if (gap >= 1) rows.push({ text: `${left}${' '.repeat(gap)}${first.amount}`, style: 'bold' });
-    else rows.push({ text: left.slice(0, cols), style: 'bold' }, { text: first.amount.padStart(cols), style: 'bold' });
-  });
+  const [head, ...rest] = nameRows(first.text, widths, cols);
+  const left = `${first.qty.padEnd(widths.qty)}${head}`.trimEnd();
+  const gap = cols - left.length - first.amount.length;
+  // Si la cantidad y el importe no caben juntos en el papel, el importe va en un renglón aparte.
+  const rows =
+    gap >= 1
+      ? [{ text: `${left}${' '.repeat(gap)}${first.amount}`, style: 'bold' }]
+      : [
+          { text: left, style: 'bold' },
+          { text: first.amount.padStart(cols), style: 'bold' },
+        ];
+  for (const text of rest) rows.push({ text: `${indent}${text}`, style: 'bold' });
   for (const detail of details) {
     for (const text of wrapText(detail, cols - widths.qty)) rows.push({ text: `${indent}${text}`, style: 'normal' });
   }
@@ -146,6 +166,15 @@ function creditRows(sale, reprinted, row) {
   ];
 }
 
+// Estilos de renglón que se dibujan como una línea y no como texto.
+export const RULE_STYLES = new Set(['rule', 'dashed', 'thick']);
+// El total va a doble tamaño: cada letra mide el doble de ancho y de alto, así que ocupa dos renglones.
+export const BIG_SCALE = 2;
+export const rowHeightInLines = (row) => (row.style === 'big' ? BIG_SCALE : 1);
+// Lo que se dibuja de un renglón. El total a doble tamaño se centra con su propio ancho, no con los espacios que lo
+// centran en letra normal.
+export const rowDisplayText = (row) => (row.style === 'big' ? row.text.trim() : row.text);
+
 // El ticket como renglones con su estilo, ya partidos al ancho del papel. style es normal, bold, title (nombre del
 // negocio), section (título de una sección), big (el total, a doble tamaño), rule (línea), dashed (línea punteada entre
 // productos) o thick (línea gruesa alrededor del total). text es el renglón en letra de ancho fijo; en las líneas son
@@ -170,7 +199,7 @@ export function ticketRows(sale, { branchName, widthMm, reprintedAt = null, titl
   if (sale.void) add('bold', '', ...centerText(VOID_TITLE, cols));
   if (title) add('bold', ...centerText(title, cols));
   blank();
-  const fact = (label, value) => add('normal', ...amountRow(label, value, cols));
+  const fact = (label, value) => add('normal', ...factRows(label, value, cols));
   fact('Venta', sale.code);
   fact('Fecha', formatDateTime(sale.createdAt));
   fact('Atendió', sale.userName);
@@ -189,9 +218,9 @@ export function ticketRows(sale, { branchName, widthMm, reprintedAt = null, titl
   }
   line('thick');
   add('bold', ...centerText('TOTAL A PAGAR', cols));
-  // A doble tamaño caben la mitad de letras: si el total no cabe así, va en letra normal resaltada.
+  // A doble tamaño caben menos letras: si el total no cabe así, va en letra normal resaltada.
   const total = formatMoney(sale.totalCents);
-  if (total.length <= Math.floor(cols / 2)) add('big', ...centerText(total, cols));
+  if (total.length <= Math.floor(cols / BIG_SCALE)) add('big', ...centerText(total, cols));
   else add('bold', ...centerText(total, cols));
   line('thick');
   if (reprintedAt && sale.refundedCents) out.push(...row('Devuelto', -sale.refundedCents, { signed: true }));
@@ -216,8 +245,8 @@ export function ticketRows(sale, { branchName, widthMm, reprintedAt = null, titl
 }
 
 // El ticket en texto solo, renglón por renglón: lo que guarda la impresora de prueba y las referencias aprobadas.
-export function ticketLines(sale, options) {
-  return ticketRows(sale, options).map((r) => r.text);
+export function plainLines(rows) {
+  return rows.map((row) => row.text);
 }
 
 // Venta de ejemplo para el ticket de prueba y la vista previa de la pantalla Impresora.

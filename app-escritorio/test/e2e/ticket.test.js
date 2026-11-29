@@ -91,6 +91,25 @@ test('el cajero elige la impresora y el ancho, ve la vista previa e imprime el t
   assert.match(await preview.innerText(), /Ticket de prueba[\s\S]*Atendió +Cajero[\s\S]*TOTAL A PAGAR/);
   // El total va a doble tamaño en la vista previa, como en el papel.
   assert.equal(await preview.locator('.ticket-row--big').count(), 1);
+  // La vista previa mide lo que el papel: el ancho de 48 letras, no el del panel, y cada línea ocupa un renglón.
+  const size = await preview.evaluate((el) => {
+    const letter = el.querySelector('.ticket-row--normal:not(:empty)');
+    const probe = document.createElement('span');
+    probe.textContent = 'x'.repeat(48);
+    letter.append(probe);
+    const cols48 = probe.getBoundingClientRect().width;
+    probe.remove();
+    return {
+      content: el.getBoundingClientRect().width - (el.offsetWidth - el.clientWidth) - parseFloat(getComputedStyle(el).paddingLeft) * 2,
+      panel: el.parentElement.clientWidth,
+      cols48,
+      rule: el.querySelector('.ticket-row--rule').getBoundingClientRect().height,
+      row: letter.getBoundingClientRect().height,
+    };
+  });
+  assert.ok(Math.abs(size.content - size.cols48) < 1, JSON.stringify(size));
+  assert.ok(size.content < size.panel / 2, JSON.stringify(size));
+  assert.ok(Math.abs(size.rule - size.row) < 1, JSON.stringify(size));
   // Sin impresora no hay ticket de prueba.
   assert.equal(await page.getByRole('button', { name: 'Imprimir ticket de prueba' }).count(), 0);
 

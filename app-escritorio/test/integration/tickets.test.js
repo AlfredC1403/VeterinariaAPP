@@ -13,7 +13,7 @@ import {
   printerMissing,
   printerNotInstalled,
 } from '../../src/main/tickets.js';
-import { TICKET_WIDTH_PROBLEM } from '../../src/renderer/js/shared/ticket.js';
+import { plainLines, TICKET_WIDTH_PROBLEM } from '../../src/renderer/js/shared/ticket.js';
 
 // Las referencias aprobadas del ticket. Con UPDATE_TICKETS=1 la prueba las vuelve a escribir, para revisarlas en el diff.
 const REFERENCES = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'tickets');
@@ -25,7 +25,7 @@ const ok = (response) => {
 };
 const uuid = () => crypto.randomUUID();
 // Lo que dice el ticket, renglón por renglón, sin los estilos.
-const jobLines = (job) => job.rows.map((row) => row.text);
+const jobLines = (job) => plainLines(job.rows);
 
 // Impresora falsa: guarda lo que se le manda. fail hace que la impresión falle; installed, qué impresoras ve Windows.
 function fakePrinter() {

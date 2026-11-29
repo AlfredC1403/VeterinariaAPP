@@ -9,20 +9,36 @@ import { ApiError, call } from '../api.js';
 import { reportError } from '../errors.js';
 import { formatMillimeters } from '../shared/format.js';
 import { WHOLE_TEXT_MAX, wholeNumber } from '../shared/branch-settings.js';
-import { sampleSale, TEST_TICKET_TITLE, ticketColumns, ticketRows, ticketWidthProblem } from '../shared/ticket.js';
+import {
+  BIG_SCALE,
+  RULE_STYLES,
+  rowDisplayText,
+  sampleSale,
+  TEST_TICKET_TITLE,
+  ticketColumns,
+  ticketRows,
+  ticketWidthProblem,
+} from '../shared/ticket.js';
 import { REPEAT_PRINT_MS } from './ticket.js';
 
 // Valor de Sin impresora: no es texto, así que no choca con una impresora que se llame igual.
 const NONE = Symbol('sin impresora');
 const NONE_LABEL = 'Sin impresora';
 const NO_PRINTERS_HINT = 'Windows no tiene impresoras instaladas. Instalar la impresora con su programa y volver a abrir esta ventana.';
-const PREVIEW_RULES = new Set(['rule', 'dashed', 'thick']);
 
 // Un renglón de la vista previa con el estilo que lleva en papel: las líneas se dibujan y el total va a doble tamaño.
 function previewRow(row) {
   const cls = `ticket-row ticket-row--${row.style}`;
-  if (PREVIEW_RULES.has(row.style)) return h('div', { class: cls, 'aria-hidden': 'true' });
-  return h('div', { class: cls }, row.style === 'big' ? row.text.trim() : row.text || ' ');
+  if (RULE_STYLES.has(row.style)) return h('div', { class: cls, 'aria-hidden': 'true' });
+  return h('div', { class: cls }, rowDisplayText(row) || ' ');
+}
+
+// La vista previa mide lo que el papel: tantas letras de ancho como el renglón y el total con su tamaño de impresión.
+function previewBox(rows, widthMm) {
+  const box = h('div', { class: 'ticket-preview', tabindex: '0', 'aria-label': 'Vista previa del ticket' }, ...rows.map(previewRow));
+  box.style.setProperty('--ticket-cols', String(ticketColumns(widthMm)));
+  box.style.setProperty('--ticket-big-scale', String(BIG_SCALE));
+  return box;
 }
 
 export const PRINTER_GONE =
@@ -148,7 +164,7 @@ export function renderPrinter(main, { user }) {
         { class: 'panel stack', 'aria-labelledby': 'ticket-preview-title' },
         h('h2', { id: 'ticket-preview-title' }, 'Vista previa'),
         h('p', { class: 'muted' }, 'Así sale el ticket con este ancho. Los productos son de ejemplo.'),
-        h('div', { class: 'ticket-preview', tabindex: '0', 'aria-label': 'Vista previa del ticket' }, ...preview.map(previewRow)),
+        previewBox(preview, s.ticketWidthMm),
       ),
     );
   }

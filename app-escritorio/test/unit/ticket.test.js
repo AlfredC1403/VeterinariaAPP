@@ -5,13 +5,15 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   amountRow,
+  BIG_SCALE,
   branchLine,
   centerText,
+  factRows,
+  plainLines,
   sampleSale,
   ticketColumns,
   THANKS,
   TICKET_MESSAGE,
-  ticketLines,
   ticketRows,
   ticketWidthProblem,
   TICKET_WIDTH_PROBLEM,
@@ -21,6 +23,9 @@ import {
 } from '../../src/renderer/js/shared/ticket.js';
 import { ticketHtml, ticketPageSize } from '../../src/main/ticket-page.js';
 import { createFolderPrinter, DISCONNECTED_FILE, OFF_PRINTER, TEST_PRINTER, testPrintersDir } from '../../src/main/folder-printer.js';
+
+// El ticket en texto solo, como lo guarda la impresora de prueba.
+const ticketLines = (sale, options) => plainLines(ticketRows(sale, options));
 
 test('en papel de 58 mm entran 32 letras por renglón y en el de 80, 48', () => {
   assert.deepEqual(
@@ -49,6 +54,53 @@ test('el monto va a la derecha y, si no cabe junto al texto, va en el último re
   assert.deepEqual(amountRow('Crédito tras devoluciones', 'L 15.00', 20), ['Crédito tras', 'devoluciones L 15.00']);
   assert.deepEqual(amountRow('Efectivo recibido', 'L 1,000.00', 20), ['Efectivo recibido', '          L 1,000.00']);
   assert.equal(amountRow('Total', 'L 10.00', 13)[0].length, 13);
+});
+
+test('un dato del encabezado que no cabe junto a su etiqueta va debajo, partido y a la derecha', () => {
+  assert.deepEqual(factRows('Venta', 'P-000001', 20), ['Venta       P-000001']);
+  assert.deepEqual(factRows('Cliente', 'Juan Pérez Rodríguez', 20), ['Cliente', 'Juan Pérez Rodríguez']);
+  assert.deepEqual(factRows('Atendió', 'Ana María de los Ángeles', 20), ['Atendió', '    Ana María de los', '             Ángeles']);
+});
+
+test('el nombre largo del cliente y de quien atendió no se sale del papel de 58 mm', () => {
+  const customerName = 'Juan Pérez Rodríguez de la Santísima Trinidad Hernández';
+  const userName = 'María de los Ángeles Castro Hernández de la Cruz';
+  const sale = { ...sampleSale({ userName, now: new Date('2026-11-26T20:40:00Z') }), credit: { customerName, creditCents: 152500 } };
+  const lines = ticketLines(sale, { branchName: null, widthMm: 58 });
+  assert.ok(lines.every((l) => l.length <= 32));
+  const at = lines.indexOf('Cliente');
+  assert.deepEqual(lines.slice(at, at + 3), ['Cliente', '      Juan Pérez Rodríguez de la', '    Santísima Trinidad Hernández']);
+  assert.ok(lines.includes('Atendió'));
+  assert.match(lines.join(' '), /María de los Ángeles Castro +Hernández de la Cruz/);
+});
+
+test('si una palabra del nombre no cabe en la columna, el nombre va completo debajo de la cantidad y el importe', () => {
+  const sale = sampleSale({ userName: 'Ana', now: new Date('2026-11-26T20:40:00Z') });
+  sale.lines = [{ ...sale.lines[1], name: 'Antiinflamatorio inyectable' }];
+  const rows = ticketRows(sale, { branchName: null, widthMm: 58 });
+  const at = rows.findIndex((r) => r.text.startsWith('1 '));
+  assert.deepEqual(
+    rows.slice(at, at + 3).map((r) => [r.text, r.style]),
+    [
+      [`1${' '.repeat(21)}L 1,300.00`, 'bold'],
+      ['      Antiinflamatorio', 'bold'],
+      ['      inyectable', 'bold'],
+    ],
+  );
+  assert.ok(!plainLines(rows).some((l) => /Antiinflamator$/.test(l)));
+});
+
+test('un importe enorme no corta el nombre de los demás productos ni se sale del papel', () => {
+  const sale = sampleSale({ userName: 'Ana', now: new Date('2026-11-26T20:40:00Z') });
+  sale.lines = [
+    { ...sale.lines[1], name: 'Consulta', grossCents: 30000 },
+    { ...sale.lines[1], name: 'Cirugía mayor', qtyMilli: 1234567, grossCents: 123456789000 },
+  ];
+  const lines = ticketLines(sale, { branchName: null, widthMm: 58 });
+  assert.ok(lines.every((l) => l.length <= 32));
+  assert.ok(lines.includes('          Consulta'));
+  assert.ok(lines.includes('          Cirugía mayor'));
+  assert.ok(lines.some((l) => l.endsWith('L 1,234,567,890.00')));
 });
 
 test('un monto dentro del texto de la línea no se parte en dos renglones', () => {
@@ -238,6 +290,8 @@ test('la página dibuja las líneas, la negrita y el total centrado sin los espa
   assert.match(html, /<div class="r big">L 10\.00<\/div>/);
   assert.match(html, /<div class="r bold">Total<\/div>/);
   assert.match(html, /<div class="r normal"> <\/div>/);
+  // El total mide BIG_SCALE veces la letra normal, de alto y de ancho.
+  assert.match(html, new RegExp(`\\.big \\{ height: ${BIG_SCALE * 3.4}mm; line-height: ${BIG_SCALE * 3.4}mm; font-size: ${BIG_SCALE}em;`));
 });
 
 test('si el nombre de la sucursal ya empieza con Sucursal, no se repite la palabra', () => {
