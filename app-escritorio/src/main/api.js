@@ -205,6 +205,7 @@ export function createApi({
     // Respaldo externo: solo el superadmin (plan, sección 5). Por la excepción a RD-33, no deja auditoría.
     'cloud.status': { access: 'tools.technical', run: () => cloud(cloudBackup).status() },
     'cloud.connect': { access: 'tools.technical', run: (args) => cloud(cloudBackup).connect(args) },
+    'cloud.cancelConnect': { access: 'tools.technical', run: () => cloud(cloudBackup).cancelConnect() },
     'cloud.setRateLimit': { access: 'tools.technical', run: (args) => cloud(cloudBackup).setRateLimit(args) },
     'cloud.uploadNow': { access: 'tools.technical', run: () => cloud(cloudBackup).uploadNow() },
     'reports.get': { access: 'reports.view', run: (args) => getReport(db, args, clock) },

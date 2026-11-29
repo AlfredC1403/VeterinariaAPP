@@ -174,6 +174,26 @@ test('un paquete guardado pero no anotado se descarta al arrancar y sus cambios 
   assert.deepEqual(businessRows(out), businessRows(c.file));
 });
 
+test('si falla anotar un archivo ya sellado, se quita de la cola y su número sale en el siguiente sin repetirse', async (t) => {
+  const { c, dir, queue, local, privateKey } = await branch(t);
+  await makeBase(local);
+  sell(c);
+  // Un fallo al escribir el estado justo después de sellar el archivo.
+  c.db.exec("CREATE TEMP TRIGGER falla BEFORE UPDATE OF next_seq ON cloud_backup_state BEGIN SELECT RAISE(ABORT, 'disco lleno'); END");
+  await assert.rejects(makePackage(local), /disco lleno/);
+  await assert.rejects(makeBase(local), /disco lleno/);
+  assert.deepEqual(
+    queue.list().map((item) => item.name),
+    [itemName('base', 1)],
+  );
+  c.db.exec('DROP TRIGGER falla');
+  sell(c);
+  assert.equal(await makePackage(local), itemName('paquete', 2));
+  const out = path.join(dir, 'restaurada.db');
+  await restore({ files: files(queue), privateKey, outFile: out, workDir: path.join(dir, 'w') });
+  assert.deepEqual(businessRows(out), businessRows(c.file));
+});
+
 test('paquetes y copias base pedidos a la vez se arman de a uno, con números distintos', async (t) => {
   const { c, dir, queue, local, privateKey } = await branch(t);
   await makeBase(local);
@@ -344,7 +364,7 @@ test('los scripts de Moises crean las claves y restauran desde una carpeta de ar
   const out = path.join(dir, 'restaurada.db');
   const restored = run('restaurar.js', ['--carpeta', queue.dir, '--clave', path.join(keysDir, 'clave-privada.pem'), '--salida', out]);
   assert.equal(restored.status, 0, restored.stderr);
-  assert.match(restored.stdout, /Copia base 1 .* más 1 paquetes/);
+  assert.match(restored.stdout, /Copia base 1 .* más 1 paquete\.$/m);
   assert.deepEqual(businessRows(out), businessRows(c.file));
   assert.equal(fs.existsSync(`${out}.trabajo`), false);
   assert.equal(run('restaurar.js', ['--carpeta', queue.dir]).status, 2);
@@ -364,6 +384,8 @@ test('los scripts de Moises crean las claves y restauran desde una carpeta de ar
   const empty = path.join(dir, 'vacia');
   fs.mkdirSync(empty);
   assert.match(fail(['--carpeta', empty, '--clave', key, '--salida', other]).stderr, /no hay archivos \.vcr/);
+  const noKey = fail(['--carpeta', queue.dir, '--clave', path.join(dir, 'no-existe.pem'), '--salida', other]);
+  assert.match(noKey.stderr, /^No se pudo terminar: no existe el archivo de la clave .*no-existe\.pem\.$/m);
   assert.match(fail(['--carpeta', queue.dir, '--clave', key, '--salida', other, '--base', 'abc']).stderr, /--base lleva el número/);
   const damaged = path.join(dir, 'dañada');
   fs.mkdirSync(damaged);

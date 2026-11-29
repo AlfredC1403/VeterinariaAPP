@@ -23,9 +23,11 @@ await main(async () => {
     .filter((name) => name.endsWith('.vcr'))
     .map((name) => path.join(dir, name));
   if (!files.length) throw new Error(`no hay archivos .vcr en ${dir}`);
+  const keyFile = path.resolve(args.clave);
+  if (!fs.existsSync(keyFile)) throw new Error(`no existe el archivo de la clave ${keyFile}`);
   let privateKey;
   try {
-    privateKey = loadPrivateKey(fs.readFileSync(path.resolve(args.clave), 'utf8'), await askPassphrase());
+    privateKey = loadPrivateKey(fs.readFileSync(keyFile, 'utf8'), await askPassphrase());
   } catch {
     throw new Error('la frase no corresponde a la clave privada, o el archivo de la clave no es el correcto');
   }
@@ -36,7 +38,8 @@ await main(async () => {
   } finally {
     fs.rmSync(workDir, { recursive: true, force: true });
   }
-  console.log(`Copia base ${result.base.seq} del ${result.base.createdAt} más ${result.packages.length} paquetes.`);
+  const count = result.packages.length;
+  console.log(`Copia base ${result.base.seq} del ${result.base.createdAt} más ${count} ${count === 1 ? 'paquete' : 'paquetes'}.`);
   if (result.packages.length) console.log(`Último paquete: ${result.packages.at(-1).seq}, del ${result.packages.at(-1).createdAt}.`);
   for (const [table, check] of Object.entries(result.check)) console.log(`${table}: ${check.rows} filas`);
   console.log(

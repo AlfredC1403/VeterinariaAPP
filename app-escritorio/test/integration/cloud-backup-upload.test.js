@@ -13,7 +13,9 @@ import { readState } from '../../src/main/cloud-backup/local.js';
 import { restore } from '../../src/main/cloud-backup/restore.js';
 import {
   CLOUD_AUTH_FAILED,
+  CLOUD_AUTH_OFFLINE,
   CLOUD_CLIENT_ID_MISSING,
+  CLOUD_CONNECT_CANCELLED,
   CLOUD_KEY_INVALID,
   CLOUD_NO_PROTECTION,
   CLOUD_RATE_MAX,
@@ -442,4 +444,204 @@ test('la cuenta queda cifrada en el disco: el permiso no se lee en claro', async
   const raw = fs.readFileSync(path.join(ctx.dir, 'cuenta', 'cuenta.bin')).toString('latin1');
   assert.ok(!raw.includes('permiso-1') && !raw.includes('secreto'));
   assert.equal(ctx.accounts.load().refreshToken, 'permiso-1');
+});
+
+// Lo que hay en la carpeta de la sucursal, bajado como haría Moises, para restaurar con la clave que se pida.
+function downloadFolder(ctx, folder = ctx.drive.folder('Principal')) {
+  const out = path.join(ctx.dir, `descarga-${crypto.randomUUID()}`);
+  fs.mkdirSync(out);
+  for (const f of ctx.drive.files.values())
+    if (f.parents.includes(folder.id) && !f.trashed) fs.writeFileSync(path.join(out, f.name), f.data);
+  return fs.readdirSync(out).map((name) => path.join(out, name));
+}
+
+test('después de mucho tiempo sin internet, la limpieza no deja como repuesto una copia base que no se restaura', async (t) => {
+  const ctx = await setup(t);
+  const day = async (n) => {
+    ctx.clock.advance(24 * 60);
+    addCustomer(ctx, n);
+    await ctx.service.tick();
+  };
+  for (let n = 1; n <= 32; n += 1) await day(n);
+  ctx.drive.down = true;
+  for (let n = 33; n <= 80; n += 1) await day(n);
+  ctx.drive.down = false;
+  await ctx.service.tick({ force: true });
+  const folder = ctx.drive.folder('Principal');
+  const bases = () => ctx.drive.filesIn(folder.id).filter((name) => name.startsWith('base-'));
+  // Por el hueco, la base 1 y la del mes ya no se restauran hasta el final: solo la 81 es completa y nada va a la papelera.
+  assert.deepEqual(bases(), ['base-000001.vcr', 'base-000031.vcr', 'base-000081.vcr']);
+  for (let n = 81; n <= 115; n += 1) await day(n);
+  await ctx.service.tick({ force: true });
+  // Con la base del mes siguiente hay tres completas (1, 81 y 111): se van la 1 y la 31, quedan dos que se restauran.
+  const kept = bases();
+  assert.deepEqual(kept, ['base-000081.vcr', 'base-000111.vcr']);
+  for (const name of kept) {
+    const seq = Number(name.slice(5, 11));
+    const out = path.join(ctx.dir, `r${seq}.db`);
+    await restore({
+      files: downloadFolder(ctx),
+      privateKey: testKeys().privateKey,
+      outFile: out,
+      workDir: path.join(ctx.dir, 'w'),
+      baseSeq: seq,
+    });
+    assert.deepEqual(businessRows(out), businessRows(ctx.c.file));
+  }
+});
+
+test('con otra clave pública y ventas recientes, la copia base sale en la vuelta siguiente y nada mezcla las dos claves', async (t) => {
+  const ctx = await setup(t);
+  sell(ctx.c);
+  ctx.drive.down = true;
+  ctx.service.requestPackage();
+  await ctx.service.tick();
+  assert.equal(ctx.service.queue.list().length, 1);
+  ctx.drive.down = false;
+  const other = crypto.generateKeyPairSync('rsa', {
+    modulusLength: 3072,
+    publicKeyEncoding: { type: 'spki', format: 'pem' },
+    privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+  });
+  sell(ctx.c);
+  const status = await ctx.service.connect(connectArgs({ publicKeyPem: other.publicKey }));
+  assert.equal(status.baseNext, true);
+  await ctx.service.tick({ force: true });
+  sell(ctx.c);
+  ctx.service.requestPackage();
+  await ctx.service.tick();
+  const names = ctx.drive.filesIn(ctx.drive.folder('Principal').id);
+  // El paquete 2 (clave vieja) se descartó de la cola: la copia base 3 ya lo trae.
+  assert.deepEqual(names, ['base-000001.vcr', 'base-000003.vcr', 'paquete-000004.vcr']);
+  const out = path.join(ctx.dir, 'nueva.db');
+  await restore({ files: downloadFolder(ctx), privateKey: other.privateKey, outFile: out, workDir: path.join(ctx.dir, 'w') });
+  assert.deepEqual(businessRows(out), businessRows(ctx.c.file));
+  // Volver a conectar con la misma clave no pide otra copia base.
+  assert.equal((await ctx.service.connect(connectArgs({ publicKeyPem: other.publicKey }))).baseNext, false);
+});
+
+test('carpeta borrada a mano con ventas recientes: nada sube a la carpeta nueva antes de su copia base', async (t) => {
+  const ctx = await setup(t);
+  sell(ctx.c);
+  ctx.drive.down = true;
+  ctx.service.requestPackage();
+  await ctx.service.tick();
+  ctx.drive.down = false;
+  const oldFolder = ctx.drive.folder('Principal');
+  ctx.drive.deleteFolder(oldFolder.id);
+  await ctx.service.tick({ force: true });
+  assert.equal(ctx.service.status().queueCount, 0, 'la cola de la carpeta perdida se descarta enseguida');
+  sell(ctx.c);
+  ctx.service.requestPackage();
+  await ctx.service.tick({ force: true });
+  const folder = ctx.drive.folder('Principal');
+  assert.deepEqual(folder ? ctx.drive.filesIn(folder.id) : [], [], 'sin copia base no sube nada');
+  ctx.clock.advance(21);
+  await ctx.service.tick({ force: true });
+  addCustomer(ctx, 1);
+  ctx.service.requestPackage();
+  await ctx.service.tick({ force: true });
+  const names = ctx.drive.filesIn(ctx.drive.folder('Principal').id);
+  assert.match(names[0], /^base-/);
+  assert.equal(names.length, 2);
+  assert.deepEqual(businessRows(await restoreFromCloud(ctx)), businessRows(ctx.c.file));
+});
+
+test('el último problema dice su tipo y se quita cuando el siguiente archivo se confirma', async (t) => {
+  const ctx = await setup(t);
+  ctx.drive.down = true;
+  sell(ctx.c);
+  ctx.service.requestPackage();
+  await ctx.service.tick();
+  const problem = ctx.service.status().lastProblem;
+  assert.equal(problem.kind, 'network');
+  assert.deepEqual(Object.keys(problem).sort(), ['kind', 'occurredAt']);
+  // El detalle técnico queda en el log.
+  const row = ctx.c.db.prepare('SELECT message FROM error_log WHERE screen = ? ORDER BY id DESC').get(LOG_SCREEN);
+  assert.match(row.message, /^\[network\] /);
+  ctx.drive.down = false;
+  ctx.clock.advance(1);
+  await ctx.service.tick({ force: true });
+  assert.equal(ctx.service.status().lastProblem, null);
+});
+
+test('conectar sin internet lo dice enseguida, sin abrir el navegador', async (t) => {
+  const ctx = await setup(t, { connect: false });
+  let opened = false;
+  ctx.drive.consent = async () => {
+    opened = true;
+  };
+  ctx.drive.down = true;
+  await assert.rejects(ctx.service.connect(connectArgs()), { message: CLOUD_AUTH_OFFLINE });
+  assert.equal(opened, false);
+  assert.equal(ctx.accounts.load(), null);
+  assert.equal(ctx.service.status().lastProblem.kind, 'network');
+});
+
+test('cancelar la conexión deja de esperar el permiso y no cambia la cuenta guardada', async (t) => {
+  const ctx = await setup(t);
+  const before = ctx.accounts.load();
+  let opened;
+  ctx.drive.consent = async (url) => {
+    opened = new URL(url).searchParams.get('redirect_uri');
+  };
+  const pending = ctx.service.connect(connectArgs({ clientId: 'otro.apps' }));
+  while (!opened) await new Promise((resolve) => setTimeout(resolve, 5));
+  ctx.service.cancelConnect();
+  await assert.rejects(pending, (error) => error.message === CLOUD_CONNECT_CANCELLED && error.code === 'cancelled');
+  assert.deepEqual(ctx.accounts.load(), before);
+  await assert.rejects(fetch(`${opened}/?code=x`), 'el servidor local ya está cerrado');
+  assert.deepEqual(ctx.logged, []);
+});
+
+test('una cuenta guardada que ya no se descifra cuenta como sin cuenta y se puede conectar otra vez', async (t) => {
+  let broken = false;
+  const fragile = {
+    protect: (text) => Buffer.from(text),
+    unprotect: (bytes) => {
+      if (broken) throw new Error('Error while decrypting the ciphertext provided to safeStorage.decryptString.');
+      return bytes.toString();
+    },
+  };
+  const ctx = await setup(t, { protection: fragile });
+  broken = true;
+  for (let i = 0; i < 3; i += 1) {
+    sell(ctx.c);
+    await ctx.service.tick();
+  }
+  assert.equal(ctx.service.status().connected, false);
+  assert.equal(ctx.c.db.prepare('SELECT count(*) FROM cloud_backup_changes').pluck().get(), 0, 'el registro de cambios no crece');
+  broken = false;
+  fs.writeFileSync(path.join(ctx.dir, 'cuenta', 'cuenta.bin'), 'dañado');
+  assert.equal((await ctx.service.connect(connectArgs())).connected, true);
+  assert.equal(ctx.service.status().connected, true);
+});
+
+test('el cajero y el administrador no pueden ver ni cambiar el respaldo externo', async (t) => {
+  const { createApi } = await import('../../src/main/api.js');
+  const { loginReady, preparedDb } = await import('./helpers.js');
+  const calls = [];
+  const spy = Object.fromEntries(
+    ['status', 'connect', 'cancelConnect', 'setRateLimit', 'uploadNow', 'requestPackage'].map((name) => [name, () => calls.push(name)]),
+  );
+  for (const username of ['cajero', 'administrador']) {
+    const ctx = await preparedDb(t);
+    await loginReady(ctx.sessions, username);
+    const api = createApi({ db: ctx.db, version: '0.10.0', logError: () => {}, sessions: ctx.sessions, cloudBackup: spy });
+    for (const [name, args] of [
+      ['cloud.status', {}],
+      ['cloud.connect', connectArgs()],
+      ['cloud.cancelConnect', {}],
+      ['cloud.setRateLimit', { rateLimitKbps: 50 }],
+      ['cloud.uploadNow', {}],
+    ]) {
+      assert.equal((await api.call(name, args)).code, 'forbidden', `${username} ${name}`);
+    }
+  }
+  assert.deepEqual(calls, []);
+  const ctx = await preparedDb(t);
+  await loginReady(ctx.sessions, 'moises', 'clave-super-1');
+  const api = createApi({ db: ctx.db, version: '0.10.0', logError: () => {}, sessions: ctx.sessions, cloudBackup: spy });
+  assert.equal((await api.call('cloud.status', {})).ok, true);
+  assert.deepEqual(calls, ['status']);
 });

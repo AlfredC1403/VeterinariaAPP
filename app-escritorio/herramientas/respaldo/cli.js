@@ -51,12 +51,25 @@ export function askPassphrase(question = 'Frase de la clave privada: ') {
   });
 }
 
+// Qué pasó con Google Drive, por tipo de error, en lugar del código técnico.
+const CLOUD_PROBLEMS = {
+  network: 'no hay conexión con Google Drive. Revisar el internet de este equipo y volver a ejecutar el script',
+  server: 'Google Drive no respondió bien. Volver a ejecutar el script en unos minutos',
+  auth: 'Google ya no acepta el permiso del archivo de la cuenta. Crearlo otra vez con conectar.js (docs/respaldo-nube.md, paso 5)',
+  quota: 'Google Drive rechazó el pedido por falta de espacio o por límite de uso. Volver a ejecutar el script más tarde',
+};
+
+export function failureText(error) {
+  const reason = (error?.kind && CLOUD_PROBLEMS[error.kind]) ?? error?.message ?? String(error);
+  return `No se pudo terminar: ${reason}.`.replace(/\.\.$/, '.');
+}
+
 // Corre el script y muestra solo el mensaje del error, sin la traza. VETCASTRO_DETALLE=1 muestra la traza.
 export async function main(run) {
   try {
     await run();
   } catch (error) {
-    console.error(process.env.VETCASTRO_DETALLE ? error.stack : `No se pudo terminar: ${error.message}`);
+    console.error(process.env.VETCASTRO_DETALLE ? error.stack : failureText(error));
     process.exit(1);
   }
 }

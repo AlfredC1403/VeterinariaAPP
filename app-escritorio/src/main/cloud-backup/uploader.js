@@ -4,15 +4,23 @@ import { CloudError } from './drive.js';
 import { fileDigest } from './envelope.js';
 
 // La API reanudable pide bloques múltiplos de 256 KiB.
-export const CHUNK_BYTES = 256 * 1024;
+const CHUNK_BYTES = 256 * 1024;
 
 const defaultSleep = (ms, signal) =>
   new Promise((resolve, reject) => {
-    const timer = setTimeout(resolve, ms);
-    signal?.addEventListener('abort', () => {
+    if (signal?.aborted) {
+      reject(signal.reason ?? new Error('Subida detenida'));
+      return;
+    }
+    const onAbort = () => {
       clearTimeout(timer);
       reject(signal.reason ?? new Error('Subida detenida'));
-    });
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
   });
 
 async function readChunk(file, offset, length) {

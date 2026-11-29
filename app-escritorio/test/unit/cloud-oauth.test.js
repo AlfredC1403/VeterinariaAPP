@@ -84,3 +84,30 @@ test('si Google no entrega el refresh token o no responde, el error lo dice', as
     (error) => error.kind === 'network' && /ENOTFOUND/.test(error.message),
   );
 });
+
+test('cancelar mientras se espera el permiso cierra el servidor local y no pide el permiso', async () => {
+  const controller = new AbortController();
+  let redirectUri;
+  let fetched = false;
+  const pending = authorize({
+    clientId: 'c',
+    clientSecret: 's',
+    endpoints,
+    signal: controller.signal,
+    openExternal: async (url) => {
+      redirectUri = new URL(url).searchParams.get('redirect_uri');
+      setImmediate(() => controller.abort());
+    },
+    fetch: async () => {
+      fetched = true;
+      return { ok: true, status: 200, json: async () => ({ refresh_token: 'x' }) };
+    },
+  });
+  await assert.rejects(pending, (error) => error.name === 'AbortError');
+  assert.equal(fetched, false);
+  // El servidor local ya no atiende: el navegador no puede volver con un código.
+  await assert.rejects(globalThis.fetch(`${redirectUri}/?code=x`));
+  const already = new AbortController();
+  already.abort();
+  await assert.rejects(authorize({ clientId: 'c', clientSecret: 's', endpoints, signal: already.signal, openExternal: async () => {} }));
+});

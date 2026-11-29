@@ -19,6 +19,8 @@ let current = null;
 
 // Modal de RD-16 y RD-17. size: sm (informativo o hasta 2 campos), md (3 a 6) o lg (más, tablas o secciones).
 // danger: botón rojo que pide confirmar con confirmText. Si onSubmit devuelve false, el modal queda abierto.
+// onBusyCancel: Cancelar y Esc siguen activos mientras guarda; lo llaman para que lo pendiente termine, y el modal se
+// cierra cuando termina, sin mostrar su error.
 export function openModal({
   title,
   size,
@@ -27,6 +29,7 @@ export function openModal({
   busyLabel = 'Guardando...',
   danger = false,
   confirmText = DANGER_CONFIRM,
+  onBusyCancel = null,
   onSubmit,
   onClose,
 }) {
@@ -35,6 +38,7 @@ export function openModal({
   const titleId = uid('modal-title');
   let dirty = false;
   let busy = false;
+  let cancelling = false;
   const previousFocus = document.activeElement;
 
   const formError = h('div', { class: 'form-error', role: 'alert', hidden: true });
@@ -92,7 +96,14 @@ export function openModal({
   }
 
   function requestClose() {
-    if (busy) return;
+    if (busy) {
+      if (onBusyCancel && !cancelling) {
+        cancelling = true;
+        cancel.textContent = 'Cancelando...';
+        onBusyCancel();
+      }
+      return;
+    }
     if (!dirty) {
       close();
       return;
@@ -140,7 +151,7 @@ export function openModal({
   function setBusy(value) {
     busy = value;
     // Mientras guarda no responde a otro clic (RD-30). aria-disabled y no disabled: así el foco no se pierde.
-    for (const button of [submit, confirmSubmit, cancel]) {
+    for (const button of [submit, confirmSubmit, onBusyCancel ? null : cancel]) {
       if (!button) continue;
       if (value) button.setAttribute('aria-disabled', 'true');
       else button.removeAttribute('aria-disabled');
@@ -157,13 +168,15 @@ export function openModal({
       keepOpen = (await onSubmit(api)) === false;
     } catch (error) {
       // Un ApiError ya trae el texto para la persona; lo demás va al log (RD-22, RD-35).
-      if (error instanceof ApiError) api.setFormError(error.message);
-      else {
+      if (error instanceof ApiError) {
+        if (!cancelling) api.setFormError(error.message);
+      } else {
         reportError(error);
         api.setFormError(UNEXPECTED_MESSAGE);
       }
     } finally {
       if (current === api) setBusy(false);
+      if (cancelling) keepOpen = false;
     }
     if (!confirmBar.hidden) hideBar(confirmBar);
     if (!keepOpen) close();

@@ -9,13 +9,17 @@ import { planCleanup } from './cleanup.js';
 import { baseDue, discardChanges, dropUnrecorded, makeBase, makePackage, readState, requestBase } from './local.js';
 import {
   CLOUD_AUTH_FAILED,
+  CLOUD_AUTH_OFFLINE,
   CLOUD_CLIENT_ID_MISSING,
   CLOUD_CLIENT_SECRET_MISSING,
+  CLOUD_CONNECT_CANCELLED,
   CLOUD_KEY_INVALID,
   CLOUD_NO_PROTECTION,
   CLOUD_RATE_INVALID,
   CLOUD_RATE_MAX,
+  CLOUD_RATE_MAX_KBPS,
   CLOUD_RATE_MIN,
+  CLOUD_RATE_MIN_KBPS,
 } from '../../renderer/js/shared/cloud.js';
 
 export const LOG_SCREEN = 'respaldo nube';
@@ -25,6 +29,18 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 // Permiso vencido o cuenta llena no se arreglan solos en minutos: se vuelve a probar cada 6 horas.
 const LONG_WAIT = 6 * HOUR;
+const PROBE_TIMEOUT_MS = 10_000;
+const KIND = /^\[([a-z-]+)\] /;
+
+// Línea del log de un problema del respaldo. El tipo va al inicio del mensaje: la pantalla del superadmin lo lee para
+// decir qué pasó sin mostrar el detalle técnico.
+export function problemEntry(error) {
+  const kind = error?.kind ?? 'unexpected';
+  const message = String(error?.message ?? error);
+  const tagged = new CloudError(kind, KIND.test(message) ? message : `[${kind}] ${message}`, { status: error?.status ?? null });
+  if (error?.stack) tagged.stack = error.stack;
+  return { source: 'main', screen: LOG_SCREEN, error: tagged };
+}
 
 // Respaldo silencioso (plan, sección 5): arma paquetes y copias base, los sube de a uno con límite de velocidad y
 // anota los fallos solo en el log. Nada de esto llega a las pantallas, salvo la del superadmin.
@@ -59,6 +75,9 @@ export function createCloudBackup({
   let failures = 0;
   let packageRequested = false;
   let discardOnNextBase = false;
+  let baseNow = false;
+  let connecting = null;
+  let lastSuccessAt = null;
   const logged = new Set();
 
   // El mismo problema se anota una vez por día local, no en cada intento.
@@ -66,7 +85,7 @@ export function createCloudBackup({
     const key = `${formatDate(now(), timeZone)} ${error?.kind ?? 'error'} ${error?.message}`;
     if (logged.has(key)) return;
     logged.add(key);
-    logError({ source: 'main', screen: LOG_SCREEN, error });
+    logError(problemEntry(error));
   }
 
   function loadAccount() {
@@ -88,13 +107,16 @@ export function createCloudBackup({
       discardOnNextBase = true;
     }
     const state = readState(db);
-    if (baseDue(db, at) && (state.baseSeq === null || quiet(at))) {
+    if (baseDue(db, at) && (state.baseSeq === null || baseNow || quiet(at))) {
       await makeBase(local);
-      if (discardOnNextBase) queue.discardBefore(readState(db).baseSeq);
+      if (discardOnNextBase || baseNow) queue.discardBefore(readState(db).baseSeq);
       discardOnNextBase = false;
+      baseNow = false;
       return;
     }
-    if (state.baseSeq === null) return;
+    // Mientras se espera una copia base pedida no se arman paquetes: la copia ya los va a traer, y uno armado ahora
+    // podría ir sobre una copia que no se puede usar (otra clave, una carpeta perdida).
+    if (state.baseSeq === null || state.needsBase) return;
     const due = !state.lastPackageAt || at.getTime() - new Date(state.lastPackageAt).getTime() >= packageEveryMs;
     if (packageRequested || due) {
       packageRequested = false;
@@ -107,12 +129,12 @@ export function createCloudBackup({
     return `${name} ${readState(db).installId.slice(0, 8)}`;
   }
 
-  // La carpeta de la sucursal. Si alguien la borró a mano, se crea otra y se arma una copia base nueva: lo que estaba
-  // en la cola dependía de lo que se perdió.
+  // La carpeta de la sucursal. Si alguien la borró a mano, se crea otra y se arma una copia base nueva. La cola se
+  // descarta ya: dependía de lo que se perdió y no debe subir a la carpeta nueva antes que la copia base.
   function folderLost(error) {
     log(error);
     requestBase(db);
-    discardOnNextBase = true;
+    queue.discardBefore(Infinity);
     accounts.update({ folderId: null });
   }
 
@@ -176,6 +198,7 @@ export function createCloudBackup({
       await uploadAll(loadAccount());
       failures = 0;
       backoffUntil = 0;
+      lastSuccessAt = now().toISOString();
     } catch (error) {
       handleUploadError(error);
     }
@@ -190,9 +213,23 @@ export function createCloudBackup({
     return running;
   }
 
-  function lastProblem() {
+  // El último problema anotado, si después no hubo un archivo confirmado ni una vuelta que terminara bien.
+  function lastProblem(confirmedAt) {
     const row = db.prepare('SELECT occurred_at, message FROM error_log WHERE screen = ? ORDER BY id DESC LIMIT 1').get(LOG_SCREEN);
-    return row ? { occurredAt: row.occurred_at, message: row.message } : null;
+    const fixedAt = [confirmedAt, lastSuccessAt].filter(Boolean).sort().at(-1);
+    if (!row || (fixedAt && fixedAt > row.occurred_at)) return null;
+    return { occurredAt: row.occurred_at, kind: KIND.exec(row.message)?.[1] ?? 'unexpected' };
+  }
+
+  // Sin respuesta de Google no se abre el navegador: así un equipo sin internet lo sabe en segundos y no al vencer el
+  // tiempo del permiso.
+  async function probe(signal) {
+    try {
+      await fetch(endpoints.tokenUrl, { method: 'GET', signal: AbortSignal.any([signal, AbortSignal.timeout(PROBE_TIMEOUT_MS)]) });
+    } catch (error) {
+      if (signal.aborted) throw error;
+      throw new CloudError('network', `probar la conexión con Google: ${error?.cause?.code ?? error?.message}`);
+    }
   }
 
   function requiredText(value, message, field) {
@@ -213,6 +250,7 @@ export function createCloudBackup({
       stopped = true;
       for (const timer of timers) clearTimeout(timer);
       controller.abort();
+      connecting?.abort();
       return running ?? Promise.resolve();
     },
     // Después de un cierre de caja: el paquete se arma en la próxima vuelta, que se adelanta.
@@ -230,6 +268,7 @@ export function createCloudBackup({
         hasPublicKey: Boolean(account?.publicKeyPem),
         folderName: account?.folderName ?? null,
         clientId: account?.clientId ?? null,
+        publicKeyPem: account?.publicKeyPem ?? null,
         queueCount: items.length,
         queueBytes: items.reduce((sum, item) => sum + item.size, 0),
         oldestQueued: items[0]?.createdAt.toISOString() ?? null,
@@ -238,20 +277,22 @@ export function createCloudBackup({
         baseAt: state.baseAt,
         lastPackageAt: state.lastPackageAt,
         rateLimitKbps: state.rateLimitKbps,
+        baseNext: state.needsBase || state.baseSeq === null,
         nextAttemptAt: backoffUntil > now().getTime() ? new Date(backoffUntil).toISOString() : null,
         uploading: Boolean(running),
-        lastProblem: lastProblem(),
+        lastProblem: lastProblem(state.confirmedAt),
       };
     },
     setRateLimit(args = {}) {
       const kbps = args.rateLimitKbps;
       if (!Number.isInteger(kbps)) throw new UserError(CLOUD_RATE_INVALID, { field: 'rateLimitKbps' });
-      if (kbps < 10) throw new UserError(CLOUD_RATE_MIN, { field: 'rateLimitKbps' });
-      if (kbps > 10000) throw new UserError(CLOUD_RATE_MAX, { field: 'rateLimitKbps' });
+      if (kbps < CLOUD_RATE_MIN_KBPS) throw new UserError(CLOUD_RATE_MIN, { field: 'rateLimitKbps' });
+      if (kbps > CLOUD_RATE_MAX_KBPS) throw new UserError(CLOUD_RATE_MAX, { field: 'rateLimitKbps' });
       db.prepare('UPDATE cloud_backup_state SET rate_limit_kbps = ? WHERE id = 1').run(kbps);
       return this.status();
     },
-    // Pide el permiso en el navegador y guarda la cuenta. La primera subida es una copia base completa.
+    // Pide el permiso en el navegador y guarda la cuenta. Con otra clave pública, lo que sigue es una copia base, armada
+    // en la próxima vuelta aunque haya ventas recientes: un paquete con la clave nueva no aplica sobre la copia vieja.
     async connect(args = {}) {
       if (!accounts) throw new UserError(CLOUD_NO_PROTECTION);
       const clientId = requiredText(args.clientId, CLOUD_CLIENT_ID_MISSING, 'clientId');
@@ -263,15 +304,22 @@ export function createCloudBackup({
         if (error instanceof UserError) throw error;
         throw new UserError(CLOUD_KEY_INVALID, { field: 'publicKeyPem' });
       }
+      connecting?.abort();
+      const attempt = new AbortController();
+      connecting = attempt;
       let refreshToken;
       try {
-        refreshToken = await authorize({ clientId, clientSecret, openExternal, fetch, endpoints });
+        await probe(attempt.signal);
+        refreshToken = await authorize({ clientId, clientSecret, openExternal, fetch, endpoints, signal: attempt.signal });
       } catch (error) {
-        logError({ source: 'main', screen: LOG_SCREEN, error });
-        throw new UserError(CLOUD_AUTH_FAILED);
+        if (attempt.signal.aborted) throw new UserError(CLOUD_CONNECT_CANCELLED, { code: 'cancelled' });
+        logError(problemEntry(error));
+        throw new UserError(error?.kind === 'network' ? CLOUD_AUTH_OFFLINE : CLOUD_AUTH_FAILED);
+      } finally {
+        if (connecting === attempt) connecting = null;
       }
       const previous = loadAccount();
-      accounts.save({
+      await accounts.save({
         clientId,
         clientSecret,
         refreshToken,
@@ -279,9 +327,18 @@ export function createCloudBackup({
         folderId: previous?.folderId ?? null,
         folderName: previous?.folderName ?? null,
       });
-      if (previous?.publicKeyPem !== publicKeyPem) requestBase(db);
+      if (previous?.publicKeyPem !== publicKeyPem) {
+        requestBase(db);
+        baseNow = true;
+      }
       backoffUntil = 0;
+      const status = this.status();
       tick({ force: true });
+      return status;
+    },
+    // Deja de esperar el permiso del navegador; la cuenta guardada no cambia.
+    cancelConnect() {
+      connecting?.abort();
       return this.status();
     },
     uploadNow() {

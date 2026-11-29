@@ -119,21 +119,34 @@ Se hace en la computadora de cada sucursal, con el usuario superadmin.
    | Secreto del cliente | El secreto del cliente del paso 2. |
    | Clave pública | Todo el contenido de `clave-publica.pem`, desde `-----BEGIN PUBLIC KEY-----` hasta `-----END PUBLIC KEY-----`. |
 
-4. Haz clic en **Conectar**. Se abre el navegador con la página de permiso de Google.
+4. Haz clic en **Conectar**. Se abre el navegador con la página de permiso de Google y el botón cambia a `Esperando el permiso en el navegador...`.
 5. Inicia sesión con la cuenta de los respaldos y acepta el permiso. El navegador muestra `Listo. Ya se puede cerrar esta ventana y volver al programa.`
 
-Comprobación: la pantalla muestra el estado `Conectada` y el nombre de la carpeta de la sucursal. En unos minutos, **Último confirmado en la nube** muestra `base-000001.vcr`.
+Comprobación: la pantalla muestra el aviso `Cuenta conectada. Lo siguiente que se sube es una copia base completa.`, el estado `Conectada` y el nombre de la carpeta de la sucursal. En unos minutos, **Último confirmado en la nube** muestra `base-000001.vcr`.
+
+Mientras se espera el permiso, **Cancelar** deja de esperar y cierra la ventana sin cambiar la cuenta guardada. Sin respuesta, la espera termina sola a los 5 minutos.
+
+Si al conectar aparece `No hay conexión con Google`, la computadora no llega a Google y no se abrió el navegador. Revisa el internet de la sucursal y vuelve a hacer clic en **Conectar**.
 
 Si el estado dice `Esta computadora no puede cifrar el permiso: no se puede conectar`, Windows no ofrece cifrado para el usuario de la sesión. Inicia sesión en Windows con una cuenta de usuario normal (no invitado) y vuelve a abrir la aplicación.
 
+### Cambiar la cuenta o la clave pública
+
+**Cambiar la cuenta** abre la misma ventana con el ID del cliente y la clave pública que ya están guardados. El secreto no se muestra: escríbelo otra vez y haz clic en **Conectar**.
+
+- Con la misma clave pública, el aviso dice `Cuenta conectada. La subida sigue con los archivos pendientes.` y la cola sigue igual.
+- Con otra clave pública, el aviso dice `Cuenta conectada. Lo siguiente que se sube es una copia base completa.` La sucursal arma esa copia base en el siguiente intento, aunque haya ventas recientes, y descarta la cola, que estaba cifrada con la clave anterior. Desde ahí, los archivos nuevos se abren solo con la clave privada nueva.
+
 ### Qué hace la sucursal después de conectar
 
+- El respaldo corre en un proceso aparte de la aplicación, con prioridad baja de CPU, y con su propia conexión a la base: armar y cifrar un archivo no frena la venta. Si ese proceso se cierra solo, la aplicación lo anota en el log y lo vuelve a abrir.
 - Sube un archivo a la vez, de 256 KiB en 256 KiB, sin pasar el límite de velocidad (100 KB por segundo si no se cambia; se ajusta de 10 a 10000 en **Cambiar el límite**).
 - Una subida cortada sigue desde donde quedó, también después de apagar la computadora.
 - Un archivo cuenta como subido solo cuando el tamaño y el MD5 que da Drive coinciden con los del archivo local. Entonces se borra de la cola.
-- La copia base completa se arma solo cuando pasan 20 minutos sin ventas.
-- Cuando hay 3 copias base o más en Drive, manda a la papelera de Drive todo lo anterior a la penúltima copia base. Siempre quedan las dos últimas copias base con sus paquetes.
-- Si un paquete lleva más de 30 días en la cola sin subir, arma una copia base nueva y descarta lo que había antes en la cola.
+- La copia base completa se arma solo cuando pasan 20 minutos sin ventas, salvo al conectar por primera vez o con otra clave pública.
+- Mientras espera una copia base pedida (cola descartada, carpeta perdida, otra clave pública) no arma paquetes: la copia base los trae.
+- Una copia base cuenta como completa si se restaura entera: subida y verificada, y sin números que falten desde ella hasta el último archivo. Cuando hay 2 copias base completas o más en Drive, manda a la papelera de Drive todo lo anterior a la penúltima completa. Las dos copias base completas más nuevas y lo que va después de ellas nunca van a la papelera.
+- Si un paquete lleva más de 30 días en la cola sin subir, arma una copia base nueva y descarta lo que había antes en la cola. Lo descartado nunca llega a Drive, así que la copia base anterior a esa deja de restaurarse entera.
 - Sin cuenta conectada no arma ni guarda nada.
 
 **Subir ahora** empieza la subida sin esperar al siguiente intento.
@@ -169,7 +182,8 @@ Principal 3f2a9c1b | último archivo paquete-000042.vcr del 2026-11-28T21:05:11.
 | En la línea | Qué significa | Qué hacer |
 |---|---|---|
 | `REVISAR` al inicio | La sucursal lleva más de 2 días sin subir nada. | Abre **Respaldo externo** en esa sucursal y revisa **Último problema** y **Por subir desde esta computadora**. |
-| `faltan 35, 36` | Faltan esos números después de la última copia base. Sin ellos solo se restaura hasta el número anterior. | Revisa que la sucursal siga subiendo. Si siguen faltando, haz clic en **Subir ahora**. |
+| `faltan 35, 36` o `faltan 35 a 40` | Faltan esos números después de la última copia base. La sucursal ya los dio por subidos y no los vuelve a subir, así que alguien los borró de Drive o se perdieron ahí. Sin ellos solo se restaura hasta el número anterior al primero que falta. | Busca los archivos en la papelera de Drive y restáuralos a la carpeta de la sucursal. Si no están, el hueco se cierra con la siguiente copia base, que se arma a los 30 días de la última. Mientras tanto, una restauración llega hasta el número anterior al hueco. |
+| `la copia base anterior base-000031.vcr no se restaura entera: faltan 34 a 80` | Pasa después de más de 30 días sin subir: la sucursal descartó esos paquetes de su cola y armó una copia base nueva. La última copia base sí se restaura entera. No marca la sucursal con `REVISAR`. | Nada. Con la siguiente copia base mensual vuelven a quedar dos copias base completas y la limpieza manda la incompleta a la papelera. |
 | `sin copia base` | La sucursal nunca terminó de subir su primera copia base. | Revisa **Último problema** en la sucursal. |
 
 Las horas de la salida están en UTC.
@@ -207,14 +221,18 @@ La base restaurada recibe un código nuevo, así que la sucursal sube a una carp
 
 ## Problemas comunes
 
-Todos estos casos quedan en el log interno (pantalla `respaldo nube`) una vez por día y en **Último problema** de la pantalla del superadmin. Nada aparece en las pantallas del cajero ni del administrador.
+Todos estos casos quedan en el log interno (pantalla `respaldo nube`) una vez por día, con el tipo de problema entre corchetes al inicio y el detalle técnico, por ejemplo `[network] subir un bloque: UND_ERR_SOCKET`. **Último problema**, en la pantalla del superadmin, muestra cuándo pasó y qué hacer, sin el detalle técnico. Se quita cuando la siguiente subida termina bien. Nada aparece en las pantallas del cajero ni del administrador.
 
 | Problema | Qué hace la sucursal | Qué hacer |
 |---|---|---|
 | Sin internet o Drive no responde | Reintenta a los 5 minutos y alarga la espera hasta una hora. La cola sigue guardada. | Nada. Al volver la conexión sube lo pendiente en orden. |
 | Permiso vencido o anulado | Reintenta cada 6 horas. | En **Respaldo externo**, haz clic en **Cambiar la cuenta** y conecta otra vez. Revisa que la aplicación de Google esté publicada (paso 2.6). |
 | La cuenta de Drive está llena | Reintenta cada 6 horas. | Libera espacio en Drive o vacía la papelera de Drive. |
-| Alguien borró la carpeta de la sucursal en Drive | Crea la carpeta otra vez, arma una copia base nueva y descarta la cola anterior. | Nada. |
+| Alguien borró la carpeta de la sucursal en Drive | Descarta la cola enseguida, crea la carpeta otra vez y no sube nada hasta armar una copia base nueva, después de 20 minutos sin ventas. | Nada. |
+| La cuenta guardada en la computadora no se pudo leer | Sigue como sin cuenta: no arma ni sube nada. El estado dice `Sin conectar`. | Haz clic en **Conectar la cuenta** y conecta otra vez como en el paso 4. |
+| `no existe <ruta>` o `no es un permiso creado con conectar.js` en `revisar.js` o `descargar.js` | `--cuenta` apunta a un archivo que no está o que no es el de `conectar.js`. | Revisa la ruta, o crea el permiso otra vez como en el paso 5. |
+| `no hay conexión con Google Drive` en un script | El equipo de Moises no llega a Google. | Revisa el internet y vuelve a ejecutar el script. |
+| `no existe el archivo de la clave` al restaurar | `--clave` apunta a un archivo que no está. | Revisa la ruta de `clave-privada.pem`. |
 | `la frase no corresponde a la clave privada` al restaurar | La frase es incorrecta o `--clave` apunta a otro archivo. | Ejecuta el script otra vez y escribe la frase con cuidado. |
 | `no se abre con esta clave privada` al restaurar | La sucursal cifró los archivos con otra clave pública. | Usa la clave privada que corresponde a la clave pública pegada en esa sucursal. |
 | `Falta el paquete <número>` al restaurar | Falta un archivo en medio de la descarga. | Descarga otra vez. Si sigue faltando, restaura con `--base` desde una copia base anterior o acepta perder lo posterior. |

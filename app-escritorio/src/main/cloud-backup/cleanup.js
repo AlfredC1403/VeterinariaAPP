@@ -6,12 +6,28 @@ export function parseRemoteName(name) {
   return match ? { kind: match[1], seq: Number(match[2]) } : null;
 }
 
-// Qué mandar a la papelera: siempre quedan las dos copias base más nuevas y todo lo que va después de la más vieja
-// de las dos. Con menos de tres copias base no se toca nada. Nada se borra del todo: va a la papelera de la nube.
+// Copias base que se pueden restaurar enteras: subidas completas y sin números que falten desde ella hasta el último
+// archivo, como pide restore.js. Una cola descartada después de mucho tiempo sin internet deja un hueco así.
+export function restorableBases(parsed) {
+  const complete = (f) => f.kind !== 'base' || (Number(f.file.size) > 0 && f.file.md5Checksum);
+  const present = parsed.filter(complete);
+  const seqs = new Set(present.map((f) => f.seq));
+  const last = Math.max(...seqs);
+  return present
+    .filter((f) => f.kind === 'base')
+    .sort((a, b) => a.seq - b.seq)
+    .filter((base) => {
+      for (let seq = base.seq + 1; seq <= last; seq += 1) if (!seqs.has(seq)) return false;
+      return true;
+    });
+}
+
+// Qué mandar a la papelera: lo anterior a la penúltima copia base restaurable, así siempre quedan dos que se restauran
+// enteras con sus paquetes. Con menos de dos no se toca nada. Nada se borra del todo: va a la papelera de la nube.
 export function planCleanup(files) {
   const parsed = files.map((file) => ({ file, ...parseRemoteName(file.name) })).filter((f) => f.kind);
-  const bases = parsed.filter((f) => f.kind === 'base' && Number(f.file.size) > 0 && f.file.md5Checksum).sort((a, b) => a.seq - b.seq);
-  if (bases.length < 3) return [];
+  const bases = restorableBases(parsed);
+  if (bases.length < 2) return [];
   const keepFrom = bases.at(-2).seq;
   return parsed.filter((f) => f.seq < keepFrom).map((f) => f.file);
 }

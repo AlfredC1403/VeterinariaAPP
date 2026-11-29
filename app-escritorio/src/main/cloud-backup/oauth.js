@@ -12,6 +12,7 @@ const base64url = (bytes) => bytes.toString('base64').replace(/\+/g, '-').replac
 
 // Pide el permiso a la cuenta de Google con el flujo para aplicaciones de escritorio: abre el navegador del sistema,
 // Google vuelve a http://127.0.0.1:<puerto> con un código y ese código se cambia por el refresh token (con PKCE).
+// signal deja de esperar el permiso y cierra el servidor local.
 export async function authorize({
   clientId,
   clientSecret,
@@ -19,18 +20,23 @@ export async function authorize({
   fetch = globalThis.fetch,
   endpoints = GOOGLE,
   timeoutMs = TIMEOUT_MS,
+  signal = null,
 }) {
   const verifier = base64url(crypto.randomBytes(32));
   const challenge = base64url(crypto.createHash('sha256').update(verifier).digest());
   const state = base64url(crypto.randomBytes(16));
   let server;
   const code = await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new CloudError('auth', 'Pasó el tiempo sin que se diera el permiso')), timeoutMs);
+    const onAbort = () => finish(signal.reason ?? new CloudError('cancelled', 'Se dejó de esperar el permiso'));
+    const timer = setTimeout(() => finish(new CloudError('auth', 'Pasó el tiempo sin que se diera el permiso')), timeoutMs);
     const finish = (error, value) => {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
       if (error) reject(error);
       else resolve(value);
     };
+    if (signal?.aborted) return onAbort();
+    signal?.addEventListener('abort', onAbort, { once: true });
     server = http.createServer((req, res) => {
       const url = new URL(req.url, 'http://127.0.0.1');
       if (url.pathname !== '/') {
@@ -75,8 +81,9 @@ export async function authorize({
   });
   let response;
   try {
-    response = await fetch(endpoints.tokenUrl, { method: 'POST', body });
+    response = await fetch(endpoints.tokenUrl, { method: 'POST', body, signal });
   } catch (error) {
+    if (signal?.aborted) throw error;
     throw new CloudError('network', `cambiar el código por el permiso: ${error?.cause?.code ?? error?.message}`);
   }
   const json = await response.json().catch(() => ({}));

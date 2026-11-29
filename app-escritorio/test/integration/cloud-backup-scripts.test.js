@@ -82,6 +82,24 @@ test('conectar, revisar, descargar y restaurar: el recorrido de Moises para recu
   const missing = await run('descargar.js', ['--cuenta', accountFile, '--sucursal', 'Otra', '--carpeta', downloads], { drive });
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /No hay ninguna carpeta "Otra"/);
+  // Los fallos dicen qué pasó y qué hacer, sin códigos técnicos.
+  const noAccount = await run('revisar.js', ['--cuenta', path.join(dir, 'no-existe.json')], { drive });
+  assert.equal(noAccount.status, 1);
+  assert.match(noAccount.stderr, /^No se pudo terminar: no existe .*no-existe\.json\. Crear el permiso con conectar\.js/);
+  const notAccount = path.join(dir, 'otra-cosa.json');
+  fs.writeFileSync(notAccount, '{"a": 1}');
+  assert.match((await run('revisar.js', ['--cuenta', notAccount], { drive })).stderr, /no es un permiso creado con conectar\.js/);
+  drive.down = true;
+  const offline = await run('revisar.js', ['--cuenta', accountFile], { drive });
+  drive.down = false;
+  assert.equal(offline.status, 1);
+  assert.match(offline.stderr, /^No se pudo terminar: no hay conexión con Google Drive\. Revisar el internet/);
+  assert.doesNotMatch(offline.stderr, /UND_ERR|ECONNRESET|fetch failed/);
+  drive.revoked = true;
+  const revoked = await run('descargar.js', ['--cuenta', accountFile, '--sucursal', 'Principal', '--carpeta', downloads], { drive });
+  drive.revoked = false;
+  assert.match(revoked.stderr, /Google ya no acepta el permiso del archivo de la cuenta/);
+
   const inside = await run('conectar.js', ['--cliente', 'c', '--secreto', 's', '--salida', 'cuenta-moises.json'], { drive });
   assert.equal(inside.status, 1);
   assert.match(inside.stderr, /dentro del repositorio/);
@@ -110,6 +128,20 @@ test('la revisión marca la sucursal con más de 2 días sin subir y los número
   const stale = reviewBranch(files, new Date('2026-12-11T10:00:01Z'));
   assert.equal(stale.stale, true);
   assert.match(reviewLine('Principal', stale), /^REVISAR Principal/);
-  assert.deepEqual(reviewBranch([], now), { lastUpload: null, lastBase: null, gaps: [], stale: true, count: 0 });
+  // La base 1 no se restaura entera (faltan 3 a 39), pero la 40 sí: se dice aparte y no marca la sucursal.
+  assert.deepEqual(review.previousGaps.length, 37);
+  assert.match(
+    reviewLine('Principal', review),
+    /la copia base anterior base-000001\.vcr no se restaura entera: faltan 3 a 39 \| faltan 42$/,
+  );
+  assert.deepEqual(reviewBranch([], now), {
+    lastUpload: null,
+    lastBase: null,
+    previousBase: null,
+    gaps: [],
+    previousGaps: [],
+    stale: true,
+    count: 0,
+  });
   assert.match(reviewLine('Nueva', reviewBranch([], now)), /nunca subió nada \| sin copia base/);
 });

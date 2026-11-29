@@ -10,10 +10,11 @@ import { wholeNumber, WHOLE_TEXT_MAX } from '../shared/branch-settings.js';
 import {
   CLOUD_CLIENT_ID_MISSING,
   CLOUD_CLIENT_SECRET_MISSING,
+  CLOUD_CONNECTED_BASE,
+  CLOUD_CONNECTED_QUEUE,
   CLOUD_KEY_INVALID,
-  CLOUD_RATE_INVALID,
-  CLOUD_RATE_MAX,
-  CLOUD_RATE_MIN,
+  cloudProblemText,
+  cloudRateProblem,
 } from '../shared/cloud.js';
 
 const NEVER = 'Todavía no';
@@ -32,20 +33,14 @@ function accountState(s) {
   return 'Conectada';
 }
 
-function rateProblem(value) {
-  const n = wholeNumber(value);
-  if (Number.isNaN(n)) return CLOUD_RATE_INVALID;
-  if (n < 10) return CLOUD_RATE_MIN;
-  if (n > 10000) return CLOUD_RATE_MAX;
-  return '';
-}
-
-function connectDefs() {
+// Al cambiar la cuenta, el ID del cliente y la clave pública vienen llenos con los guardados. El secreto no: es una
+// credencial y nunca vuelve a la pantalla.
+function connectDefs(current) {
   return [
     {
       name: 'clientId',
       label: 'ID del cliente de Google',
-      input: h('input', { class: 'input', maxlength: 200, autocomplete: 'off', spellcheck: 'false' }),
+      input: h('input', { class: 'input', maxlength: 200, autocomplete: 'off', spellcheck: 'false', value: current.clientId ?? '' }),
       hint: 'Del cliente OAuth de tipo Aplicación de escritorio, en Google Cloud.',
       check: required(CLOUD_CLIENT_ID_MISSING),
     },
@@ -58,8 +53,8 @@ function connectDefs() {
     {
       name: 'publicKeyPem',
       label: 'Clave pública',
-      input: h('textarea', { class: 'input', rows: 6, spellcheck: 'false', maxlength: 4000 }),
-      hint: 'El contenido de clave-publica.pem. Al conectar se abre el navegador para aceptar el permiso de Google.',
+      input: h('textarea', { class: 'input', rows: 6, spellcheck: 'false', maxlength: 4000 }, current.publicKeyPem ?? ''),
+      hint: 'El contenido de clave-publica.pem.',
       check: (v) => (/BEGIN PUBLIC KEY[\s\S]+END PUBLIC KEY/.test(v) ? '' : CLOUD_KEY_INVALID),
     },
   ];
@@ -128,8 +123,8 @@ export function renderCloud(main) {
         'cloud-problem',
         'Último problema',
         s.lastProblem
-          ? [...fact('Cuándo', formatDateTime(s.lastProblem.occurredAt)), ...fact('Detalle', s.lastProblem.message)]
-          : [...fact('Detalle', 'Ninguno anotado')],
+          ? [...fact('Cuándo', formatDateTime(s.lastProblem.occurredAt)), ...fact('Qué pasó', cloudProblemText(s.lastProblem.kind))]
+          : [...fact('Qué pasó', s.connected ? 'Ninguno desde la última subida' : 'Ninguno anotado')],
       ),
     );
   }
@@ -140,11 +135,17 @@ export function renderCloud(main) {
       title: current.connected ? 'Cambiar la cuenta' : 'Conectar la cuenta',
       size: 'md',
       submitLabel: 'Conectar',
-      defs: connectDefs(),
+      busyLabel: 'Esperando el permiso en el navegador...',
+      intro: 'Al hacer clic en Conectar se abre el navegador. Mientras se espera el permiso, Cancelar deja de esperar.',
+      onBusyCancel: () =>
+        call('cloud.cancelConnect').catch((error) => {
+          if (!(error instanceof ApiError)) reportError(error);
+        }),
+      defs: connectDefs(current),
       send: (v) => call('cloud.connect', v),
       done: (status) => {
         current = status;
-        toast('Cuenta conectada. La primera subida es una copia base completa.');
+        toast(status.baseNext ? CLOUD_CONNECTED_BASE : CLOUD_CONNECTED_QUEUE);
         draw();
       },
     });
@@ -161,7 +162,7 @@ export function renderCloud(main) {
           label: 'Límite en KB por segundo',
           input: h('input', { class: 'input', inputmode: 'numeric', maxlength: WHOLE_TEXT_MAX, value: String(current.rateLimitKbps) }),
           hint: 'De 10 a 10000. Más bajo deja más internet libre en la sucursal.',
-          check: rateProblem,
+          check: cloudRateProblem,
         },
       ],
       send: (v) => call('cloud.setRateLimit', { rateLimitKbps: wholeNumber(v.rateLimitKbps) }),

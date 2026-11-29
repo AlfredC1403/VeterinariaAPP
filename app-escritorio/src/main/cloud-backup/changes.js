@@ -1,5 +1,5 @@
 // Tablas que no viajan en los paquetes de cambios (ver la migración 013).
-export const NOT_IN_PACKAGES = new Set(['error_log', 'login_attempts', 'schema_migrations', 'cloud_backup_changes', 'cloud_backup_state']);
+const NOT_IN_PACKAGES = new Set(['error_log', 'login_attempts', 'schema_migrations', 'cloud_backup_changes', 'cloud_backup_state']);
 const AMOUNT_COLUMN = /_(cents|milli)$/;
 
 export function backupTables(db) {

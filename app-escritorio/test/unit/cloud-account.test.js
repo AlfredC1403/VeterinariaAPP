@@ -36,6 +36,37 @@ test('un error al leer la cuenta que no sea "no existe" no se oculta', (t) => {
   );
 });
 
+test('una cuenta que no se descifra o con el JSON dañado cuenta como sin cuenta, se anota una vez y se puede reemplazar', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cuenta-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const reported = [];
+  let broken = true;
+  const store = createAccountStore({
+    dir,
+    protect: (text) => Buffer.from(text),
+    unprotect: (bytes) => {
+      if (broken) throw new Error('Error while decrypting the ciphertext provided to safeStorage.decryptString.');
+      return bytes.toString();
+    },
+    onUnreadable: (error) => reported.push(error.message),
+  });
+  fs.writeFileSync(path.join(dir, 'cuenta.bin'), 'cifrado por otro usuario');
+  assert.equal(store.load(), null);
+  assert.equal(store.load(), null);
+  assert.equal(reported.length, 1);
+  assert.match(reported[0], /cuenta\.bin no se pudo leer y se trata como sin cuenta: Error while decrypting/);
+  broken = false;
+  fs.writeFileSync(path.join(dir, 'cuenta.bin'), '{"clientId": ');
+  assert.equal(store.load(), null);
+  assert.equal(reported.length, 1);
+  store.save({ clientId: 'c', refreshToken: 'nuevo' });
+  assert.deepEqual(store.load(), { clientId: 'c', refreshToken: 'nuevo' });
+  // Después de guardar una buena, un daño nuevo se vuelve a anotar.
+  fs.writeFileSync(path.join(dir, 'cuenta.bin'), 'dañado');
+  assert.equal(store.load(), null);
+  assert.equal(reported.length, 2);
+});
+
 test('sin cifrado del sistema, o con el texto plano de Linux, no hay protección', () => {
   const safe = (available, backend) => ({
     isEncryptionAvailable: () => available,

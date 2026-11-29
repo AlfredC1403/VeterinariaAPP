@@ -5,7 +5,21 @@ import { ROOT_FOLDER } from '../../src/main/cloud-backup/service.js';
 
 // El permiso de Moises para los scripts vive en un JSON fuera del repositorio (lo crea conectar.js).
 export function loadAccount(file) {
-  return JSON.parse(fs.readFileSync(path.resolve(file), 'utf8'));
+  const target = path.resolve(file);
+  let text;
+  try {
+    text = fs.readFileSync(target, 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT') throw new Error(`no existe ${target}. Crear el permiso con conectar.js (docs/respaldo-nube.md, paso 5)`);
+    throw new Error(`no se pudo leer ${target} (${error.code})`);
+  }
+  try {
+    const account = JSON.parse(text);
+    if (account.refreshToken && account.clientId) return account;
+  } catch {
+    // Igual que un JSON sin los campos: no es el archivo de conectar.js.
+  }
+  throw new Error(`${target} no es un permiso creado con conectar.js. Crearlo otra vez (docs/respaldo-nube.md, paso 5)`);
 }
 
 // Las carpetas de las sucursales, dentro de la carpeta raíz del respaldo. endpoints solo lo cambian las pruebas.

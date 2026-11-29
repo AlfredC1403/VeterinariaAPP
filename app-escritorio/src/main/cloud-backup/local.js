@@ -79,11 +79,23 @@ async function buildPackage({ db, queue, publicKeyPem, now = new Date() }) {
     meta: meta(db, 'paquete', seq, now),
     publicKeyPem,
   });
-  db.transaction(() => {
-    forgetChanges(db, lastChangeId);
-    db.prepare('UPDATE cloud_backup_state SET next_seq = ?, last_package_at = ? WHERE id = 1').run(seq + 1, now.toISOString());
-  })();
+  recordOrDrop(queue, name, () =>
+    db.transaction(() => {
+      forgetChanges(db, lastChangeId);
+      db.prepare('UPDATE cloud_backup_state SET next_seq = ?, last_package_at = ? WHERE id = 1').run(seq + 1, now.toISOString());
+    })(),
+  );
   return name;
+}
+
+// Si no se puede anotar el archivo ya sellado, se quita de la cola: su número se vuelve a usar en el siguiente.
+function recordOrDrop(queue, name, record) {
+  try {
+    record();
+  } catch (error) {
+    queue.remove(name);
+    throw error;
+  }
 }
 
 // Un archivo con número igual o mayor que el siguiente quedó de un corte de luz entre guardarlo y anotarlo:
@@ -110,8 +122,12 @@ async function buildBase({ db, queue, publicKeyPem, now = new Date() }) {
   } finally {
     fs.rmSync(temp, { force: true });
   }
-  db.prepare(
-    'UPDATE cloud_backup_state SET next_seq = ?, base_seq = ?, base_at = ?, last_package_at = ?, base_schema = ?, needs_base = 0 WHERE id = 1',
-  ).run(seq + 1, seq, now.toISOString(), now.toISOString(), schema);
+  recordOrDrop(queue, name, () =>
+    db
+      .prepare(
+        'UPDATE cloud_backup_state SET next_seq = ?, base_seq = ?, base_at = ?, last_package_at = ?, base_schema = ?, needs_base = 0 WHERE id = 1',
+      )
+      .run(seq + 1, seq, now.toISOString(), now.toISOString(), schema),
+  );
   return name;
 }

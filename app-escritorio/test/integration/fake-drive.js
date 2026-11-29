@@ -19,6 +19,7 @@ export async function startFakeDrive(t) {
     received: 0,
     nextId: 1,
     authCodes: new Set(),
+    holdConsent: false,
   };
   const sockets = new Set();
 
@@ -81,6 +82,8 @@ export async function startFakeDrive(t) {
     entry.bytes = body.length;
 
     // Lo que hace Google al aceptar el permiso en el navegador: vuelve a la dirección local con un código.
+    // Con holdConsent la página de permiso queda abierta sin que nadie la acepte.
+    if (url.pathname === '/auth' && drive.holdConsent) return send(res, 200, {});
     if (url.pathname === '/auth') {
       const code = `codigo-${crypto.randomUUID()}`;
       drive.authCodes.add(code);
