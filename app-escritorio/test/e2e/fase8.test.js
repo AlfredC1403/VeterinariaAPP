@@ -100,7 +100,7 @@ test('Fase 8 de punta a punta: el cajero elige la impresora, cobra con ticket, r
   await page.getByText('58 mm, 32 letras por renglón').waitFor();
   await page.getByRole('button', { name: 'Imprimir ticket de prueba' }).click();
   await page.locator('.toast', { hasText: 'Ticket de prueba enviado a la impresora.' }).waitFor();
-  assert.match(ticketBody(tickets(dir)[0], 32), /Ticket de prueba[\s\S]*Atendió: Cajero/);
+  assert.match(ticketBody(tickets(dir)[0], 32), /Ticket de prueba[\s\S]*Atendió +Cajero/);
   const change = auditLog(dataDir)
     .filter((r) => r.action === 'settings_updated')
     .at(-1);
@@ -112,9 +112,10 @@ test('Fase 8 de punta a punta: el cajero elige la impresora, cobra con ticket, r
   await saved.locator('.ticket-status', { hasText: 'Ticket enviado a la impresora.' }).waitFor();
   await closeSaved(page, saved);
   const cash = ticketBody(tickets(dir)[1], 32);
-  assert.match(cash, /Venta P-000002\nFecha: \d{4}-\d{2}-\d{2} \d{2}:\d{2}\nAtendió: Cajero\n/);
-  assert.match(cash, /Meloxicam 15 mg\n {2}1 pastilla x L 3\.00 +L 3\.00\n/);
-  assert.match(cash, /Total +L 3\.00\n-+\nEfectivo +L 3\.00\n/);
+  assert.match(cash, /Venta +P-000002\nFecha +\d{4}-\d{2}-\d{2} \d{2}:\d{2}\nAtendió +Cajero\n/);
+  assert.match(cash, /\n1 +Meloxicam 15 mg +L 3\.00\n +1 pastilla x L 3\.00\n/);
+  assert.match(cash, /TOTAL A PAGAR\n +L 3\.00\n-+\n\nFORMA DE PAGO\n-+\nEfectivo +L 3\.00\n/);
+  assert.doesNotMatch(cash, /recibido|Cambio/);
   assert.doesNotMatch(cash, /ISV|Impuesto|Reimpresión/);
 
   // Una venta a crédito con una parte pagada, reimpresa desde su detalle.
@@ -129,8 +130,11 @@ test('Fase 8 de punta a punta: el cajero elige la impresora, cobra con ticket, r
   });
   await reprintFromDetail(page, dir, credit.id, 'P-000003', 3);
   const reprinted = ticketBody(tickets(dir)[2], 32);
-  assert.match(reprinted, /Venta P-000003\n[\s\S]*Reimpresión: \d{4}-\d{2}-\d{2} \d{2}:\d{2}\n/);
-  assert.match(reprinted, /Total +L 12\.00\n[\s\S]*Cliente: Juan Pérez\nPagado +L 5\.00\nFue a crédito +L 7\.00\n/);
+  assert.match(reprinted, /Venta +P-000003\n[\s\S]*Reimpresión +\d{4}-\d{2}-\d{2} \d{2}:\d{2}\n/);
+  assert.match(
+    reprinted,
+    /Cliente +Juan Pérez\n[\s\S]*TOTAL A PAGAR\n +L 12\.00\n[\s\S]*CRÉDITO\n-+\nPagado al vender +L 5\.00\nFue a crédito +L 7\.00\n/,
+  );
 
   // Anulada, la reimpresión lo dice arriba y al pie, y la deuda ya no aparece como vigente.
   await api(page, 'sales.void', { id: crypto.randomUUID(), saleId: credit.id, reason: 'El cliente no se llevó el producto' });
@@ -150,7 +154,7 @@ test('Fase 8 de punta a punta: el cajero elige la impresora, cobra con ticket, r
   await saved.getByRole('button', { name: 'Reimprimir ticket' }).click();
   await saved.locator('.ticket-status', { hasText: 'Ticket enviado a la impresora.' }).waitFor();
   await closeSaved(page, saved);
-  assert.match(ticketBody(tickets(dir)[4], 32), /Venta P-000004\n[\s\S]*Reimpresión: /);
+  assert.match(ticketBody(tickets(dir)[4], 32), /Venta +P-000004\n[\s\S]*Reimpresión +\d/);
   assert.equal(readDb(dataDir, 'SELECT count(*) AS n FROM sales')[0].n, 4);
 
   // F1 en Impresora y las páginas y la guía de la fase en el índice de la ayuda.

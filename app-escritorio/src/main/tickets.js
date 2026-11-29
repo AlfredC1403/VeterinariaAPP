@@ -3,7 +3,7 @@
 import { UserError } from './errors.js';
 import { recordAudit } from './audit.js';
 import { getSale } from './sales.js';
-import { PRINTER_NAME_MAX, sampleSale, TEST_TICKET_TITLE, ticketLines, ticketWidthProblem } from '../renderer/js/shared/ticket.js';
+import { PRINTER_NAME_MAX, sampleSale, TEST_TICKET_TITLE, ticketRows, ticketWidthProblem } from '../renderer/js/shared/ticket.js';
 
 export const NO_PRINTER = 'No hay impresora elegida para el ticket. Elegirla en Impresora, en el menú.';
 export const PRINT_FAILED =
@@ -82,11 +82,11 @@ export async function updatePrinterSettings(db, actor, args = {}, { printer, log
   })();
 }
 
-async function send({ printer, logError }, settings, lines) {
+async function send({ printer, logError }, settings, rows) {
   const printers = await installedPrinters(printer, logError);
   if (!printers.some((p) => p.name === settings.printerName)) throw new UserError(printerMissing(settings.printerName));
   try {
-    await printer.print({ printerName: settings.printerName, widthMm: settings.ticketWidthMm, lines });
+    await printer.print({ printerName: settings.printerName, widthMm: settings.ticketWidthMm, rows });
   } catch (error) {
     // El motivo técnico va al log; la persona ve qué revisar (RD-22).
     logError({ source: 'main', screen: 'ticket', error });
@@ -103,12 +103,12 @@ export async function printSaleTicket(db, args = {}, { printer, logError, now = 
     if (args.whenConfigured === true) return { printed: false };
     throw new UserError(NO_PRINTER, { code: NO_PRINTER_CODE });
   }
-  const lines = ticketLines(sale, {
+  const rows = ticketRows(sale, {
     branchName: settings.branchName,
     widthMm: settings.ticketWidthMm,
     reprintedAt: args.reprint === true ? now() : null,
   });
-  await send({ printer, logError }, settings, lines);
+  await send({ printer, logError }, settings, rows);
   return { printed: true };
 }
 
@@ -116,11 +116,11 @@ export async function printSaleTicket(db, args = {}, { printer, logError, now = 
 export async function printTestTicket(db, actor, { printer, logError, now = () => new Date() }) {
   const settings = getPrinterSettings(db);
   if (settings.printerName === null) throw new UserError(NO_PRINTER, { code: NO_PRINTER_CODE });
-  const lines = ticketLines(sampleSale({ userName: actor.fullName ?? actor.username, now: now() }), {
+  const rows = ticketRows(sampleSale({ userName: actor.fullName ?? actor.username, now: now() }), {
     branchName: settings.branchName,
     widthMm: settings.ticketWidthMm,
     title: TEST_TICKET_TITLE,
   });
-  await send({ printer, logError }, settings, lines);
+  await send({ printer, logError }, settings, rows);
   return { printed: true };
 }

@@ -50,14 +50,14 @@ function fakeTimers() {
   };
 }
 
-const job = (printerName, lines = ['Uno']) => ({ printerName, widthMm: 80, lines });
+const job = (printerName, rows = [{ text: 'Uno', style: 'normal' }]) => ({ printerName, widthMm: 80, rows });
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 test('dos tickets seguidos salen en orden: el segundo espera a que termine el primero', async () => {
   const w = fakeWindows();
   const printer = createTicketPrinter({ createWindow: w.createWindow, listPrinters: async () => [] });
-  const first = printer.print(job('Térmica', ['Primero']));
-  const second = printer.print(job('Térmica', ['Segundo']));
+  const first = printer.print(job('Térmica', [{ text: 'Primero', style: 'normal' }]));
+  const second = printer.print(job('Térmica', [{ text: 'Segundo', style: 'normal' }]));
   await tick();
   assert.equal(w.windows.length, 1);
   assert.match(w.windows[0].html, /Primero/);

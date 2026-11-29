@@ -366,10 +366,13 @@ main:focus-visible {
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-black);
 }
-/* Vista previa del ticket: el papel blanco con la letra de la impresora, en los dos temas. */
+/* Vista previa del ticket: el papel blanco con la letra de la impresora, en los dos temas. printer.js pone las letras
+   por renglón (--ticket-cols) y el tamaño del total (--ticket-big-scale), que salen de shared/ticket.js. */
 .ticket-preview {
   align-self: flex-start;
-  max-width: 100%;
+  box-sizing: content-box;
+  width: calc(var(--ticket-cols) * 1ch);
+  max-width: calc(100% - 2 * (var(--space-4) + var(--border-width)));
   margin: 0;
   padding: var(--space-4);
   overflow-x: auto;
@@ -381,6 +384,37 @@ main:focus-visible {
   font-size: var(--ticket-font-size);
   line-height: var(--line-height-tight);
   white-space: pre;
+}
+.ticket-row--bold,
+.ticket-row--title,
+.ticket-row--section {
+  font-weight: var(--font-weight-bold);
+}
+.ticket-row--big {
+  font-size: calc(var(--ticket-big-scale) * 1em);
+  font-weight: var(--font-weight-bold);
+  text-align: center;
+}
+/* Cada línea ocupa un renglón, como en el papel. */
+.ticket-row--rule,
+.ticket-row--dashed,
+.ticket-row--thick {
+  display: flex;
+  align-items: center;
+  height: calc(var(--line-height-tight) * 1em);
+}
+.ticket-row--rule::after,
+.ticket-row--dashed::after,
+.ticket-row--thick::after {
+  content: '';
+  flex: 1;
+  border-top: var(--border-width) solid var(--ticket-ink);
+}
+.ticket-row--dashed::after {
+  border-top-style: dashed;
+}
+.ticket-row--thick::after {
+  border-top-width: var(--ticket-rule-thick);
 }
 
 /* Pares etiqueta y valor, como los datos de la configuración. */

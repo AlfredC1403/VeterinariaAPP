@@ -1,31 +1,42 @@
-       Veterinaria Castro
+       VETERINARIA CASTRO
        Sucursal Principal
 
-Venta P-000002
-Fecha: 2026-11-15 09:00
-Atendió: Cajero
+Venta                   P-000002
+Fecha           2026-11-15 09:00
+Atendió                   Cajero
+
+PRODUCTOS
 --------------------------------
-Meloxicam 15 mg
-  10 pastillas x L 2.50  L 25.00
-  Descuento 10 %         -L 2.50
-Concentrado para cerdo de
-engorde, fase de crecimiento
-  1 Saco de 100 libras
-  x L 950.00            L 950.00
-  Descuento             -L 50.00
-Consulta
-  1 x L 250.00          L 250.00
+CANT. DESCRIPCIÓN        IMPORTE
 --------------------------------
-Subtotal              L 1,225.00
-Descuentos de las líneas
-                        -L 52.50
-Descuento al total 5 %  -L 58.63
-Total                 L 1,113.87
+10    Meloxicam 15 mg    L 22.50
+      10 pastillas x L 2.50
+      Descuento 10 % -L 2.50
+--------------------------------
+1     Concentrado para  L 900.00
+      cerdo de engorde,
+      fase de
+      crecimiento
+      1 Saco de 100 libras
+      x L 950.00
+      Descuento -L 50.00
+--------------------------------
+1     Consulta          L 250.00
+      1 x L 250.00
+--------------------------------
+Suma de productos     L 1,172.50
+Descuento 5 % al total  -L 58.63
+--------------------------------
+         TOTAL A PAGAR
+           L 1,113.87
+--------------------------------
+
+FORMA DE PAGO
 --------------------------------
 Efectivo                L 500.00
 Transferencia           L 313.87
 Tarjeta                 L 300.00
-Efectivo recibido       L 600.00
-Cambio                  L 100.00
---------------------------------
+
      Gracias por la compra.
+    Animales sanos, familias
+          tranquilas.

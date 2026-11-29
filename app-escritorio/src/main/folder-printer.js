@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { plainLines } from '../renderer/js/shared/ticket.js';
 
 export const TEST_PRINTER = 'Térmica de prueba';
 export const OFF_PRINTER = 'Térmica apagada';
@@ -18,13 +19,13 @@ export function createFolderPrinter(dir) {
     async list() {
       return [{ name: TEST_PRINTER, isDefault: true }, { name: OFF_PRINTER }];
     },
-    async print({ printerName, widthMm, lines }) {
+    async print({ printerName, widthMm, rows }) {
       if (printerName === OFF_PRINTER) throw new Error('La impresora está apagada');
       if (fs.existsSync(path.join(dir, DISCONNECTED_FILE))) throw new Error('La impresora se desconectó');
       fs.mkdirSync(dir, { recursive: true });
       const count = fs.readdirSync(dir).filter((name) => name.startsWith('ticket-')).length;
       const file = path.join(dir, `ticket-${String(count + 1).padStart(3, '0')}.txt`);
-      fs.writeFileSync(file, `${printerName}\n${widthMm} mm\n${lines.join('\n')}\n`);
+      fs.writeFileSync(file, `${printerName}\n${widthMm} mm\n${plainLines(rows).join('\n')}\n`);
     },
   };
 }
