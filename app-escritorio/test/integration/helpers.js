@@ -17,9 +17,9 @@ export function fakeClock(start = '2026-11-15T15:00:00.000Z') {
   };
 }
 
-// Base en memoria con las migraciones del repositorio y, si se pide, la computadora ya preparada.
-export async function preparedDb(t, { setup = true, clock = fakeClock(), printer, reportFiles } = {}) {
-  const db = new Database(':memory:');
+// Base con las migraciones del repositorio y, si se pide, la computadora ya preparada. Sin file, queda en memoria.
+export async function preparedDb(t, { setup = true, clock = fakeClock(), printer, reportFiles, file = ':memory:' } = {}) {
+  const db = new Database(file);
   db.pragma('foreign_keys = ON');
   t.after(() => db.close());
   migrate(db);

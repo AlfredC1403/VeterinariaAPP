@@ -5,7 +5,7 @@ export default [
   { ignores: ['node_modules/', 'out/', 'dist/'] },
   js.configs.recommended,
   {
-    files: ['src/main/**/*.js', 'test/**/*.js', 'eslint.config.js'],
+    files: ['src/main/**/*.js', 'test/**/*.js', 'herramientas/**/*.js', 'eslint.config.js'],
     languageOptions: { globals: { ...globals.node } },
   },
   {
