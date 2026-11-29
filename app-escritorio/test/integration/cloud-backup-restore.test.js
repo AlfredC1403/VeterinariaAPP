@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import Database from 'better-sqlite3';
 import { busyDay, businessRows, fileShop, sell, tempDir, testKeys } from './cloud-helpers.js';
 import { createQueue, itemName } from '../../src/main/cloud-backup/queue.js';
-import { baseDue, discardChanges, makeBase, makePackage, readState } from '../../src/main/cloud-backup/local.js';
+import { baseDue, discardChanges, dropUnrecorded, makeBase, makePackage, readState } from '../../src/main/cloud-backup/local.js';
 import { backupTables, pendingChanges, readPackage, applyPackage } from '../../src/main/cloud-backup/changes.js';
 import { openFile, readHeader } from '../../src/main/cloud-backup/envelope.js';
 import { restore } from '../../src/main/cloud-backup/restore.js';
@@ -56,7 +56,7 @@ test('copia base más paquetes restaura una base idéntica: mismas filas y mismo
   assert.deepEqual(businessRows(fromOld), businessRows(c.file));
 });
 
-test('la base restaurada abre con sus disparadores y su estado listo para seguir numerando', async (t) => {
+test('la base restaurada abre con sus disparadores y empieza su propia numeración', async (t) => {
   const { c, dir, queue, local, privateKey } = await branch(t);
   await makeBase(local);
   busyDay(c);
@@ -71,9 +71,11 @@ test('la base restaurada abre con sus disparadores y su estado listo para seguir
   assert.throws(() => restored.prepare('DELETE FROM sales').run(), /no se pueden borrar/);
   assert.equal(restored.prepare('SELECT count(*) FROM cloud_backup_changes').pluck().get(), 0);
   const state = readState(restored);
-  assert.equal(state.nextSeq, 3);
+  assert.equal(state.nextSeq, 1);
   assert.equal(state.needsBase, true);
-  assert.equal(state.installId, readState(c.db).installId);
+  assert.equal(state.baseSeq, null);
+  assert.match(state.installId, /^[0-9a-f]{32}$/);
+  assert.notEqual(state.installId, readState(c.db).installId);
 });
 
 test('un archivo cambiado o una clave equivocada no restauran nada', async (t) => {
@@ -100,20 +102,147 @@ test('si falta un paquete, la restauración lo dice y no deja una base incomplet
   }
   const all = files(queue).filter((file) => !file.endsWith(itemName('paquete', 3)));
   const out = path.join(dir, 'restaurada.db');
-  await assert.rejects(restore({ files: all, privateKey, outFile: out, workDir: path.join(dir, 'trabajo') }), /Faltan los paquetes 3/);
+  await assert.rejects(
+    restore({ files: all, privateKey, outFile: out, workDir: path.join(dir, 'trabajo') }),
+    /Falta el paquete 3 \(hay 1 archivos/,
+  );
   assert.equal(fs.existsSync(out), false);
 });
 
-test('los archivos de dos computadoras no se mezclan al restaurar', async (t) => {
+test('los archivos de otra computadora en la misma carpeta no se mezclan al restaurar', async (t) => {
   const a = await branch(t);
   const b = await branch(t);
-  await makeBase(a.local);
   await makeBase(b.local);
+  await makeBase(a.local);
+  busyDay(a.c);
+  await makePackage(a.local);
+  sell(b.c);
+  await makePackage(b.local);
   const out = path.join(a.dir, 'restaurada.db');
+  const result = await restore({
+    files: [...files(a.queue), ...files(b.queue)],
+    privateKey: a.privateKey,
+    outFile: out,
+    workDir: path.join(a.dir, 'w'),
+  });
+  assert.equal(result.base.installId, readState(a.c.db).installId);
+  assert.deepEqual(businessRows(out), businessRows(a.c.file));
+});
+
+test('dos archivos distintos con el mismo número no se restauran; el mismo archivo repetido sí', async (t) => {
+  const { c, dir, queue, local, privateKey } = await branch(t);
+  await makeBase(local);
+  busyDay(c);
+  const name = await makePackage(local);
+  const copy = path.join(dir, 'repetido.vcr');
+  fs.copyFileSync(queue.file(name), copy);
+  const out = path.join(dir, 'restaurada.db');
+  await restore({ files: [...files(queue), copy], privateKey, outFile: out, workDir: path.join(dir, 'w') });
+  assert.deepEqual(businessRows(out), businessRows(c.file));
+
+  // Lo que dejaría un corte de luz entre guardar el paquete y anotarlo: otro paquete con el mismo número.
+  c.db.prepare('UPDATE cloud_backup_state SET next_seq = next_seq - 1').run();
+  fs.renameSync(queue.file(name), path.join(dir, 'viejo.vcr'));
+  sell(c);
+  await makePackage(local);
   await assert.rejects(
-    restore({ files: [...files(a.queue), ...files(b.queue)], privateKey: a.privateKey, outFile: out, workDir: path.join(a.dir, 'w') }),
-    /2 computadoras/,
+    restore({
+      files: [...files(queue), path.join(dir, 'viejo.vcr')],
+      privateKey,
+      outFile: path.join(dir, 'otra.db'),
+      workDir: path.join(dir, 'w'),
+    }),
+    /dos archivos distintos con el número 2/,
   );
+});
+
+test('un paquete guardado pero no anotado se descarta al arrancar y sus cambios salen en el siguiente', async (t) => {
+  const { c, dir, queue, local, privateKey } = await branch(t);
+  await makeBase(local);
+  busyDay(c);
+  const pending = c.db.prepare('SELECT * FROM cloud_backup_changes').all();
+  const name = await makePackage(local);
+  // Como si se hubiera cortado la luz justo después de guardar el archivo: el estado y el registro siguen como antes.
+  c.db.prepare('UPDATE cloud_backup_state SET next_seq = next_seq - 1').run();
+  const insert = c.db.prepare('INSERT INTO cloud_backup_changes (id, table_name, row_key) VALUES (?, ?, ?)');
+  for (const row of pending) insert.run(row.id, row.table_name, row.row_key);
+  dropUnrecorded(c.db, queue);
+  assert.equal(fs.existsSync(queue.file(name)), false);
+  assert.equal(await makePackage(local), name);
+  const out = path.join(dir, 'restaurada.db');
+  await restore({ files: files(queue), privateKey, outFile: out, workDir: path.join(dir, 'w') });
+  assert.deepEqual(businessRows(out), businessRows(c.file));
+});
+
+test('paquetes y copias base pedidos a la vez se arman de a uno, con números distintos', async (t) => {
+  const { c, dir, queue, local, privateKey } = await branch(t);
+  await makeBase(local);
+  sell(c);
+  const first = makePackage(local);
+  sell(c);
+  const results = await Promise.all([first, makePackage(local), makeBase(local), makePackage(local)]);
+  // El segundo paquete ya no tiene cambios: el primero se los llevó todos.
+  assert.deepEqual(results, [itemName('paquete', 2), null, itemName('base', 3), null]);
+  assert.deepEqual(
+    queue.list().map((item) => item.seq),
+    [1, 2, 3],
+  );
+  const out = path.join(dir, 'restaurada.db');
+  await restore({ files: files(queue), privateKey, outFile: out, workDir: path.join(dir, 'w'), baseSeq: 1 });
+  assert.deepEqual(businessRows(out), businessRows(c.file));
+});
+
+test('un código de producto que pasa de un producto a otro se restaura sin chocar', async (t) => {
+  const { c, dir, queue, local, privateKey } = await branch(t);
+  await makeBase(local);
+  const a = c.product;
+  c.call('products.update', { ...a, code: 'MED-002' });
+  const b = c.call('products.create', { ...a, id: undefined, code: 'MED-001', name: 'Otro producto' });
+  c.call('products.update', { ...c.call('products.get', { id: a.id }), priceCents: 275 });
+  assert.ok(b.id);
+  await makePackage(local);
+  const out = path.join(dir, 'restaurada.db');
+  await restore({ files: files(queue), privateKey, outFile: out, workDir: path.join(dir, 'w') });
+  assert.deepEqual(businessRows(out), businessRows(c.file));
+});
+
+test('después de una actualización de la base, el paquete se vuelve copia base y la restauración no los mezcla', async (t) => {
+  const { c, dir, queue, local, privateKey } = await branch(t);
+  await makeBase(local);
+  busyDay(c);
+  await makePackage(local);
+  // Lo que haría una migración nueva: otra versión en schema_migrations.
+  c.db.prepare("INSERT INTO schema_migrations (version, name, checksum, applied_at) VALUES (99, '099_prueba.sql', 'x', 'ahora')").run();
+  sell(c);
+  assert.equal(await makePackage(local), itemName('base', 3));
+  sell(c);
+  await makePackage(local);
+  const old = await restore({
+    files: files(queue),
+    privateKey,
+    outFile: path.join(dir, 'vieja.db'),
+    workDir: path.join(dir, 'w'),
+    baseSeq: 1,
+  });
+  assert.deepEqual(
+    old.packages.map((p) => p.seq),
+    [2],
+  );
+  const out = path.join(dir, 'restaurada.db');
+  await restore({ files: files(queue), privateKey, outFile: out, workDir: path.join(dir, 'w') });
+  assert.deepEqual(businessRows(out), businessRows(c.file));
+});
+
+test('un archivo truncado o con un encabezado dañado se rechaza', async (t) => {
+  const { dir, queue, local } = await branch(t);
+  const name = await makeBase(local);
+  const short = path.join(dir, 'corto.vcr');
+  fs.writeFileSync(short, fs.readFileSync(queue.file(name)).subarray(0, 6));
+  await assert.rejects(readHeader(short), /no es un archivo del respaldo/);
+  const huge = Buffer.from(fs.readFileSync(queue.file(name)));
+  huge.writeUInt32BE(0xffffffff, 4);
+  fs.writeFileSync(short, huge);
+  await assert.rejects(readHeader(short), /encabezado dañado/);
 });
 
 test('aplicar dos veces el mismo paquete deja la base igual', async (t) => {
@@ -219,4 +348,30 @@ test('los scripts de Moises crean las claves y restauran desde una carpeta de ar
   assert.deepEqual(businessRows(out), businessRows(c.file));
   assert.equal(fs.existsSync(`${out}.trabajo`), false);
   assert.equal(run('restaurar.js', ['--carpeta', queue.dir]).status, 2);
+
+  // Los fallos dicen qué pasó, sin traza, y no dejan la carpeta de trabajo.
+  const key = path.join(keysDir, 'clave-privada.pem');
+  const fail = (args, env = {}) =>
+    spawnSync(process.execPath, [path.join('herramientas', 'respaldo', 'restaurar.js'), ...args], {
+      encoding: 'utf8',
+      env: { ...process.env, VETCASTRO_FRASE: 'frase larga de Moises', ...env },
+    });
+  const other = path.join(dir, 'otra.db');
+  const wrong = fail(['--carpeta', queue.dir, '--clave', key, '--salida', other], { VETCASTRO_FRASE: 'otra frase cualquiera' });
+  assert.equal(wrong.status, 1);
+  assert.match(wrong.stderr, /^No se pudo terminar: la frase no corresponde a la clave privada/);
+  assert.doesNotMatch(wrong.stderr, /\n\s+at /);
+  const empty = path.join(dir, 'vacia');
+  fs.mkdirSync(empty);
+  assert.match(fail(['--carpeta', empty, '--clave', key, '--salida', other]).stderr, /no hay archivos \.vcr/);
+  assert.match(fail(['--carpeta', queue.dir, '--clave', key, '--salida', other, '--base', 'abc']).stderr, /--base lleva el número/);
+  const damaged = path.join(dir, 'dañada');
+  fs.mkdirSync(damaged);
+  for (const item of queue.list()) fs.copyFileSync(queue.file(item.name), path.join(damaged, item.name));
+  const last = path.join(damaged, queue.list().at(-1).name);
+  fs.truncateSync(last, fs.statSync(last).size - 30);
+  const broken = fail(['--carpeta', damaged, '--clave', key, '--salida', other]);
+  assert.match(broken.stderr, /paquete-000002\.vcr está dañado o incompleto/);
+  assert.equal(fs.existsSync(`${other}.trabajo`), false);
+  assert.equal(fs.existsSync(other), false);
 });

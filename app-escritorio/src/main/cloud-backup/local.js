@@ -1,9 +1,19 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { forgetChanges, pendingChanges, readPackage, schemaVersion } from './changes.js';
 import { itemName } from './queue.js';
 import { sealFile } from './envelope.js';
 
 const DAY = 24 * 60 * 60 * 1000;
+const locks = new WeakMap();
+
+// Un paquete o una copia base a la vez por base: dos a la vez tomarían el mismo número.
+function exclusive(db, run) {
+  const previous = locks.get(db) ?? Promise.resolve();
+  const next = previous.catch(() => {}).then(run);
+  locks.set(db, next);
+  return next;
+}
 
 export function readState(db) {
   const row = db.prepare('SELECT * FROM cloud_backup_state WHERE id = 1').get();
@@ -48,7 +58,15 @@ function meta(db, kind, seq, now) {
 
 // Arma el paquete de cambios y lo deja en la cola. Sin cambios no arma nada, salvo uno al día: así el script de
 // revisión distingue una sucursal sin ventas de una que dejó de subir.
-export async function makePackage({ db, queue, publicKeyPem, now = new Date() }) {
+// Si cambió la estructura de la base desde la última copia, arma una copia base en lugar del paquete.
+export function makePackage(args) {
+  return exclusive(args.db, () => {
+    const state = readState(args.db);
+    return state.baseSchema !== null && state.baseSchema !== schemaVersion(args.db) ? buildBase(args) : buildPackage(args);
+  });
+}
+
+async function buildPackage({ db, queue, publicKeyPem, now = new Date() }) {
   const state = readState(db);
   const quietDay = state.lastPackageAt && now.getTime() - new Date(state.lastPackageAt).getTime() < DAY;
   if (pendingChanges(db) === 0 && quietDay) return null;
@@ -68,12 +86,23 @@ export async function makePackage({ db, queue, publicKeyPem, now = new Date() })
   return name;
 }
 
+// Un archivo con número igual o mayor que el siguiente quedó de un corte de luz entre guardarlo y anotarlo:
+// sus cambios siguen en el registro y van a salir en el próximo paquete con ese mismo número.
+export function dropUnrecorded(db, queue) {
+  const { nextSeq } = readState(db);
+  for (const item of queue.list()) if (item.seq >= nextSeq) queue.remove(item.name);
+}
+
 // Copia completa de la base, comprimida y cifrada. Cubre todo lo que hay en los paquetes con número menor; lo que
 // cambie durante la copia va igual en el próximo paquete, que vuelve a aplicar esas filas con su último valor.
-export async function makeBase({ db, queue, publicKeyPem, now = new Date() }) {
+export function makeBase(args) {
+  return exclusive(args.db, () => buildBase(args));
+}
+
+async function buildBase({ db, queue, publicKeyPem, now = new Date() }) {
   const seq = readState(db).nextSeq;
   const name = itemName('base', seq);
-  const temp = queue.file(`${name}.db.tmp`);
+  const temp = queue.file(`${name}.${crypto.randomUUID()}.db.tmp`);
   const schema = schemaVersion(db);
   try {
     await db.backup(temp);
@@ -81,11 +110,8 @@ export async function makeBase({ db, queue, publicKeyPem, now = new Date() }) {
   } finally {
     fs.rmSync(temp, { force: true });
   }
-  db.prepare('UPDATE cloud_backup_state SET next_seq = ?, base_seq = ?, base_at = ?, base_schema = ?, needs_base = 0 WHERE id = 1').run(
-    seq + 1,
-    seq,
-    now.toISOString(),
-    schema,
-  );
+  db.prepare(
+    'UPDATE cloud_backup_state SET next_seq = ?, base_seq = ?, base_at = ?, last_package_at = ?, base_schema = ?, needs_base = 0 WHERE id = 1',
+  ).run(seq + 1, seq, now.toISOString(), now.toISOString(), schema);
   return name;
 }

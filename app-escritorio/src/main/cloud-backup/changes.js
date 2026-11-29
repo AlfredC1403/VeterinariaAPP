@@ -39,7 +39,7 @@ export function tableCheck(db) {
   const check = {};
   for (const table of backupTables(db)) {
     const amounts = tableInfo(db, table).columns.filter((c) => AMOUNT_COLUMN.test(c));
-    const select = ['count(*) AS rows', ...amounts.map((c) => `total(${quote(c)}) AS ${quote(c)}`)].join(', ');
+    const select = ['count(*) AS rows', ...amounts.map((c) => `coalesce(sum(${quote(c)}), 0) AS ${quote(c)}`)].join(', ');
     const row = db.prepare(`SELECT ${select} FROM ${quote(table)}`).get();
     check[table] = row;
   }
@@ -86,32 +86,32 @@ export function forgetChanges(db, lastChangeId) {
   db.prepare('DELETE FROM cloud_backup_changes WHERE id <= ?').run(lastChangeId);
 }
 
-// Aplica un paquete a la base que se está restaurando. Las filas traen su último valor, así que aplicar dos veces el
-// mismo paquete deja lo mismo. La base no debe tener disparadores mientras tanto (ver restore.js).
+// Aplica un paquete a la base que se está restaurando. Primero quita todas las filas que trae y después pone las que
+// existen, con su último valor: así un valor único que pasó de una fila a otra no choca, y aplicar dos veces el mismo
+// paquete deja lo mismo. La base no debe tener disparadores ni revisar referencias mientras tanto (ver restore.js).
 export function applyPackage(db, payload) {
   if (payload.schemaVersion !== schemaVersion(db)) {
     throw new Error(`El paquete es de la versión ${payload.schemaVersion} de la base y la copia de la ${schemaVersion(db)}`);
   }
-  const upserts = new Map();
+  const inserts = new Map();
   const deletes = new Map();
   for (const [table, { columns, key }] of Object.entries(payload.tables)) {
     const current = tableInfo(db, table);
     if (current.columns.join(',') !== columns.join(',')) throw new Error(`Las columnas de ${table} no coinciden con las del paquete`);
-    const updates = columns.filter((c) => c !== key).map((c) => `${quote(c)} = excluded.${quote(c)}`);
-    const conflict = updates.length ? `DO UPDATE SET ${updates.join(', ')}` : 'DO NOTHING';
-    upserts.set(
-      table,
-      db.prepare(
-        `INSERT INTO ${quote(table)} (${columns.map(quote).join(', ')}) VALUES (${columns.map(() => '?').join(', ')})
-         ON CONFLICT (${quote(key)}) ${conflict}`,
-      ),
-    );
+    const keyIndex = columns.indexOf(key);
+    inserts.set(table, {
+      keyIndex,
+      statement: db.prepare(`INSERT INTO ${quote(table)} (${columns.map(quote).join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`),
+    });
     deletes.set(table, db.prepare(`DELETE FROM ${quote(table)} WHERE ${quote(key)} = ?`));
   }
   db.transaction(() => {
     for (const [table, kind, value] of payload.operations) {
-      if (kind === 'u') upserts.get(table).run(value.map(decodeValue));
-      else deletes.get(table).run(decodeValue(value));
+      const key = kind === 'u' ? value[inserts.get(table).keyIndex] : value;
+      deletes.get(table).run(decodeValue(key));
+    }
+    for (const [table, kind, value] of payload.operations) {
+      if (kind === 'u') inserts.get(table).statement.run(value.map(decodeValue));
     }
   })();
 }

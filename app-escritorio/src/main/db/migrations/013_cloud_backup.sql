@@ -7,7 +7,7 @@ CREATE TABLE cloud_backup_changes (
   row_key ANY NOT NULL
 ) STRICT;
 
--- next_seq numera los paquetes y las copias base de esta computadora; base_seq es el último paquete que cubre la última copia base.
+-- next_seq numera los paquetes y las copias base de esta computadora; base_seq es el número de la última copia base.
 -- No lleva disparadores: el estado es de esta computadora y la restauración lo vuelve a poner.
 CREATE TABLE cloud_backup_state (
   id INTEGER PRIMARY KEY CHECK (id = 1),

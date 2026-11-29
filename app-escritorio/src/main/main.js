@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { app, dialog, ipcMain, Menu, protocol, session } from 'electron';
+import { app, dialog, ipcMain, Menu, protocol, safeStorage, session, shell } from 'electron';
 import { openDatabase } from './db/database.js';
 import { migrate, readMigrations } from './db/migrate.js';
-import { backupDir, databasePath, hasDataDirOverride, resolveDataDir } from './paths.js';
+import { backupDir, cloudDir, databasePath, hasDataDirOverride, resolveDataDir } from './paths.js';
 import { backupBeforeMigrating, preUpdateFailure, scheduleDailyBackups } from './backup.js';
 import { createApi } from './api.js';
 import { createSessions, idleMinutesFrom } from './auth/sessions.js';
@@ -15,6 +15,9 @@ import { createReloadLimit } from './reload-limit.js';
 import { createElectronPrinter } from './printer-electron.js';
 import { createFolderPrinter, testPrintersDir } from './folder-printer.js';
 import { createReportFiles } from './report-files-electron.js';
+import { createCloudBackup } from './cloud-backup/service.js';
+import { createAccountStore, electronProtection } from './cloud-backup/account.js';
+import { testCloud } from './cloud-backup/test-cloud.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const RENDERER_DIR = path.join(here, '..', 'renderer');
@@ -68,9 +71,28 @@ function lockDownSession() {
   });
 }
 
+// Respaldo externo silencioso (plan, sección 5). Las pruebas lo apuntan a una nube de mentira con VETCASTRO_NUBE_PRUEBA.
+function startCloudBackup() {
+  const dir = cloudDir(dataDir);
+  const test = testCloud();
+  const protection = test?.protection ?? electronProtection(safeStorage);
+  const service = createCloudBackup({
+    db,
+    queueDir: path.join(dir, 'cola'),
+    accounts: protection ? createAccountStore({ dir, ...protection }) : null,
+    logError,
+    endpoints: test?.endpoints,
+    openExternal: test?.openExternal ?? ((url) => shell.openExternal(url)),
+    ...test?.timing,
+  });
+  service.start();
+  return service;
+}
+
 function start() {
   let mainWindow;
   let backups = null;
+  let cloudBackup = null;
 
   app.on('second-instance', () => {
     if (!mainWindow) return;
@@ -114,6 +136,7 @@ function start() {
     const printer = printersDir
       ? createFolderPrinter(printersDir)
       : createElectronPrinter({ getWebContents: () => mainWindow?.webContents });
+    cloudBackup = startCloudBackup();
     const api = createApi({
       db,
       version: app.getVersion(),
@@ -121,6 +144,7 @@ function start() {
       sessions: createSessions({ db, idleMinutes: idleMinutesFrom() }),
       printer,
       reportFiles: createReportFiles({ getWindow: () => mainWindow, documentsDir: app.getPath('documents') }),
+      cloudBackup,
     });
     ipcMain.handle('api', (event, name, args) => {
       // Solo responde a las pantallas de la propia app.
@@ -158,6 +182,7 @@ function start() {
   app.on('window-all-closed', () => app.quit());
   app.on('will-quit', () => {
     backups?.stop();
+    cloudBackup?.stop();
     db?.close();
   });
 }

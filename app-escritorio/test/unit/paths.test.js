@@ -2,7 +2,7 @@ import { idleMinutesFrom } from '../../src/main/auth/sessions.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { backupDir, databasePath, hasDataDirOverride, resolveDataDir } from '../../src/main/paths.js';
+import { backupDir, cloudDir, databasePath, hasDataDirOverride, resolveDataDir } from '../../src/main/paths.js';
 
 test('la carpeta de datos va dentro de la carpeta del usuario, no junto al programa', () => {
   assert.equal(resolveDataDir({ env: {}, userDataDir: '/u/app' }), path.join('/u/app', 'datos'));
@@ -42,4 +42,10 @@ test('la inactividad es de 15 minutos salvo que las pruebas pidan otra válida',
   assert.equal(idleMinutesFrom({}), 15);
   assert.equal(idleMinutesFrom({ VETCASTRO_IDLE_MINUTES: '0.1' }), 0.1);
   for (const bad of ['', '0', '-3', 'abc', 'Infinity']) assert.equal(idleMinutesFrom({ VETCASTRO_IDLE_MINUTES: bad }), 15, bad);
+});
+
+test('la cola del respaldo externo va junto a la carpeta de datos, aparte con VETCASTRO_DATA_DIR', () => {
+  assert.equal(cloudDir(path.join('/u', 'app', 'datos'), {}), path.join('/u', 'app', 'respaldo-externo'));
+  const env = { VETCASTRO_DATA_DIR: '/u/app/prueba' };
+  assert.equal(cloudDir(path.join('/u', 'app', 'prueba'), env), path.join('/u', 'app', 'respaldo-externo-prueba'));
 });

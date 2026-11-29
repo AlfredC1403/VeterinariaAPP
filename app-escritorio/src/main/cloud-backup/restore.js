@@ -5,22 +5,32 @@ import Database from 'better-sqlite3';
 import { openFile, readHeader } from './envelope.js';
 import { applyPackage, tableCheck } from './changes.js';
 
-// Elige la copia base más nueva (o la pedida) y los paquetes que van después, y revisa que no falte ninguno.
-// Los números que usan otras copias base no son huecos.
+// Elige la copia base más nueva (o la pedida) y los paquetes que van después, de la misma computadora y la misma
+// versión de la base, y revisa que no falte ninguno. Los números que usan otras copias base no son huecos.
 export function restorePlan(headers, { baseSeq = null } = {}) {
-  const installs = new Set(headers.map((h) => h.header.installId));
-  if (installs.size !== 1) throw new Error(`Los archivos son de ${installs.size} computadoras distintas: restaurar una sucursal a la vez`);
-  const bases = headers.filter((h) => h.header.kind === 'base').sort((a, b) => a.header.seq - b.header.seq);
-  const base = baseSeq === null ? bases.at(-1) : bases.find((h) => h.header.seq === baseSeq);
+  if (!headers.length) throw new Error('No hay archivos .vcr para restaurar');
+  const bases = headers.filter((h) => h.header.kind === 'base').sort((a, b) => a.header.createdAt.localeCompare(b.header.createdAt));
+  const base = baseSeq === null ? bases.at(-1) : bases.filter((h) => h.header.seq === baseSeq).at(-1);
   if (!base) throw new Error(baseSeq === null ? 'No hay ninguna copia base' : `No está la copia base ${baseSeq}`);
-  const packages = headers
-    .filter((h) => h.header.kind === 'paquete' && h.header.seq > base.header.seq)
-    .sort((a, b) => a.header.seq - b.header.seq);
-  const used = new Set(headers.map((h) => h.header.seq));
-  const last = packages.at(-1)?.header.seq ?? base.header.seq;
-  const missing = [];
-  for (let seq = base.header.seq + 1; seq < last; seq += 1) if (!used.has(seq)) missing.push(seq);
-  if (missing.length) throw new Error(`Faltan los paquetes ${missing.join(', ')}: sin ellos la base quedaría incompleta`);
+  const mine = headers.filter((h) => h.header.installId === base.header.installId);
+  const bySeq = new Map();
+  for (const h of mine) {
+    const other = bySeq.get(h.header.seq);
+    // El mismo archivo descargado dos veces se usa una vez; dos archivos distintos con el mismo número no se adivinan.
+    if (other && other.header.iv !== h.header.iv) throw new Error(`Hay dos archivos distintos con el número ${h.header.seq}`);
+    bySeq.set(h.header.seq, h);
+  }
+  const packages = [];
+  for (let seq = base.header.seq + 1; seq <= Math.max(...bySeq.keys()); seq += 1) {
+    const h = bySeq.get(seq);
+    if (!h) {
+      const later = [...bySeq.keys()].filter((n) => n > seq);
+      throw new Error(`Falta el paquete ${seq} (hay ${later.length} archivos después): sin él la base quedaría incompleta`);
+    }
+    // Después de una actualización, los paquetes nuevos van sobre la copia base nueva.
+    if (h.header.schemaVersion !== base.header.schemaVersion) break;
+    if (h.header.kind === 'paquete') packages.push(h);
+  }
   return { base, packages };
 }
 
@@ -61,22 +71,25 @@ export async function restore({ files, privateKey, outFile, workDir, baseSeq = n
     }
     const actual = tableCheck(db);
     if (expected && !isDeepStrictEqual(actual, expected)) {
-      const differ = Object.keys(expected).filter((table) => !isDeepStrictEqual(actual[table], expected[table]));
+      const tables = new Set([...Object.keys(expected), ...Object.keys(actual)]);
+      const differ = [...tables].filter((table) => !isDeepStrictEqual(actual[table], expected[table]));
       throw new Error(`Filas o totales distintos a los del último paquete en: ${differ.join(', ')}`);
     }
     db.transaction(() => {
       for (const { sql } of triggers) db.exec(sql);
       db.prepare('DELETE FROM cloud_backup_changes').run();
-      const lastSeq = Math.max(...headers.map((h) => h.header.seq));
-      db.prepare('UPDATE cloud_backup_state SET next_seq = ?, needs_base = 1, confirmed_name = NULL, confirmed_at = NULL WHERE id = 1').run(
-        lastSeq + 1,
-      );
+      // La computadora restaurada empieza su propia numeración en otra carpeta: así nunca repite un número que ya
+      // está en la nube, aunque la computadora original siga encendida.
+      db.prepare(
+        `UPDATE cloud_backup_state SET install_id = lower(hex(randomblob(16))), next_seq = 1, last_package_at = NULL, base_seq = NULL,
+           base_at = NULL, base_schema = NULL, needs_base = 1, confirmed_name = NULL, confirmed_at = NULL WHERE id = 1`,
+      ).run();
     })();
     db.pragma('foreign_keys = ON');
     checkIntegrity(db);
     db.close();
     fs.renameSync(temp, outFile);
-    return { base: base.header, packages: packages.map((p) => p.header), check: actual };
+    return { base: base.header, packages: packages.map((p) => p.header), check: actual, compared: Boolean(expected) };
   } catch (error) {
     if (db.open) db.close();
     fs.rmSync(temp, { force: true });

@@ -1,5 +1,9 @@
 # Novedades
 
+## Versión 0.10.0
+
+- Las pantallas del cajero y del administrador no cambian en esta versión. Hay mejoras internas en cómo se guardan los datos de la sucursal.
+
 ## Versión 0.9.0
 
 - Nueva pantalla Reportes, en el grupo General del menú. La usan el cajero y el administrador. Tiene los 11 reportes: Cierre de caja, Ventas, Ganancia, Cuentas por cobrar, Inventario, Por vencer y vencidos, Por acabarse, Más vendidos y sin movimiento, Descuentos y devoluciones, Salidas de caja y Pérdidas y ajustes.

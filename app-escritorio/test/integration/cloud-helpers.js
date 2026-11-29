@@ -30,9 +30,9 @@ export const ok = (response) => {
 const uuid = () => crypto.randomUUID();
 
 // Sucursal con base en archivo (WAL, como la real), la caja abierta y el cajero adentro.
-export async function fileShop(t, dir) {
+export async function fileShop(t, dir, { clock } = {}) {
   const file = path.join(dir, 'veterinaria.db');
-  const ctx = await preparedDb(t, { file });
+  const ctx = await preparedDb(t, { file, clock });
   ctx.db.pragma('journal_mode = WAL');
   await loginReady(ctx.sessions, 'cajero');
   openCashToday(ctx.api);

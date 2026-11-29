@@ -17,6 +17,7 @@ import { renderUsers } from './views/users.js';
 import { renderAudit } from './views/audit.js';
 import { renderSettings } from './views/settings.js';
 import { renderPrinter } from './views/printer.js';
+import { renderCloud } from './views/cloud.js';
 import { renderCatalogs } from './views/catalogs.js';
 import { renderProduct, renderProducts } from './views/products.js';
 import { renderServices } from './views/services.js';
@@ -75,6 +76,15 @@ const NAV = [
   { key: 'usuarios', group: 'Administración', href: '#/usuarios', icon: 'users', label: 'Usuarios', permission: 'users.view' },
   { key: 'auditoria', group: 'Administración', href: '#/auditoria', icon: 'audit', label: 'Auditoría', permission: 'audit.view' },
   { key: 'impresora', group: 'Administración', href: '#/impresora', icon: 'printer', label: 'Impresora', permission: 'printer.manage' },
+  // Solo el superadmin: el respaldo externo no aparece para nadie más (plan, sección 5).
+  {
+    key: 'respaldo',
+    group: 'Administración',
+    href: '#/respaldo-externo',
+    icon: 'settings',
+    label: 'Respaldo externo',
+    permission: 'tools.technical',
+  },
   {
     key: 'configuracion',
     group: 'Administración',
@@ -205,6 +215,8 @@ const ROUTES = [
     permission: 'printer.manage',
     render: (main) => renderPrinter(main, { user }),
   },
+  // Sin página de ayuda propia: el manual no menciona el respaldo externo. F1 abre el índice.
+  { pattern: /^#\/respaldo-externo$/, nav: 'respaldo', help: 'ayuda', permission: 'tools.technical', render: renderCloud },
   { pattern: /^#\/ayuda$/, nav: 'ayuda', help: 'ayuda', render: renderHelpIndex },
   {
     pattern: /^#\/ayuda\/([a-z-]+)$/,

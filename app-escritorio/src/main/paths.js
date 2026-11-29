@@ -24,3 +24,9 @@ export function backupDir(dataDir, env = process.env) {
   const name = hasDataDirOverride(env) ? `copias-${path.basename(dataDir)}` : 'copias';
   return path.join(path.dirname(dataDir), name);
 }
+
+// Cola y cuenta del respaldo externo, junto a las copias y por la misma razón.
+export function cloudDir(dataDir, env = process.env) {
+  const name = hasDataDirOverride(env) ? `respaldo-externo-${path.basename(dataDir)}` : 'respaldo-externo';
+  return path.join(path.dirname(dataDir), name);
+}
