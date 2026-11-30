@@ -85,6 +85,15 @@ function fakeSpawner() {
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
 
+// En Windows un temporizador tarda hasta unos 15 ms: se espera la condición en lugar de un tiempo fijo.
+async function until(check, timeoutMs = 2000) {
+  const end = Date.now() + timeoutMs;
+  while (!check()) {
+    if (Date.now() > end) assert.fail('no pasó a tiempo');
+    await tick();
+  }
+}
+
 test('si el proceso del respaldo se cierra solo, se anota y se vuelve a abrir con datos leídos de nuevo', async () => {
   const { spawn, children } = fakeSpawner();
   const logged = [];
@@ -96,12 +105,11 @@ test('si el proceso del respaldo se cierra solo, se anota y se vuelve a abrir co
     logError: (entry) => logged.push(entry),
     restartMs: 1,
   });
-  await tick();
+  await until(() => children[0]?.inits.length === 1);
   assert.deepEqual(children[0].inits, [{ start: 1 }]);
   assert.deepEqual(await supervisor.status(), { child: 0 });
   supervisor.requestPackage();
-  await tick();
-  assert.equal(children[0].packages, 1);
+  await until(() => children[0].packages === 1);
 
   const waiting = supervisor.status();
   children[0].crash(3);
@@ -111,7 +119,7 @@ test('si el proceso del respaldo se cierra solo, se anota y se vuelve a abrir co
   assert.equal(logged.length, 1);
   assert.equal(logged[0].screen, 'respaldo nube');
   assert.match(logged[0].error.message, /^\[unexpected\] El proceso del respaldo se cerró \(código 3\)/);
-  await tick();
+  await until(() => children[1]?.inits.length === 1);
   assert.equal(children.length, 2);
   assert.deepEqual(children[1].inits, [{ start: 2 }]);
   assert.deepEqual(await supervisor.status(), { child: 1 });
@@ -140,7 +148,7 @@ test('si se cae seguido, cada reinicio espera el doble; al detenerlo y no respon
   });
   for (let i = 0; i < 4; i += 1) {
     children.at(-1).crash();
-    await new Promise((resolve) => setTimeout(resolve, 15));
+    await until(() => children.length === i + 2);
   }
   assert.deepEqual(
     logged.map((m) => /en ([\d.]+) s/.exec(m)[1]),
@@ -150,7 +158,7 @@ test('si se cae seguido, cada reinicio espera el doble; al detenerlo y no respon
   clock = 5000;
   children.at(-1).crash();
   assert.match(logged.at(-1), /en 0\.001 s/);
-  await tick();
+  await until(() => children.length === 6);
   const last = children.at(-1);
   last.hang = true;
   let killed = false;
@@ -177,7 +185,7 @@ test('si no se pueden leer los datos de arranque, se anota, se cierra ese proces
     logError: (entry) => logged.push(entry.error.message),
     restartMs: 1,
   });
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await until(() => children[1]?.inits.length === 1);
   assert.equal(children.length, 2);
   assert.deepEqual(children[1].inits, [{ ok: true }]);
   assert.match(logged[0], /^\[unexpected\] cuenta\.bin: EACCES/);
