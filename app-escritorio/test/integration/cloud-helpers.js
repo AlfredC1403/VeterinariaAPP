@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { after } from 'node:test';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -17,9 +18,16 @@ export function testKeys() {
   return { publicKeyPem: keys.publicKey, privateKey: loadPrivateKey(keys.privateKey, PASSPHRASE), privateKeyPem: keys.privateKey };
 }
 
-export function tempDir(t, prefix = 'vetcastro-nube-') {
+// Las carpetas se borran al terminar el archivo de pruebas: los hooks de cada prueba corren en el orden en que se
+// registraron, y en Windows no se borra una base que otra conexión o el proceso del respaldo todavía tienen abierta.
+const tempDirs = [];
+after(() => {
+  for (const dir of tempDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+});
+
+export function tempDir(prefix = 'vetcastro-nube-') {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  tempDirs.push(dir);
   return dir;
 }
 

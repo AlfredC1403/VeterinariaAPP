@@ -31,7 +31,7 @@ async function setup(t, { connect = true, protection = identity, realTime = fals
   // Se registra antes que la base para que el respaldo se detenga antes de cerrarla.
   const services = [];
   t.after(() => Promise.all(services.map((service) => service.stop())));
-  const dir = tempDir(t);
+  const dir = tempDir();
   const clock = fakeClock();
   const c = await fileShop(t, dir, { clock });
   const drive = await startFakeDrive(t);
@@ -469,13 +469,13 @@ test('después de mucho tiempo sin internet, la limpieza no deja como repuesto u
   await ctx.service.tick({ force: true });
   const folder = ctx.drive.folder('Principal');
   const bases = () => ctx.drive.filesIn(folder.id).filter((name) => name.startsWith('base-'));
-  // Por el hueco, la base 1 y la del mes ya no se restauran hasta el final: solo la 81 es completa y nada va a la papelera.
-  assert.deepEqual(bases(), ['base-000001.vcr', 'base-000031.vcr', 'base-000081.vcr']);
+  // Por el hueco, la base 1 y la del mes ya no se restauran hasta el final: solo la 64 es completa y nada va a la papelera.
+  assert.deepEqual(bases(), ['base-000001.vcr', 'base-000031.vcr', 'base-000064.vcr']);
   for (let n = 81; n <= 115; n += 1) await day(n);
   await ctx.service.tick({ force: true });
-  // Con la base del mes siguiente hay tres completas (1, 81 y 111): se van la 1 y la 31, quedan dos que se restauran.
+  // Con la base del mes siguiente (94) hay dos que se restauran: se van la 1 y la 31.
   const kept = bases();
-  assert.deepEqual(kept, ['base-000081.vcr', 'base-000111.vcr']);
+  assert.deepEqual(kept, ['base-000064.vcr', 'base-000094.vcr']);
   for (const name of kept) {
     const seq = Number(name.slice(5, 11));
     const out = path.join(ctx.dir, `r${seq}.db`);

@@ -79,6 +79,7 @@ async function buildPackage({ db, queue, publicKeyPem, now = new Date() }) {
     meta: meta(db, 'paquete', seq, now),
     publicKeyPem,
   });
+  stamp(queue, name, now);
   recordOrDrop(queue, name, () =>
     db.transaction(() => {
       forgetChanges(db, lastChangeId);
@@ -86,6 +87,11 @@ async function buildPackage({ db, queue, publicKeyPem, now = new Date() }) {
     })(),
   );
   return name;
+}
+
+// La antigüedad en la cola sale de la fecha del archivo: queda la hora en que se armó, con el mismo reloj que el resto.
+function stamp(queue, name, now) {
+  fs.utimesSync(queue.file(name), now, now);
 }
 
 // Si no se puede anotar el archivo ya sellado, se quita de la cola: su número se vuelve a usar en el siguiente.
@@ -122,6 +128,7 @@ async function buildBase({ db, queue, publicKeyPem, now = new Date() }) {
   } finally {
     fs.rmSync(temp, { force: true });
   }
+  stamp(queue, name, now);
   recordOrDrop(queue, name, () =>
     db
       .prepare(

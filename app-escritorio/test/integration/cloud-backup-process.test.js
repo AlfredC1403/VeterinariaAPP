@@ -25,7 +25,7 @@ async function until(check, message, timeout = 20_000) {
 // El proceso aparte de verdad, abierto con child_process.fork en lugar de utilityProcess, con su propia conexión a la
 // base. El programa (esta prueba) guarda la cuenta y anota lo que el proceso no puede.
 test('el respaldo corre en un proceso aparte con su propia conexión, se reinicia solo y se detiene en orden', async (t) => {
-  const dir = tempDir(t);
+  const dir = tempDir();
   const c = await fileShop(t, dir);
   const drive = await startFakeDrive(t);
   const accounts = createAccountStore({ dir: path.join(dir, 'cuenta'), ...identity });

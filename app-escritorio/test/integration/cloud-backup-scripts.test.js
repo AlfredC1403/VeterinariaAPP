@@ -29,7 +29,7 @@ function run(script, args, { drive, onOutput = () => {} }) {
 }
 
 test('conectar, revisar, descargar y restaurar: el recorrido de Moises para recuperar una sucursal', async (t) => {
-  const dir = tempDir(t);
+  const dir = tempDir();
   const c = await fileShop(t, dir);
   const drive = await startFakeDrive(t);
   const service = createCloudBackup({

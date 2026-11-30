@@ -13,7 +13,7 @@ import { restore } from '../../src/main/cloud-backup/restore.js';
 import { readMigrations } from '../../src/main/db/migrate.js';
 
 async function branch(t) {
-  const dir = tempDir(t);
+  const dir = tempDir();
   const c = await fileShop(t, dir);
   const queue = createQueue(path.join(dir, 'cola'));
   const { publicKeyPem, privateKey } = testKeys();
