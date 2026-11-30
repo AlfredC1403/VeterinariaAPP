@@ -1,10 +1,11 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { app, dialog, ipcMain, Menu, protocol, session } from 'electron';
+import { app, dialog, ipcMain, Menu, protocol, safeStorage, session, shell, utilityProcess } from 'electron';
 import { openDatabase } from './db/database.js';
 import { migrate, readMigrations } from './db/migrate.js';
-import { backupDir, databasePath, hasDataDirOverride, resolveDataDir } from './paths.js';
+import { backupDir, cloudDir, databasePath, hasDataDirOverride, resolveDataDir } from './paths.js';
 import { backupBeforeMigrating, preUpdateFailure, scheduleDailyBackups } from './backup.js';
 import { createApi } from './api.js';
 import { createSessions, idleMinutesFrom } from './auth/sessions.js';
@@ -15,9 +16,14 @@ import { createReloadLimit } from './reload-limit.js';
 import { createElectronPrinter } from './printer-electron.js';
 import { createFolderPrinter, testPrintersDir } from './folder-printer.js';
 import { createReportFiles } from './report-files-electron.js';
+import { problemEntry } from './cloud-backup/service.js';
+import { createAccountStore, electronProtection } from './cloud-backup/account.js';
+import { superviseCloudBackup } from './cloud-backup/rpc.js';
+import { testCloud } from './cloud-backup/test-cloud.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const RENDERER_DIR = path.join(here, '..', 'renderer');
+const CLOUD_WORKER = path.join(here, 'cloud-backup', 'worker.js');
 const TITLE = 'Veterinaria Castro';
 
 protocol.registerSchemesAsPrivileged([{ scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
@@ -68,9 +74,57 @@ function lockDownSession() {
   });
 }
 
+// Respaldo externo silencioso (plan, sección 5), en un proceso aparte con prioridad baja de CPU. La cuenta se descifra
+// y se guarda aquí, porque safeStorage solo existe en este proceso. Las pruebas lo apuntan a una nube de mentira con
+// VETCASTRO_NUBE_PRUEBA.
+function startCloudBackup() {
+  const dir = cloudDir(dataDir);
+  const test = testCloud();
+  const protection = test?.protection ?? electronProtection(safeStorage);
+  const accounts = protection
+    ? createAccountStore({ dir, ...protection, onUnreadable: (error) => logError(problemEntry(Object.assign(error, { kind: 'account' }))) })
+    : null;
+  return superviseCloudBackup({
+    spawn() {
+      const child = utilityProcess.fork(CLOUD_WORKER, [], { serviceName: 'tareas', stdio: 'ignore' });
+      child.on('spawn', () => {
+        try {
+          os.setPriority(child.pid, os.constants.priority.PRIORITY_LOW);
+        } catch (error) {
+          logError(problemEntry(error));
+        }
+      });
+      return {
+        post: (message) => child.postMessage(message),
+        onMessage: (fn) => child.on('message', fn),
+        onExit: (fn) => child.on('exit', fn),
+        kill: () => child.kill(),
+      };
+    },
+    init: () => ({
+      dbFile: databasePath(dataDir),
+      dataDir,
+      queueDir: path.join(dir, 'cola'),
+      protection: Boolean(accounts),
+      account: accounts?.load() ?? null,
+      endpoints: test?.endpoints ?? null,
+      timing: test?.timing ?? {},
+    }),
+    handlers: {
+      saveAccount: (account) => {
+        accounts.save(account);
+        return true;
+      },
+      openExternal: (url) => (test?.openExternal ?? ((target) => shell.openExternal(target)))(url),
+    },
+    logError,
+  });
+}
+
 function start() {
   let mainWindow;
   let backups = null;
+  let cloudBackup = null;
 
   app.on('second-instance', () => {
     if (!mainWindow) return;
@@ -114,6 +168,12 @@ function start() {
     const printer = printersDir
       ? createFolderPrinter(printersDir)
       : createElectronPrinter({ getWebContents: () => mainWindow?.webContents });
+    try {
+      cloudBackup = startCloudBackup();
+    } catch (error) {
+      // Sin respaldo externo la sucursal sigue trabajando igual; solo queda la línea en el log.
+      logError(problemEntry(error));
+    }
     const api = createApi({
       db,
       version: app.getVersion(),
@@ -121,6 +181,7 @@ function start() {
       sessions: createSessions({ db, idleMinutes: idleMinutesFrom() }),
       printer,
       reportFiles: createReportFiles({ getWindow: () => mainWindow, documentsDir: app.getPath('documents') }),
+      cloudBackup: cloudBackup ?? undefined,
     });
     ipcMain.handle('api', (event, name, args) => {
       // Solo responde a las pantallas de la propia app.
@@ -156,7 +217,18 @@ function start() {
   });
 
   app.on('window-all-closed', () => app.quit());
-  app.on('will-quit', () => {
+  // Antes de salir espera a que el proceso del respaldo termine su vuelta y cierre su conexión (hasta 10 s; después lo
+  // cierra a la fuerza). Luego cierra la base de este proceso.
+  let cloudStopped = false;
+  app.on('will-quit', (event) => {
+    if (cloudBackup && !cloudStopped) {
+      event.preventDefault();
+      cloudBackup.stop().finally(() => {
+        cloudStopped = true;
+        app.quit();
+      });
+      return;
+    }
     backups?.stop();
     db?.close();
   });

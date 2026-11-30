@@ -64,7 +64,7 @@ export async function renameWithRetry(from, to, { rename = fs.renameSync, platfo
   }
 }
 
-function fsyncPath(target, flags) {
+export function fsyncPath(target, flags) {
   const fd = fs.openSync(target, flags);
   try {
     fs.fsyncSync(fd);

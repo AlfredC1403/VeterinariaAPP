@@ -75,6 +75,14 @@ function text(value) {
   return typeof value === 'string' ? value : null;
 }
 
+// Sin respaldo externo conectado a la app (las pruebas que no lo usan).
+const NO_CLOUD = { requestPackage: () => {} };
+
+function cloud(cloudBackup) {
+  if (!cloudBackup.status) throw new Error('El respaldo externo no está disponible en esta computadora');
+  return cloudBackup;
+}
+
 // access dice quién puede pedir cada función, y la capa de datos lo revisa antes de correrla (RD-32):
 // 'public' sin sesión, 'session' con sesión aunque falte cambiar la clave, o el nombre de un permiso.
 export function createApi({
@@ -84,6 +92,7 @@ export function createApi({
   sessions,
   printer = NO_PRINTERS,
   reportFiles = NO_REPORT_FILES,
+  cloudBackup = NO_CLOUD,
   now = () => new Date(),
 }) {
   const clock = { now };
@@ -175,7 +184,15 @@ export function createApi({
     'cash.open': { access: 'cash.open', run: (args, user) => openCash(db, user, args, clock) },
     'cash.withdraw': { access: 'cash.withdraw', run: (args, user) => registerWithdrawal(db, user, args, clock) },
     'cash.voidWithdrawal': { access: 'cash.withdraw', run: (args, user) => voidWithdrawal(db, user, args, clock) },
-    'cash.close': { access: 'cash.close', run: (args, user) => closeCash(db, user, args, clock) },
+    'cash.close': {
+      access: 'cash.close',
+      run: (args, user) => {
+        const result = closeCash(db, user, args, clock);
+        // Plan, sección 5: después de cada cierre de caja se arma un paquete de cambios.
+        cloudBackup.requestPackage();
+        return result;
+      },
+    },
     'cash.reopen': { access: 'cash.reopen', run: (args, user) => reopenCash(db, user, args, clock) },
     'printer.get': { access: 'printer.manage', run: () => getPrinterSettings(db) },
     'printer.list': { access: 'printer.manage', run: () => listPrinters(printing) },
@@ -185,6 +202,12 @@ export function createApi({
     },
     'printer.test': { access: 'printer.manage', run: (_args, user) => printTestTicket(db, user, printing) },
     'tickets.print': { access: 'tickets.print', run: (args) => printSaleTicket(db, args, printing) },
+    // Respaldo externo: solo el superadmin (plan, sección 5). Por la excepción a RD-33, no deja auditoría.
+    'cloud.status': { access: 'tools.technical', run: () => cloud(cloudBackup).status() },
+    'cloud.connect': { access: 'tools.technical', run: (args) => cloud(cloudBackup).connect(args) },
+    'cloud.cancelConnect': { access: 'tools.technical', run: () => cloud(cloudBackup).cancelConnect() },
+    'cloud.setRateLimit': { access: 'tools.technical', run: (args) => cloud(cloudBackup).setRateLimit(args) },
+    'cloud.uploadNow': { access: 'tools.technical', run: () => cloud(cloudBackup).uploadNow() },
     'reports.get': { access: 'reports.view', run: (args) => getReport(db, args, clock) },
     'reports.download': {
       access: 'reports.view',

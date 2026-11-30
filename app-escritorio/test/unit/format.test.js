@@ -6,6 +6,7 @@ import {
   formatCount,
   formatDate,
   formatDays,
+  formatFileSize,
   formatMillimeters,
   formatDateTime,
   formatMoney,
@@ -324,4 +325,13 @@ test('splitMoney separa el signo y la cifra para mostrar la L aparte, también e
     const { sign, amount } = splitMoney(cents);
     assert.equal(`${sign}L ${amount}`, formatMoney(cents));
   }
+});
+
+test('el tamaño de un archivo va en KB hasta 1 MB y en MB después, con un decimal', () => {
+  assert.equal(formatFileSize(0), '0.0 KB');
+  assert.equal(formatFileSize(1536), '1.5 KB');
+  assert.equal(formatFileSize(1024 * 1024 - 1), '1024.0 KB');
+  assert.equal(formatFileSize(1024 * 1024), '1.0 MB');
+  assert.equal(formatFileSize(13 * 1024 * 1024 + 400 * 1024), '13.4 MB');
+  assert.equal(formatFileSize(null), formatFileSize(undefined));
 });

@@ -59,6 +59,8 @@ test('el programa empaquetado abre, guarda, conserva los datos al volver a abrir
     await page.waitForFunction((expected) => document.documentElement.dataset.theme === expected, theme);
     // La comprobación de la copia corre en otro hilo, que también tiene que cargar desde el paquete.
     assert.ok(await waitForFile(copy), 'copia diaria creada');
+    // El respaldo externo corre en un proceso aparte que también carga desde el paquete: al abrir, crea su cola.
+    assert.ok(await waitForFile(path.join(path.dirname(dataDir), 'respaldo-externo-datos', 'cola')), 'proceso del respaldo abierto');
   } finally {
     await app.close();
   }

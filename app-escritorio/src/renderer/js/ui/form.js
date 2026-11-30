@@ -100,7 +100,21 @@ function plainField(control, hint) {
 // intro: un texto, que va en un párrafo, o elementos ya hechos. grid pone los campos en dos columnas, para los modales
 // grandes. danger: la acción anula y va en rojo, con confirmación.
 // onReady recibe los campos ya dibujados, para mostrar u ocultar uno según lo que se elige en otro.
-export function openFormModal({ title, size, defs, submitLabel, intro = null, grid = false, danger = false, onReady, send, done }) {
+// busyLabel y onBusyCancel pasan al modal (ver openModal).
+export function openFormModal({
+  title,
+  size,
+  defs,
+  submitLabel,
+  busyLabel,
+  onBusyCancel,
+  intro = null,
+  grid = false,
+  danger = false,
+  onReady,
+  send,
+  done,
+}) {
   return new Promise((resolve) => {
     const fields = formFields(defs);
     let saved = null;
@@ -108,6 +122,8 @@ export function openFormModal({ title, size, defs, submitLabel, intro = null, gr
       title,
       size,
       submitLabel,
+      busyLabel,
+      onBusyCancel,
       danger,
       body: h(
         'div',

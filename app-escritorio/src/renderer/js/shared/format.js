@@ -42,6 +42,13 @@ export function formatCount(n) {
   return `${sign}${whole}`;
 }
 
+// Tamaño de un archivo en KB o MB (de 1024), con un decimal: "350.0 KB", "12.4 MB".
+export function formatFileSize(bytes) {
+  if (bytes === null || bytes === undefined) return NO_DATA;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 // Plazos en días: "1 día", "30 días".
 export function formatDays(n) {
   if (n === null || n === undefined) return NO_DATA;
