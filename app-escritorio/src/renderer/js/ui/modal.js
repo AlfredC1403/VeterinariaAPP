@@ -21,6 +21,7 @@ let current = null;
 // danger: botón rojo que pide confirmar con confirmText. Si onSubmit devuelve false, el modal queda abierto.
 // onBusyCancel: Cancelar y Esc siguen activos mientras guarda; lo llaman para que lo pendiente termine, y el modal se
 // cierra cuando termina, sin mostrar su error.
+// holdMs: Enter no acepta hasta pasado ese lapso ni mientras la tecla siga mantenida; el clic y Esc sí.
 export function openModal({
   title,
   size,
@@ -127,8 +128,8 @@ export function openModal({
 
   // El foco no sale del modal con Tab ni con Shift+Tab.
   function onKeys(event) {
-    // Un Enter repetido desde la pantalla anterior no acepta la ventana recién abierta; el clic sí cuenta.
-    if (event.key === 'Enter' && Date.now() - openedAt < holdMs) {
+    // Va en burbujeo: un campo que maneja Enter y detiene el evento no pasa por esta espera.
+    if (event.key === 'Enter' && holdMs && (event.repeat || Date.now() - openedAt < holdMs)) {
       event.preventDefault();
     } else if (event.key === 'Escape') {
       event.preventDefault();

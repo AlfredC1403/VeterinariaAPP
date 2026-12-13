@@ -97,7 +97,7 @@ export const HELP_PAGES = [
       'Hacer clic en Vender, en el grupo General del menú. El cursor queda en Buscar producto o servicio; F2 lo devuelve ahí desde cualquier campo.',
       'Escribir parte del nombre o del código. La lista muestra el precio, cuánto hay y si el lote que sale primero está vencido. Las flechas recorren la lista y Enter agrega el producto marcado; Enter apenas escrito el código agrega el primero de la lista.',
       'Agregar de nuevo un producto que ya está en la venta suma 1 a su cantidad, si la línea está en la unidad del producto. Si está en otra forma de venta, como un saco, se agrega otra línea. La línea toma el precio y la existencia de ese momento.',
-      'Sin existencia registrada y Lote vencido preguntan una sola vez por producto en cada venta. Un Enter en el primer instante de la pregunta no la acepta, para que un Enter repetido al agregar no venda sin querer: leer el aviso y presionar Enter otra vez.',
+      'Sin existencia registrada y Lote vencido preguntan una sola vez por producto en cada venta. Un Enter en el primer instante de la pregunta, o con la tecla mantenida, no la acepta, para que un Enter repetido al agregar no venda sin querer: leer el aviso y presionar Enter otra vez.',
       'Para cambiar la cantidad, escribirla en su campo. F4 lleva a la cantidad de la última línea. Un producto con fracción acepta decimales, por ejemplo 2.5 libras.',
       'Si el producto tiene otras formas de venta, elegirla en la unidad, debajo de la cantidad, por ejemplo Saco de 100 libras. El precio cambia al de esa forma. Si la línea tenía descuento, se quita y aparece un aviso.',
       'En un servicio, el precio se puede cambiar al cobrar. Debajo queda el precio sugerido, y la auditoría registra los dos.',

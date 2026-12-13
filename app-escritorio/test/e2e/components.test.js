@@ -472,6 +472,28 @@ test('confirmDialog reemplaza a confirm(): da true al aceptar y false al cancela
   assert.equal(await page.evaluate(() => window.__answer), false);
 });
 
+test('confirmDialog con holdMs: Enter dentro de la espera o mantenido no acepta; Enter suelto después sí', async () => {
+  const run = (holdMs) =>
+    page.evaluate(async (holdMs) => {
+      const { confirmDialog } = await import('app://local/js/ui/modal.js');
+      window.__answer = confirmDialog({ title: 'Sin existencia', message: 'Existencia 0.', confirmLabel: 'Vender', holdMs });
+    }, holdMs);
+  const dialog = page.getByRole('dialog', { name: 'Sin existencia' });
+  await run(800);
+  assert.equal(await activeText(), 'Vender');
+  await page.keyboard.down('Enter');
+  await page.waitForTimeout(900);
+  // Playwright marca como repetido un segundo keydown sin soltar la tecla, como la repetición del teclado.
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  assert.equal(await dialog.isVisible(), true);
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(() => window.__answer), true);
+  await run(0);
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(() => window.__answer), true);
+});
+
 test('modal de un tamaño que no existe falla al programarlo, no en manos del cajero', async () => {
   const message = await page.evaluate(async () => {
     const { openModal } = await import('app://local/js/ui/modal.js');
