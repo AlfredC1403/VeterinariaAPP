@@ -4,6 +4,7 @@ import { icon } from './ui/icons.js';
 import { withTooltip } from './ui/tooltip.js';
 import { createMenu } from './ui/menu.js';
 import { closeOpenModal } from './ui/modal.js';
+import { endTour } from './ui/tour.js';
 import { openFormModal } from './ui/form.js';
 import { toast } from './ui/toast.js';
 import { onAttentionChanged } from './ui/attention.js';
@@ -222,7 +223,7 @@ const ROUTES = [
     pattern: /^#\/ayuda\/([a-z-]+)$/,
     nav: 'ayuda',
     help: 'ayuda',
-    render: (main, [key]) => renderHelpPage(main, { key, backHref: helpBackHref }),
+    render: (main, [key]) => renderHelpPage(main, { key, backHref: helpBackHref, user }),
   },
 ];
 const LOGIN_HASH = '#/entrar';
@@ -560,6 +561,7 @@ function renderPasswordRequired() {
 // Pantalla que corresponde al estado de la sesión que devolvió la capa de datos.
 function showFor(status, { expired = false, message = '', remember = true } = {}) {
   closeOpenModal();
+  endTour({ quiet: true });
   const previous = user;
   user = status.user;
   // La venta en curso es de quien la armó: otra persona, o nadie, empieza con la venta vacía.

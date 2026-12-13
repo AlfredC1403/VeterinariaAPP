@@ -185,6 +185,7 @@ export function openModal({
   const api = {
     root: form,
     close,
+    focusFirst,
     setFormError(message) {
       formError.textContent = message ?? '';
       formError.hidden = !message;
@@ -221,6 +222,11 @@ export function openModal({
 // Al cerrarse la sesión, el modal abierto se cierra sin preguntar: lo escrito y no guardado se descarta.
 export function closeOpenModal() {
   current?.close();
+}
+
+// Lleva el foco al primer control visible del modal abierto, como al abrirlo. Lo usa el recorrido guiado al soltar el foco.
+export function focusOpenModal() {
+  current?.focusFirst();
 }
 
 // Pregunta de sí o no, en lugar de confirm() (RD-20). Devuelve una promesa con true si se eligió la acción.

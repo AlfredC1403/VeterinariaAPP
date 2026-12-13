@@ -11,6 +11,7 @@ export const HELP_PAGES = [
       'Leer la página. Volver regresa a la pantalla de antes, o al índice si la página se abrió desde ahí. En una página abierta desde Pantallas que recorre de una guía, Volver regresa a la guía.',
       'Para ver todas las páginas, hacer clic en Ayuda, al pie del menú de la izquierda. Ahí está el índice, con las páginas de las pantallas y, debajo, las Guías de las tareas diarias, que siguen una tarea completa aunque pase por varias pantallas.',
       'En el índice, escribir en Buscar en la ayuda una palabra, por ejemplo "oscuro". Las listas dejan solo las páginas y las guías que la mencionan.',
+      'Cada guía tiene un recorrido guiado que señala en la pantalla dónde tocar en cada paso. Ver la página Recorridos guiados.',
       'Teclas de los controles, iguales en todas las pantallas. Tab y Shift+Tab pasan al control siguiente o al anterior.',
       'Lista desplegable: Enter, Espacio o Flecha abajo la abren. Las flechas recorren las opciones, escribir filtra la lista, Enter elige y Esc cierra sin cambiar nada.',
       'Menú de acciones: Enter o Flecha abajo lo abren. Las flechas recorren las acciones, Enter ejecuta la elegida y Esc cierra.',
@@ -31,6 +32,30 @@ export const HELP_PAGES = [
       'Escribir la fecha como aaaa-mm-dd o elegirla en el calendario.',
       'La fecha 2026-02-30 no existe. Revisar el día y el mes: aparece con una fecha que no está en el calendario.',
       'La fecha tiene que estar entre 1900-01-01 y 2100-12-31.',
+    ],
+  },
+  {
+    key: 'recorridos-guiados',
+    title: 'Recorridos guiados',
+    purpose:
+      'Cada guía de las tareas diarias tiene un recorrido que señala en la pantalla dónde tocar, paso a paso, mientras se hace la tarea de verdad.',
+    capture: 'Pantalla Vender con el globo del recorrido Hacer una venta y el recuadro rojo sobre Buscar producto o servicio',
+    steps: [
+      'Abrir Ayuda, al pie del menú, y elegir una guía en Guías de las tareas diarias.',
+      'Hacer clic en Empezar el recorrido guiado. Abajo a la derecha, o junto a lo señalado, aparece un globo con el paso, y un recuadro rojo marca lo que hay que tocar. Si el paso es de otra pantalla, el recorrido la abre, salvo con una ventana abierta, para no perder lo escrito en ella.',
+      'Hacer lo que dice el paso: escribir, elegir o hacer clic como siempre. El globo no bloquea la pantalla. Con una ventana abierta se coloca afuera de ella si hay espacio; en una pantalla chica puede tapar una parte. Para verla, salir del recorrido con Alt+S: lo escrito en la ventana se conserva.',
+      'Siguiente pasa al paso que sigue y Anterior vuelve al de antes. Con el teclado, Alt+Flecha derecha y Alt+Flecha izquierda hacen lo mismo desde cualquier campo, también con una ventana abierta. El globo los muestra como Alt+→ y Alt+←. Con una ventana abierta, después de Siguiente o Anterior el cursor vuelve a la ventana, y Enter sigue confirmándola.',
+      'Si lo que señala el paso todavía no está en pantalla, por ejemplo un campo de la ventana Cobrar antes de abrirla, el globo dice debajo del paso cómo hacerlo aparecer. Al aparecer, el recuadro rojo pasa a marcarlo.',
+      'Para salir en cualquier paso: Salir del recorrido, Alt+S, o Esc con el cursor en el globo. En el último paso, Terminar cierra el recorrido. Al salir, el cursor vuelve a donde se estaba trabajando.',
+      'El recorrido no guarda nada. Solo queda guardado lo que se confirma en la pantalla, igual que sin recorrido. Si se sale a la mitad de una venta, la venta sigue armada en Vender y no se cobra hasta confirmar el cobro.',
+      'Al cerrar la sesión, el recorrido se cierra.',
+    ],
+    fields: [],
+    messages: [
+      '"Lo que señala este paso aparece al hacer el paso anterior." Aparece en el globo cuando lo señalado no está en pantalla. Hacer el paso anterior o pasar al siguiente.',
+      '"Esta parte está en la ventana Cobrar, que se abre con F8." Otros pasos tienen avisos parecidos, que dicen qué ventana o pantalla abrir para ver lo señalado.',
+      '"Este paso es en la pantalla Vender. Abrir Vender desde el menú, o pasar al paso siguiente." Aparece cuando el paso es de otra pantalla, por ejemplo después de cambiar de pantalla a mano. Con una ventana abierta, el aviso pide cerrarla primero, porque el recorrido no cambia de pantalla mientras hay una ventana abierta.',
+      '"Recorrido terminado." Aparece al hacer clic en Terminar en el último paso.',
     ],
   },
   {
