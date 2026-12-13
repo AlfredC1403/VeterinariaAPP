@@ -1,17 +1,16 @@
-// Recorrido guiado (plan, Fase 11): un globo con el paso y un recuadro sobre lo que hay que tocar. No tapa la pantalla:
-// la tarea se hace de verdad mientras se sigue. El recorrido no guarda nada; solo abre la pantalla de un paso.
+// Recorrido guiado (plan, Fase 11): un globo con el paso y un recuadro sobre lo que hay que tocar. No oscurece ni bloquea
+// la pantalla: la tarea se hace de verdad mientras se sigue. El recorrido no guarda nada; solo abre la pantalla de un paso.
 import { h, uid } from './dom.js';
 import { toast } from './toast.js';
+import { focusOpenModal } from './modal.js';
 import { HELP_GUIDES } from '../help/pages.js';
 import { tourOf } from '../help/tours.js';
-import { moveStep, onScreen, placeBubble, stepLabel, TARGET_MISSING, textMatches, tourKeyAction } from '../shared/tour.js';
+import { awayNote, moveStep, onScreen, placeBubble, stepLabel, TARGET_MISSING, textMatches, tourKeyAction } from '../shared/tour.js';
 
 // Separación entre lo señalado, el recuadro y el globo, en píxeles. Sale de --tour-gap en tokens.css.
-const gapPx = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tour-gap')) || 12;
+const gapPx = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tour-gap'));
 
 let current = null;
-
-export const tourOpen = () => current !== null;
 
 function scopeOf(where) {
   if (where === 'menu') return document.querySelector('.sidebar');
@@ -22,7 +21,7 @@ function scopeOf(where) {
 const visible = (el) => el.getClientRects().length > 0 && !el.closest('[hidden]');
 
 // Primer elemento visible que cumple el selector y, si el paso lo pide, empieza con el texto.
-export function findTarget(target) {
+function findTarget(target) {
   const scope = scopeOf(target.in);
   if (!scope) return null;
   for (const el of scope.querySelectorAll(target.css)) {
@@ -32,6 +31,37 @@ export function findTarget(target) {
     if (source && textMatches(source.textContent, target.text)) return el;
   }
   return null;
+}
+
+// Rectángulo de lo señalado. withNext suma el elemento de abajo que lo acompaña, como la diferencia bajo lo contado.
+function rectOf(el, target) {
+  const rect = el.getBoundingClientRect();
+  const next = target.withNext && el.nextElementSibling?.matches(target.withNext) ? el.nextElementSibling : null;
+  if (!next) return rect;
+  const extra = next.getBoundingClientRect();
+  const top = Math.min(rect.top, extra.top);
+  const left = Math.min(rect.left, extra.left);
+  return {
+    top,
+    left,
+    width: Math.max(rect.right, extra.right) - left,
+    height: Math.max(rect.bottom, extra.bottom) - top,
+  };
+}
+
+// Cambia el texto solo si es otro: dentro de una región aria-live, reasignarlo igual hace que se vuelva a leer.
+function setText(el, text) {
+  if (el.textContent !== text) el.textContent = text;
+}
+
+// Devuelve el foco a donde se estaba trabajando. Con una ventana abierta, a su último campo usado o al primero, para que
+// Enter y Tab sigan siendo de la ventana.
+function returnFocus(state) {
+  const modal = scopeOf('modal');
+  const last = state.lastFocus;
+  if (last?.isConnected && visible(last) && (!modal || modal.contains(last))) last.focus();
+  else if (modal) focusOpenModal();
+  else document.getElementById('main')?.focus();
 }
 
 export function startTour(guideKey) {
@@ -55,9 +85,13 @@ export function startTour(guideKey) {
     // El paso nuevo se anuncia al cambiar, sin mover el foco de donde se está trabajando.
     h('div', { 'aria-live': 'polite' }, progress, text, note),
     h('div', { class: 'tour-actions' }, exit, h('div', { class: 'tour-actions-end' }, previous, next)),
-    h('p', { class: 'tour-keys' }, 'Alt+Flecha derecha: siguiente. Alt+S: salir.'),
+    // En una línea: con la ventana Cobrar abierta en 1366x768, el globo cabe debajo de ella por pocos píxeles.
+    h('p', { class: 'tour-keys' }, 'Alt+→: siguiente. Alt+←: anterior. Alt+S: salir.'),
   );
   const ring = h('div', { class: 'tour-ring', 'aria-hidden': 'true', hidden: true });
+  // Una ventana abierta es aria-modal: el lector de pantalla no lee nada fuera de ella, así que el paso se anuncia
+  // también desde adentro.
+  const announcer = h('p', { class: 'visually-hidden', 'aria-live': 'polite' });
   bubble.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
     // Esc dentro del globo sale del recorrido; no cierra la ventana que esté abierta detrás.
@@ -67,7 +101,8 @@ export function startTour(guideKey) {
   });
 
   const controller = new AbortController();
-  const state = { tour, bubble, ring, controller, index: 0, scrolled: false, frame: 0, observer: null };
+  const lastFocus = document.activeElement === document.body ? null : document.activeElement;
+  const state = { tour, bubble, ring, announcer, controller, index: 0, scrolled: null, frame: 0, observer: null, lastFocus };
   current = state;
 
   function go(action) {
@@ -78,11 +113,12 @@ export function startTour(guideKey) {
       return;
     }
     show(index);
+    if (bubble.contains(document.activeElement) && scopeOf('modal')) returnFocus(state);
   }
 
   function show(index) {
     state.index = index;
-    state.scrolled = false;
+    state.scrolled = null;
     const step = tour.steps[index];
     progress.textContent = stepLabel(index, tour.steps.length);
     text.textContent = step.text;
@@ -104,22 +140,32 @@ export function startTour(guideKey) {
   function place() {
     if (current !== state) return;
     const step = tour.steps[state.index];
-    const target = onScreen(step, location.hash) ? findTarget(step.target) : null;
-    note.hidden = Boolean(target);
-    note.textContent = target ? '' : (step.missing ?? TARGET_MISSING);
+    const modal = scopeOf('modal');
+    const here = onScreen(step, location.hash);
+    const target = here ? findTarget(step.target) : null;
+    const message = target ? '' : here ? (step.missing ?? TARGET_MISSING) : awayNote(step, Boolean(modal));
+    setText(note, message);
+    if (note.hidden !== Boolean(target)) note.hidden = Boolean(target);
+    if (modal && announcer.parentNode !== modal) modal.append(announcer);
+    else if (!modal) announcer.remove();
+    setText(announcer, [progress.textContent, text.textContent, message].filter(Boolean).join(' '));
     ring.hidden = !target;
-    if (target && !state.scrolled) {
-      state.scrolled = true;
+    // Se desplaza una vez por elemento: si la pantalla se redibuja, el elemento nuevo vuelve a quedar a la vista.
+    if (target && state.scrolled !== target) {
+      state.scrolled = target;
       target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
     const gap = gapPx();
-    const rect = target?.getBoundingClientRect();
-    if (rect) {
+    const rect = target ? rectOf(target, step.target) : null;
+    const ringRect = rect
+      ? { top: rect.top - gap / 2, left: rect.left - gap / 2, width: rect.width + gap, height: rect.height + gap }
+      : null;
+    if (ringRect) {
       Object.assign(ring.style, {
-        top: `${rect.top - gap / 2}px`,
-        left: `${rect.left - gap / 2}px`,
-        width: `${rect.width + gap}px`,
-        height: `${rect.height + gap}px`,
+        top: `${ringRect.top}px`,
+        left: `${ringRect.left}px`,
+        width: `${ringRect.width}px`,
+        height: `${ringRect.height}px`,
       });
     }
     const box = bubble.getBoundingClientRect();
@@ -130,13 +176,10 @@ export function startTour(guideKey) {
         viewport: { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight },
         gap,
       });
-    const ringRect = rect
-      ? { top: rect.top - gap / 2, left: rect.left - gap / 2, width: rect.width + gap, height: rect.height + gap }
-      : null;
     // Dentro de una ventana, el globo va afuera de ella si cabe, para no tapar sus botones.
-    const modal = target?.closest('.modal');
-    let spot = around(modal ? modal.getBoundingClientRect() : ringRect);
-    if (modal && spot.side === 'corner') spot = around(ringRect);
+    const inModal = target?.closest('.modal');
+    let spot = around(inModal ? inModal.getBoundingClientRect() : ringRect);
+    if (inModal && spot.side === 'corner') spot = around(ringRect);
     bubble.style.top = `${spot.top}px`;
     bubble.style.left = `${spot.left}px`;
     bubble.dataset.side = spot.side;
@@ -145,14 +188,23 @@ export function startTour(guideKey) {
   }
 
   // Lo señalado puede aparecer, moverse o desaparecer en cualquier momento: al abrir una ventana, al agregar una línea.
+  const ours = (r) =>
+    bubble.contains(r.target) || r.target === ring || r.target === announcer || [...r.addedNodes, ...r.removedNodes].includes(announcer);
   state.observer = new MutationObserver((records) => {
-    if (records.some((r) => !bubble.contains(r.target) && r.target !== ring)) schedule();
+    if (!records.every(ours)) schedule();
   });
   state.observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'class'] });
   const signal = controller.signal;
   window.addEventListener('resize', schedule, { signal });
   window.addEventListener('hashchange', schedule, { signal });
   document.addEventListener('scroll', schedule, { signal, capture: true, passive: true });
+  document.addEventListener(
+    'focusin',
+    (event) => {
+      if (!bubble.contains(event.target)) state.lastFocus = event.target;
+    },
+    { signal },
+  );
   // En captura, antes que los atajos de cada pantalla.
   document.addEventListener(
     'keydown',
@@ -183,8 +235,6 @@ export function endTour({ quiet = false } = {}) {
   cancelAnimationFrame(state.frame);
   state.bubble.remove();
   state.ring.remove();
-  if (!quiet && hadFocus) {
-    const modal = scopeOf('modal');
-    (modal?.querySelector('input, button') ?? document.getElementById('main'))?.focus();
-  }
+  state.announcer.remove();
+  if (!quiet && hadFocus) returnFocus(state);
 }

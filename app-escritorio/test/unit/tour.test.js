@@ -1,6 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canTakeTour, moveStep, onScreen, placeBubble, stepLabel, textMatches, tourKeyAction } from '../../src/renderer/js/shared/tour.js';
+import {
+  awayNote,
+  canTakeTour,
+  moveStep,
+  onScreen,
+  placeBubble,
+  stepLabel,
+  textMatches,
+  tourKeyAction,
+} from '../../src/renderer/js/shared/tour.js';
 import { TOURS, tourOf } from '../../src/renderer/js/help/tours.js';
 import { HELP_GUIDES, HELP_PAGES } from '../../src/renderer/js/help/pages.js';
 import { PERMISSIONS } from '../../src/renderer/js/shared/permissions.js';
@@ -26,6 +35,10 @@ test('cada guía de las tareas diarias tiene su recorrido, y cada paso dice qué
       assert.doesNotMatch(step.text + (step.missing ?? ''), /(?<!\p{L})(usted|tú|tu|tus|puedes|debes|haz|toca)(?!\p{L})/iu, where);
       assert.doesNotMatch(step.text, /superadmin|soporte|nube|drive|respaldo|sincroniz/i, where);
       if (step.screen) new RegExp(step.screen);
+      // Todo paso de una pantalla dice cuál es y cómo llegar, por si se está en otra.
+      if (step.screen) assert.ok(step.away?.place && step.away?.reach, where);
+      // El aviso de missing es de la pantalla del paso: no manda a abrir esa misma pantalla.
+      if (step.missing && step.away) assert.doesNotMatch(step.missing, /^Este paso es en/, where);
       // Un paso que abre una pantalla la abre en la dirección que su screen reconoce.
       if (step.href) assert.ok(onScreen(step, step.href), where);
       // Lo que va en una ventana necesita decir cómo abrirla.
@@ -84,6 +97,25 @@ test('el texto se compara sin mayúsculas, tildes ni espacios de más, por el co
   assert.equal(textMatches('Vender a crédito aunque pase el límite', 'Vender a crédito'), true);
   assert.equal(textMatches('Cerrar caja', 'Cerrar la caja del'), false);
   assert.equal(textMatches(null, 'algo'), false);
+  // Con una lista, basta con que empiece con uno: el botón cambia de nombre cuando ya hay descuento.
+  const discount = ['Descuento al total', 'Cambiar descuento al total'];
+  assert.equal(textMatches('Cambiar descuento al total (F6)', discount), true);
+  assert.equal(textMatches('Descuento al total (F6)', discount), true);
+  assert.equal(textMatches('Descuento', discount), false);
+});
+
+test('el paso de otra pantalla dice cuál es y cómo llegar; con una ventana abierta, que hay que cerrarla', () => {
+  const step = TOURS['guia-hacer-una-venta'].steps[1];
+  assert.equal(awayNote(step, false), 'Este paso es en la pantalla Vender. Abrir Vender desde el menú, o pasar al paso siguiente.');
+  assert.equal(
+    awayNote(step, true),
+    'Este paso es en la pantalla Vender. Cerrar la ventana abierta y abrir Vender desde el menú, o pasar al paso siguiente.',
+  );
+  const sale = TOURS['guia-registrar-una-devolucion'].steps[4];
+  assert.equal(
+    awayNote(sale, false),
+    'Este paso es en la venta abierta. Abrir la venta desde Ventas registradas, o pasar al paso siguiente.',
+  );
 });
 
 test('la pantalla de un paso sale de su dirección', () => {
@@ -92,6 +124,12 @@ test('la pantalla de un paso sale de su dirección', () => {
   assert.equal(onScreen({ screen: '^#/vender$' }, '#/ventas'), false);
   assert.equal(onScreen({ screen: '^#/clientes/\\d+$' }, '#/clientes/12'), true);
   assert.equal(onScreen({ screen: '^#/clientes/\\d+$' }, '#/clientes'), false);
+  // Entrada de mercadería: con o sin el producto elegido desde su historial, y nada más.
+  const entry = TOURS['guia-registrar-mercaderia'].steps[1];
+  assert.equal(onScreen(entry, '#/entrada'), true);
+  assert.equal(onScreen(entry, '#/entrada/12'), true);
+  assert.equal(onScreen(entry, '#/entradas'), false);
+  assert.equal(onScreen(entry, '#/entrada/abc'), false);
 });
 
 const viewport = { width: 1366, height: 768 };

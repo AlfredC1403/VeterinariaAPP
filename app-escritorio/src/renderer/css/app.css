@@ -570,7 +570,7 @@ main:focus-visible {
   font-weight: var(--font-weight-semibold);
 }
 /* Recorrido guiado (Fase 11). El recuadro va en el rojo de la marca, como la sección abierta del menú: marca "aquí".
-   El globo flota sobre la pantalla sin taparla, así que lleva la sombra de lo que está levantado. */
+   El globo flota sobre la pantalla sin bloquearla, así que lleva la sombra de lo que está levantado. */
 .help-tour {
   margin-top: var(--space-4);
   display: flex;

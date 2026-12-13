@@ -4,13 +4,15 @@ import { can } from './permissions.js';
 // Lo que muestra el globo cuando lo señalado todavía no está en pantalla.
 export const TARGET_MISSING = 'Lo que señala este paso aparece al hacer el paso anterior.';
 
-// Atajos del recorrido. Van con Alt para no chocar con los de Vender ni con Esc, que cierra las ventanas.
-export const TOUR_KEYS = [
-  ['Alt+Flecha derecha', 'Paso siguiente'],
-  ['Alt+Flecha izquierda', 'Paso anterior'],
-  ['Alt+S', 'Salir del recorrido'],
-];
+// Aviso cuando el paso es de otra pantalla: se cambió a mano, o el recorrido no la abrió porque hay una ventana abierta.
+export function awayNote(step, modalOpen) {
+  const how = modalOpen ? `Cerrar la ventana abierta y ${step.away.reach}` : capitalize(step.away.reach);
+  return `Este paso es en ${step.away.place}. ${how}, o pasar al paso siguiente.`;
+}
 
+const capitalize = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+
+// Atajos del recorrido. Van con Alt para no chocar con los de Vender ni con Esc, que cierra las ventanas.
 export function tourKeyAction({ key, altKey = false, ctrlKey = false, metaKey = false, shiftKey = false }) {
   if (!altKey || ctrlKey || metaKey || shiftKey) return null;
   if (key === 'ArrowRight') return 'next';
@@ -28,9 +30,11 @@ export function moveStep(index, count, action) {
 
 export const stepLabel = (index, count) => `Paso ${index + 1} de ${count}`;
 
-// Texto con el que se compara un elemento: sin mayúsculas, tildes ni espacios de más.
+// Texto con el que se compara un elemento: sin mayúsculas, tildes ni espacios de más. expected puede ser una lista
+// cuando el elemento cambia de nombre según el estado, por ejemplo Cambiar descuento al total.
 export function textMatches(actual, expected) {
-  return normalizeText(actual).replace(/\s+/g, ' ').trim().startsWith(normalizeText(expected).replace(/\s+/g, ' ').trim());
+  const clean = (text) => normalizeText(text).replace(/\s+/g, ' ').trim();
+  return [expected].flat().some((text) => clean(actual).startsWith(clean(text)));
 }
 
 // El paso es de otra pantalla si tiene screen y la dirección no coincide.

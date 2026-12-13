@@ -42,11 +42,11 @@ export const HELP_PAGES = [
     capture: 'Pantalla Vender con el globo del recorrido Hacer una venta y el recuadro rojo sobre Buscar producto o servicio',
     steps: [
       'Abrir Ayuda, al pie del menú, y elegir una guía en Guías de las tareas diarias.',
-      'Hacer clic en Empezar el recorrido guiado. Abajo a la derecha, o junto a lo señalado, aparece un globo con el paso, y un recuadro rojo marca lo que hay que tocar. Si el paso es de otra pantalla, el recorrido la abre.',
-      'Hacer lo que dice el paso: escribir, elegir o hacer clic como siempre. El globo no tapa la pantalla ni las ventanas.',
-      'Siguiente pasa al paso que sigue y Anterior vuelve al de antes. Con el teclado, Alt+Flecha derecha y Alt+Flecha izquierda hacen lo mismo desde cualquier campo, también con una ventana abierta.',
+      'Hacer clic en Empezar el recorrido guiado. Abajo a la derecha, o junto a lo señalado, aparece un globo con el paso, y un recuadro rojo marca lo que hay que tocar. Si el paso es de otra pantalla, el recorrido la abre, salvo con una ventana abierta, para no perder lo escrito en ella.',
+      'Hacer lo que dice el paso: escribir, elegir o hacer clic como siempre. El globo no bloquea la pantalla. Con una ventana abierta se coloca afuera de ella si hay espacio; en una pantalla chica puede tapar una parte. Para verla, salir del recorrido con Alt+S: lo escrito en la ventana se conserva.',
+      'Siguiente pasa al paso que sigue y Anterior vuelve al de antes. Con el teclado, Alt+Flecha derecha y Alt+Flecha izquierda hacen lo mismo desde cualquier campo, también con una ventana abierta. El globo los muestra como Alt+→ y Alt+←. Con una ventana abierta, después de Siguiente o Anterior el cursor vuelve a la ventana, y Enter sigue confirmándola.',
       'Si lo que señala el paso todavía no está en pantalla, por ejemplo un campo de la ventana Cobrar antes de abrirla, el globo dice debajo del paso cómo hacerlo aparecer. Al aparecer, el recuadro rojo pasa a marcarlo.',
-      'Para salir en cualquier paso: Salir del recorrido, Alt+S, o Esc con el cursor en el globo. En el último paso, Terminar cierra el recorrido.',
+      'Para salir en cualquier paso: Salir del recorrido, Alt+S, o Esc con el cursor en el globo. En el último paso, Terminar cierra el recorrido. Al salir, el cursor vuelve a donde se estaba trabajando.',
       'El recorrido no guarda nada. Solo queda guardado lo que se confirma en la pantalla, igual que sin recorrido. Si se sale a la mitad de una venta, la venta sigue armada en Vender y no se cobra hasta confirmar el cobro.',
       'Al cerrar la sesión, el recorrido se cierra.',
     ],
@@ -54,6 +54,7 @@ export const HELP_PAGES = [
     messages: [
       '"Lo que señala este paso aparece al hacer el paso anterior." Aparece en el globo cuando lo señalado no está en pantalla. Hacer el paso anterior o pasar al siguiente.',
       '"Esta parte está en la ventana Cobrar, que se abre con F8." Otros pasos tienen avisos parecidos, que dicen qué ventana o pantalla abrir para ver lo señalado.',
+      '"Este paso es en la pantalla Vender. Abrir Vender desde el menú, o pasar al paso siguiente." Aparece cuando el paso es de otra pantalla, por ejemplo después de cambiar de pantalla a mano. Con una ventana abierta, el aviso pide cerrarla primero, porque el recorrido no cambia de pantalla mientras hay una ventana abierta.',
       '"Recorrido terminado." Aparece al hacer clic en Terminar en el último paso.',
     ],
   },

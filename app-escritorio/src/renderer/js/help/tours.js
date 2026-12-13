@@ -1,8 +1,8 @@
 // Recorridos guiados de las 7 guías de las tareas diarias (plan, Fase 11). Cada paso señala dónde tocar; el recorrido
 // no escribe ni guarda nada, solo abre la pantalla de un paso con href.
 // target: dónde buscar (menu, main o modal), el selector y, si hace falta, el texto con el que empieza el elemento o su
-// parte textOf. screen: expresión de la dirección en la que está lo señalado. missing: lo que dice el globo si todavía no
-// está en pantalla.
+// parte textOf. screen: expresión de la dirección en la que está lo señalado; away dice cuál es esa pantalla y cómo
+// llegar. missing: lo que dice el globo si lo señalado todavía no está en la pantalla del paso.
 
 const nav = (key) => ({ in: 'menu', css: `[data-nav="${key}"]` });
 const button = (text, scope = 'main') => ({ in: scope, css: 'button, a.btn', text });
@@ -11,18 +11,23 @@ const panel = (title) => ({ in: 'main', css: 'section, .panel', textOf: ':scope 
 const column = (text) => ({ in: 'main', css: 'th', text });
 const submit = { in: 'modal', css: '.modal-foot button[type="submit"]' };
 const inModal = (css) => ({ in: 'modal', css });
+const listSearch = { in: 'main', css: 'input[aria-label^="Buscar"]' };
 
-const SELL = { screen: '^#/vender$', href: '#/vender' };
-const SALES = { screen: '^#/ventas$', href: '#/ventas' };
-const SALE = { screen: '^#/ventas/[0-9a-f-]{36}$', missing: 'Este paso es en la venta abierta. Abrirla desde Ventas registradas.' };
-const CUSTOMERS = { screen: '^#/clientes$', href: '#/clientes' };
-const CUSTOMER = { screen: '^#/clientes/\\d+$', missing: 'Este paso es en la página del cliente. Abrirla desde Clientes con crédito.' };
-const CASH = { screen: '^#/caja$', href: '#/caja' };
-const ENTRY = { screen: '^#/entrada', href: '#/entrada' };
-const INVENTORY = { screen: '^#/inventario$', href: '#/inventario' };
-const PRODUCT = { screen: '^#/inventario/\\d+$', missing: 'Este paso es en la página del producto. Abrirla desde Inventario.' };
+// Pantalla de un paso. Con href, el recorrido la abre al llegar al paso; sin href depende de un registro elegido.
+const screen = (pattern, place, reach, href) => ({ screen: pattern, ...(href && { href }), away: { place, reach } });
+
+const SELL = screen('^#/vender$', 'la pantalla Vender', 'abrir Vender desde el menú', '#/vender');
+const SALES = screen('^#/ventas$', 'la pantalla Ventas registradas', 'abrir Ventas registradas desde el menú', '#/ventas');
+const SALE = screen('^#/ventas/[0-9a-f-]{36}$', 'la venta abierta', 'abrir la venta desde Ventas registradas');
+const CUSTOMERS = screen('^#/clientes$', 'la pantalla Clientes con crédito', 'abrir Clientes con crédito desde el menú', '#/clientes');
+const CUSTOMER = screen('^#/clientes/\\d+$', 'la página del cliente', 'abrir al cliente desde Clientes con crédito');
+const CASH = screen('^#/caja$', 'la pantalla Caja', 'abrir Caja desde el menú', '#/caja');
+const ENTRY = screen('^#/entrada(/\\d+)?$', 'la pantalla Entrada de mercadería', 'abrir Entrada de mercadería desde el menú', '#/entrada');
+const INVENTORY = screen('^#/inventario$', 'la pantalla Inventario', 'abrir Inventario desde el menú', '#/inventario');
+const PRODUCT = screen('^#/inventario/\\d+$', 'la página del producto', 'abrir el producto desde Inventario');
 const CHECKOUT = 'Esta parte está en la ventana Cobrar, que se abre con F8.';
 
+// permissions: los de todas las acciones que señalan los pasos, también las opcionales como Nuevo cliente.
 export const TOURS = {
   'guia-hacer-una-venta': {
     permissions: ['sales.create'],
@@ -41,7 +46,7 @@ export const TOURS = {
       },
       {
         ...SELL,
-        target: button('Descuento al total'),
+        target: button(['Descuento al total', 'Cambiar descuento al total']),
         text: 'Si hay descuento, darlo en la línea con Descuento o en el total con F6.',
       },
       { ...SELL, target: button('Cobrar'), text: 'Decir el total al cliente y presionar F8 para cobrar.' },
@@ -72,7 +77,7 @@ export const TOURS = {
     ],
   },
   'guia-registrar-una-devolucion': {
-    permissions: ['business.view', 'sales.return'],
+    permissions: ['business.view', 'sales.return', 'sales.void'],
     steps: [
       { target: nav('ventas'), text: 'Abrir Ventas registradas, en el grupo General del menú.' },
       { ...SALES, target: field('Buscar por número'), text: 'Escribir el número de la venta, por ejemplo P-000012.' },
@@ -84,7 +89,12 @@ export const TOURS = {
         missing: 'Aparece cuando alguna venta coincide con la búsqueda.',
       },
       { ...SALE, target: { in: 'main', css: 'table' }, text: 'Revisar que los productos coinciden con lo que trae el cliente.' },
-      { ...SALE, target: button('Registrar devolución'), text: 'Hacer clic en Registrar devolución.' },
+      {
+        ...SALE,
+        target: button('Registrar devolución'),
+        text: 'Hacer clic en Registrar devolución.',
+        missing: 'Registrar devolución aparece mientras a la venta le quede algún producto por devolver.',
+      },
       {
         ...SALE,
         target: inModal('table'),
@@ -112,7 +122,7 @@ export const TOURS = {
     ],
   },
   'guia-vender-a-credito': {
-    permissions: ['business.view', 'sales.create'],
+    permissions: ['business.view', 'sales.create', 'customers.manage'],
     steps: [
       { target: nav('clientes'), text: 'Si el cliente es nuevo, crearlo antes en Clientes con crédito.' },
       {
@@ -130,7 +140,8 @@ export const TOURS = {
       },
       {
         ...SELL,
-        target: field('Cliente', 'modal'),
+        // Al elegir al cliente, el campo se oculta y en su lugar quedan sus datos, que empiezan con Cliente.
+        target: { in: 'modal', css: '.field, dl.facts', textOf: '.field-label, dt', text: 'Cliente' },
         text: 'Escribir el nombre o la identidad del cliente y presionar Enter.',
         missing: 'Este campo aparece al marcar Vender a crédito.',
       },
@@ -160,7 +171,7 @@ export const TOURS = {
       { target: nav('clientes'), text: 'Abrir Clientes con crédito, en el grupo General del menú.' },
       {
         ...CUSTOMERS,
-        target: { in: 'main', css: '.search-box, input[type="search"], input[aria-label^="Buscar"]' },
+        target: listSearch,
         text: 'Buscar al cliente por su nombre o su identidad.',
       },
       {
@@ -175,7 +186,12 @@ export const TOURS = {
         text: 'Hacer clic en el nombre del cliente para abrir su página.',
         missing: 'Aparece cuando algún cliente coincide con la búsqueda.',
       },
-      { ...CUSTOMER, target: button('Recibir abono'), text: 'Hacer clic en Recibir abono.' },
+      {
+        ...CUSTOMER,
+        target: button('Recibir abono'),
+        text: 'Hacer clic en Recibir abono.',
+        missing: 'Recibir abono aparece cuando el cliente debe algo.',
+      },
       {
         ...CUSTOMER,
         target: inModal('.pay-row'),
@@ -196,7 +212,7 @@ export const TOURS = {
     ],
   },
   'guia-cerrar-la-caja': {
-    permissions: ['business.view', 'cash.close'],
+    permissions: ['business.view', 'cash.close', 'cash.withdraw', 'cash.reopen'],
     steps: [
       { target: nav('caja'), text: 'Abrir Caja, en el grupo General del menú.' },
       {
@@ -219,7 +235,8 @@ export const TOURS = {
       },
       {
         ...CASH,
-        target: field('Efectivo contado', 'modal'),
+        // El recuadro rodea también la diferencia, que va justo debajo y de la que habla el paso.
+        target: { ...field('Efectivo contado', 'modal'), withNext: '.cash-difference' },
         text: 'Escribir lo contado. Debajo aparece si cuadra, si sobra o si falta, y cuánto.',
         missing: 'Esta parte está en la ventana Cerrar la caja.',
       },
@@ -244,7 +261,7 @@ export const TOURS = {
     ],
   },
   'guia-registrar-mercaderia': {
-    permissions: ['inventory.entry'],
+    permissions: ['business.view', 'inventory.entry', 'products.manage'],
     steps: [
       {
         target: nav('entrada'),
@@ -287,7 +304,7 @@ export const TOURS = {
       { target: nav('inventario'), text: 'Abrir Inventario, en el grupo Inventario del menú.' },
       {
         ...INVENTORY,
-        target: { in: 'main', css: '.search-box, input[type="search"], input[aria-label^="Buscar"]' },
+        target: listSearch,
         text: 'Buscar el producto por su nombre o su código.',
       },
       {

@@ -69,10 +69,11 @@ El texto de cada guía se escribe con la fase de su pantalla principal. Las capt
 
 ## Recorridos guiados
 
-Cada guía tiene un recorrido (Fase 11), que se empieza con el botón Empezar el recorrido guiado de la guía. Un globo muestra el paso y un recuadro rojo marca dónde tocar, en la pantalla real, mientras se hace la tarea. Se maneja con Siguiente, Anterior y Salir del recorrido, o con Alt+Flecha derecha, Alt+Flecha izquierda y Alt+S, también con una ventana abierta.
+Cada guía tiene un recorrido (Fase 11), que se empieza con el botón Empezar el recorrido guiado de la guía. Un globo muestra el paso y un recuadro rojo marca dónde tocar, en la pantalla real, mientras se hace la tarea. Se maneja con Siguiente, Anterior y Salir del recorrido, o con Alt+Flecha derecha, Alt+Flecha izquierda y Alt+S, también con una ventana abierta. El globo muestra los atajos como Alt+→ y Alt+←, en una sola línea, para que quepa debajo de la ventana Cobrar en 1366x768.
 
 - El recorrido no guarda nada ni toca botones por su cuenta. Solo abre la pantalla de un paso, y nunca con una ventana abierta, para no perder lo escrito.
 - Si lo que señala un paso todavía no está en pantalla (una ventana sin abrir, una lista vacía), el globo dice cómo hacerlo aparecer.
+- Si el paso es de otra pantalla (se cambió a mano, o hay una ventana abierta), el globo dice cuál es y cómo llegar. Cada pantalla de un paso tiene ese texto en `away`.
 - Los pasos están en `app-escritorio/src/renderer/js/help/tours.js`. Si una pantalla cambia un botón o un campo que un paso señala, el paso se corrige en el mismo PR; la prueba `app-escritorio/test/e2e/fase11.test.js` falla si un paso deja de encontrar lo que señala.
 - El botón aparece a quien puede hacer la tarea: al cajero y al administrador.
 
