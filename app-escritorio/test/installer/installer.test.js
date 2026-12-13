@@ -27,8 +27,10 @@ function powershell(command) {
 // Lo que Windows tiene anotado de la instalación, en Agregar o quitar programas.
 function installed() {
   const out = powershell(
-    "Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' -ErrorAction SilentlyContinue | " +
-      "Where-Object { $_.DisplayName -like 'Veterinaria Castro*' } | Select-Object DisplayVersion, UninstallString | ConvertTo-Json",
+    // En una computadora limpia la clave Uninstall no existe: PowerShell terminaría con error aunque no haya nada.
+    "$e = Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' -ErrorAction SilentlyContinue | " +
+      "Where-Object { $_.DisplayName -like 'Veterinaria Castro*' }; " +
+      'if ($e) { $e | Select-Object DisplayVersion, UninstallString | ConvertTo-Json }; exit 0',
   );
   if (!out) return null;
   const entry = JSON.parse(out);
