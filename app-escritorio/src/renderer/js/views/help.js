@@ -3,15 +3,15 @@ import { HELP_GUIDES, HELP_PAGES, helpPage, isGuide } from '../help/pages.js';
 import { pageRefs, searchHelp } from '../shared/help-search.js';
 import { tourOf } from '../help/tours.js';
 import { canTakeTour } from '../shared/tour.js';
-import { startTour } from '../ui/tour.js';
-import { tabbable } from '../ui/modal.js';
+import { endTour, startTour } from '../ui/tour.js';
+import { focusOpenModal, onModalClose, trapTab } from '../ui/modal.js';
 
-function section(title, items, tag = 'ul') {
+function section(title, items, tag = 'ul', heading = 'h2') {
   if (!items?.length) return null;
   return h(
     'section',
     { class: 'help-section' },
-    h('h2', {}, title),
+    h(heading, {}, title),
     h(
       tag,
       {},
@@ -40,8 +40,8 @@ function tourStart(key, user) {
   );
 }
 
-// Lo que dice una página de ayuda, igual en la pantalla de ayuda y en el panel.
-function helpContent(key, page, user) {
+// Lo que dice una página de ayuda, igual en la pantalla de ayuda y en el panel. En el panel, el título del panel es el h2.
+function helpContent(key, page, user, heading = 'h2') {
   return [
     h('p', {}, page.purpose),
     tourStart(key, user),
@@ -49,11 +49,13 @@ function helpContent(key, page, user) {
     section(
       'Pantallas que recorre',
       page.screens?.map((screen) => h('a', { href: `#/ayuda/${screen.key}` }, screen.title)),
+      'ul',
+      heading,
     ),
-    section('Pasos', page.steps, 'ol'),
-    section('Campos obligatorios', page.fields),
-    section('Mensajes que pueden aparecer', page.messages),
-  ];
+    section('Pasos', page.steps, 'ol', heading),
+    section('Campos obligatorios', page.fields, 'ul', heading),
+    section('Mensajes que pueden aparecer', page.messages, 'ul', heading),
+  ].filter(Boolean);
 }
 
 const helpTitle = (key, page) => `${isGuide(key) ? 'Guía' : 'Ayuda'}: ${page.title}`;
@@ -82,16 +84,19 @@ let closePanel = null;
 // La ventana sigue abierta con lo escrito. Las teclas no le llegan mientras el panel está a la vista, y Esc cierra solo el panel.
 export function openHelpPanel(key) {
   closeHelpPanel();
+  // Sus atajos y su globo quedarían sobre el panel.
+  endTour({ quiet: true });
   const previousFocus = document.activeElement;
   const titleId = uid('help-panel-title');
   const title = h('h2', { id: titleId });
   const article = h('article', { class: 'help' });
   const body = h('div', { class: 'help-panel-body' }, article);
   const show = (pageKey) => {
-    const page = helpPage(pageKey) ?? helpPage('ayuda');
-    title.textContent = helpTitle(pageKey, page);
+    const shown = helpPage(pageKey) ? pageKey : 'ayuda';
+    const page = helpPage(shown);
+    title.textContent = helpTitle(shown, page);
     // Sin recorrido guiado: necesita la pantalla libre, y la ventana la tapa.
-    article.replaceChildren(...helpContent(pageKey, page, null));
+    article.replaceChildren(...helpContent(shown, page, null, 'h3'));
     body.scrollTop = 0;
   };
   const panel = h(
@@ -106,16 +111,20 @@ export function openHelpPanel(key) {
     body,
   );
   const layer = h('div', { class: 'help-panel-layer' }, panel);
+  const focusPanel = () => panel.querySelector('button').focus();
   // Un enlace a otra página la muestra en el panel: cambiar de pantalla dejaría la ventana abierta encima.
   panel.addEventListener('click', (event) => {
     const link = event.target.closest('a[href^="#/ayuda/"]');
     if (!link) return;
     event.preventDefault();
     show(link.getAttribute('href').slice('#/ayuda/'.length));
-    panel.querySelector('button').focus();
+    focusPanel();
   });
   layer.addEventListener('mousedown', (event) => {
-    if (event.target === layer) closeHelpPanel();
+    if (event.target !== layer) return;
+    // Sin esto, el clic deja el foco en el body después de devolverlo a la ventana.
+    event.preventDefault();
+    closeHelpPanel();
   });
   const onKeys = (event) => {
     event.stopPropagation();
@@ -123,31 +132,33 @@ export function openHelpPanel(key) {
       event.preventDefault();
       if (event.key === 'Escape') closeHelpPanel();
     } else if (event.key === 'Tab') {
-      const items = tabbable(panel);
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (!panel.contains(document.activeElement)) {
-        event.preventDefault();
-        first.focus();
-      } else if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
+      trapTab(event, panel);
+    } else if (!panel.contains(document.activeElement)) {
+      // Enter o Espacio activarían un botón de la ventana tapada.
+      event.preventDefault();
+      focusPanel();
     }
   };
+  const onFocusIn = (event) => {
+    if (!panel.contains(event.target)) focusPanel();
+  };
   document.addEventListener('keydown', onKeys, { capture: true });
+  document.addEventListener('focusin', onFocusIn);
+  // Si la ventana se cierra sola, por ejemplo al terminar de guardar, el panel se cierra con ella.
+  const stopWatching = onModalClose(() => closeHelpPanel());
   closePanel = () => {
     document.removeEventListener('keydown', onKeys, { capture: true });
+    document.removeEventListener('focusin', onFocusIn);
+    stopWatching();
     layer.remove();
     closePanel = null;
-    if (previousFocus && document.contains(previousFocus)) previousFocus.focus();
+    // Tras terminar el recorrido, el foco que había quedó en el body.
+    if (previousFocus && previousFocus !== document.body && document.contains(previousFocus)) previousFocus.focus();
+    else focusOpenModal();
   };
   show(key);
   document.body.append(layer);
-  panel.querySelector('button').focus();
+  focusPanel();
 }
 
 export function closeHelpPanel() {

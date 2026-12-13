@@ -8,7 +8,7 @@ export const HELP_PAGES = [
     capture: 'Encabezado con el botón Ayuda (signo de pregunta) y la página de ayuda de Inicio abierta',
     steps: [
       'Hacer clic en el botón Ayuda, el del signo de pregunta arriba a la derecha, o presionar F1. Se abre la página de la pantalla en la que se está. Al pasar el mouse sobre el botón aparece qué hace.',
-      'Con una ventana abierta, por ejemplo Cobrar, F1 abre la ayuda de la pantalla en un panel a la derecha y la ventana queda como estaba, con lo escrito. Un enlace del panel abre esa página en el mismo panel. Esc o Cerrar ayuda cierran el panel y se sigue en la ventana.',
+      'Con una ventana abierta, por ejemplo Cobrar, F1 abre la ayuda de la pantalla en un panel a la derecha y la ventana queda como estaba, con lo escrito. Un enlace del panel abre esa página en el mismo panel. Esc, Cerrar ayuda o un clic fuera del panel lo cierran y se sigue en la ventana. Si había un recorrido guiado en curso, se detiene al abrir el panel.',
       'Leer la página. Volver regresa a la pantalla de antes, o al índice si la página se abrió desde ahí. En una página abierta desde Pantallas que recorre de una guía, Volver regresa a la guía.',
       'Para ver todas las páginas, hacer clic en Ayuda, al pie del menú de la izquierda. Ahí está el índice, con las páginas de las pantallas y, debajo, las Guías de las tareas diarias, que siguen una tarea completa aunque pase por varias pantallas.',
       'En el índice, escribir en Buscar en la ayuda una palabra, por ejemplo "oscuro". Las listas dejan solo las páginas y las guías que la mencionan.',
