@@ -607,10 +607,11 @@ test('formulario que anula: el aviso de un campo se quita al corregirlo, sin esp
     });
   });
   const dialog = page.getByRole('dialog', { name: 'Anular el abono' });
+  // Issue 63: con el motivo vacío se marca el campo y no aparece la confirmación.
   await dialog.locator('.modal-foot').getByRole('button', { name: 'Anular abono' }).click();
-  await dialog.locator('.modal-bar').getByRole('button', { name: 'Anular abono' }).click();
   const error = dialog.locator('.field-error');
   await error.getByText('Escribir el motivo, de al menos 3 letras.').waitFor();
+  assert.equal(await dialog.locator('.modal-bar', { hasText: 'Esta acción no se puede deshacer.' }).isVisible(), false);
   const reason = dialog.getByRole('textbox', { name: 'Motivo' });
   assert.equal(await reason.getAttribute('aria-invalid'), 'true');
   // Todavía corto: el aviso sigue. Ya corregido: se quita mientras se escribe.

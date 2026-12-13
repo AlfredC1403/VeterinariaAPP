@@ -28,7 +28,7 @@ export const HELP_PAGES = [
       'No hay opciones para elegir: la lista desplegable está vacía. Primero hay que registrar lo que va en ella.',
       'No se pudo buscar. Escribir de nuevo para reintentar.',
       'Hay cambios sin guardar: aparece al cerrar una ventana con datos escritos. Seguir editando vuelve al formulario; Descartar cambios lo cierra sin guardar.',
-      'Esta acción no se puede deshacer: aparece antes de borrar o anular. Volver deja todo como estaba.',
+      'Esta acción no se puede deshacer: aparece antes de borrar o anular, cuando los campos ya están bien. Si falta un dato, como el motivo, primero se marca el campo. Volver deja todo como estaba.',
       'Escribir la fecha como aaaa-mm-dd o elegirla en el calendario.',
       'La fecha 2026-02-30 no existe. Revisar el día y el mes: aparece con una fecha que no está en el calendario.',
       'La fecha tiene que estar entre 1900-01-01 y 2100-12-31.',
