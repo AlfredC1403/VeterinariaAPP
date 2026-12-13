@@ -43,8 +43,8 @@ export const SALE_SHORTCUTS = [
 ];
 const LINES_FULL = `La venta ya tiene ${SALE_LINES_MAX} líneas. Cobrar esta venta y registrar el resto en otra.`;
 const LINES_FULL_KEY = 'sale-full';
-// Un Enter repetido tras confirmar el cobro no cierra la ventana del cambio antes de que el cajero la vea.
-const SAVED_HOLD_MS = 800;
+// Un Enter repetido no cierra la ventana del cambio ni acepta un aviso al agregar antes de que el cajero los lea.
+const ENTER_HOLD_MS = 800;
 // Si la impresora tarda más que esto, la ventana dice que está imprimiendo; si no, el aviso no alcanza a parpadear.
 const PRINTING_NOTICE_MS = 300;
 const LINE_FIELD = /^lines\.(\d+)\.(\w+)$/;
@@ -213,6 +213,7 @@ async function confirmAdd(item) {
       title: 'Sin existencia registrada',
       message: `${item.name} tiene existencia 0 en el sistema. Si está en el estante, se puede vender igual: la venta suma esa cantidad al inventario, la rebaja y queda en la auditoría.`,
       confirmLabel: 'Vender sin existencia',
+      holdMs: ENTER_HOLD_MS,
     });
   }
   if (item.expiredLot) {
@@ -220,6 +221,7 @@ async function confirmAdd(item) {
       title: 'Lote vencido',
       message: `El lote de ${item.name} que sale primero venció el ${item.expiredLot.expiresOn}. Revisar el producto antes de entregarlo.`,
       confirmLabel: 'Agregar de todas formas',
+      holdMs: ENTER_HOLD_MS,
     });
   }
   return true;
@@ -321,7 +323,7 @@ function showSaved(sale, onClose) {
   modal?.root.addEventListener(
     'click',
     (event) => {
-      if (Date.now() - openedAt < SAVED_HOLD_MS && event.target.closest('.modal-foot')) {
+      if (Date.now() - openedAt < ENTER_HOLD_MS && event.target.closest('.modal-foot')) {
         event.preventDefault();
         event.stopPropagation();
       }

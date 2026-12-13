@@ -21,6 +21,7 @@ let current = null;
 // danger: botón rojo que pide confirmar con confirmText. Si onSubmit devuelve false, el modal queda abierto.
 // onBusyCancel: Cancelar y Esc siguen activos mientras guarda; lo llaman para que lo pendiente termine, y el modal se
 // cierra cuando termina, sin mostrar su error.
+// holdMs: Enter no acepta hasta pasado ese lapso ni mientras la tecla siga mantenida; el clic y Esc sí.
 export function openModal({
   title,
   size,
@@ -30,11 +31,13 @@ export function openModal({
   danger = false,
   confirmText = DANGER_CONFIRM,
   onBusyCancel = null,
+  holdMs = 0,
   onSubmit,
   onClose,
 }) {
   if (!SIZES.includes(size)) throw new Error(`Tamaño de modal desconocido: ${size}`);
   if (current) return null;
+  const openedAt = Date.now();
   const titleId = uid('modal-title');
   let dirty = false;
   let busy = false;
@@ -125,7 +128,10 @@ export function openModal({
 
   // El foco no sale del modal con Tab ni con Shift+Tab.
   function onKeys(event) {
-    if (event.key === 'Escape') {
+    // Va en burbujeo: un campo que maneja Enter y detiene el evento no pasa por esta espera.
+    if (event.key === 'Enter' && holdMs && (event.repeat || Date.now() - openedAt < holdMs)) {
+      event.preventDefault();
+    } else if (event.key === 'Escape') {
       event.preventDefault();
       // Con la confirmación de la acción roja a la vista, Esc solo la quita.
       if (!confirmBar.hidden && !busy) hideBar(confirmBar);
@@ -231,7 +237,7 @@ export function focusOpenModal() {
 
 // Pregunta de sí o no, en lugar de confirm() (RD-20). Devuelve una promesa con true si se eligió la acción.
 // Con danger el botón va en rojo; este modal ya es la confirmación, así que no pide otra.
-export function confirmDialog({ title, message, confirmLabel, danger = false }) {
+export function confirmDialog({ title, message, confirmLabel, danger = false, holdMs = 0 }) {
   return new Promise((resolve) => {
     let accepted = false;
     const modal = openModal({
@@ -242,6 +248,7 @@ export function confirmDialog({ title, message, confirmLabel, danger = false }) 
       busyLabel: confirmLabel,
       danger,
       confirmText: null,
+      holdMs,
       onSubmit: () => {
         accepted = true;
       },
