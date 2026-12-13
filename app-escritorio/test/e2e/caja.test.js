@@ -175,7 +175,9 @@ test('al entrar con la caja de ayer abierta, pide cerrarla y después abrir la d
   const open = page.getByRole('dialog', { name: 'Abrir caja' });
   await open.getByLabel('Fondo de apertura (L)').fill('500');
   await open.getByRole('button', { name: 'Abrir caja' }).click();
-  await page.locator('.toast', { hasText: 'abierta.' }).waitFor();
+  // El aviso dura 4 segundos: en un CI de Windows lento se iba antes de que la prueba lo viera. Se espera a que la
+  // ventana se cierre, que pasa solo si la caja se abrió.
+  await open.waitFor({ state: 'detached' });
   assert.deepEqual(readDb(dataDir, 'SELECT count(*) AS n FROM cash_closings')[0].n, 1);
   assert.equal(readDb(dataDir, 'SELECT count(*) AS n FROM cash_sessions')[0].n, 2);
 });
