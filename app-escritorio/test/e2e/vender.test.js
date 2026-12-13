@@ -304,6 +304,9 @@ test('Vender: flechas y Enter, servicio mal escrito, Ctrl+Supr en la búsqueda y
   await addByKeyboard(page, 'MED-001');
   await page.getByRole('textbox', { name: 'Cantidad de Meloxicam 15 mg' }).waitFor();
   await page.keyboard.press('F8');
+  // Enter antes de que Cobrar tome el foco se perdía y la venta no se cobraba.
+  await checkout.waitFor();
+  await page.waitForFunction(() => Boolean(document.activeElement?.closest('[role="dialog"]')));
   await page.keyboard.press('Enter');
   await page.getByRole('dialog', { name: 'Venta P-000001 guardada' }).waitFor();
   const ids = await saleIds();
