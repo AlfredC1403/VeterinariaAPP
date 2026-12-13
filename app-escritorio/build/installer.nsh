@@ -87,9 +87,9 @@ Var pid
       ${if} ${FileExists} "$newStartMenuLink"
         CreateShortCut "$newStartMenuLink" "$vcOldDir\${APP_EXECUTABLE_FILENAME}" "" "$vcOldDir\${APP_EXECUTABLE_FILENAME}" 0
       ${endif}
-      MessageBox MB_OK|MB_ICONSTOP "No se pudo actualizar la base de datos de la sucursal (código $R1). La base quedó como estaba y se volvió a dejar la versión $vcOldVersion, que sigue funcionando con los mismos datos. El detalle quedó en el registro de errores del programa; avisar al soporte técnico." /SD IDOK
+      MessageBox MB_OK|MB_ICONSTOP "No se pudo actualizar la base de datos de la sucursal (código $R1). La base quedó como estaba y se volvió a dejar la versión $vcOldVersion, que sigue funcionando con los mismos datos. El detalle quedó en el archivo errores.log de la carpeta de datos." /SD IDOK
     ${else}
-      MessageBox MB_OK|MB_ICONSTOP "No se pudo preparar la base de datos de la sucursal (código $R1). Volver a ejecutar el instalador; si sale el mismo aviso, avisar al soporte técnico." /SD IDOK
+      MessageBox MB_OK|MB_ICONSTOP "No se pudo preparar la base de datos de la sucursal (código $R1). Volver a ejecutar el instalador; si sale el mismo aviso, revisar el archivo errores.log de la carpeta de datos." /SD IDOK
     ${endif}
     SetErrorLevel 7
     Quit

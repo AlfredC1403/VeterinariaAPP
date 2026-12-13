@@ -1,5 +1,24 @@
 # Novedades
 
+## Versión 1.0.0
+
+Es la primera versión para usar en las sucursales. Junta todo lo de las versiones anteriores:
+
+- Cada persona entra con su usuario y su clave. El cajero y el administrador cambian la clave inicial la primera vez. Todo lo que se registra queda en la Auditoría con quién lo hizo y a qué hora.
+- Productos y servicios con sus precios, categorías y unidades, e inventario por lotes con fecha de vencimiento, entradas de mercadería y ajustes con motivo.
+- La pantalla Vender, que se usa entera con el teclado, con pago en efectivo, tarjeta, transferencia, pago mixto y venta a crédito. Ventas registradas, con anulaciones y devoluciones.
+- Clientes con crédito, con el saldo de cada uno y sus abonos.
+- Caja, con la apertura, las salidas para gastos y el cierre del día.
+- El ticket de venta en la impresora térmica, si la sucursal la tiene.
+- Los 11 reportes, con descarga en PDF y Excel.
+- La Ayuda, con una página por pantalla y los recorridos guiados de las tareas diarias.
+- Una copia diaria de los datos en la misma computadora.
+
+Lo nuevo en esta versión:
+
+- La pantalla Iniciar sesión muestra la versión instalada, debajo de Ayuda para entrar.
+- Las actualizaciones llegan con un instalador. Antes de actualizar, guarda una copia de los datos. Si algo sale mal, la versión anterior sigue funcionando con los mismos datos.
+
 ## Versión 0.11.0
 
 - Cada guía de las tareas diarias de la Ayuda tiene un recorrido guiado: hacer una venta, vender a crédito, recibir un abono, registrar una devolución, registrar mercadería, hacer un ajuste de inventario y cerrar la caja.
