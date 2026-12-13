@@ -83,13 +83,20 @@ export async function signIn(page, username, password = PASSWORDS[username]) {
   await page.waitForFunction(() => !document.querySelector('.login') && document.querySelector('main h1'), null, { timeout: 5000 });
 }
 
+// Entorno para abrir el programa con una carpeta de datos propia. Sin las variables de Node de quien corre la prueba:
+// con ELECTRON_RUN_AS_NODE el programa arrancaría como Node y no como aplicación.
+export function electronEnv(dataDir, extra = {}) {
+  const env = { ...process.env, ...extra, VETCASTRO_DATA_DIR: dataDir };
+  delete env.NODE_OPTIONS;
+  delete env.ELECTRON_RUN_AS_NODE;
+  return env;
+}
+
 // Abre la app con una carpeta de datos propia de la prueba y devuelve la app y su ventana. Salvo que se pida otra cosa,
 // la computadora ya está preparada y entra el administrador. Con executablePath abre el programa empaquetado.
 export async function launchApp(dataDir, { executablePath, user = 'administrador', prepare = true, cash = true, env: extraEnv = {} } = {}) {
   if (prepare) await prepareDataDir(dataDir, { cash });
-  const env = { ...process.env, ...extraEnv, VETCASTRO_DATA_DIR: dataDir };
-  delete env.NODE_OPTIONS;
-  delete env.ELECTRON_RUN_AS_NODE;
+  const env = electronEnv(dataDir, extraEnv);
   const app = await electron.launch(executablePath ? { executablePath, args: [], env } : { args: [APP_DIR], env });
   const page = await app.firstWindow();
   await page.waitForSelector('main h1');

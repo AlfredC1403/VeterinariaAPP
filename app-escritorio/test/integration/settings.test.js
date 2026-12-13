@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { auditRows, loginReady, PASSWORDS, preparedDb } from './helpers.js';
+import { setTestMode } from '../../src/main/settings.js';
 import { MAX_MONEY_CENTS } from '../../src/renderer/js/shared/money.js';
 import { MAX_QUANTITY_MILLI } from '../../src/renderer/js/shared/quantity.js';
 
@@ -187,3 +188,30 @@ test('la base rechaza por su cuenta valores fuera de rango', async (t) => {
     assert.throws(() => db.prepare(sql).run(), /CHECK|cannot store/, sql);
   }
 });
+
+test('modo pruebas: la computadora se prepara en modo pruebas y solo el superadmin lo ve y lo cambia', async (t) => {
+  const { api, db } = await as(t, 'superadmin');
+  assert.deepEqual(api.call('settings.testMode').value, { testMode: true });
+  const before = changeCount(db);
+  assert.deepEqual(api.call('settings.setTestMode', { testMode: false }).value, { testMode: false });
+  assert.equal(changeCount(db), before + 1);
+  assert.deepEqual(api.call('settings.testMode').value, { testMode: false });
+  assert.equal(auditRows(db).filter((row) => row.action !== 'user_created').length, 0);
+  assert.equal(api.call('settings.setTestMode', { testMode: 'no' }).ok, false);
+  assert.deepEqual(api.call('settings.testMode').value, { testMode: false });
+});
+
+test('modo pruebas: la hora del cambio sale del reloj que recibe', async (t) => {
+  const { db } = await preparedDb(t);
+  setTestMode(db, { testMode: false }, { now: () => new Date('2026-03-01T18:30:00Z') });
+  assert.equal(updatedAt(db), '2026-03-01T18:30:00.000Z');
+});
+
+for (const role of ['administrador', 'cajero']) {
+  test(`modo pruebas: el ${role} no lo puede leer ni cambiar`, async (t) => {
+    const { api, db } = await as(t, role);
+    assert.equal(api.call('settings.testMode').ok, false);
+    assert.equal(api.call('settings.setTestMode', { testMode: false }).ok, false);
+    assert.equal(db.prepare('SELECT test_mode FROM branch_settings').pluck().get(), 1);
+  });
+}

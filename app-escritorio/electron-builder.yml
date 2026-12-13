@@ -1,8 +1,10 @@
-# Instalador mínimo para las pruebas en Windows (Fase 1). El instalador final, con actualización, es la Fase 12.
+# Instalador de Windows (plan, Fase 12): instala la primera vez y actualiza después. La lógica propia está en
+# build/installer.nsh.
 appId: hn.veterinariacastro.escritorio
 productName: Veterinaria Castro
 directories:
   output: dist
+  buildResources: build
 # Usa el Electron ya instalado por npm: la misma versión de las pruebas y sin otra descarga.
 electronDist: node_modules/electron/dist
 afterPack: scripts/after-pack.cjs
@@ -22,10 +24,27 @@ files:
 asarUnpack:
   - '**/*.node'
 win:
+  icon: build/icon.ico
   target:
     - target: nsis
       arch: [x64]
 nsis:
   artifactName: veterinaria-castro-${version}-instalador.${ext}
+  # Bienvenida, carpeta, instalar y terminar.
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  installerLanguages: [es_ES]
+  language: '3082'
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: Veterinaria Castro
+  uninstallDisplayName: Veterinaria Castro
+  # Desinstalar quita el programa y deja los datos.
+  deleteAppDataOnUninstall: false
+  runAfterFinish: true
+  include: build/installer.nsh
 linux:
   target: dir

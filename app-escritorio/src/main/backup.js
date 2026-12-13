@@ -118,9 +118,17 @@ export async function createDailyBackup({ db, dir, now = new Date(), timeZone = 
 }
 
 // Copia antes de aplicar migraciones nuevas a una base que ya tenía datos (RD-34). Una base recién creada no la necesita.
-export async function backupBeforeMigrating({ db, dir, migrations = readMigrations(), now = new Date(), check }) {
+// El instalador la pide aunque no haya migraciones pendientes (evenWithoutChanges).
+export async function backupBeforeMigrating({
+  db,
+  dir,
+  migrations = readMigrations(),
+  now = new Date(),
+  check,
+  evenWithoutChanges = false,
+}) {
   const { applied, pending } = migrationStatus(db, migrations);
-  if (applied === 0 || pending.length === 0) return false;
+  if (applied === 0 || (pending.length === 0 && !evenWithoutChanges)) return false;
   await writeCheckedCopy({ db, file: path.join(dir, PRE_UPDATE_FILE), now, check });
   return true;
 }

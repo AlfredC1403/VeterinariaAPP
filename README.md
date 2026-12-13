@@ -8,11 +8,11 @@ Sistema de ventas e inventario para una veterinaria con 3 sucursales.
 - Ticket opcional en impresora térmica, 11 reportes con descarga en PDF y Excel, y manual de ayuda dentro de la app.
 - Uso interno: no emite factura fiscal.
 
-**Estado:** Fase 11 del plan terminada (recorridos guiados de las 7 tareas diarias en la aplicación de escritorio, en `app-escritorio/`). Sigue la Fase 12, instalador y actualizaciones. Ya funciona la web temporal de inventario (`inventario-temporal/`).
+**Estado:** Fase 12 del plan terminada (instalador que instala y actualiza la aplicación de escritorio, en `app-escritorio/`, versión 1.0.0). Sigue la Fase 13, pruebas extensas y correcciones. Ya funciona la web temporal de inventario (`inventario-temporal/`).
 
 ## App de escritorio (`app-escritorio/`)
 
-Aplicación con Electron y SQLite que guarda en la computadora sin internet. Tiene el inicio de sesión con usuario y clave, Usuarios, Auditoría y Configuración de la sucursal, el catálogo de productos y servicios, el inventario por lotes con entradas y ajustes, la pantalla Vender, que se usa entera con el teclado, Ventas registradas, con anulaciones y devoluciones, Clientes con crédito, con la venta a crédito, el saldo de cada cliente y sus abonos, Caja, con la apertura, las salidas para gastos y el cierre del día, el ticket de venta, con la pantalla Impresora y la reimpresión, y los 11 reportes, con descarga en PDF y Excel. También tiene la ayuda, la copia diaria y un instalador de prueba para Windows. Ver [`app-escritorio/README.md`](app-escritorio/README.md) y los cambios por versión en [`app-escritorio/NOVEDADES.md`](app-escritorio/NOVEDADES.md).
+Aplicación con Electron y SQLite que guarda en la computadora sin internet. Tiene el inicio de sesión con usuario y clave, Usuarios, Auditoría y Configuración de la sucursal, el catálogo de productos y servicios, el inventario por lotes con entradas y ajustes, la pantalla Vender, que se usa entera con el teclado, Ventas registradas, con anulaciones y devoluciones, Clientes con crédito, con la venta a crédito, el saldo de cada cliente y sus abonos, Caja, con la apertura, las salidas para gastos y el cierre del día, el ticket de venta, con la pantalla Impresora y la reimpresión, y los 11 reportes, con descarga en PDF y Excel. También tiene la ayuda, los recorridos guiados, la copia diaria y el instalador para Windows, que también actualiza; la instalación se explica en [`docs/instalacion-app-escritorio.md`](docs/instalacion-app-escritorio.md). Ver [`app-escritorio/README.md`](app-escritorio/README.md) y los cambios por versión en [`app-escritorio/NOVEDADES.md`](app-escritorio/NOVEDADES.md).
 
 ## Inventario temporal (`inventario-temporal/`)
 

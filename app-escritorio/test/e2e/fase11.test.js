@@ -527,10 +527,13 @@ test('Fase 11 con una ventana abierta: el foco vuelve a la ventana, el aviso nom
     assert.equal(await inDialog(checkout), true, `paso ${step}: el foco vuelve a la ventana`);
   }
   assert.equal(await page.evaluate(() => location.hash), '#/vender');
-  assert.equal(
-    await note.textContent(),
-    'Este paso es en la pantalla Clientes con crédito. Cerrar la ventana abierta y abrir Clientes con crédito desde el menú, o pasar al paso siguiente.',
-  );
+  // El aviso se escribe después del número de paso: se espera el texto en lugar de leerlo enseguida.
+  await tour
+    .locator('.tour-note', {
+      hasText:
+        /^Este paso es en la pantalla Clientes con crédito\. Cerrar la ventana abierta y abrir Clientes con crédito desde el menú, o pasar al paso siguiente\.$/,
+    })
+    .waitFor();
   for (let step = 3; step <= 6; step += 1) {
     await tour.getByRole('button', { name: 'Siguiente' }).click();
     await tour.locator('.tour-progress', { hasText: `Paso ${step} de 9` }).waitFor();

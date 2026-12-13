@@ -377,3 +377,19 @@ test('una clave de solo espacios no se acepta', async (t) => {
     ['newPassword', 'La clave tiene que tener letras, números o signos, no solo espacios.'],
   );
 });
+
+test('preparar la computadora sin modo pruebas la deja en uso normal, y un valor que no es sí o no se rechaza', async (t) => {
+  const values = {
+    branchName: 'Centro',
+    superadminUsername: 'moises',
+    superadminPassword: PASSWORDS.superadmin,
+    adminPassword: PASSWORDS.administrador,
+    cashierPassword: PASSWORDS.cajero,
+  };
+  const normal = await preparedDb(t, { setup: false });
+  await runSetup(normal.db, { ...values, testMode: false });
+  assert.equal(normal.db.prepare('SELECT test_mode FROM branch_settings').pluck().get(), 0);
+  const wrong = await preparedDb(t, { setup: false });
+  await assert.rejects(runSetup(wrong.db, { ...values, testMode: 'sí' }), /Modo pruebas no válido/);
+  assert.equal(setupNeeded(wrong.db), true);
+});

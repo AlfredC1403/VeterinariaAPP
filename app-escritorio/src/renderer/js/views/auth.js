@@ -46,7 +46,7 @@ export function authForm({ fields, submitLabel, busyLabel, onSubmit, message = '
         if (!(error instanceof ApiError)) reportError(error);
         formError.textContent = error instanceof ApiError ? error.message : UNEXPECTED_MESSAGE;
         formError.hidden = false;
-        fields.find((f) => f.input.type === 'password')?.input.focus();
+        fields.find((f) => f.input?.type === 'password')?.input.focus();
       }
     } finally {
       busy = false;
@@ -58,6 +58,7 @@ export function authForm({ fields, submitLabel, busyLabel, onSubmit, message = '
 }
 
 export function renderLogin(root, { message = '', onDone, helpHref }) {
+  const version = h('p', { class: 'login-version' });
   const username = h('input', { class: 'input', autocomplete: 'username', maxlength: 40, spellcheck: 'false' });
   const password = passwordInput('current-password');
   const { form } = authForm({
@@ -81,9 +82,17 @@ export function renderLogin(root, { message = '', onDone, helpHref }) {
     title: 'Iniciar sesión',
     intro: 'Entrar con el usuario asignado.',
     form,
-    footer: h('p', { class: 'login-help' }, h('a', { href: helpHref }, 'Ayuda para entrar')),
+    footer: [h('p', { class: 'login-help' }, h('a', { href: helpHref }, 'Ayuda para entrar')), version],
   });
   username.focus();
+  // La versión dice qué tiene instalado cada sucursal. Si no se puede leer, la línea queda vacía y se puede entrar igual.
+  call('app.info')
+    .then((info) => {
+      version.textContent = `Versión ${info.version}`;
+    })
+    .catch((error) => {
+      if (!(error instanceof ApiError)) reportError(error);
+    });
 }
 
 // Cambio de clave: obligatorio en el primer ingreso o después de que el administrador la restablece.

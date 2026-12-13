@@ -232,6 +232,9 @@ export async function runSetup(db, args, { now = () => new Date() } = {}) {
   if (['cajero', 'administrador', 'soporte'].includes(superadminUsername)) {
     throw new UserError('Ese usuario ya lo usa la aplicación. Elegir otro.', { field: 'superadminUsername' });
   }
+  // Sin respuesta, se prepara en modo pruebas: así empieza cada sucursal (plan, sección 7).
+  const testMode = args?.testMode ?? true;
+  if (typeof testMode !== 'boolean') throw new TypeError('Modo pruebas no válido');
   for (const field of ['superadminPassword', 'adminPassword', 'cashierPassword']) {
     const problem = passwordProblem(args?.[field]);
     if (problem) throw new UserError(problem, { field });
@@ -245,10 +248,9 @@ export async function runSetup(db, args, { now = () => new Date() } = {}) {
   db.transaction(() => {
     // Se vuelve a revisar dentro de la transacción: dos pedidos a la vez no crean dos superadmins.
     if (!setupNeeded(db)) throw new UserError('Esta computadora ya está preparada.', { code: 'setup_done' });
-    db.prepare('UPDATE branch_settings SET branch_name = ?, updated_at = ?, change_count = change_count + 1 WHERE id = 1').run(
-      branchName,
-      at,
-    );
+    db.prepare(
+      'UPDATE branch_settings SET branch_name = ?, test_mode = ?, updated_at = ?, change_count = change_count + 1 WHERE id = 1',
+    ).run(branchName, testMode ? 1 : 0, at);
     const insert = db.prepare(
       `INSERT INTO users (username, full_name, role, password_hash, must_change_password, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,

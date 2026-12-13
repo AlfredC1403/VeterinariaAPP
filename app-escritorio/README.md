@@ -44,16 +44,19 @@ npm start
 | `npm run coverage` | Pruebas con cobertura; falla si baja del 80 %                      |
 | `npm run test:e2e` | Pruebas de punta a punta. En Linux: `xvfb-run -a npm run test:e2e` |
 
-## Instalador de prueba
+## Instalador
 
-Para armar el instalador mínimo de Windows y probar el programa sin instalarlo, ejecuta en Windows:
+Para armar el instalador de Windows, probar el programa sin instalarlo y probar la instalación, ejecuta en Windows:
 
 ```powershell
 npm run dist
 npm run test:packaged
+npm run test:installer
 ```
 
-El instalador queda en `dist\veterinaria-castro-<versión>-instalador.exe` y el programa sin instalar en `dist\win-unpacked`. La primera vez, `electron-builder` descarga las herramientas de NSIS. El instalador no está firmado, así que Windows SmartScreen muestra un aviso, que se acepta con **Más información** y **Ejecutar de todas formas**.
+El instalador queda en `dist\veterinaria-castro-<versión>-instalador.exe` y el programa sin instalar en `dist\win-unpacked`. La primera vez, `electron-builder` descarga las herramientas de NSIS. `npm run test:installer` instala de verdad en el usuario de Windows que lo ejecuta y necesita el historial de git completo: úsalo en una máquina de pruebas sin la aplicación instalada. La lógica propia del instalador está en `build/installer.nsh`.
+
+La instalación y la actualización en una sucursal están en [`docs/instalacion-app-escritorio.md`](../docs/instalacion-app-escritorio.md).
 
 En Linux no se arma el instalador. Para armar el programa en `dist/linux-unpacked` y probarlo, ejecuta:
 

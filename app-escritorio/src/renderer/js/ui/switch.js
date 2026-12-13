@@ -20,6 +20,7 @@ export function createSwitch({ label, checked = false, onChange } = {}) {
   set(value);
   button.addEventListener('keydown', ignoreEnter);
   button.addEventListener('click', () => {
+    if (button.getAttribute('aria-disabled') === 'true') return;
     set(!value);
     button.dispatchEvent(new Event('input', { bubbles: true }));
     onChange?.(value);
@@ -31,6 +32,11 @@ export function createSwitch({ label, checked = false, onChange } = {}) {
     },
     set checked(next) {
       set(Boolean(next));
+    },
+    // Mientras se guarda no cambia (RD-30). aria-disabled y no disabled: así el foco no se pierde.
+    set disabled(next) {
+      if (next) button.setAttribute('aria-disabled', 'true');
+      else button.removeAttribute('aria-disabled');
     },
   };
 }

@@ -2,11 +2,13 @@ import { h } from '../ui/dom.js';
 import { call } from '../api.js';
 import { passwordProblem } from '../shared/passwords.js';
 import { passwordInput, passwordPairDefs, required } from '../ui/form.js';
+import { createCheckbox } from '../ui/checkbox.js';
 import { authCard, authForm } from './auth.js';
 
 // Primer arranque, lo hace quien instala. No está en el manual: el cliente nunca ve esta pantalla.
 export function renderSetup(root, { onDone }) {
   const branch = h('input', { class: 'input', maxlength: 60 });
+  const testMode = createCheckbox({ label: 'Empezar en modo pruebas', checked: true });
   const { form, inputs } = authForm({
     submitLabel: 'Preparar',
     busyLabel: 'Preparando...',
@@ -43,6 +45,18 @@ export function renderSetup(root, { onDone }) {
         input: passwordInput('off'),
         hint: 'Usuario: cajero. La cambia al entrar por primera vez.',
         check: passwordProblem,
+      },
+      {
+        name: 'testMode',
+        plain: true,
+        control: {
+          el: testMode.el,
+          focus: () => testMode.el.focus(),
+          get value() {
+            return testMode.checked;
+          },
+        },
+        hint: 'Para la etapa junto al libro. Lo registrado se conserva.',
       },
     ],
     // eslint-disable-next-line no-unused-vars

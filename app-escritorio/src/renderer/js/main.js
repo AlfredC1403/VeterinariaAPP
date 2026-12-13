@@ -207,7 +207,7 @@ const ROUTES = [
     nav: 'configuracion',
     help: 'configuracion',
     permission: 'settings.manage',
-    render: (main) => renderSettings(main, { onBranchNameChanged }),
+    render: (main) => renderSettings(main, { user, onBranchNameChanged }),
   },
   {
     pattern: /^#\/impresora$/,

@@ -505,7 +505,8 @@ main:focus-visible {
   color: var(--color-brand-text);
 }
 .btn[disabled],
-.btn[aria-disabled='true'] {
+.btn[aria-disabled='true'],
+.switch[aria-disabled='true'] {
   opacity: 0.6;
   cursor: not-allowed;
 }
@@ -1428,6 +1429,12 @@ tbody tr:hover {
 .login h1 {
   font-size: var(--font-size-xl);
 }
+.login-version {
+  margin-top: var(--space-3);
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-muted);
+}
+
 .login-help {
   display: flex;
   flex-wrap: wrap;
