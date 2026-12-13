@@ -339,7 +339,9 @@ Ayudas: "Vender", "Cobrar y pago mixto", "Descuentos", "Ventas del día", "Anula
 
 **Decisiones:** la página "Ventas del día" se llama "Ventas registradas" en la app, porque también muestra otras fechas. El descuento al total se calcula después de los descuentos de las líneas y se reparte entre ellas según su importe; medio centavo o más sube al centavo siguiente. Lo devuelto sale de lo cobrado por cada línea, con sus descuentos, y vuelve primero al último lote del que salió. Una venta con devoluciones ya no se anula, y la que se devuelve completa queda como "Con devolución". Al anular una venta sin existencia registrada también se quita la existencia que se sumó al venderla. Sin existencia registrada y Lote vencido preguntan una vez por producto en cada venta.
 
-**Pendiente:** un doble Enter al agregar un producto sin existencia puede aceptar la confirmación "Sin existencia registrada" sin que el cajero la lea ([#62](https://github.com/AlfredC1403/VeterinariaAPP/issues/62)). En `app-escritorio/src/renderer/js/ui/modal.js`, la confirmación roja de una acción como Anular venta sale antes de revisar los campos, por ejemplo que el motivo esté escrito ([#63](https://github.com/AlfredC1403/VeterinariaAPP/issues/63)). La prueba con la app instalada en una computadora de sucursal queda para la Fase 13.
+**Pendiente:** un doble Enter al agregar un producto sin existencia puede aceptar la confirmación "Sin existencia registrada" sin que el cajero la lea ([#62](https://github.com/AlfredC1403/VeterinariaAPP/issues/62)). La prueba con la app instalada en una computadora de sucursal queda para la Fase 13.
+
+**Resuelto:** la confirmación roja de una acción como Anular venta ya no sale antes de revisar los campos. Con el motivo vacío o corto se marca el campo y no se pregunta nada ([#63](https://github.com/AlfredC1403/VeterinariaAPP/issues/63)).
 
 ### Fase 6. Ventas a crédito (1.5 semanas)
 
