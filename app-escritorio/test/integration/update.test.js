@@ -7,21 +7,27 @@ import Database from 'better-sqlite3';
 import { openDatabase } from '../../src/main/db/database.js';
 import { migrate, readMigrations } from '../../src/main/db/migrate.js';
 import { PRE_UPDATE_FILE } from '../../src/main/backup.js';
-import { backupBeforeUpdate, isUpdateRun, runUpdate, UPDATE_EXIT, UPDATE_FLAG } from '../../src/main/update.js';
+import { exitAfterUpdate, isUpdateRun, runUpdate, UPDATE_EXIT, UPDATE_FLAG } from '../../src/main/update.js';
 
 const ALL = readMigrations();
 
+// Lo que la prueba abre se cierra antes de borrar la carpeta: en Windows no se borra un archivo abierto.
 function setup(t, { applied = ALL } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vetcastro-actualizar-'));
   const file = path.join(root, 'datos', 'veterinaria.db');
   const errors = [];
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const open = [];
+  t.after(() => {
+    for (const db of open) if (db.open) db.close();
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  });
   if (applied) {
     const db = openDatabase(file);
     migrate(db, applied);
     db.close();
   }
-  return { root, file, dir: path.join(root, 'copias'), errors, logError: (entry) => errors.push(entry) };
+  const keep = (db) => (open.push(db), db);
+  return { root, file, dir: path.join(root, 'copias'), errors, logError: (entry) => errors.push(entry), keep };
 }
 
 function versions(file) {
@@ -63,10 +69,10 @@ test('en una instalación nueva no crea la base ni la copia', async (t) => {
 });
 
 test('una base sin migraciones no necesita copia', async (t) => {
-  const { file, dir } = setup(t, { applied: null });
-  const db = openDatabase(file);
-  t.after(() => db.close());
-  assert.equal(await backupBeforeUpdate({ db, dir, migrations: ALL, check: passCheck }), false);
+  const { file, dir, logError } = setup(t, { applied: null });
+  openDatabase(file).close();
+  assert.equal(await runUpdate({ file, backupDir: dir, migrations: ALL, logError, check: passCheck }), UPDATE_EXIT.ok);
+  assert.equal(fs.existsSync(path.join(dir, PRE_UPDATE_FILE)), false);
 });
 
 test('si la copia falla no cambia la base y avisa con su propio código', async (t) => {
@@ -78,12 +84,11 @@ test('si la copia falla no cambia la base y avisa con su propio código', async 
 });
 
 test('si una migración falla la base queda como antes y la copia queda hecha', async (t) => {
-  const { file, dir, errors, logError } = setup(t, { applied: ALL.slice(0, ALL.length - 1) });
+  const { file, dir, errors, logError, keep } = setup(t, { applied: ALL.slice(0, ALL.length - 1) });
   const broken = [...ALL.slice(0, ALL.length - 1), { ...ALL.at(-1), sql: 'CREATE TABLE z (a); SELECT * FROM tabla_que_no_existe;' }];
   assert.equal(await runUpdate({ file, backupDir: dir, migrations: broken, logError, check: passCheck }), UPDATE_EXIT.migrate);
   assert.equal(versions(file).length, ALL.length - 1);
-  const db = new Database(file, { readonly: true });
-  t.after(() => db.close());
+  const db = keep(new Database(file, { readonly: true }));
   assert.equal(db.prepare("SELECT count(*) FROM sqlite_master WHERE name = 'z'").pluck().get(), 0);
   assert.ok(fs.existsSync(path.join(dir, PRE_UPDATE_FILE)));
   assert.equal(errors[0].screen, 'actualización: cambios a la base');
@@ -94,4 +99,20 @@ test('una base que no se puede abrir devuelve su propio código', async (t) => {
   fs.mkdirSync(file, { recursive: true });
   assert.equal(await runUpdate({ file, backupDir: dir, migrations: ALL, logError }), UPDATE_EXIT.open);
   assert.equal(errors[0].screen, 'actualización: abrir la base');
+});
+
+test('el modo actualizar siempre termina, también si algo falla fuera de lo previsto', async () => {
+  const exits = [];
+  const errors = [];
+  await exitAfterUpdate({ run: async () => UPDATE_EXIT.migrate, exit: (code) => exits.push(code), logError: (e) => errors.push(e) });
+  await exitAfterUpdate({
+    run: async () => {
+      throw new Error('falla inesperada');
+    },
+    exit: (code) => exits.push(code),
+    logError: (e) => errors.push(e),
+  });
+  assert.deepEqual(exits, [UPDATE_EXIT.migrate, UPDATE_EXIT.unexpected]);
+  assert.equal(errors.length, 1);
+  assert.equal(errors[0].error.message, 'falla inesperada');
 });

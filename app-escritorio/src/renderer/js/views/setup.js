@@ -56,7 +56,7 @@ export function renderSetup(root, { onDone }) {
             return testMode.checked;
           },
         },
-        hint: 'Para la etapa junto al libro. Lo registrado se conserva; al pasar al uso normal se decide qué queda.',
+        hint: 'Para la etapa junto al libro. Lo registrado se conserva.',
       },
     ],
     // eslint-disable-next-line no-unused-vars

@@ -106,11 +106,11 @@ export function getTestMode(db) {
   return { testMode: db.prepare('SELECT test_mode FROM branch_settings WHERE id = 1').pluck().get() === 1 };
 }
 
-export function setTestMode(db, args) {
+export function setTestMode(db, args, { now = () => new Date() } = {}) {
   if (typeof args?.testMode !== 'boolean') throw new TypeError('Modo pruebas no válido');
   db.prepare('UPDATE branch_settings SET test_mode = ?, updated_at = ?, change_count = change_count + 1 WHERE id = 1').run(
     args.testMode ? 1 : 0,
-    new Date().toISOString(),
+    now().toISOString(),
   );
   return getTestMode(db);
 }

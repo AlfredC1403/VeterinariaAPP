@@ -6,7 +6,7 @@ El mismo instalador instala la aplicación la primera vez y la actualiza despué
 
 | Qué | Dónde |
 |---|---|
-| Programa | `%LOCALAPPDATA%\Programs\veterinaria-castro`, o la carpeta que se elija al instalar |
+| Programa | `%LOCALAPPDATA%\Programs\Veterinaria Castro`, o la carpeta que se elija al instalar |
 | Base de datos de la sucursal | `%APPDATA%\Veterinaria Castro\datos\veterinaria.db` |
 | Copia diaria y copia de antes de actualizar | `%APPDATA%\Veterinaria Castro\copias` (`copia-diaria.db` y `antes-de-actualizar.db`) |
 | Registro de errores de la actualización | `%APPDATA%\Veterinaria Castro\datos\errores.log` |
@@ -80,9 +80,11 @@ Si los cambios a la base no se pueden aplicar, el instalador no deja nada a medi
 
 - La base queda como estaba antes de actualizar.
 - El instalador vuelve a dejar la versión anterior, que abre con los mismos datos.
-- Muestra un aviso con el código del problema.
+- Muestra el aviso **No se pudo actualizar la base de datos de la sucursal**.
 
 La sucursal puede seguir trabajando con la versión anterior. El detalle del problema queda en `%APPDATA%\Veterinaria Castro\datos\errores.log`. Lleva ese archivo y `antes-de-actualizar.db` para revisarlos.
+
+Si tampoco se puede volver a dejar la versión anterior, el aviso dice **tampoco se pudo volver a dejar la versión** con el número de esa versión. La base queda como estaba. Ejecuta el instalador de esa versión, como en la sección 2: la aplicación abre con los mismos datos.
 
 ### Versión más vieja que la instalada
 
@@ -125,18 +127,11 @@ La aplicación abre en **Iniciar sesión**, con la versión anterior y los datos
 
 ## Avisos del instalador
 
-| Aviso | Código | Qué hacer |
-|---|---|---|
-| Esta computadora tiene una versión más nueva | 5 | Usar el instalador de una versión igual o más nueva que la instalada. |
-| No se pudo guardar una copia de la versión instalada | 6 | Liberar espacio en el disco y ejecutar el instalador otra vez. No se cambió nada. |
-| No se pudo actualizar la base de datos de la sucursal | 7 | La versión anterior quedó instalada y funciona. Revisar `errores.log` como en la sección 4. |
-| No se pudo preparar la base de datos de la sucursal | 7 | Aparece solo en una instalación nueva. Ejecutar el instalador otra vez. |
-
-El código entre paréntesis del aviso 7 dice qué paso falló:
-
-| Código | Paso |
+| Aviso | Qué hacer |
 |---|---|
-| 1 | Abrir la base |
-| 2 | Guardar la copia de antes de actualizar |
-| 3 | Aplicar los cambios a la base |
-| 4 | La aplicación seguía abierta con la misma base |
+| Esta computadora tiene una versión más nueva | Usa el instalador de una versión igual o más nueva que la instalada. No se cambió nada. |
+| No se pudo guardar una copia de la versión instalada | Libera espacio en el disco y ejecuta el instalador otra vez. No se cambió nada. |
+| No se pudo actualizar la base de datos de la sucursal | La versión anterior quedó instalada y funciona. Revisa `errores.log` como en la sección 4. |
+| No se pudo actualizar la base de datos de la sucursal y tampoco se pudo volver a dejar la versión | Ejecuta el instalador de la versión que nombra el aviso, como en la sección 2. |
+| No se pudo preparar la base de datos de la sucursal | La base quedó como estaba. Cierra la aplicación si está abierta y ejecuta el instalador otra vez. Si sale el mismo aviso, sigue la sección 6. |
+| No se pudo cerrar Veterinaria Castro | Cierra la aplicación a mano y haz clic en **Reintentar**. |

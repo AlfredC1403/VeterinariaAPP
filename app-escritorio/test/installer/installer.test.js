@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { _electron as electron } from 'playwright';
-import { APP_DIR, heading, PASSWORDS } from '../e2e/helpers.js';
+import { APP_DIR, electronEnv as envFor, heading, PASSWORDS } from '../e2e/helpers.js';
 import { PRE_UPDATE_FILE } from '../../src/main/backup.js';
 
 // Corre solo en el CI de Windows, después de `npm run dist` (ver .github/workflows/app-escritorio.yml). Instala de
@@ -44,13 +44,6 @@ function run(file, args, env) {
   return result.status;
 }
 
-function envFor(dataDir) {
-  const env = { ...process.env, VETCASTRO_DATA_DIR: dataDir };
-  delete env.NODE_OPTIONS;
-  delete env.ELECTRON_RUN_AS_NODE;
-  return env;
-}
-
 function migrationCount(file) {
   const db = new Database(file, { readonly: true });
   try {
@@ -61,14 +54,27 @@ function migrationCount(file) {
 }
 
 // Arma el instalador de la versión anterior desde su commit, con los mismos node_modules (mismas dependencias).
-function buildPreviousInstaller(root) {
+function previousBuild(root) {
   const worktree = path.join(root, 'anterior');
-  execFileSync('git', ['worktree', 'add', '--detach', worktree, PREVIOUS_COMMIT], { cwd: APP_DIR, stdio: 'inherit' });
   const appDir = path.join(worktree, 'app-escritorio');
-  fs.symlinkSync(path.join(APP_DIR, 'node_modules'), path.join(appDir, 'node_modules'), 'junction');
-  execFileSync('npx', ['electron-builder', '--win', '--x64', '--publish', 'never'], { cwd: appDir, stdio: 'inherit', shell: true });
-  return { installer: path.join(appDir, 'dist', `veterinaria-castro-${PREVIOUS_VERSION}-instalador.exe`), worktree };
+  const modules = path.join(appDir, 'node_modules');
+  return {
+    installer: path.join(appDir, 'dist', `veterinaria-castro-${PREVIOUS_VERSION}-instalador.exe`),
+    build() {
+      execFileSync('git', ['worktree', 'add', '--detach', worktree, PREVIOUS_COMMIT], { cwd: APP_DIR, stdio: 'inherit' });
+      fs.symlinkSync(path.join(APP_DIR, 'node_modules'), modules, 'junction');
+      execFileSync('npx', ['electron-builder', '--win', '--x64', '--publish', 'never'], { cwd: appDir, stdio: 'inherit', shell: true });
+    },
+    // La junction se quita antes: si no, borrar el worktree borraría también los node_modules del proyecto.
+    remove() {
+      if (fs.lstatSync(modules, { throwIfNoEntry: false })) fs.unlinkSync(modules);
+      if (fs.existsSync(worktree)) execFileSync('git', ['worktree', 'remove', '--force', worktree], { cwd: APP_DIR });
+    },
+  };
 }
+
+// Desinstala sin copiarse a otra carpeta (_?=), para que el código de salida sea el del desinstalador.
+const uninstall = (info, dataDir) => run(info.uninstaller, ['/S', `_?=${info.dir}`], envFor(dataDir));
 
 // El mismo programa con una versión más vieja que la instalada, para probar que el instalador no la deja pasar.
 function buildOlderInstaller() {
@@ -98,13 +104,14 @@ test(
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vetcastro-instalador-'));
     const dataDir = path.join(root, 'datos');
     const copies = path.join(root, 'copias-datos');
-    const previous = buildPreviousInstaller(root);
+    const previous = previousBuild(root);
     t.after(() => {
       const info = installed();
-      if (info) run(info.uninstaller, ['/S'], envFor(dataDir));
-      execFileSync('git', ['worktree', 'remove', '--force', previous.worktree], { cwd: APP_DIR });
+      if (info) uninstall(info, dataDir);
+      previous.remove();
       fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     });
+    previous.build();
 
     // 1. La versión anterior, instalada y preparada como en una sucursal.
     assert.equal(run(previous.installer, ['/S'], envFor(dataDir)), 0);
@@ -147,7 +154,7 @@ test(
     assert.equal(migrationCount(database), latest);
 
     // 4. Desinstalar quita el programa y deja los datos.
-    assert.equal(run(info.uninstaller, ['/S', `_?=${info.dir}`], envFor(dataDir)), 0);
+    assert.equal(uninstall(info, dataDir), 0);
     assert.equal(installed(), null);
     assert.equal(fs.existsSync(exeOf(info)), false);
     assert.equal(migrationCount(database), latest);
@@ -167,10 +174,13 @@ test(
     assert.equal(run(NEW_INSTALLER, ['/S'], envFor(otherData)), EXIT.rolledBack);
     info = installed();
     assert.equal(info.version, PREVIOUS_VERSION);
+    assert.ok(fs.existsSync(info.uninstaller), 'el desinstalador de la versión anterior volvió con ella');
     assert.equal(migrationCount(other), PREVIOUS_MIGRATIONS);
     assert.ok(fs.existsSync(path.join(root, 'copias-datos2', PRE_UPDATE_FILE)));
     ({ app, page } = await openApp(exeOf(info), otherData));
     await heading(page, 'Preparar esta computadora');
     await app.close();
+    assert.equal(uninstall(info, otherData), 0);
+    assert.equal(installed(), null);
   },
 );

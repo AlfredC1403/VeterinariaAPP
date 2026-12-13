@@ -20,7 +20,7 @@ import { problemEntry } from './cloud-backup/service.js';
 import { createAccountStore, electronProtection } from './cloud-backup/account.js';
 import { superviseCloudBackup } from './cloud-backup/rpc.js';
 import { testCloud } from './cloud-backup/test-cloud.js';
-import { isUpdateRun, runUpdate, UPDATE_EXIT } from './update.js';
+import { exitAfterUpdate, isUpdateRun, runUpdate, UPDATE_EXIT } from './update.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const RENDERER_DIR = path.join(here, '..', 'renderer');
@@ -45,9 +45,13 @@ if (!app.requestSingleInstanceLock()) {
   if (updating) app.exit(UPDATE_EXIT.running);
   else app.quit();
 } else if (updating) {
-  app.whenReady().then(async () => {
-    app.exit(await runUpdate({ file: databasePath(dataDir), backupDir: backupDir(dataDir), logError }));
-  });
+  app.whenReady().then(() =>
+    exitAfterUpdate({
+      run: () => runUpdate({ file: databasePath(dataDir), backupDir: backupDir(dataDir), logError }),
+      exit: (code) => app.exit(code),
+      logError,
+    }),
+  );
 } else {
   start();
 }

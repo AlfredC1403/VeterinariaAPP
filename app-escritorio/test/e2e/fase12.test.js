@@ -8,20 +8,31 @@ import Database from 'better-sqlite3';
 import { migrate, readMigrations } from '../../src/main/db/migrate.js';
 import { PRE_UPDATE_FILE } from '../../src/main/backup.js';
 import { UPDATE_EXIT, UPDATE_FLAG } from '../../src/main/update.js';
-import { APP_DIR, heading, launchApp, PASSWORDS, prepareDataDir, readDb, signIn, signOut, tempDataDir, waitForScreen } from './helpers.js';
+import {
+  APP_DIR,
+  apiCalls,
+  electronEnv,
+  fakeApiResponses,
+  heading,
+  launchApp,
+  PASSWORDS,
+  prepareDataDir,
+  readDb,
+  signIn,
+  signOut,
+  tempDataDir,
+  waitForScreen,
+} from './helpers.js';
 
 const VERSION = JSON.parse(fs.readFileSync(path.join(APP_DIR, 'package.json'), 'utf8')).version;
 const testMode = (dataDir) => readDb(dataDir, 'SELECT test_mode FROM branch_settings')[0].test_mode;
 
 // Corre el programa como lo hace el instalador y devuelve el código con que terminó.
 function runUpdateMode(dataDir) {
-  const env = { ...process.env, VETCASTRO_DATA_DIR: dataDir };
-  delete env.NODE_OPTIONS;
-  delete env.ELECTRON_RUN_AS_NODE;
   return new Promise((resolve, reject) => {
-    // Chromium no arranca como root sin --no-sandbox; Playwright lo agrega solo, aquí va a mano.
-    const sandbox = process.getuid?.() === 0 ? ['--no-sandbox'] : [];
-    const child = spawn(electronPath, [...sandbox, APP_DIR, UPDATE_FLAG], { env, stdio: 'ignore' });
+    // En Linux Chromium no arranca sin un sandbox configurado; Playwright agrega --no-sandbox solo, aquí va a mano.
+    const sandbox = process.platform === 'linux' ? ['--no-sandbox'] : [];
+    const child = spawn(electronPath, [...sandbox, APP_DIR, UPDATE_FLAG], { env: electronEnv(dataDir), stdio: 'ignore' });
     const timer = setTimeout(() => {
       child.kill();
       reject(new Error('El modo actualizar no terminó en 60 segundos'));
@@ -90,6 +101,39 @@ test('el superadmin ve y cambia el modo pruebas; el administrador no lo ve', asy
     await page.locator('dl.facts').first().waitFor();
     assert.equal(await page.getByRole('switch', { name: /Modo pruebas/ }).count(), 0);
     assert.equal(await page.getByText('Puesta en marcha').count(), 0);
+  } finally {
+    await app.close();
+  }
+});
+
+test('si no carga el modo pruebas, el panel avisa solo y la configuración se sigue viendo; mientras guarda no cambia', async (t) => {
+  const dataDir = tempDataDir(t);
+  const { app, page } = await launchApp(dataDir, { user: 'moises' });
+  try {
+    await fakeApiResponses(app, { 'settings.testMode': { ok: false, code: 'unexpected', message: 'No se pudo completar la acción.' } });
+    await page.getByRole('link', { name: 'Configuración' }).click();
+    await waitForScreen(page, '#/configuracion', 'Configuración de la sucursal');
+    const panel = page.locator('section', { has: page.getByRole('heading', { name: 'Puesta en marcha' }) });
+    await panel.getByText('No se pudo cargar el modo pruebas. Intentar de nuevo.').waitFor();
+    await page.locator('dl.facts dd', { hasText: 'Principal' }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Cambiar la configuración' }).getAttribute('aria-disabled'), null);
+
+    await fakeApiResponses(app, {});
+    await panel.getByRole('button', { name: 'Intentar de nuevo' }).click();
+    const control = page.getByRole('switch', { name: /Modo pruebas/ });
+    await control.waitFor();
+    assert.equal(await control.getAttribute('aria-checked'), 'true');
+
+    await fakeApiResponses(app, { 'settings.setTestMode': { hold: true } });
+    await control.click();
+    assert.equal(await control.getAttribute('aria-disabled'), 'true');
+    await control.click({ force: true });
+    assert.equal(await control.getAttribute('aria-checked'), 'false');
+    await fakeApiResponses(app, {});
+    await page.locator('.toast', { hasText: 'Modo pruebas desactivado.' }).waitFor();
+    assert.equal(await control.getAttribute('aria-disabled'), null);
+    assert.equal(await apiCalls(app, 'settings.setTestMode'), 1);
+    assert.equal(testMode(dataDir), 0);
   } finally {
     await app.close();
   }

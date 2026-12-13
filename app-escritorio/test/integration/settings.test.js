@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { auditRows, loginReady, PASSWORDS, preparedDb } from './helpers.js';
+import { setTestMode } from '../../src/main/settings.js';
 import { MAX_MONEY_CENTS } from '../../src/renderer/js/shared/money.js';
 import { MAX_QUANTITY_MILLI } from '../../src/renderer/js/shared/quantity.js';
 
@@ -198,6 +199,12 @@ test('modo pruebas: la computadora se prepara en modo pruebas y solo el superadm
   assert.equal(auditRows(db).filter((row) => row.action !== 'user_created').length, 0);
   assert.equal(api.call('settings.setTestMode', { testMode: 'no' }).ok, false);
   assert.deepEqual(api.call('settings.testMode').value, { testMode: false });
+});
+
+test('modo pruebas: la hora del cambio sale del reloj que recibe', async (t) => {
+  const { db } = await preparedDb(t);
+  setTestMode(db, { testMode: false }, { now: () => new Date('2026-03-01T18:30:00Z') });
+  assert.equal(updatedAt(db), '2026-03-01T18:30:00.000Z');
 });
 
 for (const role of ['administrador', 'cajero']) {

@@ -505,7 +505,8 @@ main:focus-visible {
   color: var(--color-brand-text);
 }
 .btn[disabled],
-.btn[aria-disabled='true'] {
+.btn[aria-disabled='true'],
+.switch[aria-disabled='true'] {
   opacity: 0.6;
   cursor: not-allowed;
 }

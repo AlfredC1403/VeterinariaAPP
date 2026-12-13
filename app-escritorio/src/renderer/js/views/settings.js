@@ -75,12 +75,59 @@ function fact(label, value) {
   return [h('dt', {}, label), h('dd', {}, value)];
 }
 
+function createTestModePanel() {
+  const body = h('div', {});
+  const el = h(
+    'section',
+    { class: 'panel', 'aria-labelledby': 'settings-test-mode' },
+    h('h2', { id: 'settings-test-mode' }, 'Puesta en marcha'),
+    body,
+  );
+
+  async function load() {
+    body.replaceChildren(loadingState('Cargando el modo pruebas...'));
+    try {
+      draw((await call('settings.testMode')).testMode);
+    } catch (error) {
+      if (!(error instanceof ApiError)) reportError(error);
+      body.replaceChildren(errorState({ message: 'No se pudo cargar el modo pruebas. Intentar de nuevo.', retry: load }));
+    }
+  }
+
+  function draw(testMode) {
+    const control = createSwitch({
+      label: 'Modo pruebas',
+      checked: testMode,
+      onChange: async (value) => {
+        control.disabled = true;
+        try {
+          testMode = (await call('settings.setTestMode', { testMode: value })).testMode;
+          toast(testMode ? 'Modo pruebas activado.' : 'Modo pruebas desactivado.');
+        } catch (error) {
+          if (!(error instanceof ApiError)) reportError(error);
+          toast(error instanceof ApiError ? error.message : 'No se pudo cambiar el modo pruebas. Intentar de nuevo.', { type: 'error' });
+        } finally {
+          control.checked = testMode;
+          control.disabled = false;
+        }
+      },
+    });
+    body.replaceChildren(
+      control.el,
+      h('p', { class: 'field-hint' }, 'Para la etapa junto al libro. Lo registrado se conserva al desactivarlo.'),
+    );
+  }
+
+  load();
+  return el;
+}
+
 export function renderSettings(main, { user, onBranchNameChanged }) {
   const content = h('div', { class: 'stack' });
   let current = null;
-  let testMode = null;
   // El modo pruebas no se ve en pantalla ni en el manual: solo el superadmin tiene este panel (plan, sección 7).
-  const technical = can(user, 'tools.technical');
+  // Carga aparte: si falla, el resto de la configuración se sigue viendo.
+  const extraPanels = can(user, 'tools.technical') ? [createTestModePanel()] : [];
   // Sin datos cargados no hay qué cambiar: el botón queda inactivo mientras carga o si falló la carga.
   const editButton = h(
     'button',
@@ -93,14 +140,11 @@ export function renderSettings(main, { user, onBranchNameChanged }) {
     editButton.setAttribute('aria-disabled', 'true');
     content.replaceChildren(loadingState('Cargando la configuración...'));
     try {
-      [current, testMode] = await Promise.all([
-        call('settings.branch'),
-        technical ? call('settings.testMode').then((r) => r.testMode) : null,
-      ]);
+      current = await call('settings.branch');
       draw();
     } catch (error) {
       if (!(error instanceof ApiError)) reportError(error);
-      content.replaceChildren(errorState({ retry: load }));
+      content.replaceChildren(errorState({ retry: load }), ...extraPanels);
     }
   }
 
@@ -117,39 +161,7 @@ export function renderSettings(main, { user, onBranchNameChanged }) {
         ...fact('Cantidad mínima', s.minQuantityMilli === null ? NOT_SET : formatQuantity(s.minQuantityMilli)),
       ]),
       panel('settings-cash', 'Caja', [...fact('Fondo fijo', s.fixedFundCents === null ? NOT_SET : formatMoney(s.fixedFundCents))]),
-      technical ? testModePanel() : null,
-    );
-  }
-
-  function testModePanel() {
-    let saving = false;
-    const control = createSwitch({
-      label: 'Modo pruebas',
-      checked: testMode,
-      onChange: async (value) => {
-        if (saving) {
-          control.checked = !value;
-          return;
-        }
-        saving = true;
-        try {
-          testMode = (await call('settings.setTestMode', { testMode: value })).testMode;
-          toast(testMode ? 'Modo pruebas activado.' : 'Modo pruebas desactivado.');
-        } catch (error) {
-          if (!(error instanceof ApiError)) reportError(error);
-          toast(error instanceof ApiError ? error.message : 'No se pudo cambiar el modo pruebas. Intentar de nuevo.', { type: 'error' });
-        } finally {
-          control.checked = testMode;
-          saving = false;
-        }
-      },
-    });
-    return h(
-      'section',
-      { class: 'panel', 'aria-labelledby': 'settings-test-mode' },
-      h('h2', { id: 'settings-test-mode' }, 'Puesta en marcha'),
-      control.el,
-      h('p', { class: 'field-hint' }, 'Para la etapa junto al libro. Lo registrado se conserva al desactivarlo.'),
+      ...extraPanels,
     );
   }
 
