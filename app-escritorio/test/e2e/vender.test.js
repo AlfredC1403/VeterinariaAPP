@@ -179,8 +179,15 @@ test('Vender: sin existencia y lote vencido piden confirmar, lo desactivado no a
   const noStock = page.getByRole('dialog', { name: 'Sin existencia registrada' });
   await noStock.getByRole('button', { name: 'Cancelar' }).click();
   await page.getByText('La venta está vacía.', { exact: false }).waitFor();
+  // Issue 62: un segundo Enter seguido no acepta el aviso; pasado un instante, Enter sí lo acepta.
   await addByKeyboard(page, 'CUR-001');
-  await noStock.getByRole('button', { name: 'Vender sin existencia' }).click();
+  await noStock.waitFor();
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  assert.ok(await noStock.isVisible());
+  await page.getByText('La venta está vacía.', { exact: false }).waitFor();
+  await page.waitForTimeout(600);
+  await page.keyboard.press('Enter');
   await page.getByText('Hay 0 pastillas. Lo que falta se registra como venta sin existencia.').waitFor();
 
   // El lote vencido avisa y deja seguir. La respuesta de la búsqueda se simula: una entrada no acepta lotes vencidos.

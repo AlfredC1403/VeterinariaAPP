@@ -30,11 +30,13 @@ export function openModal({
   danger = false,
   confirmText = DANGER_CONFIRM,
   onBusyCancel = null,
+  holdMs = 0,
   onSubmit,
   onClose,
 }) {
   if (!SIZES.includes(size)) throw new Error(`Tamaño de modal desconocido: ${size}`);
   if (current) return null;
+  const openedAt = Date.now();
   const titleId = uid('modal-title');
   let dirty = false;
   let busy = false;
@@ -125,7 +127,10 @@ export function openModal({
 
   // El foco no sale del modal con Tab ni con Shift+Tab.
   function onKeys(event) {
-    if (event.key === 'Escape') {
+    // Un Enter repetido desde la pantalla anterior no acepta la ventana recién abierta; el clic sí cuenta.
+    if (event.key === 'Enter' && Date.now() - openedAt < holdMs) {
+      event.preventDefault();
+    } else if (event.key === 'Escape') {
       event.preventDefault();
       // Con la confirmación de la acción roja a la vista, Esc solo la quita.
       if (!confirmBar.hidden && !busy) hideBar(confirmBar);
@@ -231,7 +236,7 @@ export function focusOpenModal() {
 
 // Pregunta de sí o no, en lugar de confirm() (RD-20). Devuelve una promesa con true si se eligió la acción.
 // Con danger el botón va en rojo; este modal ya es la confirmación, así que no pide otra.
-export function confirmDialog({ title, message, confirmLabel, danger = false }) {
+export function confirmDialog({ title, message, confirmLabel, danger = false, holdMs = 0 }) {
   return new Promise((resolve) => {
     let accepted = false;
     const modal = openModal({
@@ -242,6 +247,7 @@ export function confirmDialog({ title, message, confirmLabel, danger = false }) 
       busyLabel: confirmLabel,
       danger,
       confirmText: null,
+      holdMs,
       onSubmit: () => {
         accepted = true;
       },
