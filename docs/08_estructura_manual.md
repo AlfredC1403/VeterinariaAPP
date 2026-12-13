@@ -27,22 +27,29 @@ Los textos son impersonales, sin tú ni usted (RD-22): "Tocar Cobrar", "Ingresar
 
 ## Páginas por pantalla
 
-| Página | Pantalla | Fase que la escribe |
-|---|---|---|
-| Iniciar sesión | Inicio de sesión y cambio de contraseña | 2 |
-| Inicio | Resumen del día, caja y alertas | 4 |
-| Vender | Venta nueva, cobro y ticket | 5 y 8 |
-| Ventas registradas | Búsqueda, detalle, reimpresión, devolución y anulación | 5 |
-| Inventario | Lista de productos con existencias y alertas | 4 |
-| Detalle del producto | Lotes, precios, edición, ajuste y desactivación | 3 y 4 |
-| Entrada de mercadería | Entrada por lote y producto nuevo | 4 |
-| Servicios | Precio sugerido y si se ofrece en la sucursal | 3 |
-| Clientes con crédito | Lista y cliente nuevo | 6 |
-| Ficha del cliente | Saldo, compras, abonos y edición | 6 |
-| Caja | Apertura, salidas, resumen, cierre y reapertura | 7 |
-| Reportes | Los 11 reportes, período y descarga | 9 |
-| Usuarios | Solo administrador | 2 |
-| Configuración | Solo administrador | 2 y 4 |
+Revisado en la Fase 11 contra la app: cada pantalla abre con F1 una página que existe (lo comprueba `app-escritorio/test/unit/help.test.js`). La columna Página tiene el título que muestra el índice.
+
+| Página | Pantalla | Páginas relacionadas | Fase que la escribe |
+|---|---|---|---|
+| Iniciar sesión | Inicio de sesión y cambio de la clave | | 2 |
+| Inicio | Resumen del día, caja y alertas | | 4 |
+| Vender | Venta nueva | Cobrar y pago mixto, Descuentos, Atajos de teclado, Ticket de venta | 5 y 8 |
+| Ventas registradas | Búsqueda y detalle de una venta | Anular una venta, Devoluciones, Reimprimir un ticket | 5 y 8 |
+| Inventario | Lista de productos con existencias y alertas | Qué significa cada alerta | 4 |
+| Historial de un producto | Detalle del producto, desde Inventario: lotes, ajuste y anulaciones | Ajustar inventario | 3 y 4 |
+| Registrar mercadería | Entrada de mercadería y producto nuevo | | 4 |
+| Productos | Lista y detalle de productos | Unidades y fracciones | 3 |
+| Servicios | Precio sugerido y si se ofrece en la sucursal | | 3 |
+| Categorías y unidades | Catálogos del producto | | 3 |
+| Clientes con crédito | Lista y cliente nuevo | Vender a crédito | 6 |
+| Recibir un abono | Ficha del cliente: saldo, compras y abonos | | 6 |
+| Caja | Caja del día y cajas anteriores | Abrir caja, Salidas para gastos, Cerrar caja, Reabrir un cierre | 7 |
+| Reportes | Los 11 reportes | Descargar en PDF o Excel y una página por reporte | 9 |
+| Configurar la impresora | Impresora | | 8 |
+| Usuarios | Solo administrador | | 2 |
+| Auditoría | Solo administrador | | 2 |
+| Configuración de la sucursal | Solo administrador | | 2 y 4 |
+| Cómo abrir la ayuda | Índice de la ayuda | Recorridos guiados | 1 y 11 |
 
 Cada fase escribe o actualiza la página de las pantallas que toca, en el mismo PR (RD-11). La página de Iniciar sesión no está en los bocetos: los bocetos entran directo con el puesto elegido en la barra gris de arriba.
 
@@ -58,7 +65,16 @@ Cada fase escribe o actualiza la página de las pantallas que toca, en el mismo 
 | Hacer un ajuste de inventario | Inventario, detalle del producto, ajuste |
 | Cerrar la caja | Caja, salidas para gastos, cierre |
 
-El texto de cada guía se escribe con la fase de su pantalla principal. Los recorridos guiados son de la Fase 11 y las capturas de la Fase 14.
+El texto de cada guía se escribe con la fase de su pantalla principal. Las capturas son de la Fase 14.
+
+## Recorridos guiados
+
+Cada guía tiene un recorrido (Fase 11), que se empieza con el botón Empezar el recorrido guiado de la guía. Un globo muestra el paso y un recuadro rojo marca dónde tocar, en la pantalla real, mientras se hace la tarea. Se maneja con Siguiente, Anterior y Salir del recorrido, o con Alt+Flecha derecha, Alt+Flecha izquierda y Alt+S, también con una ventana abierta.
+
+- El recorrido no guarda nada ni toca botones por su cuenta. Solo abre la pantalla de un paso, y nunca con una ventana abierta, para no perder lo escrito.
+- Si lo que señala un paso todavía no está en pantalla (una ventana sin abrir, una lista vacía), el globo dice cómo hacerlo aparecer.
+- Los pasos están en `app-escritorio/src/renderer/js/help/tours.js`. Si una pantalla cambia un botón o un campo que un paso señala, el paso se corrige en el mismo PR; la prueba `app-escritorio/test/e2e/fase11.test.js` falla si un paso deja de encontrar lo que señala.
+- El botón aparece a quien puede hacer la tarea: al cajero y al administrador.
 
 ## Lo que no aparece en el manual
 

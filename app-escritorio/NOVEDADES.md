@@ -1,5 +1,13 @@
 # Novedades
 
+## Versión 0.11.0
+
+- Cada guía de las tareas diarias de la Ayuda tiene un recorrido guiado: hacer una venta, vender a crédito, recibir un abono, registrar una devolución, registrar mercadería, hacer un ajuste de inventario y cerrar la caja.
+- El recorrido se empieza con el botón Empezar el recorrido guiado de cada guía. Un globo dice qué hacer en cada paso y un recuadro rojo marca en la pantalla dónde tocar, mientras se hace la tarea de verdad.
+- Se avanza con Siguiente y se vuelve con Anterior, o con Alt+Flecha derecha y Alt+Flecha izquierda, también con una ventana abierta. Salir del recorrido o Alt+S lo terminan en cualquier paso.
+- El recorrido no guarda nada por su cuenta: solo queda guardado lo que se confirma en la pantalla, igual que siempre.
+- En la Ayuda, nueva página Recorridos guiados.
+
 ## Versión 0.10.0
 
 - Las pantallas del cajero y del administrador no cambian en esta versión. Hay mejoras internas en cómo se guardan los datos de la sucursal.

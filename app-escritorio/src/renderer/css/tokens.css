@@ -242,6 +242,11 @@
   --z-modal: 40;
   --z-toast: 50;
   --z-tooltip: 45;
+  /* El recorrido guiado queda sobre las ventanas, porque también señala lo que hay dentro de ellas, y bajo los avisos. */
+  --z-tour: 48;
+  /* Separación entre lo señalado, su recuadro y el globo del recorrido. En px: la pantalla la usa para calcular. */
+  --tour-gap: 12px;
+  --tour-max: 22rem;
   --duration-drawer: 250ms;
   --duration-spin: 0.8s;
   --duration-spin-reduced: 3s;

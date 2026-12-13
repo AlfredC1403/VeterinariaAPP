@@ -569,6 +569,70 @@ main:focus-visible {
 .help-index a {
   font-weight: var(--font-weight-semibold);
 }
+/* Recorrido guiado (Fase 11). El recuadro va en el rojo de la marca, como la sección abierta del menú: marca "aquí".
+   El globo flota sobre la pantalla sin taparla, así que lleva la sombra de lo que está levantado. */
+.help-tour {
+  margin-top: var(--space-4);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.tour-ring {
+  position: fixed;
+  z-index: var(--z-tour);
+  pointer-events: none;
+  border: var(--focus-width) solid var(--color-primary);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 0 0 var(--active-outline-width) var(--color-surface);
+}
+.tour {
+  position: fixed;
+  z-index: var(--z-tour);
+  top: 0;
+  left: 0;
+  width: min(var(--tour-max), calc(100vw - 2 * var(--tour-gap)));
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-raised);
+}
+.tour h2 {
+  font-size: var(--font-size-md);
+}
+.tour-kicker,
+.tour-progress,
+.tour-keys {
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-muted);
+}
+.tour-text {
+  overflow-wrap: anywhere;
+}
+.tour-note {
+  font-size: var(--font-size-sm);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+}
+.tour-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+.tour-actions-end {
+  display: flex;
+  gap: var(--space-2);
+}
+
 /* Marca de texto donde irá una captura (RD-13): se ve como un recuadro punteado para que no se confunda con el texto. */
 .capture-mark {
   padding: var(--space-3);

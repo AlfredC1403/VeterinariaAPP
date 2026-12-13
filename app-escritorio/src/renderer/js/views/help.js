@@ -1,6 +1,9 @@
 import { h } from '../ui/dom.js';
 import { HELP_GUIDES, HELP_PAGES, helpPage, isGuide } from '../help/pages.js';
 import { pageRefs, searchHelp } from '../shared/help-search.js';
+import { tourOf } from '../help/tours.js';
+import { canTakeTour } from '../shared/tour.js';
+import { startTour } from '../ui/tour.js';
 
 function section(title, items, tag = 'ul') {
   if (!items?.length) return null;
@@ -20,8 +23,24 @@ function section(title, items, tag = 'ul') {
 const withLinks = (text) =>
   pageRefs(text, HELP_PAGES).map((part) => (part.key ? h('a', { href: `#/ayuda/${part.key}` }, part.title) : part.text));
 
+// En una guía, el botón que empieza su recorrido. Solo para quien puede hacer la tarea.
+function tourStart(key, user) {
+  const tour = tourOf(key);
+  if (!tour || !user || !canTakeTour(user, tour)) return null;
+  return h(
+    'div',
+    { class: 'help-tour' },
+    h('button', { type: 'button', class: 'btn btn-primary', onclick: () => startTour(key) }, 'Empezar el recorrido guiado'),
+    h(
+      'p',
+      { class: 'muted' },
+      withLinks('Señala en la pantalla dónde tocar en cada paso, mientras se hace la tarea. Ver la página Recorridos guiados.'),
+    ),
+  );
+}
+
 // Página de ayuda de una pantalla. backHref es la pantalla desde la que se abrió.
-export function renderHelpPage(main, { key, backHref }) {
+export function renderHelpPage(main, { key, backHref, user = null }) {
   const page = helpPage(key);
   if (!page) {
     location.replace('#/ayuda');
@@ -38,6 +57,7 @@ export function renderHelpPage(main, { key, backHref }) {
       'article',
       { class: 'panel help' },
       h('p', {}, page.purpose),
+      tourStart(key, user),
       h('p', { class: 'capture-mark' }, `[Captura pendiente: ${page.capture}]`),
       section(
         'Pantallas que recorre',
@@ -82,7 +102,11 @@ export function renderHelpIndex(main) {
     h(
       'section',
       { class: 'panel help' },
-      h('p', {}, 'Manual de la aplicación: una página por pantalla y una guía por cada tarea diaria. Funciona sin internet.'),
+      h(
+        'p',
+        {},
+        'Manual de la aplicación: una página por pantalla y una guía por cada tarea diaria, con su recorrido guiado. Funciona sin internet.',
+      ),
       h('div', { class: 'field' }, h('label', { for: 'help-search' }, 'Buscar en la ayuda'), input),
       pagesSection,
       guides,

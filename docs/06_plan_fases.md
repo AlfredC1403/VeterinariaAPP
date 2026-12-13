@@ -453,6 +453,12 @@ Pruebas integrales: cada recorrido de principio a fin, con teclado y con mouse; 
 
 Ayudas: "Recorridos guiados" y revisión del índice completo.
 
+**Decisiones de la Fase 11:** el recorrido acompaña la tarea real, no una demostración: un globo con el paso y un recuadro sobre lo que hay que tocar, sin tapar la pantalla. No escribe, no toca botones y no guarda nada; solo abre la pantalla de un paso, y nunca con una ventana abierta. Lo que está dentro de una ventana (Cobrar, Devolución, el abono, Ajustar inventario, Cerrar la caja) se señala cuando la persona la abre; mientras tanto el globo dice cómo abrirla. Se maneja con Alt+Flecha derecha, Alt+Flecha izquierda y Alt+S, que no chocan con los atajos de Vender ni con Esc. El botón Empezar el recorrido guiado aparece solo a quien puede hacer la tarea; el superadmin no lo ve. Cerrar la sesión cierra el recorrido.
+
+**Estado:** terminada: los 7 recorridos, la página Recorridos guiados y el índice revisado (tabla de páginas por pantalla en `docs/08_estructura_manual.md`).
+
+**Pruebas:** la prueba integral (`app-escritorio/test/e2e/fase11.test.js`) corre en el CI de Windows y de Linux. Hace las 7 tareas de verdad siguiendo cada recorrido con el teclado (una venta en efectivo, una venta a crédito, un abono, una devolución, una entrada, un ajuste y el cierre de caja, que cuadra al centavo) y comprueba en cada paso que el recuadro está sobre lo señalado o que el globo avisa que todavía no aparece. Recorre los 7 con el mouse con Siguiente, Anterior y Terminar. Interrumpe recorridos a la mitad con Alt+S, con Esc en el globo, con Salir del recorrido y cerrando la sesión, con una venta, un ajuste, una salida y una entrada a medio escribir, y comprueba que no se guardó ninguna venta, movimiento, abono ni salida. Los atajos, el orden de los pasos, la posición del globo y que cada paso esté bien escrito están en `app-escritorio/test/unit/tour.test.js`.
+
 ### Fase 12. Instalador y actualizaciones (1.5 semanas)
 
 **Objetivo:** un solo instalador que instala la app la primera vez y la actualiza después, con solo dar Siguiente, sin tocar los datos.
