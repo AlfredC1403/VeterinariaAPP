@@ -2,7 +2,7 @@ import js from '@eslint/js';
 import globals from 'globals';
 
 export default [
-  { ignores: ['node_modules/', 'out/', 'dist/'] },
+  { ignores: ['node_modules/', 'out/', 'dist/', 'dist-version-vieja/'] },
   js.configs.recommended,
   {
     files: ['src/main/**/*.js', 'test/**/*.js', 'herramientas/**/*.js', 'eslint.config.js'],
@@ -17,7 +17,7 @@ export default [
     languageOptions: { globals: { ...globals.browser } },
   },
   {
-    files: ['test/e2e/**/*.js', 'test/packaged/**/*.js', 'test/printer/**/*.js'],
+    files: ['test/e2e/**/*.js', 'test/packaged/**/*.js', 'test/printer/**/*.js', 'test/installer/**/*.js'],
     languageOptions: { globals: { ...globals.browser, ...globals.node } },
   },
   {

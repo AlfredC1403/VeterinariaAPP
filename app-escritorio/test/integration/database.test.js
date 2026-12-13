@@ -51,20 +51,25 @@ test('las migraciones del repositorio se aplican una vez y dejan la configuraci�
   assert.deepEqual(getSettings(db), { branchName: null, theme: null });
 });
 
-test('una migración que falla no deja nada a medias y la siguiente vez se intenta de nuevo', (t) => {
+test('una migración que falla deshace todas las de la misma actualización y la siguiente vez se intenta de nuevo', (t) => {
   const dir = tempDir(t);
   const db = openTemp(t, path.join(dir, 'v.db'));
+  migrate(db, writeMigrations(path.join(dir, 'm0'), { '001_a.sql': 'CREATE TABLE a (x INTEGER) STRICT; INSERT INTO a VALUES (7);' }));
   const bad = writeMigrations(path.join(dir, 'm'), {
-    '001_a.sql': 'CREATE TABLE a (x INTEGER) STRICT;',
-    '002_b.sql': 'CREATE TABLE b (x INTEGER) STRICT; INSERT INTO no_existe VALUES (1);',
+    '001_a.sql': 'CREATE TABLE a (x INTEGER) STRICT; INSERT INTO a VALUES (7);',
+    '002_b.sql': 'CREATE TABLE b (x INTEGER) STRICT; UPDATE a SET x = 8;',
+    '003_c.sql': 'CREATE TABLE c (x INTEGER) STRICT; INSERT INTO no_existe VALUES (1);',
   });
   assert.throws(() => migrate(db, bad), /no_existe/);
+  // Ni la 002, que sí funcionaba, quedó aplicada: la base es la de antes de actualizar.
   const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").pluck().all();
   assert.deepEqual(tables, ['a', 'schema_migrations']);
   assert.deepEqual(db.prepare('SELECT version FROM schema_migrations').pluck().all(), [1]);
+  assert.equal(db.prepare('SELECT x FROM a').pluck().get(), 7);
 
-  fs.writeFileSync(path.join(dir, 'm', '002_b.sql'), 'CREATE TABLE b (x INTEGER) STRICT;');
-  assert.deepEqual(migrate(db, readMigrations(path.join(dir, 'm'))), ['002_b.sql']);
+  fs.writeFileSync(path.join(dir, 'm', '003_c.sql'), 'CREATE TABLE c (x INTEGER) STRICT;');
+  assert.deepEqual(migrate(db, readMigrations(path.join(dir, 'm'))), ['002_b.sql', '003_c.sql']);
+  assert.equal(db.prepare('SELECT x FROM a').pluck().get(), 8);
 });
 
 test('no arranca si una migración aplicada cambió (RD-38) o si la base es de una versión más nueva', (t) => {

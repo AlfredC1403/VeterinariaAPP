@@ -1,4 +1,4 @@
-import { getBranchSettings, getSettings, setTheme, updateBranchSettings } from './settings.js';
+import { getBranchSettings, getSettings, getTestMode, setTestMode, setTheme, updateBranchSettings } from './settings.js';
 import { auditFilterOptions, listAudit } from './audit.js';
 import { toResponse } from './errors.js';
 import { runSetup, setupNeeded } from './auth/sessions.js';
@@ -128,6 +128,8 @@ export function createApi({
     'session.changePassword': { access: 'session', run: (args) => sessions.changePassword(args) },
     'settings.branch': { access: 'settings.manage', run: () => getBranchSettings(db) },
     'settings.update': { access: 'settings.manage', run: (args, user) => updateBranchSettings(db, user, args, clock) },
+    'settings.testMode': { access: 'tools.technical', run: () => getTestMode(db) },
+    'settings.setTestMode': { access: 'tools.technical', run: (args) => setTestMode(db, args) },
     'audit.list': { access: 'audit.view', run: (args) => listAudit(db, args) },
     'audit.options': { access: 'audit.view', run: () => auditFilterOptions(db) },
     'users.list': { access: 'users.view', run: (args) => listUsers(db, args, clock) },

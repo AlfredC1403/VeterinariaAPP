@@ -99,3 +99,18 @@ export function updateBranchSettings(db, actor, args = {}, { now = () => new Dat
     return getBranchSettings(db);
   })();
 }
+
+// Modo pruebas (plan, sección 7): solo lo ve y lo cambia el superadmin. Como toda acción del superadmin, no deja
+// auditoría (excepción a RD-33 en docs/excepciones.md).
+export function getTestMode(db) {
+  return { testMode: db.prepare('SELECT test_mode FROM branch_settings WHERE id = 1').pluck().get() === 1 };
+}
+
+export function setTestMode(db, args) {
+  if (typeof args?.testMode !== 'boolean') throw new TypeError('Modo pruebas no válido');
+  db.prepare('UPDATE branch_settings SET test_mode = ?, updated_at = ?, change_count = change_count + 1 WHERE id = 1').run(
+    args.testMode ? 1 : 0,
+    new Date().toISOString(),
+  );
+  return getTestMode(db);
+}

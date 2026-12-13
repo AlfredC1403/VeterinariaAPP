@@ -37,12 +37,16 @@ jobs:
 
   windows:
     runs-on: windows-latest
-    timeout-minutes: 30
+    # La prueba del instalador arma dos instaladores más e instala varias veces.
+    timeout-minutes: 75
     defaults:
       run:
         working-directory: app-escritorio
     steps:
       - uses: actions/checkout@v4
+        with:
+          # La prueba del instalador arma la versión anterior desde su commit.
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -67,6 +71,10 @@ jobs:
       # Arma el instalador y dist/win-unpacked. La prueba de humo abre dist/win-unpacked sin instalar.
       - run: npm run dist
       - run: npm run test:packaged
+      # Instala de verdad: la versión anterior, la actualización, el bloqueo de versiones viejas, desinstalar y volver
+      # a la versión anterior si la base no se actualiza.
+      - run: npm run test:installer
+        timeout-minutes: 45
       - uses: actions/upload-artifact@v4
         with:
           name: instalador-windows

@@ -187,3 +187,24 @@ test('la base rechaza por su cuenta valores fuera de rango', async (t) => {
     assert.throws(() => db.prepare(sql).run(), /CHECK|cannot store/, sql);
   }
 });
+
+test('modo pruebas: la computadora se prepara en modo pruebas y solo el superadmin lo ve y lo cambia', async (t) => {
+  const { api, db } = await as(t, 'superadmin');
+  assert.deepEqual(api.call('settings.testMode').value, { testMode: true });
+  const before = changeCount(db);
+  assert.deepEqual(api.call('settings.setTestMode', { testMode: false }).value, { testMode: false });
+  assert.equal(changeCount(db), before + 1);
+  assert.deepEqual(api.call('settings.testMode').value, { testMode: false });
+  assert.equal(auditRows(db).filter((row) => row.action !== 'user_created').length, 0);
+  assert.equal(api.call('settings.setTestMode', { testMode: 'no' }).ok, false);
+  assert.deepEqual(api.call('settings.testMode').value, { testMode: false });
+});
+
+for (const role of ['administrador', 'cajero']) {
+  test(`modo pruebas: el ${role} no lo puede leer ni cambiar`, async (t) => {
+    const { api, db } = await as(t, role);
+    assert.equal(api.call('settings.testMode').ok, false);
+    assert.equal(api.call('settings.setTestMode', { testMode: false }).ok, false);
+    assert.equal(db.prepare('SELECT test_mode FROM branch_settings').pluck().get(), 1);
+  });
+}

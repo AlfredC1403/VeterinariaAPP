@@ -3,3 +3,4 @@ package-lock.json
 out
 dist
 src/renderer/fonts
+dist-version-vieja

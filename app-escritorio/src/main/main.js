@@ -20,6 +20,7 @@ import { problemEntry } from './cloud-backup/service.js';
 import { createAccountStore, electronProtection } from './cloud-backup/account.js';
 import { superviseCloudBackup } from './cloud-backup/rpc.js';
 import { testCloud } from './cloud-backup/test-cloud.js';
+import { isUpdateRun, runUpdate, UPDATE_EXIT } from './update.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const RENDERER_DIR = path.join(here, '..', 'renderer');
@@ -39,8 +40,14 @@ process.on('uncaughtException', (error) => logError({ source: 'main', error }));
 process.on('unhandledRejection', (error) => logError({ source: 'main', error }));
 
 // Una sola ventana por carpeta de datos: dos copias abiertas escribirían a la vez en la misma base.
+const updating = isUpdateRun();
 if (!app.requestSingleInstanceLock()) {
-  app.quit();
+  if (updating) app.exit(UPDATE_EXIT.running);
+  else app.quit();
+} else if (updating) {
+  app.whenReady().then(async () => {
+    app.exit(await runUpdate({ file: databasePath(dataDir), backupDir: backupDir(dataDir), logError }));
+  });
 } else {
   start();
 }

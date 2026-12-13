@@ -34,8 +34,9 @@ export function migrationStatus(db, migrations = readMigrations()) {
   return { applied: applied.size, pending: migrations.filter((m) => !applied.has(m.version)).map((m) => m.name) };
 }
 
-// Aplica cada migración pendiente en su propia transacción. Una migración ya aplicada no se edita (RD-38):
-// si su contenido cambió, no se arranca, para no dejar la base distinta de lo que dice el repositorio.
+// Aplica las migraciones pendientes en una sola transacción: si una falla, la base queda como estaba antes de la
+// actualización y la versión anterior del programa la sigue abriendo (plan, Fase 12). Una migración ya aplicada no se
+// edita (RD-38): si su contenido cambió, no se arranca, para no dejar la base distinta de lo que dice el repositorio.
 export function migrate(db, migrations = readMigrations()) {
   db.exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
     version INTEGER PRIMARY KEY,
@@ -54,18 +55,17 @@ export function migrate(db, migrations = readMigrations()) {
     if (version > latest) throw new Error(`La base tiene la migración ${version}, más nueva que este programa (${latest})`);
   }
   const insert = db.prepare('INSERT INTO schema_migrations (version, name, checksum, applied_at) VALUES (?, ?, ?, ?)');
-  const done = [];
+  const pending = [];
   for (const migration of migrations) {
     const previous = applied.get(migration.version);
-    if (previous) {
-      if (previous.checksum !== migration.checksum) throw new Error(`La migración ${migration.name} cambió después de aplicarse`);
-      continue;
-    }
-    db.transaction(() => {
+    if (!previous) pending.push(migration);
+    else if (previous.checksum !== migration.checksum) throw new Error(`La migración ${migration.name} cambió después de aplicarse`);
+  }
+  db.transaction(() => {
+    for (const migration of pending) {
       db.exec(migration.sql);
       insert.run(migration.version, migration.name, migration.checksum, new Date().toISOString());
-    })();
-    done.push(migration.name);
-  }
-  return done;
+    }
+  })();
+  return pending.map((m) => m.name);
 }

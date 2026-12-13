@@ -1,0 +1,176 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import Database from 'better-sqlite3';
+import { _electron as electron } from 'playwright';
+import { APP_DIR, heading, PASSWORDS } from '../e2e/helpers.js';
+import { PRE_UPDATE_FILE } from '../../src/main/backup.js';
+
+// Corre solo en el CI de Windows, después de `npm run dist` (ver .github/workflows/app-escritorio.yml). Instala de
+// verdad en la cuenta del usuario del CI: la versión anterior entregada (0.11.0, 13 migraciones), la actualiza con el
+// instalador nuevo, prueba que no deja volver a una versión vieja, desinstala, y fuerza una migración que falla para
+// ver que vuelve a dejar la versión anterior funcionando.
+const PREVIOUS_COMMIT = 'f2b18d9b219ca1cd7a483e20e7f09e1d04b3c050';
+const PREVIOUS_VERSION = '0.11.0';
+const PREVIOUS_MIGRATIONS = 13;
+const VERSION = JSON.parse(fs.readFileSync(path.join(APP_DIR, 'package.json'), 'utf8')).version;
+const NEW_INSTALLER = path.join(APP_DIR, 'dist', `veterinaria-castro-${VERSION}-instalador.exe`);
+const EXIT = { downgrade: 5, rolledBack: 7 };
+
+function powershell(command) {
+  return execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], { encoding: 'utf8' }).trim();
+}
+
+// Lo que Windows tiene anotado de la instalación, en Agregar o quitar programas.
+function installed() {
+  const out = powershell(
+    "Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' | " +
+      "Where-Object { $_.DisplayName -like 'Veterinaria Castro*' } | Select-Object DisplayVersion, UninstallString | ConvertTo-Json",
+  );
+  if (!out) return null;
+  const entry = JSON.parse(out);
+  const uninstaller = /"([^"]+)"/.exec(entry.UninstallString)[1];
+  return { version: entry.DisplayVersion, uninstaller, dir: path.dirname(uninstaller) };
+}
+
+const exeOf = (info) => path.join(info.dir, 'Veterinaria Castro.exe');
+
+function run(file, args, env) {
+  const result = spawnSync(file, args, { env, timeout: 10 * 60_000 });
+  if (result.error) throw result.error;
+  return result.status;
+}
+
+function envFor(dataDir) {
+  const env = { ...process.env, VETCASTRO_DATA_DIR: dataDir };
+  delete env.NODE_OPTIONS;
+  delete env.ELECTRON_RUN_AS_NODE;
+  return env;
+}
+
+function migrationCount(file) {
+  const db = new Database(file, { readonly: true });
+  try {
+    return db.prepare('SELECT count(*) FROM schema_migrations').pluck().get();
+  } finally {
+    db.close();
+  }
+}
+
+// Arma el instalador de la versión anterior desde su commit, con los mismos node_modules (mismas dependencias).
+function buildPreviousInstaller(root) {
+  const worktree = path.join(root, 'anterior');
+  execFileSync('git', ['worktree', 'add', '--detach', worktree, PREVIOUS_COMMIT], { cwd: APP_DIR, stdio: 'inherit' });
+  const appDir = path.join(worktree, 'app-escritorio');
+  fs.symlinkSync(path.join(APP_DIR, 'node_modules'), path.join(appDir, 'node_modules'), 'junction');
+  execFileSync('npx', ['electron-builder', '--win', '--x64', '--publish', 'never'], { cwd: appDir, stdio: 'inherit', shell: true });
+  return { installer: path.join(appDir, 'dist', `veterinaria-castro-${PREVIOUS_VERSION}-instalador.exe`), worktree };
+}
+
+// El mismo programa con una versión más vieja que la instalada, para probar que el instalador no la deja pasar.
+function buildOlderInstaller() {
+  const out = path.join(APP_DIR, 'dist-version-vieja');
+  execFileSync(
+    'npx',
+    ['electron-builder', '--win', '--x64', '--publish', 'never', '-c.extraMetadata.version=0.99.0', `-c.directories.output=${out}`],
+    { cwd: APP_DIR, stdio: 'inherit', shell: true },
+  );
+  return path.join(out, 'veterinaria-castro-0.99.0-instalador.exe');
+}
+
+async function openApp(exe, dataDir) {
+  const app = await electron.launch({ executablePath: exe, args: [], env: envFor(dataDir) });
+  const page = await app.firstWindow();
+  await page.waitForSelector('main h1');
+  return { app, page };
+}
+
+test(
+  'instalar la versión anterior, actualizar con el programa abierto, no volver atrás, desinstalar y volver a la anterior si la base no se actualiza',
+  { timeout: 40 * 60_000 },
+  async (t) => {
+    assert.equal(process.platform, 'win32', 'esta prueba instala de verdad y solo corre en Windows');
+    assert.ok(fs.existsSync(NEW_INSTALLER), `Falta ${NEW_INSTALLER}: correr antes npm run dist`);
+    assert.equal(installed(), null, 'la computadora de la prueba no debe tener el programa instalado');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vetcastro-instalador-'));
+    const dataDir = path.join(root, 'datos');
+    const copies = path.join(root, 'copias-datos');
+    const previous = buildPreviousInstaller(root);
+    t.after(() => {
+      const info = installed();
+      if (info) run(info.uninstaller, ['/S'], envFor(dataDir));
+      execFileSync('git', ['worktree', 'remove', '--force', previous.worktree], { cwd: APP_DIR });
+      fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    });
+
+    // 1. La versión anterior, instalada y preparada como en una sucursal.
+    assert.equal(run(previous.installer, ['/S'], envFor(dataDir)), 0);
+    let info = installed();
+    assert.equal(info.version, PREVIOUS_VERSION);
+    let { app, page } = await openApp(exeOf(info), dataDir);
+    await heading(page, 'Preparar esta computadora');
+    await page.getByLabel('Nombre de la sucursal').fill('Principal');
+    await page.getByLabel('Usuario del superadmin').fill('moises');
+    await page.getByLabel('Clave del superadmin', { exact: true }).fill(PASSWORDS.moises);
+    await page.getByLabel('Repetir la clave del superadmin').fill(PASSWORDS.moises);
+    await page.getByLabel('Clave inicial del administrador').fill(PASSWORDS.administrador);
+    await page.getByLabel('Clave inicial del cajero').fill(PASSWORDS.cajero);
+    await page.getByRole('button', { name: 'Preparar' }).click();
+    await heading(page, 'Iniciar sesión');
+    const database = path.join(dataDir, 'veterinaria.db');
+    assert.equal(migrationCount(database), PREVIOUS_MIGRATIONS);
+
+    // 2. Actualizar con el programa abierto: el instalador lo cierra, copia la base y aplica las migraciones nuevas.
+    assert.equal(run(NEW_INSTALLER, ['/S'], envFor(dataDir)), 0);
+    await app.close().catch(() => {});
+    info = installed();
+    assert.equal(info.version, VERSION);
+    const latest = fs.readdirSync(path.join(APP_DIR, 'src', 'main', 'db', 'migrations')).filter((f) => f.endsWith('.sql')).length;
+    assert.equal(migrationCount(database), latest);
+    assert.equal(migrationCount(path.join(copies, PRE_UPDATE_FILE)), PREVIOUS_MIGRATIONS);
+    const desktop = powershell("[Environment]::GetFolderPath('Desktop')");
+    assert.ok(fs.existsSync(path.join(desktop, 'Veterinaria Castro.lnk')), 'acceso directo en el escritorio');
+    ({ app, page } = await openApp(exeOf(info), dataDir));
+    await page.locator('.login-version', { hasText: `Versión ${VERSION}` }).waitFor();
+    await page.getByLabel('Usuario', { exact: true }).fill('moises');
+    await page.getByLabel('Clave', { exact: true }).fill(PASSWORDS.moises);
+    await page.getByRole('button', { name: 'Entrar' }).click();
+    await page.waitForFunction(() => !document.querySelector('.login'));
+    await app.close();
+
+    // 3. Un instalador más viejo que lo instalado no cambia nada (el bloqueo empieza con esta versión).
+    assert.equal(run(buildOlderInstaller(), ['/S'], envFor(dataDir)), EXIT.downgrade);
+    assert.equal(installed().version, VERSION);
+    assert.equal(migrationCount(database), latest);
+
+    // 4. Desinstalar quita el programa y deja los datos.
+    assert.equal(run(info.uninstaller, ['/S', `_?=${info.dir}`], envFor(dataDir)), 0);
+    assert.equal(installed(), null);
+    assert.equal(fs.existsSync(exeOf(info)), false);
+    assert.equal(migrationCount(database), latest);
+
+    // 5. Una migración que falla: la base de otra sucursal ya tiene la columna que agrega la 014. El instalador nuevo
+    // vuelve a dejar la 0.11.0, que abre con la base como estaba.
+    const otherData = path.join(root, 'datos2');
+    assert.equal(run(previous.installer, ['/S'], envFor(otherData)), 0);
+    info = installed();
+    ({ app, page } = await openApp(exeOf(info), otherData));
+    await heading(page, 'Preparar esta computadora');
+    await app.close();
+    const other = path.join(otherData, 'veterinaria.db');
+    const db = new Database(other);
+    db.exec('ALTER TABLE branch_settings ADD COLUMN test_mode INTEGER');
+    db.close();
+    assert.equal(run(NEW_INSTALLER, ['/S'], envFor(otherData)), EXIT.rolledBack);
+    info = installed();
+    assert.equal(info.version, PREVIOUS_VERSION);
+    assert.equal(migrationCount(other), PREVIOUS_MIGRATIONS);
+    assert.ok(fs.existsSync(path.join(root, 'copias-datos2', PRE_UPDATE_FILE)));
+    ({ app, page } = await openApp(exeOf(info), otherData));
+    await heading(page, 'Preparar esta computadora');
+    await app.close();
+  },
+);

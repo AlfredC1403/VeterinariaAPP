@@ -4,3 +4,4 @@ dist
 # Claves del respaldo externo: nunca en el repositorio (RD-37).
 *.pem
 cuenta-*.json
+dist-version-vieja
