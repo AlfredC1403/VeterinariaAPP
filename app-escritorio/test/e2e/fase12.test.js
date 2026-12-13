@@ -147,9 +147,15 @@ test('modo actualizar: copia la base, aplica las migraciones nuevas y termina si
   db.close();
   assert.equal(await runUpdateMode(dataDir), UPDATE_EXIT.ok);
   assert.equal(readDb(dataDir, 'SELECT count(*) AS n FROM schema_migrations')[0].n, all.length);
+  // Se cierra antes de que la prueba borre la carpeta: Windows no borra un archivo abierto.
   const copy = new Database(path.join(copiesDir(dataDir), PRE_UPDATE_FILE), { readonly: true });
-  t.after(() => copy.close());
-  assert.equal(copy.prepare('SELECT count(*) FROM schema_migrations').pluck().get(), all.length - 1);
+  let copied;
+  try {
+    copied = copy.prepare('SELECT count(*) FROM schema_migrations').pluck().get();
+  } finally {
+    copy.close();
+  }
+  assert.equal(copied, all.length - 1);
 });
 
 test('modo actualizar con el programa abierto en la misma carpeta de datos no toca la base', async (t) => {
