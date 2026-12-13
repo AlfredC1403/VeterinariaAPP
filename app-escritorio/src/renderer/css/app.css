@@ -1323,6 +1323,45 @@ tbody tr:hover {
 .modal-body p {
   overflow-wrap: anywhere;
 }
+.help-panel-layer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-help-panel);
+  display: flex;
+  justify-content: flex-end;
+}
+.help-panel {
+  width: min(100%, var(--help-panel-width));
+  height: 100%;
+  background: var(--color-surface);
+  border-left: var(--border-width) solid var(--color-border);
+  box-shadow: var(--shadow-raised);
+  display: flex;
+  flex-direction: column;
+}
+.help-panel-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+.help-panel-head h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.help-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-5);
+}
+.help-panel-body p,
+.help-panel-body li {
+  overflow-wrap: anywhere;
+}
 /* Cancelar primero y la acción principal al final: queda a la derecha (RD-17). */
 .modal-foot {
   display: flex;

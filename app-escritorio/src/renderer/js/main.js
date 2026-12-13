@@ -3,13 +3,13 @@ import { brandMark } from './ui/brand.js';
 import { icon } from './ui/icons.js';
 import { withTooltip } from './ui/tooltip.js';
 import { createMenu } from './ui/menu.js';
-import { closeOpenModal } from './ui/modal.js';
+import { closeOpenModal, isModalOpen } from './ui/modal.js';
 import { endTour } from './ui/tour.js';
 import { openFormModal } from './ui/form.js';
 import { toast } from './ui/toast.js';
 import { onAttentionChanged } from './ui/attention.js';
 import { renderHome } from './views/home.js';
-import { renderHelpIndex, renderHelpPage } from './views/help.js';
+import { closeHelpPanel, openHelpPanel, renderHelpIndex, renderHelpPage } from './views/help.js';
 import { isGuide } from './help/pages.js';
 import { renderScreenError } from './views/screen-error.js';
 import { changePasswordFields, renderLogin, renderRequiredPasswordChange } from './views/auth.js';
@@ -281,7 +281,9 @@ function openScreenHelp() {
   const hash = location.hash || '#/inicio';
   const match = findRoute(hash);
   const help = typeof match?.help === 'function' ? match.help(match.pattern.exec(hash).slice(1)) : match?.help;
-  location.hash = `#/ayuda/${help ?? 'ayuda'}`;
+  // Con una ventana abierta, la ayuda va en un panel y la ventana queda como estaba.
+  if (isModalOpen()) openHelpPanel(help ?? 'ayuda');
+  else location.hash = `#/ayuda/${help ?? 'ayuda'}`;
 }
 
 const idle = {
@@ -560,6 +562,7 @@ function renderPasswordRequired() {
 
 // Pantalla que corresponde al estado de la sesión que devolvió la capa de datos.
 function showFor(status, { expired = false, message = '', remember = true } = {}) {
+  closeHelpPanel();
   closeOpenModal();
   endTour({ quiet: true });
   const previous = user;

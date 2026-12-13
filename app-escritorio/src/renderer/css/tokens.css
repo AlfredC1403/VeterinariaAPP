@@ -210,6 +210,7 @@
   --modal-sm: 28rem;
   --modal-md: 40rem;
   --modal-lg: 60rem;
+  --help-panel-width: 32rem;
 
   --sidebar-width: 16rem;
   --topbar-height: 4rem;
@@ -240,6 +241,8 @@
   --z-drawer: 35;
   --z-popover: 30;
   --z-modal: 40;
+  /* La ayuda que abre F1 con una ventana abierta va sobre ella. */
+  --z-help-panel: 42;
   --z-toast: 50;
   --z-tooltip: 45;
   /* El recorrido guiado queda sobre las ventanas, porque también señala lo que hay dentro de ellas, y bajo los avisos. */

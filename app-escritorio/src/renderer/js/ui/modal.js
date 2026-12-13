@@ -9,7 +9,7 @@ const CANDIDATES = 'button, [href], input, textarea, [tabindex]';
 const DANGER_CONFIRM = 'Esta acción no se puede deshacer.';
 
 // Lo que Tab recorre: los radios no elegidos, los días del calendario y las acciones de un menú tienen tabindex -1.
-function tabbable(container) {
+export function tabbable(container) {
   return [...container.querySelectorAll(CANDIDATES)].filter(
     (el) => !el.disabled && !el.hidden && el.tabIndex >= 0 && el.offsetParent !== null,
   );
@@ -236,6 +236,8 @@ export function openModal({
   focusFirst();
   return api;
 }
+
+export const isModalOpen = () => current !== null;
 
 // Al cerrarse la sesión, el modal abierto se cierra sin preguntar: lo escrito y no guardado se descarta.
 export function closeOpenModal() {
