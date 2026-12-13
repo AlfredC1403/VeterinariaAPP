@@ -27,7 +27,7 @@ function powershell(command) {
 // Lo que Windows tiene anotado de la instalación, en Agregar o quitar programas.
 function installed() {
   const out = powershell(
-    "Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' | " +
+    "Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' -ErrorAction SilentlyContinue | " +
       "Where-Object { $_.DisplayName -like 'Veterinaria Castro*' } | Select-Object DisplayVersion, UninstallString | ConvertTo-Json",
   );
   if (!out) return null;
