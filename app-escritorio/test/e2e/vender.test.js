@@ -351,6 +351,8 @@ test('Vender: avisos de la capa de datos en su línea, descuentos que ya no cabe
   await page.getByRole('textbox', { name: 'Cantidad de Meloxicam 15 mg' }).waitFor();
   await api(page, 'products.update', { ...meloxicam, id: meloxicam.id, priceCents: 350 });
   await page.keyboard.press('F8');
+  // Cobrar se abre después de revisar la caja: un Enter antes de que exista se pierde.
+  await page.getByRole('dialog', { name: 'Cobrar' }).waitFor();
   await page.keyboard.press('Enter');
   const row = page.locator('tr[data-line]', { hasText: 'Meloxicam 15 mg' });
   await row.getByText('El precio de Meloxicam 15 mg cambió. Quitar la línea y volver a agregarla.').waitFor();
@@ -397,6 +399,7 @@ test('Vender: avisos de la capa de datos en su línea, descuentos que ya no cabe
     'sales.create': { ok: false, message: 'El descuento no puede pasar del total. Escribir un monto menor.', field: 'totalDiscount' },
   });
   await page.keyboard.press('F8');
+  await page.getByRole('dialog', { name: 'Cobrar' }).waitFor();
   await page.keyboard.press('Enter');
   await page.locator('.sale-problem', { hasText: 'El descuento no puede pasar del total.' }).waitFor();
   assert.equal(await page.getByRole('dialog').count(), 0);
