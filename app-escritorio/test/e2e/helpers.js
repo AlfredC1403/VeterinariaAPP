@@ -98,10 +98,17 @@ export async function launchApp(dataDir, { executablePath, user = 'administrador
   if (prepare) await prepareDataDir(dataDir, { cash });
   const env = electronEnv(dataDir, extraEnv);
   const app = await electron.launch(executablePath ? { executablePath, args: [], env } : { args: [APP_DIR], env });
-  const page = await app.firstWindow();
-  await page.waitForSelector('main h1');
-  if (prepare && user) await signIn(page, user);
-  return { app, page };
+  // Si la ventana no llega a mostrarse, el programa se cierra aquí: nadie más tiene cómo cerrarlo, y abierto deja la corrida
+  // de pruebas esperando hasta que el CI la cancela.
+  try {
+    const page = await app.firstWindow();
+    await page.waitForSelector('main h1');
+    if (prepare && user) await signIn(page, user);
+    return { app, page };
+  } catch (error) {
+    await app.close().catch(() => {});
+    throw error;
+  }
 }
 
 // Llama a la API desde la ventana, como lo hace una pantalla, y falla con el mensaje si la respuesta no es ok.
