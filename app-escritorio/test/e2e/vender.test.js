@@ -472,3 +472,102 @@ test('Vender: a 1366x768 y a 1024x640 la tabla cabe sin desplazarse de lado, y a
     assert.ok(box.bottom <= box.height, `${width}: Cobrar termina en ${box.bottom} de ${box.height}`);
   }
 });
+
+test('Issue 71: F1 con Cobrar abierto muestra la ayuda en un panel y Cobrar sigue con lo escrito', async (t) => {
+  const { page } = await launchTemp(t);
+  await catalog(page);
+  await page.getByRole('link', { name: 'Vender' }).click();
+  await waitForScreen(page, '#/vender', 'Vender');
+  await addByKeyboard(page, 'MED-001');
+  await page.getByRole('textbox', { name: 'Cantidad de Meloxicam 15 mg' }).waitFor();
+  await page.keyboard.press('F8');
+  const checkout = page.getByRole('dialog', { name: 'Cobrar' });
+  await checkout.waitFor();
+  await page.keyboard.press('Alt+2');
+  await page.keyboard.type('500');
+  const typed = await page.evaluate(() => document.activeElement.value);
+  assert.equal(typed, '500');
+  const fields = () => checkout.evaluate((el) => [...el.querySelectorAll('input')].map((input) => input.value));
+  const before = await fields();
+
+  await page.keyboard.press('F1');
+  const panel = page.getByRole('dialog', { name: 'Ayuda: Vender' });
+  await panel.waitFor();
+  assert.equal(await page.evaluate(() => location.hash), '#/vender');
+  assert.ok(await checkout.isVisible());
+  assert.equal(await focused(page), 'Cerrar ayuda');
+  assert.ok(!(await panel.textContent()).includes('null'));
+  assert.equal(await panel.locator('h2').count(), 1);
+  // Tab no sale del panel, y Alt+2 o F1 no llegan a Cobrar.
+  for (let i = 0; i < 6; i++) await page.keyboard.press('Tab');
+  assert.ok(await panel.evaluate((el) => el.contains(document.activeElement)));
+  await page.keyboard.press('F1');
+  await page.keyboard.press('Alt+2');
+  await page.keyboard.type('7');
+  assert.ok(await panel.isVisible());
+  assert.deepEqual(await fields(), before);
+  // El foco no se queda en la ventana de abajo: Enter ahí cobraría sin verla.
+  await checkout.locator('button[type="submit"]').evaluate((el) => el.focus());
+  assert.ok(await panel.evaluate((el) => el.contains(document.activeElement)));
+  // Un enlace abre la otra página en el mismo panel, sin cambiar de pantalla.
+  await panel.getByRole('link', { name: 'Cobrar y pago mixto' }).first().click();
+  await page.getByRole('dialog', { name: 'Ayuda: Cobrar y pago mixto' }).waitFor();
+  assert.equal(await page.evaluate(() => location.hash), '#/vender');
+
+  // Esc cierra solo el panel: Cobrar sigue con el monto y el foco vuelve al campo.
+  await page.keyboard.press('Escape');
+  await page.locator('.help-panel').waitFor({ state: 'detached' });
+  assert.ok(await checkout.isVisible());
+  assert.equal(await page.evaluate(() => document.activeElement.value), '500');
+  assert.ok(await checkout.evaluate((el) => el.contains(document.activeElement)));
+
+  // Cerrar ayuda hace lo mismo.
+  await page.keyboard.press('F1');
+  await panel.getByRole('button', { name: 'Cerrar ayuda' }).click();
+  await page.locator('.help-panel').waitFor({ state: 'detached' });
+  assert.ok(await checkout.isVisible());
+
+  // Un clic fuera del panel lo cierra y el foco vuelve a Cobrar.
+  await page.keyboard.press('F1');
+  await panel.waitFor();
+  await page.mouse.click(10, 10);
+  await page.locator('.help-panel').waitFor({ state: 'detached' });
+  assert.ok(await checkout.evaluate((el) => el.contains(document.activeElement)));
+
+  // Un recorrido guiado termina al abrir el panel, para que sus teclas y su globo no queden encima.
+  await page.evaluate(async () => (await import('app://local/js/ui/tour.js')).startTour('guia-hacer-una-venta'));
+  await page.locator('.tour').waitFor();
+  await page.keyboard.press('F1');
+  await panel.waitFor();
+  assert.equal(await page.locator('.tour, .tour-ring').count(), 0);
+  await page.keyboard.press('Escape');
+  await page.locator('.help-panel').waitFor({ state: 'detached' });
+  assert.ok(await checkout.evaluate((el) => el.contains(document.activeElement)));
+  assert.deepEqual(await fields(), before);
+
+  // Sin ventana abierta, F1 sigue abriendo la página de ayuda.
+  await checkout.getByRole('button', { name: 'Cancelar' }).click();
+  await checkout.getByRole('button', { name: 'Descartar cambios' }).click();
+  await checkout.waitFor({ state: 'detached' });
+  await page.keyboard.press('F1');
+  await waitForScreen(page, '#/ayuda/vender', 'Ayuda: Vender');
+});
+
+test('Issue 71: si la ventana se cierra con el panel abierto, el panel también se cierra', async (t) => {
+  const { page } = await launchTemp(t);
+  await catalog(page);
+  await page.getByRole('link', { name: 'Vender' }).click();
+  await waitForScreen(page, '#/vender', 'Vender');
+  await addByKeyboard(page, 'MED-001');
+  await page.getByRole('textbox', { name: 'Cantidad de Meloxicam 15 mg' }).waitFor();
+  await page.keyboard.press('F8');
+  const checkout = page.getByRole('dialog', { name: 'Cobrar' });
+  await checkout.waitFor();
+  await page.keyboard.press('F1');
+  await page.getByRole('dialog', { name: 'Ayuda: Vender' }).waitFor();
+  // Como cuando Cobrar termina de guardar con el panel abierto.
+  await page.evaluate(async () => (await import('app://local/js/ui/modal.js')).closeOpenModal());
+  await page.locator('.help-panel').waitFor({ state: 'detached' });
+  await checkout.waitFor({ state: 'detached' });
+  assert.notEqual(await page.evaluate(() => document.activeElement.tagName), 'BODY');
+});

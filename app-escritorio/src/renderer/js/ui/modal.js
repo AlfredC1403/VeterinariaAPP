@@ -15,7 +15,32 @@ function tabbable(container) {
   );
 }
 
+// Tab y Shift+Tab no sacan el foco de container. Lo usan el modal y el panel de ayuda.
+export function trapTab(event, container) {
+  const items = tabbable(container);
+  if (!items.length) return;
+  const first = items[0];
+  const last = items[items.length - 1];
+  if (!container.contains(document.activeElement)) {
+    event.preventDefault();
+    first.focus();
+  } else if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
 let current = null;
+const closeListeners = new Set();
+
+// fn se llama cada vez que se cierra un modal, antes de su onClose. Devuelve la función que la quita.
+export function onModalClose(fn) {
+  closeListeners.add(fn);
+  return () => closeListeners.delete(fn);
+}
 
 // Modal de RD-16 y RD-17. size: sm (informativo o hasta 2 campos), md (3 a 6) o lg (más, tablas o secciones).
 // danger: botón rojo que pide confirmar con confirmText; check, si está, revisa los campos antes.
@@ -124,6 +149,7 @@ export function openModal({
     backdrop.remove();
     document.removeEventListener('keydown', onKeys);
     current = null;
+    for (const fn of closeListeners) fn();
     onClose?.();
     if (previousFocus && document.contains(previousFocus)) previousFocus.focus();
   }
@@ -139,20 +165,7 @@ export function openModal({
       if (!confirmBar.hidden && !busy) hideBar(confirmBar);
       else requestClose();
     } else if (event.key === 'Tab') {
-      const items = tabbable(form);
-      if (!items.length) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (!form.contains(document.activeElement)) {
-        event.preventDefault();
-        first.focus();
-      } else if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
+      trapTab(event, form);
     }
   }
 
@@ -236,6 +249,8 @@ export function openModal({
   focusFirst();
   return api;
 }
+
+export const isModalOpen = () => current !== null;
 
 // Al cerrarse la sesión, el modal abierto se cierra sin preguntar: lo escrito y no guardado se descarta.
 export function closeOpenModal() {
