@@ -18,7 +18,8 @@ function tabbable(container) {
 let current = null;
 
 // Modal de RD-16 y RD-17. size: sm (informativo o hasta 2 campos), md (3 a 6) o lg (más, tablas o secciones).
-// danger: botón rojo que pide confirmar con confirmText. Si onSubmit devuelve false, el modal queda abierto.
+// danger: botón rojo que pide confirmar con confirmText; check, si está, revisa los campos antes.
+// Si onSubmit devuelve false, el modal queda abierto.
 // onBusyCancel: Cancelar y Esc siguen activos mientras guarda; lo llaman para que lo pendiente termine, y el modal se
 // cierra cuando termina, sin mostrar su error.
 // holdMs: Enter no acepta hasta pasado ese lapso ni mientras la tecla siga mantenida; el clic y Esc sí.
@@ -32,6 +33,7 @@ export function openModal({
   confirmText = DANGER_CONFIRM,
   onBusyCancel = null,
   holdMs = 0,
+  check = null,
   onSubmit,
   onClose,
 }) {
@@ -184,7 +186,12 @@ export function openModal({
       if (current === api) setBusy(false);
       if (cancelling) keepOpen = false;
     }
-    if (!confirmBar.hidden) hideBar(confirmBar);
+    // Si onSubmit marcó un campo y le dio el foco, el foco se queda ahí.
+    if (!confirmBar.hidden) {
+      const focusLost = confirmBar.contains(document.activeElement) || !form.contains(document.activeElement);
+      confirmBar.hidden = true;
+      if (focusLost) focusFirst();
+    }
     if (!keepOpen) close();
   }
 
@@ -206,6 +213,11 @@ export function openModal({
     event.preventDefault();
     if (busy || !onSubmit) return;
     if (danger && confirmText) {
+      // Los campos se revisan antes de pedir la confirmación: con uno mal, no se pregunta nada.
+      if (check && !check()) {
+        confirmBar.hidden = true;
+        return;
+      }
       discard.hidden = true;
       confirmBar.hidden = false;
       goBack.focus();

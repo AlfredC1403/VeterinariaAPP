@@ -125,6 +125,7 @@ export function openFormModal({
       busyLabel,
       onBusyCancel,
       danger,
+      check: () => fields.validate(),
       body: h(
         'div',
         { class: 'stack' },

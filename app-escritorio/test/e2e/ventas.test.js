@@ -107,11 +107,11 @@ test('Ventas registradas: lista del día, detalle, devolución parcial, anulaci�
   await page.getByRole('heading', { name: 'Venta P-000002' }).waitFor();
   await page.getByRole('button', { name: 'Anular venta' }).click();
   const voidForm = page.getByRole('dialog', { name: 'Anular la venta P-000002' });
-  // Anular pide confirmar antes de revisar el motivo.
+  // Issue 63: sin motivo, Anular marca el campo y no pide confirmar.
   await voidForm.locator('.modal-foot').getByRole('button', { name: 'Anular venta' }).click();
-  await voidForm.getByText('Esta acción no se puede deshacer.').waitFor();
-  await voidForm.locator('.modal-bar').getByRole('button', { name: 'Anular venta' }).click();
   await voidForm.getByText('Escribir el motivo de la anulación.').waitFor();
+  assert.equal(await voidForm.getByText('Esta acción no se puede deshacer.').isVisible(), false);
+  assert.equal(await voidForm.getByLabel('Motivo de la anulación').evaluate((el) => el === document.activeElement), true);
   await voidForm.getByLabel('Motivo de la anulación').fill('Se cobró dos veces');
   await voidForm.locator('.modal-foot').getByRole('button', { name: 'Anular venta' }).click();
   await voidForm.getByText('Esta acción no se puede deshacer.').waitFor();

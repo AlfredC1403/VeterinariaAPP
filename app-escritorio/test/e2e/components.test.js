@@ -585,7 +585,7 @@ test('campo: la etiqueta nombra el control y el error aparece junto a él, con a
   assert.equal(await page.locator('.field-error').first().isVisible(), false);
 });
 
-test('formulario que anula: el aviso de un campo se quita al corregirlo, sin esperar a confirmar otra vez', async () => {
+test('formulario que anula: los campos se revisan antes de la confirmación y el aviso se quita al corregirlo', async () => {
   await page.evaluate(async () => {
     const { openFormModal } = await import('app://local/js/ui/form.js');
     const { h } = await import('app://local/js/ui/dom.js');
@@ -607,10 +607,11 @@ test('formulario que anula: el aviso de un campo se quita al corregirlo, sin esp
     });
   });
   const dialog = page.getByRole('dialog', { name: 'Anular el abono' });
+  // Issue 63: con el motivo vacío se marca el campo y no aparece la confirmación.
   await dialog.locator('.modal-foot').getByRole('button', { name: 'Anular abono' }).click();
-  await dialog.locator('.modal-bar').getByRole('button', { name: 'Anular abono' }).click();
   const error = dialog.locator('.field-error');
   await error.getByText('Escribir el motivo, de al menos 3 letras.').waitFor();
+  assert.equal(await dialog.locator('.modal-bar', { hasText: 'Esta acción no se puede deshacer.' }).isVisible(), false);
   const reason = dialog.getByRole('textbox', { name: 'Motivo' });
   assert.equal(await reason.getAttribute('aria-invalid'), 'true');
   // Todavía corto: el aviso sigue. Ya corregido: se quita mientras se escribe.
@@ -623,10 +624,60 @@ test('formulario que anula: el aviso de un campo se quita al corregirlo, sin esp
   await page.keyboard.press('Backspace');
   assert.equal(await error.innerText(), '');
   await page.keyboard.type('c');
-  await dialog.locator('.modal-foot').getByRole('button', { name: 'Anular abono' }).click();
-  await dialog.locator('.modal-bar').getByRole('button', { name: 'Anular abono' }).click();
+  const confirmBar = dialog.locator('.modal-bar', { hasText: 'Esta acción no se puede deshacer.' });
+  const footButton = dialog.locator('.modal-foot').getByRole('button', { name: 'Anular abono' });
+  await footButton.click();
+  assert.equal(await confirmBar.isVisible(), true);
+  // Con la confirmación a la vista, borrar el motivo y volver a pulsar el botón del pie la quita y marca el campo.
+  await reason.fill('');
+  await footButton.click();
+  assert.equal(await confirmBar.isVisible(), false);
+  assert.equal(await reason.getAttribute('aria-invalid'), 'true');
+  assert.equal(await reason.evaluate((el) => el === document.activeElement), true);
+  await reason.fill('abc');
+  await footButton.click();
+  await confirmBar.getByRole('button', { name: 'Anular abono' }).click();
   await page.locator('.modal').waitFor({ state: 'detached' });
   assert.deepEqual(await events(), ['abc']);
+});
+
+test('formulario que anula: si el campo marcado no es el primero, el foco va a él al confirmar', async () => {
+  await page.evaluate(async () => {
+    const { openFormModal } = await import('app://local/js/ui/form.js');
+    const { h } = await import('app://local/js/ui/dom.js');
+    openFormModal({
+      title: 'Anular la venta',
+      size: 'sm',
+      danger: true,
+      submitLabel: 'Anular venta',
+      defs: [
+        { name: 'note', label: 'Nota', input: h('input', { class: 'input', type: 'text' }) },
+        {
+          name: 'reason',
+          label: 'Motivo',
+          input: h('input', { class: 'input', type: 'text' }),
+          check: (v) => (v.trim().length >= 3 ? '' : 'Escribir el motivo, de al menos 3 letras.'),
+        },
+      ],
+      send: async (v) => window.__events.push(v.reason),
+      done: () => {},
+    });
+  });
+  const dialog = page.getByRole('dialog', { name: 'Anular la venta' });
+  const reason = dialog.getByRole('textbox', { name: 'Motivo' });
+  const confirmBar = dialog.locator('.modal-bar', { hasText: 'Esta acción no se puede deshacer.' });
+  await reason.fill('abc');
+  await dialog.locator('.modal-foot').getByRole('button', { name: 'Anular venta' }).click();
+  assert.equal(await confirmBar.isVisible(), true);
+  await reason.fill('');
+  await confirmBar.getByRole('button', { name: 'Anular venta' }).click();
+  await dialog.locator('.field-error').getByText('Escribir el motivo, de al menos 3 letras.').waitFor();
+  assert.equal(await confirmBar.isVisible(), false);
+  assert.equal(await reason.evaluate((el) => el === document.activeElement), true);
+  await page.keyboard.press('Escape');
+  await dialog.locator('.modal-bar').getByRole('button', { name: 'Descartar cambios' }).click();
+  await page.locator('.modal').waitFor({ state: 'detached' });
+  assert.deepEqual(await events(), []);
 });
 
 test('formulario: la promesa se cumple al cerrarse, con lo guardado o null, y el modal siguiente no queda encima', async () => {

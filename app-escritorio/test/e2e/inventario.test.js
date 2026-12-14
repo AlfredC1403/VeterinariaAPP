@@ -152,15 +152,14 @@ test('desde Inventario se ajusta un producto, se anula el ajuste y la lista cons
     await history.locator('tbody tr', { hasText: 'Ajuste: Dañado' }).waitFor();
     await history.getByRole('button', { name: /^Anular: Ajuste/ }).click();
     const voidForm = page.getByRole('dialog', { name: 'Anular operación' });
-    // Anular pide confirmación antes de revisar el motivo.
-    const confirmVoid = async () => {
-      await voidForm.locator('.modal-foot').getByRole('button', { name: 'Anular' }).click();
-      await voidForm.getByRole('alert').getByRole('button', { name: 'Anular' }).click();
-    };
-    await confirmVoid();
+    // Issue 63: sin motivo, Anular marca el campo y no pide confirmar; con motivo, pide confirmar.
+    const voidButton = voidForm.locator('.modal-foot').getByRole('button', { name: 'Anular' });
+    await voidButton.click();
     await voidForm.locator('.field-error', { hasText: 'Escribir el motivo de la anulación' }).waitFor();
+    assert.equal(await voidForm.getByText('Esta acción no se puede deshacer.').isVisible(), false);
     await voidForm.getByLabel('Motivo de la anulación').fill('Se contó mal');
-    await confirmVoid();
+    await voidButton.click();
+    await voidForm.getByRole('alert').getByRole('button', { name: 'Anular' }).click();
     await page.locator('.toast', { hasText: 'Operación anulada.' }).waitFor();
     await stock.getByText('30 pastillas').first().waitFor();
     await history.locator('tr.is-voided', { hasText: 'Motivo: Se contó mal' }).waitFor();

@@ -29,12 +29,20 @@ async function atStep(page, n, total, expected) {
   if (expected) await ringOn(page, expected);
 }
 
-// El recuadro rodea al elemento entero. Puede tardar un cuadro en acomodarse después de un cambio en la pantalla.
+// El recuadro rodea al elemento entero. Puede tardar un cuadro en acomodarse después de un cambio en la pantalla, y
+// mientras la pantalla se redibuja el elemento puede no existir todavía: boundingBox da null y se vuelve a mirar.
 async function ringOn(page, locator) {
   for (let i = 0; i < 20; i += 1) {
     const box = await locator.boundingBox();
     const ring = await page.locator('.tour-ring').boundingBox();
-    if (box.x >= ring.x && box.y >= ring.y && box.x + box.width <= ring.x + ring.width && box.y + box.height <= ring.y + ring.height)
+    if (
+      box &&
+      ring &&
+      box.x >= ring.x &&
+      box.y >= ring.y &&
+      box.x + box.width <= ring.x + ring.width &&
+      box.y + box.height <= ring.y + ring.height
+    )
       return;
     await page.waitForTimeout(50);
   }

@@ -98,10 +98,23 @@ export async function launchApp(dataDir, { executablePath, user = 'administrador
   if (prepare) await prepareDataDir(dataDir, { cash });
   const env = electronEnv(dataDir, extraEnv);
   const app = await electron.launch(executablePath ? { executablePath, args: [], env } : { args: [APP_DIR], env });
-  const page = await app.firstWindow();
-  await page.waitForSelector('main h1');
-  if (prepare && user) await signIn(page, user);
-  return { app, page };
+  // Si la ventana no llega a mostrarse, el programa se cierra aquí: nadie más tiene cómo cerrarlo, y abierto deja la corrida
+  // de pruebas esperando hasta que el CI la cancela.
+  let page;
+  const logs = [];
+  try {
+    page = await app.firstWindow();
+    page.on('console', (message) => logs.push(`${message.type()}: ${message.text()}`));
+    await page.waitForSelector('main h1');
+    if (prepare && user) await signIn(page, user);
+    return { app, page };
+  } catch (error) {
+    // Lo que mostraba la ventana ayuda a saber por qué no llegó a la pantalla esperada.
+    const shown = await page?.evaluate(() => `${location.href} | ${document.body?.innerText.slice(0, 300)}`).catch(() => '');
+    await app.close().catch(() => {});
+    error.message += `\nVentana: ${shown}\nConsola: ${logs.slice(-10).join(' / ')}`;
+    throw error;
+  }
 }
 
 // Llama a la API desde la ventana, como lo hace una pantalla, y falla con el mensaje si la respuesta no es ok.
