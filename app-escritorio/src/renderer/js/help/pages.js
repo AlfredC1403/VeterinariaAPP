@@ -283,7 +283,7 @@ export const HELP_PAGES = [
       'El ticket sale igual que al cobrar, con una línea más: Reimpresión, con la fecha y hora en que se volvió a imprimir.',
       'Si la venta está anulada, el ticket lleva arriba VENTA ANULADA, la fecha de la anulación y, al final, "Ticket sin valor, venta anulada.", sin el agradecimiento ni el mensaje. En una venta a crédito anulada dice Crédito anulado en vez de lo que queda a crédito.',
       'Si tiene devoluciones, debajo del total dice cuánto se devolvió. En una venta a crédito, la sección CRÉDITO dice Pagado al vender y Fue a crédito, con lo que se cobró a crédito al vender, y, si una devolución lo bajó, Devuelto del crédito y Crédito neto. No incluye los abonos del cliente: su saldo de hoy está en su página de Clientes.',
-      'Justo después de cobrar, si el ticket no salió, la ventana de la venta guardada también tiene Reimprimir ticket. Ese ticket también lleva la línea Reimpresión, para distinguirlo si el primero salió tarde.',
+      'Justo después de cobrar, si el ticket no salió, la ventana de la venta guardada también tiene Reimprimir ticket. Ese ticket también lleva la línea Reimpresión, para distinguirlo si el primero salió tarde. Un doble clic ahí saca un solo ticket y la ventana sigue abierta, con los datos de la venta a la vista.',
     ],
     fields: [],
     messages: [

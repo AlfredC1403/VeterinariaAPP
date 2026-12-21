@@ -361,11 +361,25 @@ test('modal: el foco queda atrapado, la acción principal va a la derecha y no s
   assert.equal(await activeText(), 'Abrir');
 });
 
+test('modal sin datos: el segundo clic de un doble clic que cae afuera no lo cierra; un clic suelto afuera sí', async () => {
+  const dialog = await openFormModal();
+  await page.mouse.move(5, 5);
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+  assert.equal(await dialog.isVisible(), true);
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Nombre');
+  await page.mouse.click(5, 5);
+  assert.equal(await page.locator('.modal').count(), 0);
+  assert.deepEqual(await events(), ['cerrado']);
+  assert.equal(await activeText(), 'Abrir');
+});
+
 test('modal con datos escritos: clic afuera no cierra y Esc o Cancelar piden confirmar', async () => {
   const dialog = await openFormModal();
   await page.keyboard.type('Collar');
   await page.mouse.click(5, 5);
   assert.equal(await dialog.isVisible(), true);
+  assert.equal(await page.evaluate(() => document.activeElement.value), 'Collar');
   await page.keyboard.press('Escape');
   const bar = dialog.getByRole('alert').filter({ hasText: 'Hay cambios sin guardar.' });
   await bar.waitFor();
