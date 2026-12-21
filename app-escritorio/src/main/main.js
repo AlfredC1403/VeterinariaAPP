@@ -35,6 +35,7 @@ const dataDir = resolveDataDir({ userDataDir: app.getPath('userData') });
 if (hasDataDirOverride()) app.setPath('userData', path.join(dataDir, 'electron'));
 
 let db = null;
+let appFiles = null;
 // Antes de abrir la base, o si deja de responder, los errores van a errores.log en la carpeta de datos.
 const logError = createErrorLog({ getDb: () => db, dataDir });
 process.on('uncaughtException', (error) => logError({ source: 'main', error }));
@@ -76,7 +77,8 @@ function lockDownSession() {
   session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
 
-  protocol.handle(APP_SCHEME, createAppFileHandler({ rendererDir: RENDERER_DIR, logError }));
+  appFiles = createAppFileHandler({ rendererDir: RENDERER_DIR, logError });
+  protocol.handle(APP_SCHEME, appFiles);
 }
 
 // Respaldo externo silencioso (plan, sección 5), en un proceso aparte con prioridad baja de CPU. La cuenta se descifra
@@ -140,9 +142,6 @@ function start() {
 
   app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
-    eventLoop = watchEventLoop({ logError });
-    powerMonitor.on('suspend', () => eventLoop.pause());
-    powerMonitor.on('resume', () => eventLoop.resume());
     try {
       db = openDatabase(databasePath(dataDir));
       const migrations = readMigrations();
@@ -170,6 +169,11 @@ function start() {
       app.exit(1);
       return;
     }
+
+    // Empieza después de migrar: la copia previa y la migración detienen el proceso a propósito en cada actualización.
+    eventLoop = watchEventLoop({ logError });
+    powerMonitor.on('suspend', () => eventLoop.pause());
+    powerMonitor.on('resume', () => eventLoop.resume());
 
     lockDownSession();
 
@@ -240,6 +244,7 @@ function start() {
     }
     backups?.stop();
     eventLoop?.stop();
+    appFiles?.stop();
     db?.close();
   });
 }

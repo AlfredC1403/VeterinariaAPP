@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { activeResources, createAppFileHandler, probeThreadPool } from '../../src/main/app-protocol.js';
+import { createAppFileHandler, probeThreadPool } from '../../src/main/app-protocol.js';
 
 const ROOT = path.resolve('renderer-de-prueba');
 
@@ -172,8 +172,32 @@ test('el grupo de hilos contesta, contesta con error o no contesta dentro del l�
   assert.equal(await probeThreadPool({ dir: ROOT, limitMs: 5, stat: () => new Promise(() => {}) }), 'no contesta en 5 ms');
 });
 
-test('los pendientes del proceso se cuentan por tipo', () => {
-  assert.equal(activeResources(['FSReqPromise', 'Timeout', 'FSReqPromise']), 'FSReqPromise x2, Timeout x1');
-  assert.equal(activeResources([]), 'ninguno');
-  assert.equal(typeof activeResources(), 'string');
+test('stop cancela los avisos pendientes y no anota la comprobación que vuelve después', async () => {
+  let answerProbe;
+  const { handle, logs, timers } = setup({
+    readFile: () => new Promise(() => {}),
+    probe: () => new Promise((resolve) => (answerProbe = resolve)),
+  });
+  handle({ url: 'app://local/index.html' });
+  timers.fire();
+  handle({ url: 'app://local/js/app.js' });
+  handle.stop();
+  assert.equal(timers.count(), 0);
+  answerProbe('contesta en 10 ms');
+  await flush();
+  assert.deepEqual(logs, []);
+});
+
+test('tras stop, una comprobación que falla tampoco se anota', async () => {
+  let failProbe;
+  const { handle, logs, timers } = setup({
+    readFile: () => new Promise(() => {}),
+    probe: () => new Promise((_resolve, reject) => (failProbe = reject)),
+  });
+  handle({ url: 'app://local/index.html' });
+  timers.fire();
+  handle.stop();
+  failProbe(new Error('The database connection is not open'));
+  await flush();
+  assert.deepEqual(logs, []);
 });

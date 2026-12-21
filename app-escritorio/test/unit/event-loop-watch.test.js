@@ -94,6 +94,22 @@ test('con la computadora suspendida no anota la pausa, y vuelve a medir al despe
   assert.equal(logs.length, 1);
 });
 
+test('un salto de más de 5 min no se anota aunque no haya llegado suspend', () => {
+  const { logs, after } = setup();
+  after(300_501);
+  after(4000);
+  assert.equal(logs.length, 1);
+  assert.match(logs[0].error.message, /detenido 3500 ms/);
+});
+
+test('si llega suspend sin resume, vuelve a medir después del salto grande', () => {
+  const { watch, logs, after } = setup();
+  watch.pause();
+  after(3_600_000);
+  after(4000);
+  assert.equal(logs.length, 1);
+});
+
 test('stop detiene el intervalo', () => {
   const { watch, cleared } = setup();
   watch.stop();
@@ -102,7 +118,8 @@ test('stop detiene el intervalo', () => {
 
 test('con temporizadores reales detecta un bucle que bloquea el proceso', async () => {
   const logs = [];
-  const watch = watchEventLoop({ logError: (entry) => logs.push(entry), thresholdMs: 100, intervalMs: 20 });
+  // Sin límite por minuto: con el runner cargado puede anotarse antes otra detención y no debe tapar esta.
+  const watch = watchEventLoop({ logError: (entry) => logs.push(entry), thresholdMs: 100, intervalMs: 20, logEveryMs: 0 });
   try {
     await new Promise((resolve) => setTimeout(resolve, 50));
     watch.track('reports.get', () => {
@@ -113,6 +130,8 @@ test('con temporizadores reales detecta un bucle que bloquea el proceso', async 
   } finally {
     watch.stop();
   }
-  assert.equal(logs.length, 1);
-  assert.match(logs[0].error.message, /Último pedido de la pantalla: reports\.get, que tardó \d+ ms/);
+  assert.ok(
+    logs.some((entry) => /Último pedido de la pantalla: reports\.get, que tardó \d+ ms/.test(entry.error.message)),
+    logs.map((entry) => entry.error.message).join(' / '),
+  );
 });

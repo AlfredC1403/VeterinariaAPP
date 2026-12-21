@@ -1,11 +1,14 @@
 // Anota en el log cuando el proceso principal estuvo detenido: mientras tanto ninguna pantalla carga ni recibe respuesta.
 // La línea dice cuánto duró y cuál fue el último pedido de la pantalla, por ejemplo una consulta que esperó busy_timeout.
+// Queda como vigilancia permanente del programa, no solo para diagnosticar el CI.
 import { performance } from 'node:perf_hooks';
-import { activeResources } from './app-protocol.js';
+import { activeResources } from './process-state.js';
 
 export const BLOCK_THRESHOLD_MS = 2000;
 export const CHECK_EVERY_MS = 500;
 export const BLOCK_LOG_EVERY_MS = 60_000;
+// Un salto mayor es la computadora suspendida aunque no haya llegado el evento suspend, o resume se perdió.
+export const MAX_STALL_MS = 5 * 60_000;
 export const STALL_SCREEN = 'proceso principal';
 
 export function watchEventLoop({
@@ -13,6 +16,7 @@ export function watchEventLoop({
   thresholdMs = BLOCK_THRESHOLD_MS,
   intervalMs = CHECK_EVERY_MS,
   logEveryMs = BLOCK_LOG_EVERY_MS,
+  maxStallMs = MAX_STALL_MS,
   now = () => performance.now(),
   resources = () => activeResources(),
   setTimer = setInterval,
@@ -27,6 +31,10 @@ export function watchEventLoop({
     const at = now();
     const stalled = at - last - intervalMs;
     last = at;
+    if (stalled > maxStallMs) {
+      paused = false;
+      return;
+    }
     if (paused || stalled <= thresholdMs) return;
     if (loggedAt !== null && at - loggedAt < logEveryMs) return;
     loggedAt = at;

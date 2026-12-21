@@ -1,21 +1,15 @@
 // Sirve las pantallas por app://local/. Una lectura que pasa de slowMs se anota en el log con el estado del proceso,
-// para distinguir un grupo de hilos de Node lleno de un archivo que no se abre.
+// para distinguir un grupo de hilos de Node lleno de un archivo que no se abre. El aviso queda como vigilancia permanente.
 import fs from 'node:fs';
 import path from 'node:path';
 import { CONTENT_SECURITY_POLICY, contentType, resolveAppFile } from './security.js';
+import { activeResources } from './process-state.js';
 
 export const SLOW_READ_MS = 5000;
 // Lo que espera la comprobación del grupo de hilos antes de darlo por lleno.
 export const PROBE_LIMIT_MS = 2000;
 // Con muchas lecturas trabadas a la vez basta una línea por minuto en el log.
 export const SLOW_LOG_EVERY_MS = 60_000;
-
-// Cuenta los recursos pendientes del proceso por tipo, por ejemplo "FSReqPromise x4, Timeout x2".
-export function activeResources(list = process.getActiveResourcesInfo()) {
-  const counts = new Map();
-  for (const name of list) counts.set(name, (counts.get(name) ?? 0) + 1);
-  return [...counts].map(([name, count]) => `${name} x${count}`).join(', ') || 'ninguno';
-}
 
 // Un stat pasa por el mismo grupo de hilos que readFile: si no vuelve, el grupo está ocupado.
 export function probeThreadPool({ dir, stat = fs.promises.stat, limitMs = PROBE_LIMIT_MS, now = Date.now } = {}) {
@@ -46,6 +40,8 @@ export function createAppFileHandler({
 }) {
   let reading = 0;
   let loggedAt = null;
+  let stopped = false;
+  const timers = new Set();
 
   async function reportSlow(file) {
     if (loggedAt !== null && now() - loggedAt < logEveryMs) return;
@@ -53,6 +49,8 @@ export function createAppFileHandler({
     const open = reading;
     const pending = resources();
     const pool = await probe();
+    // La comprobación puede volver con la base ya cerrada al salir del programa.
+    if (stopped) return;
     const name = path.relative(rendererDir, file);
     logError({
       source: 'main',
@@ -64,23 +62,36 @@ export function createAppFileHandler({
     });
   }
 
-  return async function handle(request) {
+  async function handle(request) {
     const file = resolveAppFile(rendererDir, request.url);
     if (!file) return new Response('No encontrado', { status: 404 });
     reading += 1;
     const timer = setTimer(() => {
-      reportSlow(file).catch((error) => logError({ source: 'main', screen: 'app://', error }));
+      timers.delete(timer);
+      reportSlow(file).catch((error) => {
+        if (!stopped) logError({ source: 'main', screen: 'app://', error });
+      });
     }, slowMs);
+    timers.add(timer);
     let body;
     try {
       body = await readFile(file).catch(() => null);
     } finally {
       clearTimer(timer);
+      timers.delete(timer);
       reading -= 1;
     }
     if (!body) return new Response('No encontrado', { status: 404 });
     return new Response(body, {
       headers: { 'content-type': contentType(file), 'content-security-policy': CONTENT_SECURITY_POLICY },
     });
+  }
+
+  // Se llama antes de cerrar la base: un aviso que llegue después iría a errores.log como error de conexión.
+  handle.stop = () => {
+    stopped = true;
+    for (const timer of timers) clearTimer(timer);
+    timers.clear();
   };
+  return handle;
 }

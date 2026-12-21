@@ -178,29 +178,27 @@ function withLimit(promise, ms, timedOut) {
 // Espera main h1 y, mientras tanto, pregunta cada segundo por fuera de waitForSelector si ya está en la página: si
 // apareció mucho antes de que la espera se rinda, el problema está en la espera y no en el arranque.
 async function waitForHeading(page, mark) {
-  let waiting = true;
-  const probe = (async () => {
-    let seen = false;
-    while (waiting && !seen) {
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-      if (!waiting) return;
-      const state = await withLimit(
-        page.evaluate(() => Boolean(document.querySelector('main h1'))),
-        1000,
-        'sin respuesta',
-      );
-      if (state === true) {
-        seen = true;
-        mark('main h1 en la página (consulta aparte)');
-      }
-    }
-  })();
+  let done = false;
+  let timer = null;
+  const ask = async () => {
+    const seen = await withLimit(
+      page.evaluate(() => Boolean(document.querySelector('main h1'))),
+      1000,
+      'sin respuesta',
+    );
+    if (done) return;
+    if (seen === true) mark('main h1 en la página (consulta aparte)');
+    else timer = setTimeout(askLater, 1000);
+  };
+  const askLater = () => ask().catch(() => {});
+  timer = setTimeout(askLater, 1000);
   try {
     await page.waitForSelector('main h1');
     mark('main h1 visible');
   } finally {
-    waiting = false;
-    await probe;
+    // Sin esperar la consulta en curso: al terminar bien, el arranque no paga su segundo de espera.
+    done = true;
+    clearTimeout(timer);
   }
 }
 
@@ -328,13 +326,15 @@ function fallbackLog(dataDir) {
 }
 
 // Sin las líneas de proceso principal detenido: con el runner cargado pueden aparecer en cualquier prueba, y las pruebas
-// que esperan un log vacío revisan errores de la app. launchApp sí las muestra cuando el arranque falla.
+// que esperan un log vacío revisan errores de la app. Se imprimen con console.warn para que se vean en la salida del CI.
 export function errorLog(dataDir, { withStalls = false } = {}) {
   const db = new Database(path.join(dataDir, 'veterinaria.db'), { readonly: true });
   try {
-    return db
-      .prepare('SELECT screen, source, message, detail FROM error_log WHERE ? OR screen IS NOT ? ORDER BY id')
-      .all(withStalls ? 1 : 0, STALL_SCREEN);
+    const rows = db.prepare('SELECT screen, source, message, detail FROM error_log ORDER BY id').all();
+    if (withStalls) return rows;
+    const stalls = rows.filter((row) => row.screen === STALL_SCREEN);
+    for (const row of stalls) console.warn(`Detención en ${dataDir}: ${row.message}`);
+    return rows.filter((row) => row.screen !== STALL_SCREEN);
   } finally {
     db.close();
   }
