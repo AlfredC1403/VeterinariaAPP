@@ -90,7 +90,8 @@ test('Fase 6 de punta a punta: cliente con límite, venta con parte pagada, avis
   await form.getByLabel('Límite de crédito (L)').fill('1000');
   await form.getByRole('button', { name: 'Crear cliente' }).click();
   await page.locator('.toast', { hasText: 'Cliente creado.' }).waitFor();
-  await page.locator('tbody tr', { hasText: 'María Gómez' }).getByText('L 1,000.00').waitFor();
+  // Con la ventana angosta (pantalla de 1024 de ancho, como en el CI de Windows) la columna Límite se esconde, pero sigue en la fila.
+  await page.locator('tbody tr', { hasText: 'María Gómez' }).getByText('L 1,000.00').waitFor({ state: 'attached' });
   const [row] = readDb(dataDir, 'SELECT id, name, credit_limit_cents AS limitCents FROM customers');
   assert.equal(row.limitCents, 100000);
   const maria = { id: row.id, name: row.name };
