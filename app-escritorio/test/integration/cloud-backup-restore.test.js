@@ -8,7 +8,7 @@ import { busyDay, businessRows, fileShop, sell, tempDir, testKeys } from './clou
 import { createQueue, itemName } from '../../src/main/cloud-backup/queue.js';
 import { baseDue, discardChanges, dropUnrecorded, makeBase, makePackage, readState } from '../../src/main/cloud-backup/local.js';
 import { backupTables, pendingChanges, readPackage, applyPackage } from '../../src/main/cloud-backup/changes.js';
-import { openFile, readHeader } from '../../src/main/cloud-backup/envelope.js';
+import { openFile, readHeader, sealFile } from '../../src/main/cloud-backup/envelope.js';
 import { restore } from '../../src/main/cloud-backup/restore.js';
 import { readMigrations } from '../../src/main/db/migrate.js';
 
@@ -260,7 +260,22 @@ test('si la copia base no se puede descifrar, no deja el temporal ni el -journal
   const workDir = path.join(dir, 'trabajo');
   fs.mkdirSync(workDir);
   fs.writeFileSync(path.join(workDir, 'restaurando.db-journal'), hotJournal(dir));
-  await assert.rejects(restore({ files: files(queue), privateKey, outFile: path.join(dir, 'r.db'), workDir }), /auth|decrypt/i);
+  for (const name of ['restaurando.db.tmp', 'paquete.json', 'paquete.json.tmp']) fs.writeFileSync(path.join(workDir, name), 'a medias');
+  await assert.rejects(restore({ files: files(queue), privateKey, outFile: path.join(dir, 'r.db'), workDir }), /dañado o incompleto/);
+  assert.deepEqual(fs.readdirSync(workDir), []);
+});
+
+test('un paquete que se descifra pero no se puede leer no queda descifrado en la carpeta de trabajo', async (t) => {
+  const { c, dir, queue, local, privateKey } = await branch(t);
+  await makeBase(local);
+  busyDay(c);
+  const name = await makePackage(local);
+  const file = queue.file(name);
+  const meta = (await readHeader(file)).header;
+  fs.rmSync(file);
+  await sealFile({ source: Buffer.from('{"ventas": ['), file, meta, publicKeyPem: local.publicKeyPem });
+  const workDir = path.join(dir, 'trabajo');
+  await assert.rejects(restore({ files: files(queue), privateKey, outFile: path.join(dir, 'r.db'), workDir }), SyntaxError);
   assert.deepEqual(fs.readdirSync(workDir), []);
 });
 

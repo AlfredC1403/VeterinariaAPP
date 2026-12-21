@@ -52,8 +52,10 @@ export async function restore({ files, privateKey, outFile, workDir, baseSeq = n
   const { base, packages } = restorePlan(headers, { baseSeq });
   fs.mkdirSync(workDir, { recursive: true });
   const temp = path.join(workDir, 'restaurando.db');
+  const json = path.join(workDir, 'paquete.json');
   // El -journal de una restauración cortada se aplicaría a la copia recién descifrada y la dañaría.
   removeTemp(temp);
+  for (const leftover of [`${temp}.tmp`, json, `${json}.tmp`]) fs.rmSync(leftover, { force: true });
   let db = null;
   let expected = null;
   try {
@@ -64,7 +66,6 @@ export async function restore({ files, privateKey, outFile, workDir, baseSeq = n
     checkIntegrity(db);
     const triggers = db.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'trigger'").all();
     for (const { name } of triggers) db.exec(`DROP TRIGGER "${name}"`);
-    const json = path.join(workDir, 'paquete.json');
     for (const pkg of packages) {
       await openFile({ file: pkg.file, outFile: json, privateKey });
       const payload = JSON.parse(fs.readFileSync(json, 'utf8'));
@@ -96,6 +97,8 @@ export async function restore({ files, privateKey, outFile, workDir, baseSeq = n
   } catch (error) {
     if (db?.open) db.close();
     removeTemp(temp);
+    // Un paquete que no se pudo leer queda descifrado: tiene datos del negocio.
+    fs.rmSync(json, { force: true });
     throw error;
   }
 }
