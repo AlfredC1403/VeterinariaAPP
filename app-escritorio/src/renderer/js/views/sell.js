@@ -528,7 +528,7 @@ export function renderSell(main) {
         'div',
         { class: 'sale-cell' },
         ref.price,
-        h('p', { class: 'field-hint' }, `Sugerido ${formatMoney(line.item.priceCents)}`),
+        h('p', { class: 'field-hint' }, 'Sugerido ', h('span', { class: 'nowrap' }, formatMoney(line.item.priceCents))),
         ref.priceError,
       );
     }

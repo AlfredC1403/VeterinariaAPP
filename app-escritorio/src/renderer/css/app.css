@@ -1942,9 +1942,16 @@ tr.is-voided td:not(:last-child) {
 .sale-search {
   max-width: none;
 }
-/* Anchos fijos: el nombre toma lo que queda y se parte en líneas, así la tabla no se desplaza de lado. */
+/* Anchos fijos: el nombre toma lo que queda y se parte en líneas. Más angosta que su mínimo, la tabla se desplaza de
+   lado dentro del panel antes que aplastar el nombre. */
 .sale-lines {
   table-layout: fixed;
+  min-width: var(--sale-lines-min);
+}
+/* Un importe muy largo baja la L a otra línea, y "Sugerido" queda debajo del precio, sin salirse de la columna. */
+.sale-lines .num,
+.sale-lines .field-hint {
+  white-space: normal;
 }
 .sale-col-qty {
   width: var(--sale-col-qty);
@@ -2252,19 +2259,16 @@ kbd {
   text-decoration: line-through;
 }
 
-/* Caja: el cuadre y los métodos lado a lado en pantallas anchas; en una tableta van uno debajo del otro. */
+/* Caja: el cuadre y los métodos lado a lado solo si cada panel tiene el ancho de las cuatro cifras de la tabla de
+   métodos; con menos ancho van uno debajo del otro, sin desplazarse de lado. */
 .cash-grid {
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--cash-col-min)), 1fr));
   gap: var(--space-4);
   align-items: start;
 }
 .wide-panels .cash-grid .panel + .panel {
   margin-top: 0;
-}
-@media (min-width: 80rem) {
-  .cash-grid {
-    grid-template-columns: 1fr 1fr;
-  }
 }
 .cash-table tbody th {
   font-weight: var(--font-weight-regular);
