@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { HELP_PAGES } from '../../src/renderer/js/help/pages.js';
-import { api, fakeApiResponses, goTo, heading, launchApp, PASSWORDS, readDb, signIn, tempDataDir, waitForScreen } from './helpers.js';
+import { api, fakeApiResponses, goTo, heading, launchTemp, PASSWORDS, readDb, signIn, waitForScreen } from './helpers.js';
 import {
   ROLES,
   fillSale,
@@ -423,9 +423,7 @@ async function prepare(page) {
 }
 
 async function setup(t) {
-  const dataDir = tempDataDir(t);
-  const { app, page } = await launchApp(dataDir, { user: null });
-  t.after(() => app.close());
+  const { app, page, dataDir } = await launchTemp(t, { user: null });
   await prepare(page);
   await signIn(page, 'cajero');
   await seedLongData(page);
@@ -642,9 +640,7 @@ test('teclado: los atajos de Vender que lista la guía de ayuda hacen lo que dic
       .steps.join(' ')
       .match(/\b(F\d+|Ctrl\+Supr|Alt\+\d)\b/g),
   );
-  const dataDir = tempDataDir(t);
-  const { app, page } = await launchApp(dataDir, { user: 'administrador' });
-  t.after(() => app.close());
+  const { page, dataDir } = await launchTemp(t, { user: 'administrador' });
   const [category, unit] = [
     await api(page, 'categories.create', { name: 'Medicinas' }),
     await api(page, 'units.create', { name: 'pastilla' }),
@@ -758,9 +754,7 @@ test('teclado: los atajos de Vender que lista la guía de ayuda hacen lo que dic
 // Primer arranque, inicio de sesión, cambio de clave obligatorio, lista vacía, lista con error y avisos, que no salen
 // en el recorrido de las pantallas con datos.
 test('teclado y contraste: primer arranque, sesión, cambio de clave, estados vacío y error, y avisos', { timeout: 180_000 }, async (t) => {
-  const dataDir = tempDataDir(t);
-  const { app, page } = await launchApp(dataDir, { prepare: false });
-  t.after(() => app.close());
+  const { app, page } = await launchTemp(t, { prepare: false });
   await prepare(page);
   await fitWindow(app, page, AREA);
   const found = [];
