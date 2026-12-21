@@ -649,6 +649,48 @@ test('lo devuelto resta el día en que se devolvió, en Ventas registradas y en 
   assert.deepEqual(ok(c.call('sales.summary')), { date: '2026-11-16', count: 1, soldCents: 30000 - 250, refundedCents: 250 });
 });
 
+test('ventas registradas: una venta a crédito con dos devoluciones cuenta una vez en los totales', async (t) => {
+  const c = await shop(t);
+  c.entry(c.meloxicam.id, 10000, '2027-05-01');
+  const juan = ok(c.call('customers.create', { name: 'Juan Pérez', creditLimitCents: 100000 }));
+  // 4 pastillas a L 2.50 y una consulta: L 310.00, con L 100.00 en efectivo y L 210.00 a crédito.
+  const credit = ok(
+    c.call('sales.create', {
+      id: uuid(),
+      lines: [line(c.meloxicam, 4000), line(c.consulta, 1000)],
+      totalDiscount: null,
+      payments: [{ method: 'cash', amountCents: 10000 }],
+      cashReceivedCents: null,
+      credit: { customerId: juan.id, overLimitAccepted: false },
+    }),
+  ).sale;
+  const giveBack = () =>
+    ok(
+      c.call('sales.return', {
+        id: uuid(),
+        saleId: credit.id,
+        reason: 'Venía dañado',
+        lines: [{ saleLineId: credit.lines[0].id, quantityMilli: 1000 }],
+      }),
+    );
+  giveBack();
+  giveBack();
+  const voided = ok(sell(c, [line(c.consulta, 1000)], { expectedTotal: 30000 })).sale;
+  ok(c.call('sales.void', { id: uuid(), saleId: voided.id, reason: 'Error' }));
+  ok(sell(c, [line(c.consulta, 1000)], { expectedTotal: 30000 }));
+  const all = ok(c.call('sales.list', {}));
+  assert.equal(all.total, 3);
+  assert.deepEqual(all.totals, { activeCount: 2, soldCents: 31000 + 30000 - 500 });
+  const row = all.rows.find((r) => r.id === credit.id);
+  assert.deepEqual([row.refundedCents, row.creditCents, row.customerName], [500, 21000, 'Juan Pérez']);
+  const found = ok(c.call('sales.list', { search: 'P-000001' }));
+  assert.equal(found.total, 1);
+  assert.deepEqual(found.totals, { activeCount: 1, soldCents: 31000 - 500 });
+  const day = ok(c.call('sales.list', { date: '2026-11-15' }));
+  assert.equal(day.total, 3);
+  assert.deepEqual(day.totals, all.totals);
+});
+
 test('cantidades e importes en el límite: L 0.00, demasiado grandes y con más de 3 decimales', async (t) => {
   const c = await shop(t);
   const sal = c.product({
