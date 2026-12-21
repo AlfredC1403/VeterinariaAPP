@@ -16,9 +16,8 @@ const fit = (text, max) => text.slice(0, max).trimEnd();
 // Un monto común al lado de los de L 999,999,999.99: L 12,345.67.
 const SMALL_CENTS = 1_234_567;
 
-// Deja 55 productos, servicios y clientes con nombres de 80 caracteres, 55 ventas (una de L 999,999,999.99, una a crédito
-// y una anulada), salidas de caja y movimientos, para que las listas tengan 25 y 50 filas. Los montos más anchos son de
-// L 999,999,999.99 y las sumas del día pasan apenas de mil millones: es lo más alto que puede llegar a mostrar una sucursal.
+// 55 productos, servicios, clientes y ventas (una a crédito y una anulada) con nombres de 80 caracteres y montos de
+// L 999,999,999.99: listas de 25 y 50 filas y sumas del día apenas sobre mil millones, lo más alto que muestra una sucursal.
 // El primer producto se vende a ese precio y el segundo vale eso en existencia.
 export async function seedLongData(page) {
   const category = await api(page, 'categories.create', { name: fit(LONG_CATEGORY, 60) });
@@ -226,8 +225,10 @@ export async function fillSale(page) {
   await page.locator('main tbody tr').nth(3).waitFor();
 }
 
-const byButton = (name) => ({
+// withErrors: la ventana crea algo y, guardada vacía, muestra los avisos de sus campos.
+const byButton = (name, withErrors = false) => ({
   name: String(name),
+  withErrors,
   // El botón que la abre, si el puesto lo tiene y está activo.
   async button(page) {
     const button = page
@@ -279,8 +280,9 @@ export function screenModals(hash) {
     [/^#\/productos\/\d+$/, ['Cambiar datos', 'Ajustar inventario', 'Agregar unidad de venta']],
     [/^#\/ventas\/[0-9a-f-]+$/, ['Registrar devolución', 'Anular venta']],
   ];
+  const withErrors = ['Registrar salida', 'Nuevo cliente', 'Nuevo producto', 'Nuevo servicio', 'Nuevo usuario'];
   const list = names[hash] ?? detail.find(([pattern]) => pattern.test(hash))?.[1] ?? [];
-  return list.map(byButton);
+  return list.map((name) => byButton(name, withErrors.includes(name)));
 }
 
 // Pone la ventana del tamaño del área de trabajo. Si el sistema no deja una ventana más grande que su pantalla (la del CI
