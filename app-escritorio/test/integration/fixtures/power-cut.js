@@ -1,6 +1,6 @@
 // Proceso que corre una operación y se congela en el punto pedido, para que la prueba lo mate como un corte de luz.
-// Los puntos son cada sentencia SQL, el fin de cada transacción, los pasos de la copia de la base y los cambios de
-// archivos, que llevan la marca "archivo". Con el punto 0 la operación termina y escribe la lista de puntos.
+// Los puntos son cada sentencia SQL, el final de cada escritura ("escrito:"), el fin de cada transacción, el cierre de
+// la base y los pasos con archivos ("archivo:"). Con el punto 0 la operación termina y escribe la lista de puntos.
 import fs from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
@@ -19,21 +19,29 @@ function point(label) {
 
 const sqlLabel = (sql) => sql.replace(/\s+/g, ' ').trim().slice(0, 60);
 
-const { prepare, exec, transaction, backup } = Database.prototype;
+const { prepare, exec, transaction, backup, close } = Database.prototype;
 Database.prototype.prepare = function (sql, ...rest) {
   const statement = prepare.call(this, sql, ...rest);
   for (const name of ['run', 'get', 'all', 'iterate']) {
     const method = statement[name];
     statement[name] = (...args) => {
       point(sqlLabel(sql));
-      return method.apply(statement, args);
+      const result = method.apply(statement, args);
+      if (name === 'run') point(`escrito: ${sqlLabel(sql)}`);
+      return result;
     };
   }
   return statement;
 };
 Database.prototype.exec = function (sql) {
   point(sqlLabel(sql));
-  return exec.call(this, sql);
+  const result = exec.call(this, sql);
+  point(`escrito: ${sqlLabel(sql)}`);
+  return result;
+};
+Database.prototype.close = function () {
+  point('antes de cerrar la base');
+  return close.call(this);
 };
 Database.prototype.transaction = function (fn) {
   const run = transaction.call(this, function (...args) {

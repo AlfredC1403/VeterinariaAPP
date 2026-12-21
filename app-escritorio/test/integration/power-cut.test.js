@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import Database from 'better-sqlite3';
 import { openDatabase } from '../../src/main/db/database.js';
 import { migrate, readMigrations } from '../../src/main/db/migrate.js';
 import { runSetup } from '../../src/main/auth/sessions.js';
@@ -20,33 +20,23 @@ import { checkCopy, DAILY_FILE, hasCopyFromToday, PRE_UPDATE_FILE, writeCheckedC
 import { dropUnrecorded, readState } from '../../src/main/cloud-backup/local.js';
 import { pendingChanges } from '../../src/main/cloud-backup/changes.js';
 import { createQueue, itemName, parseItemName } from '../../src/main/cloud-backup/queue.js';
-import { generateKeyPair, loadPrivateKey, openFile } from '../../src/main/cloud-backup/envelope.js';
+import { openFile } from '../../src/main/cloud-backup/envelope.js';
 import { UPDATE_EXIT } from '../../src/main/update.js';
 import { runOperation, shopPaths } from './fixtures/power-cut-ops.js';
 import { PASSWORDS } from './helpers.js';
+import { tempDir, testKeys } from './cloud-helpers.js';
 
 const CHILD = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'power-cut.js');
 const LATEST = readMigrations().length;
 // La base de la que parte la actualización: sin caja ni respaldo en la nube, que llegan con las migraciones 10 a 14.
 const OLD_VERSION = 9;
-const PASSPHRASE = 'frase de prueba de los cortes';
 const DAY = 24 * 60 * 60 * 1000;
-// Error de la app que reproduce la última prueba de este archivo: la cola no limpia este archivo después de un corte.
-const LEFTOVER_JOURNAL = '.db.tmp-journal';
+// Cliente que se registra después de la copia diaria de ayer: la copia de hoy lo tiene y la de ayer no.
+const AFTER_COPY_CUSTOMER = 'Cliente después de la copia';
 const uuid = () => crypto.randomUUID();
 
-const dirs = [];
-// Windows suelta los archivos un momento después de matar el proceso.
-const removeDir = (dir) => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-
-function freshDir(prefix) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
-  dirs.push(dir);
-  return dir;
-}
-
 function copyOf(template) {
-  const dir = freshDir('vetcastro-corte-');
+  const dir = tempDir('vetcastro-corte-');
   fs.cpSync(template, dir, { recursive: true, preserveTimestamps: true });
   return dir;
 }
@@ -62,9 +52,10 @@ function withDb(dir, read) {
 
 const line = (item, quantityMilli) => ({ itemId: item.id, saleUnitId: null, quantityMilli, priceCents: item.priceCents, discount: null });
 
-// Sucursal con productos con y sin existencia suficiente, un cliente que debe, la caja abierta y la copia diaria de ayer.
+// Sucursal con productos con y sin existencia suficiente, un cliente que debe, la caja abierta y la copia diaria de ayer,
+// que no tiene el último cliente.
 async function shopTemplate() {
-  const dir = freshDir('vetcastro-sucursal-');
+  const dir = tempDir('vetcastro-sucursal-');
   const { file, copies } = shopPaths(dir);
   const db = openDatabase(file);
   migrate(db);
@@ -96,13 +87,14 @@ async function shopTemplate() {
     credit: { customerId: customer.id, overLimitAccepted: false },
   });
   await writeCheckedCopy({ db, file: path.join(copies, DAILY_FILE), now: new Date(Date.now() - DAY), check: checkCopy });
+  createCustomer(db, actor, { name: AFTER_COPY_CUSTOMER, identity: null, phone: null, creditLimitCents: 10_000 });
   db.close();
   return { dir, actor, food, pills, customer };
 }
 
 // Base de una versión anterior, con datos escritos directo porque el código de hoy espera la estructura nueva.
 function oldShopTemplate() {
-  const dir = freshDir('vetcastro-anterior-');
+  const dir = tempDir('vetcastro-anterior-');
   const db = openDatabase(shopPaths(dir).file);
   migrate(db, readMigrations().slice(0, OLD_VERSION));
   const at = new Date().toISOString();
@@ -151,12 +143,13 @@ async function runChild(dir, operation, stopAt) {
   return null;
 }
 
-// Puntos repartidos de la primera sentencia a la última, el que queda justo antes del COMMIT y todos los pasos con
-// archivos, que son pocos.
-function pickPoints(points, count) {
+// Puntos repartidos de la primera sentencia a la última, el que queda justo antes del COMMIT, y todos los que siguen a
+// una escritura o tocan archivos, que son pocos.
+function pickPoints(points, spread) {
   const n = points.length;
-  const chosen = new Set(points.flatMap((label, i) => (label.startsWith('archivo:') ? [i + 1] : [])));
-  for (let i = 0; i < count; i += 1) chosen.add(1 + Math.round((i * (n - 1)) / (count - 1)));
+  const always = (label) => label.startsWith('archivo:') || label.startsWith('escrito:');
+  const chosen = new Set(points.flatMap((label, i) => (always(label) ? [i + 1] : [])));
+  for (let i = 0; i < spread; i += 1) chosen.add(1 + Math.round((i * (n - 1)) / (spread - 1)));
   const commit = points.lastIndexOf('fin de la transacción');
   if (commit >= 0) chosen.add(commit + 1);
   return [...chosen].sort((a, b) => a - b);
@@ -187,7 +180,7 @@ const BUSINESS_TABLES = [
   'audit_log',
   'cloud_backup_changes',
 ];
-const count = (db, table) => db.prepare(`SELECT count(*) FROM ${table}`).pluck().get();
+const rowCount = (db, table) => db.prepare(`SELECT count(*) FROM ${table}`).pluck().get();
 
 // Comprueba que no hay nada a medias y devuelve lo que tiene que coincidir con antes o con después de la operación.
 function businessState(db) {
@@ -229,12 +222,12 @@ function businessState(db) {
     .all();
   for (const p of payments) assert.equal(p.methods, p.amount, `${p.code}: los métodos no suman el abono`);
   assert.equal(
-    count(db, 'cash_closings'),
+    rowCount(db, 'cash_closings'),
     db.prepare("SELECT count(*) FROM audit_log WHERE action = 'cash_closed'").pluck().get(),
     'cierre sin su auditoría',
   );
   return {
-    counts: Object.fromEntries(BUSINESS_TABLES.map((table) => [table, count(db, table)])),
+    counts: Object.fromEntries(BUSINESS_TABLES.map((table) => [table, rowCount(db, table)])),
     stock: db.prepare('SELECT item_id, sum(qty_milli) AS qty FROM inventory_movements GROUP BY item_id ORDER BY item_id').all(),
     balances: db
       .prepare('SELECT id FROM customers ORDER BY id')
@@ -248,9 +241,9 @@ function businessState(db) {
 function schemaState(db) {
   assertSound(db);
   return {
-    migrations: count(db, 'schema_migrations'),
+    migrations: rowCount(db, 'schema_migrations'),
     objects: db.prepare("SELECT type || ' ' || name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY 1").pluck().all(),
-    rows: ['items', 'lots', 'inventory_movements', 'customers'].map((table) => count(db, table)),
+    rows: ['items', 'lots', 'inventory_movements', 'customers'].map((table) => rowCount(db, table)),
   };
 }
 
@@ -263,7 +256,7 @@ function cleanedQueue(dir) {
     dropUnrecorded(db, queue);
     const { nextSeq } = readState(db);
     assert.deepEqual(
-      fs.readdirSync(queue.dir).filter((name) => !parseItemName(name) && !name.endsWith(LEFTOVER_JOURNAL)),
+      fs.readdirSync(queue.dir).filter((name) => !parseItemName(name)),
       [],
       'quedaron archivos sueltos en la cola',
     );
@@ -271,6 +264,18 @@ function cleanedQueue(dir) {
     for (const item of queue.list()) assert.ok(item.seq < nextSeq, `${item.name} no está anotado`);
     return { queue, state: { nextSeq, pending: pendingChanges(db), items } };
   });
+}
+
+// Qué copia diaria hay, por su contenido y por su fecha, que tienen que ir juntos.
+function dailyCopyState(file) {
+  assert.equal(checkCopy(file, LATEST), null, 'la copia diaria no sirve');
+  const copy = new Database(file, { readonly: true, fileMustExist: true });
+  try {
+    const hasCustomer = copy.prepare('SELECT count(*) FROM customers WHERE name = ?').pluck().get(AFTER_COPY_CUSTOMER) === 1;
+    return { content: hasCustomer ? 'today' : 'yesterday', date: hasCopyFromToday(file) ? 'today' : 'yesterday' };
+  } finally {
+    copy.close();
+  }
 }
 
 async function assertItemsOpen(queue, privateKey) {
@@ -284,17 +289,15 @@ async function assertItemsOpen(queue, privateKey) {
 }
 
 test('un corte de luz en cualquier punto deja la base sana y nada a medias', { timeout: 180_000 }, async (t) => {
-  t.after(() => dirs.forEach(removeDir));
-  const keys = generateKeyPair(PASSPHRASE);
-  const privateKey = loadPrivateKey(keys.privateKey, PASSPHRASE);
+  const { publicKeyPem, privateKey } = testKeys();
   const shop = await shopTemplate();
   const oldShop = oldShopTemplate();
   const { actor, food, pills, customer } = shop;
   const latestCopy = (dir) => path.join(shopPaths(dir).copies, DAILY_FILE);
 
   // Repetir la misma operación con el mismo id: termina una sola vez y la segunda es un duplicado.
-  const recordCase = (count, operation) => ({
-    count,
+  const recordCase = (spread, operation) => ({
+    spread,
     template: shop.dir,
     operation,
     state: (dir) => withDb(dir, businessState),
@@ -304,18 +307,23 @@ test('un corte de luz en cualquier punto deja la base sana y nada a medias', { t
       assert.deepEqual(withDb(dir, businessState), expected.after);
     },
   });
-  const cloudCase = (count, kind) => ({
-    count,
+  // Repetir el paquete ya anotado no arma nada; repetir la copia base arma la siguiente.
+  const cloudCase = (spread, kind) => ({
+    spread,
     template: shop.dir,
-    operation: { kind, publicKeyPem: keys.publicKey },
+    operation: { kind, publicKeyPem },
     state: (dir) => cleanedQueue(dir).state,
-    async check(dir, was) {
-      const made = await runOperation(dir, { kind, publicKeyPem: keys.publicKey });
-      if (kind === 'package') assert.equal(made, was === 'before' ? itemName('paquete', 1) : null);
-      else assert.equal(made, itemName('base', was === 'before' ? 1 : 2));
+    async check(dir, was, expected) {
+      const made = await runOperation(dir, { kind, publicKeyPem });
+      const again = kind === 'base' && was === 'after';
       const { queue, state } = cleanedQueue(dir);
-      assert.equal(state.nextSeq, kind === 'package' || was === 'before' ? 2 : 3);
-      if (kind === 'package') assert.equal(state.pending, 0);
+      if (!again) {
+        assert.equal(made, kind === 'package' && was === 'after' ? null : expected.after.items.at(-1));
+        assert.deepEqual(state, expected.after);
+      } else {
+        assert.equal(made, itemName('base', 2));
+        assert.deepEqual(state, { ...expected.after, nextSeq: 3, items: [...expected.after.items, made] });
+      }
       await assertItemsOpen(queue, privateKey);
     },
   });
@@ -362,25 +370,20 @@ test('un corte de luz en cualquier punto deja la base sana y nada a medias', { t
     }),
     'cierre de caja': recordCase(6, { kind: 'closeCash', actor, args: { id: uuid(), countedCashCents: 50_550, note: 'Cierre del día' } }),
     'copia diaria': {
-      count: 8,
+      spread: 8,
       template: shop.dir,
       operation: { kind: 'dailyBackup' },
-      state(dir) {
-        const db = withDb(dir, businessState);
-        assert.equal(checkCopy(latestCopy(dir), LATEST), null, 'la copia diaria no sirve');
-        return { db, copy: hasCopyFromToday(latestCopy(dir)) ? 'new' : 'old' };
-      },
-      async check(dir, was) {
+      state: (dir) => ({ db: withDb(dir, businessState), copy: dailyCopyState(latestCopy(dir)) }),
+      async check(dir, was, expected) {
         assert.equal(await runOperation(dir, { kind: 'dailyBackup' }), was === 'before');
         assert.deepEqual(fs.readdirSync(shopPaths(dir).copies), [DAILY_FILE]);
-        assert.ok(hasCopyFromToday(latestCopy(dir)));
-        assert.equal(checkCopy(latestCopy(dir), LATEST), null);
+        assert.deepEqual(this.state(dir), expected.after);
       },
     },
     'paquete del respaldo en la nube': cloudCase(7, 'package'),
     'copia base del respaldo en la nube': cloudCase(6, 'base'),
     'actualización con migraciones pendientes': {
-      count: 12,
+      spread: 12,
       template: oldShop,
       operation: { kind: 'update' },
       state(dir) {
@@ -406,39 +409,19 @@ test('un corte de luz en cualquier punto deja la base sana y nada a medias', { t
       const points = await runChild(finished, c.operation, 0);
       const expected = { before: c.state(copyOf(c.template)), after: c.state(finished) };
       assert.notDeepEqual(expected.before, expected.after, 'la operación no cambió nada');
-      const chosen = pickPoints(points, c.count);
+      const reached = new Set();
+      const chosen = pickPoints(points, c.spread);
       for (const at of chosen) {
         const where = `punto ${at} de ${points.length} (${points[at - 1]})`;
         const dir = copyOf(c.template);
         await runChild(dir, c.operation, at);
         const was = matchState(c.state(dir), expected, where);
+        reached.add(was);
         await c.check(dir, was, expected);
-        removeDir(dir);
       }
+      assert.deepEqual([...reached].sort(), ['after', 'before'], 'los cortes no llegaron a los dos estados');
       total += chosen.length;
     });
   }
   assert.ok(total >= 50, `solo ${total} puntos de corte`);
 });
-
-test(
-  'un corte a mitad de la copia base no deja archivos en la cola después de limpiarla',
-  {
-    todo: 'Error de la app: queue.removeTemps borra el .db.tmp de la copia base, pero no su -journal, que queda para siempre',
-  },
-  async (t) => {
-    t.after(() => dirs.forEach(removeDir));
-    const { publicKey } = generateKeyPair(PASSPHRASE);
-    const { dir: template } = await shopTemplate();
-    const operation = { kind: 'base', publicKeyPem: publicKey };
-    const points = await runChild(copyOf(template), operation, 0);
-    const dir = copyOf(template);
-    await runChild(dir, operation, points.indexOf('archivo: copiando la base') + 1);
-    const queue = createQueue(shopPaths(dir).queue);
-    withDb(dir, (db) => {
-      queue.removeTemps();
-      dropUnrecorded(db, queue);
-    });
-    assert.deepEqual(fs.readdirSync(queue.dir), []);
-  },
-);
