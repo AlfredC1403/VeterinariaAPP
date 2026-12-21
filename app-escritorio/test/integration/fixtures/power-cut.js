@@ -43,17 +43,23 @@ Database.prototype.close = function () {
   point('antes de cerrar la base');
   return close.call(this);
 };
+// Cada variante conserva .deferred, .immediate y .exclusive, como en better-sqlite3: openDatabase usa .immediate.
 Database.prototype.transaction = function (fn) {
   const run = transaction.call(this, function (...args) {
     const result = fn.apply(this, args);
     point('fin de la transacción');
     return result;
   });
-  return (...args) => {
-    const result = run(...args);
-    point('después de la transacción');
-    return result;
-  };
+  const after =
+    (variant) =>
+    (...args) => {
+      const result = variant(...args);
+      point('después de la transacción');
+      return result;
+    };
+  const variants = { default: after(run), deferred: after(run.deferred), immediate: after(run.immediate), exclusive: after(run.exclusive) };
+  for (const variant of Object.values(variants)) Object.assign(variant, variants);
+  return variants.default;
 };
 // De a 20 páginas, para poder cortar con la copia a medias.
 Database.prototype.backup = async function (file, options = {}) {
