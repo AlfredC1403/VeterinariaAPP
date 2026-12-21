@@ -1,16 +1,33 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { fork } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import { appWithCloud, businessDay, businessRows, cloudShop, restoreFromCloud, sell } from './cloud-helpers.js';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  appWithCloud,
+  assertSameRows,
+  businessDay,
+  cloudShop,
+  fileShop,
+  restoreFromCloud,
+  sell,
+  tempDir,
+  testKeys,
+} from './cloud-helpers.js';
+import { startFakeDrive } from './fake-drive.js';
+import { createAccountStore } from '../../src/main/cloud-backup/account.js';
+import { superviseCloudBackup } from '../../src/main/cloud-backup/rpc.js';
 import { LOG_SCREEN } from '../../src/main/cloud-backup/service.js';
+import { CHUNK_BYTES as CHUNK } from '../../src/main/cloud-backup/uploader.js';
 
 // Plan, Fase 13, fila Respaldo y red. Lo que ya cubre cloud-backup-upload.test.js (50 días sin internet, un corte,
 // permiso quitado, cuenta llena en el log, venta durante la subida) no se repite aquí.
 
 // 256 Kbps son 32 KB por segundo, el límite que se configura en Respaldo externo.
 const SLOW_LINK_KBPS = 32;
-const CHUNK = 256 * 1024;
 const md5 = (data) => crypto.createHash('md5').update(data).digest('hex');
 
 // Generador con semilla: la misma secuencia de fallas en cada corrida.
@@ -37,15 +54,18 @@ function controlledFetch() {
 const networkError = () => Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } });
 const isChunk = (url, options) => url.includes('/session/') && options?.method === 'PUT' && options.body;
 
-// Muchas filas con texto al azar, para que el paquete del día pese varios bloques de 256 KiB.
-function bulkyChanges(ctx, rows) {
-  const at = ctx.clock.now().toISOString();
-  const insert = ctx.c.db.prepare(
+// Muchas filas con texto que no se comprime, para que el paquete del día pese varios bloques de 256 KiB. Con semilla
+// fija: el mismo tamaño en cada corrida.
+function bulkyChanges(c, rows, seed = 7) {
+  const random = seededRandom(seed);
+  const at = c.clock.now().toISOString();
+  const insert = c.db.prepare(
     'INSERT INTO customers (name, name_key, credit_limit_cents, active, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?)',
   );
-  ctx.c.db.transaction(() => {
+  c.db.transaction(() => {
     for (let i = 0; i < rows; i += 1) {
-      const name = `Cliente ${crypto.randomBytes(54).toString('base64')}`;
+      const bytes = Buffer.from(Array.from({ length: 54 }, () => Math.floor(random() * 256)));
+      const name = `Cliente ${bytes.toString('base64')}`;
       insert.run(name, name.toLowerCase(), (i + 1) * 25, at, at);
     }
   })();
@@ -107,7 +127,7 @@ test('100 días sin internet con ventas diarias: al volver a 256 Kbps sube todo 
   assertInCloud(ctx, pending);
   const waited = ctx.sleeps.filter((ms) => ms !== 5000).reduce((sum, ms) => sum + ms, 0) / 1000;
   assert.ok(bytes / waited <= SLOW_LINK_KBPS * 1024, `${bytes} bytes en ${waited} s`);
-  assert.deepEqual(businessRows(await restoreFromCloud(ctx)), businessRows(ctx.c.file));
+  assertSameRows(await restoreFromCloud(ctx), ctx.c.file);
 });
 
 test('red intermitente con semilla, cortes a mitad de la subida y permiso de acceso vencido: nada se pierde', async (t) => {
@@ -129,7 +149,7 @@ test('red intermitente con semilla, cortes a mitad de la subida y permiso de acc
   const app = appWithCloud(ctx);
   const customer = await app.call('customers.create', { name: 'Ana Castro', creditLimitCents: 100_000_000 });
   for (let day = 1; day <= 20; day += 1) {
-    if (day % 3 === 0) bulkyChanges(ctx, 5000);
+    if (day % 3 === 0) bulkyChanges(ctx.c, 5000, day);
     // Un corte de conexión a una altura al azar de lo que se sube ese día.
     ctx.drive.cutAt = ctx.drive.received + Math.floor(random() * 3 * CHUNK);
     await businessDay(ctx, app, day, customer);
@@ -151,13 +171,13 @@ test('red intermitente con semilla, cortes a mitad de la subida y permiso de acc
   await uploadEverything(ctx);
   check();
   assertInCloud(ctx, pending);
-  assert.deepEqual(businessRows(await restoreFromCloud(ctx)), businessRows(ctx.c.file));
+  assertSameRows(await restoreFromCloud(ctx), ctx.c.file);
 });
 
 test('permiso quitado a mitad de un archivo: al volver sigue desde el último bloque confirmado', async (t) => {
   const net = controlledFetch();
   const ctx = await cloudShop(t, { fetch: net.fetch });
-  bulkyChanges(ctx, 10_000);
+  bulkyChanges(ctx.c, 10_000);
   ctx.service.requestPackage();
   let sent = 0;
   net.link.before = async (url, options) => {
@@ -177,7 +197,7 @@ test('permiso quitado a mitad de un archivo: al volver sigue desde el último bl
   ctx.drive.revoked = false;
   await uploadEverything(ctx);
   assert.ok(sent <= item.size + CHUNK, `se mandaron ${sent} bytes de ${item.size}`);
-  assert.deepEqual(businessRows(await restoreFromCloud(ctx)), businessRows(ctx.c.file));
+  assertSameRows(await restoreFromCloud(ctx), ctx.c.file);
 });
 
 test('cuenta llena diez días y luego con espacio: los paquetes esperan en la cola y suben todos', async (t) => {
@@ -196,33 +216,101 @@ test('cuenta llena diez días y luego con espacio: los paquetes esperan en la co
   await uploadEverything(ctx);
   check();
   assertInCloud(ctx, pending);
-  assert.deepEqual(businessRows(await restoreFromCloud(ctx)), businessRows(ctx.c.file));
+  assertSameRows(await restoreFromCloud(ctx), ctx.c.file);
 });
 
-test('con una conexión de 256 Kbps subiendo, la venta tarda lo mismo que sin subida', async (t) => {
-  const net = controlledFetch();
-  const ctx = await cloudShop(t, { realTime: true, fetch: net.fetch });
-  ctx.service.setRateLimit({ rateLimitKbps: SLOW_LINK_KBPS });
-  // La red misma también es lenta: cada bloque tarda lo que tardaría a 256 Kbps, recortado para la prueba.
-  net.link.before = async (url, options) => {
-    if (isChunk(url, options)) await new Promise((resolve) => setTimeout(resolve, 1000));
-  };
-  const time = () => {
-    const startedAt = process.hrtime.bigint();
-    sell(ctx.c, 1000);
-    return Number(process.hrtime.bigint() - startedAt) / 1e6;
-  };
+test('un archivo que llega dañado a la nube se nota por el MD5 o el tamaño, va a la papelera y se vuelve a subir', async (t) => {
+  const ctx = await cloudShop(t);
+  const folder = ctx.drive.folder('Principal');
+  for (const kind of ['byte', 'short']) {
+    sell(ctx.c);
+    ctx.service.requestPackage();
+    ctx.drive.damage.push(kind);
+    await ctx.service.tick();
+    const [item] = ctx.service.queue.list();
+    assert.ok(item, `${kind}: el paquete dañado sigue en la cola`);
+    const trashed = [...ctx.drive.files.values()].filter((f) => f.name === item.name && f.trashed);
+    assert.equal(trashed.length, 1, `${kind}: el dañado va a la papelera`);
+    assert.equal(ctx.logged.at(-1).error.kind, 'unexpected');
+    await ctx.service.tick({ force: true });
+    assert.equal(ctx.service.status().queueCount, 0);
+    assert.ok(ctx.drive.filesIn(folder.id).includes(item.name), `${kind}: subió de nuevo`);
+  }
+  assert.equal(ctx.logged.length, 2);
+  assertSameRows(await restoreFromCloud(ctx), ctx.c.file);
+});
+
+const WORKER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../src/main/cloud-backup/worker.js');
+const identity = { protect: (text) => Buffer.from(text), unprotect: (bytes) => bytes.toString() };
+
+// Lo que tarda una venta pedida desde la pantalla: la espera hasta que el proceso del programa la atiende más la venta.
+async function saleLatency(c) {
+  const askedAt = performance.now();
+  await new Promise((resolve) => setImmediate(resolve));
+  sell(c, 1000);
+  return performance.now() - askedAt;
+}
+
+test('con una conexión de 256 Kbps subiendo desde el proceso del respaldo, la venta tarda lo mismo que sin subida', async (t) => {
+  const dir = tempDir();
+  const c = await fileShop(t, dir);
+  const drive = await startFakeDrive(t);
+  const accounts = createAccountStore({ dir: path.join(dir, 'cuenta'), ...identity });
+  const logged = [];
+  // El proceso aparte de verdad, con prioridad baja como en el programa.
+  const supervisor = superviseCloudBackup({
+    spawn() {
+      const child = fork(WORKER, [], { serialization: 'advanced', stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
+      child.on('spawn', () => os.setPriority(child.pid, os.constants.priority.PRIORITY_LOW));
+      return {
+        post: (message) => child.send(message),
+        onMessage: (fn) => child.on('message', fn),
+        onExit: (fn) => child.on('exit', (code) => fn(code)),
+        kill: () => child.kill('SIGKILL'),
+      };
+    },
+    init: () => ({
+      dbFile: c.file,
+      dataDir: dir,
+      queueDir: path.join(dir, 'cola'),
+      protection: true,
+      account: accounts.load(),
+      endpoints: drive.endpoints,
+      timing: { startDelayMs: 50, intervalMs: 200, pauseMs: 10 },
+    }),
+    handlers: {
+      saveAccount: (account) => Boolean(accounts.save(account)),
+      openExternal: (url) => drive.consent(url),
+    },
+    logError: (entry) => logged.push(entry),
+    restartMs: 50,
+  });
+  t.after(() => supervisor.stop());
   const median = (values) => values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
-  for (let i = 0; i < 5; i += 1) time();
+
+  for (let i = 0; i < 5; i += 1) await saleLatency(c);
   const alone = [];
-  for (let i = 0; i < 30; i += 1) alone.push(time());
-  bulkyChanges(ctx, 10_000);
-  ctx.service.requestPackage();
-  const during = [];
-  for (let i = 0; i < 30; i += 1) {
-    during.push(time());
+  for (let i = 0; i < 30; i += 1) alone.push(await saleLatency(c));
+
+  // La copia base pesa varios bloques y sube a 32 KB por segundo: tarda bastante más que las ventas de abajo.
+  bulkyChanges(c, 10_000);
+  await supervisor.setRateLimit({ rateLimitKbps: SLOW_LINK_KBPS });
+  await supervisor.connect({ clientId: 'cliente', clientSecret: 'secreto', publicKeyPem: testKeys().publicKeyPem });
+  const end = Date.now() + 20_000;
+  while (!drive.requests.some((r) => r.path.startsWith('/session/') && r.bytes > 0)) {
+    assert.ok(Date.now() < end, 'la subida no empezó');
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
-  assert.ok(ctx.service.status().uploading, 'la subida seguía mientras se vendía');
+  // El cierre de caja pide un paquete mientras sube: armarlo lee la misma base en el otro proceso.
+  supervisor.requestPackage();
+  const during = [];
+  for (let i = 0; i < 30; i += 1) {
+    during.push(await saleLatency(c));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  const status = await supervisor.status();
+  assert.ok(status.uploading && status.queueCount >= 1, 'la subida seguía mientras se vendía');
   assert.ok(median(during) <= median(alone) * 2 + 2, `sin subida ${median(alone)} ms, con subida ${median(during)} ms`);
+  assert.ok(Math.max(...during) < 250, `la venta más lenta tardó ${Math.max(...during)} ms`);
+  assert.deepEqual(logged, []);
 });

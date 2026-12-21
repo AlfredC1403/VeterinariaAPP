@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { busyDay, businessRows, cloudShop, connectArgs, downloadFolder, ok, restoreFromCloud, sell, testKeys } from './cloud-helpers.js';
+import { assertSameRows, busyDay, cloudShop, connectArgs, downloadFolder, ok, restoreFromCloud, sell, testKeys } from './cloud-helpers.js';
 import { LOG_SCREEN, ROOT_FOLDER } from '../../src/main/cloud-backup/service.js';
 import { itemName } from '../../src/main/cloud-backup/queue.js';
 import { readState } from '../../src/main/cloud-backup/local.js';
@@ -54,7 +54,7 @@ test('al conectar la cuenta sube una copia base a la carpeta de la sucursal y de
   assert.equal(status.queueCount, 0);
   assert.equal(status.confirmedName, itemName('paquete', 2));
   assert.equal(status.connected, true);
-  assert.deepEqual(businessRows(await restoreFromCloud(ctx)), businessRows(ctx.c.file));
+  assertSameRows(await restoreFromCloud(ctx), ctx.c.file);
   assert.deepEqual(ctx.logged, []);
 });
 
@@ -188,7 +188,7 @@ test('50 días sin internet: al volver sube en orden, de a uno, sin pasar el lí
   const waited = ctx.sleeps.reduce((sum, ms) => sum + ms, 0) / 1000;
   assert.ok(bytes / waited <= 100 * 1024, `${bytes} bytes en ${waited} s`);
   assert.ok(ctx.sleeps.filter((ms) => ms === 5000).length >= queued.length - 1, 'pausa entre archivos');
-  assert.deepEqual(businessRows(await restoreFromCloud(ctx)), businessRows(ctx.c.file));
+  assertSameRows(await restoreFromCloud(ctx), ctx.c.file);
 });
 
 test('con el límite bajo, cada bloque espera lo suyo y el promedio no pasa del límite', async (t) => {
@@ -295,7 +295,7 @@ test('permiso vencido, cuenta llena y carpeta borrada a mano: solo líneas en el
   assert.match(names[0], /^base-/);
   assert.equal(ctx.service.status().queueCount, 0);
   assert.ok(ctx.logged.every((entry) => entry.screen === LOG_SCREEN && entry.source === 'main'));
-  assert.deepEqual(businessRows(await restoreFromCloud(ctx)), businessRows(ctx.c.file));
+  assertSameRows(await restoreFromCloud(ctx), ctx.c.file);
 });
 
 test('con más de dos copias base, las viejas y sus paquetes van a la papelera; quedan las dos últimas completas', async (t) => {
@@ -314,7 +314,7 @@ test('con más de dos copias base, las viejas y sus paquetes van a la papelera; 
   // Cuatro copias base (la primera y una por mes): quedan las dos últimas y el paquete entre ellas.
   assert.deepEqual(trashed.sort(), ['base-000001.vcr', 'base-000003.vcr', 'paquete-000002.vcr', 'paquete-000004.vcr']);
   assert.deepEqual(kept, ['base-000005.vcr', 'base-000007.vcr', 'paquete-000006.vcr']);
-  assert.deepEqual(businessRows(await restoreFromCloud(ctx)), businessRows(ctx.c.file));
+  assertSameRows(await restoreFromCloud(ctx), ctx.c.file);
 });
 
 test('sin cuenta configurada no arma nada, no usa la red y vacía el registro de cambios', async (t) => {
@@ -372,7 +372,6 @@ test('la cuenta queda cifrada en el disco: el permiso no se lee en claro', async
   assert.equal(ctx.accounts.load().refreshToken, 'permiso-1');
 });
 
-// Lo que hay en la carpeta de la sucursal, bajado como haría Moises, para restaurar con la clave que se pida.
 test('después de mucho tiempo sin internet, la limpieza no deja como repuesto una copia base que no se restaura', async (t) => {
   const ctx = await cloudShop(t);
   const day = async (n) => {
@@ -404,7 +403,7 @@ test('después de mucho tiempo sin internet, la limpieza no deja como repuesto u
       workDir: path.join(ctx.dir, 'w'),
       baseSeq: seq,
     });
-    assert.deepEqual(businessRows(out), businessRows(ctx.c.file));
+    assertSameRows(out, ctx.c.file);
   }
 });
 
@@ -433,7 +432,7 @@ test('con otra clave pública y ventas recientes, la copia base sale en la vuelt
   assert.deepEqual(names, ['base-000001.vcr', 'base-000003.vcr', 'paquete-000004.vcr']);
   const out = path.join(ctx.dir, 'nueva.db');
   await restore({ files: downloadFolder(ctx), privateKey: other.privateKey, outFile: out, workDir: path.join(ctx.dir, 'w') });
-  assert.deepEqual(businessRows(out), businessRows(ctx.c.file));
+  assertSameRows(out, ctx.c.file);
   // Volver a conectar con la misma clave no pide otra copia base.
   assert.equal((await ctx.service.connect(connectArgs({ publicKeyPem: other.publicKey }))).baseNext, false);
 });
@@ -462,7 +461,7 @@ test('carpeta borrada a mano con ventas recientes: nada sube a la carpeta nueva 
   const names = ctx.drive.filesIn(ctx.drive.folder('Principal').id);
   assert.match(names[0], /^base-/);
   assert.equal(names.length, 2);
-  assert.deepEqual(businessRows(await restoreFromCloud(ctx)), businessRows(ctx.c.file));
+  assertSameRows(await restoreFromCloud(ctx), ctx.c.file);
 });
 
 test('el último problema dice su tipo y se quita cuando el siguiente archivo se confirma', async (t) => {

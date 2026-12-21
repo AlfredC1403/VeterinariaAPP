@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import Database from 'better-sqlite3';
 import { fakeClock, loginReady, openCashToday, PASSWORDS, preparedDb } from './helpers.js';
 import { createApi } from '../../src/main/api.js';
@@ -167,27 +168,38 @@ export const connectArgs = (extra = {}) => ({
   ...extra,
 });
 
-// Descarga la carpeta de la sucursal y restaura, como haría Moises.
-export async function restoreFromCloud(ctx) {
-  const folder = ctx.drive.folder('Principal');
-  const out = path.join(ctx.dir, 'descarga');
-  fs.mkdirSync(out, { recursive: true });
-  for (const f of ctx.drive.files.values()) {
-    if (f.parents.includes(folder.id) && !f.trashed) fs.writeFileSync(path.join(out, f.name), f.data);
-  }
-  const files = fs.readdirSync(out).map((name) => path.join(out, name));
-  const db = path.join(ctx.dir, 'restaurada.db');
-  fs.rmSync(db, { force: true });
-  await restore({ files, privateKey: testKeys().privateKey, outFile: db, workDir: path.join(ctx.dir, 'trabajo') });
-  return db;
-}
-
+// Baja lo vigente de la carpeta de la sucursal, como haría Moises. Devuelve las rutas de los archivos.
 export function downloadFolder(ctx, folder = ctx.drive.folder('Principal')) {
   const out = path.join(ctx.dir, `descarga-${crypto.randomUUID()}`);
   fs.mkdirSync(out);
   for (const f of ctx.drive.files.values())
     if (f.parents.includes(folder.id) && !f.trashed) fs.writeFileSync(path.join(out, f.name), f.data);
   return fs.readdirSync(out).map((name) => path.join(out, name));
+}
+
+// Descarga la carpeta de la sucursal y restaura en una base nueva.
+export async function restoreFromCloud(ctx) {
+  const db = path.join(ctx.dir, `restaurada-${crypto.randomUUID()}.db`);
+  await restore({ files: downloadFolder(ctx), privateKey: testKeys().privateKey, outFile: db, workDir: path.join(ctx.dir, 'trabajo') });
+  return db;
+}
+
+// Compara dos bases tabla por tabla. Si difieren, dice la tabla, cuántas filas tiene cada una y la primera fila
+// distinta, en vez de volcar miles de filas.
+export function assertSameRows(actualFile, expectedFile) {
+  const actual = businessRows(actualFile);
+  const expected = businessRows(expectedFile);
+  assert.deepEqual(Object.keys(actual), Object.keys(expected));
+  for (const [table, rows] of Object.entries(expected)) {
+    const got = actual[table];
+    const at = rows.findIndex((row, i) => !isDeepStrictEqual(got[i], row));
+    if (at === -1 && got.length === rows.length) continue;
+    const index = at === -1 ? rows.length : at;
+    const show = (row) => (row === undefined ? 'nada' : JSON.stringify(row).slice(0, 300));
+    assert.fail(
+      `${table}: ${got.length} filas restauradas y ${rows.length} en la base; fila ${index}: ${show(got[index])} en vez de ${show(rows[index])}`,
+    );
+  }
 }
 
 const HOUR = 60;

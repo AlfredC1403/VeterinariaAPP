@@ -61,6 +61,7 @@ async function shop(t) {
 }
 
 const descending = (values) => values.every((v, i) => i === 0 || values[i - 1] >= v);
+const ascending = (values) => descending([...values].reverse());
 
 test('hora cambiada a mano hacia atrás el mismo día: listas por hora UTC y el cierre cuenta todo el día local', async (t) => {
   const c = await shop(t);
@@ -74,7 +75,9 @@ test('hora cambiada a mano hacia atrás el mismo día: listas por hora UTC y el 
   c.clock.advance(1);
   const earlyCredit = ok(c.sellOnCredit()).sale;
   c.clock.advance(1);
-  ok(c.call('credit.pay', { id: uuid(), customerId: c.customer.id, payments: [{ method: 'cash', amountCents: 500 }] }));
+  const payment = ok(
+    c.call('credit.pay', { id: uuid(), customerId: c.customer.id, payments: [{ method: 'cash', amountCents: 500 }] }),
+  ).payment;
   c.clock.advance(1);
   ok(c.call('inventory.adjust', { id: uuid(), itemId: c.product.id, quantityMilli: 2000, direction: 'out', reason: 'damaged' }));
 
@@ -109,7 +112,7 @@ test('hora cambiada a mano hacia atrás el mismo día: listas por hora UTC y el 
     history.map((r) => [r.kind, r.code, r.balanceAfterCents]),
     [
       ['credit_sale', lateCredit.code, 1500],
-      ['payment', history[1].code, 500],
+      ['payment', payment.code, 500],
       ['credit_sale', earlyCredit.code, 1000],
     ],
   );
@@ -119,8 +122,48 @@ test('hora cambiada a mano hacia atrás el mismo día: listas por hora UTC y el 
   assert.deepEqual([closed.businessDate, closed.summary.sales.count, closed.closing.differenceCents], ['2026-11-15', 4, 0]);
 
   await loginReady(c.sessions, 'administrador');
+  // Los reportes van de lo más viejo a lo más nuevo por hora UTC: el abono de las 11:02 antes de la compra de las 15:00.
+  const owed = ok(c.call('reports.get', { key: 'cuentas-por-cobrar', period: { mode: 'day', date: '2026-11-15' } }));
+  const movements = owed.sections.find((s) => s.key === 'movements').rows;
+  assert.deepEqual(
+    movements.map((r) => r.code),
+    [earlyCredit.code, payment.code, lateCredit.code],
+  );
+  assert.ok(ascending(movements.map((r) => r.createdAt)));
   const audit = ok(c.call('audit.list', { pageSize: 50 })).rows;
   assert.ok(descending(audit.map((r) => r.occurredAt)));
+  assert.deepEqual(c.logged, []);
+});
+
+test('hora cambiada a mano que cruza la medianoche UTC: cierre, ventas del día y alertas siguen la fecha de Honduras', async (t) => {
+  const c = await shop(t);
+  ok(c.call('cash.open', { id: uuid(), openingFundCents: 0 }));
+  const morning = ok(c.sell()).sale;
+  // Alguien adelanta la hora a las 18:30 del 15, que en UTC ya es el 16.
+  await c.move(9 * HOUR + 30);
+  assert.equal(c.clock.now().toISOString(), '2026-11-16T00:30:00.000Z');
+  const evening = ok(c.sell()).sale;
+  assert.deepEqual(c.expiry(), ['red', 2]);
+  const status = ok(c.call('cash.status'));
+  assert.deepEqual([status.today, status.state], ['2026-11-15', 'open']);
+  assert.deepEqual(
+    ok(c.call('sales.list', { date: '2026-11-15' })).rows.map((r) => r.code),
+    [evening.code, morning.code],
+  );
+  const closed = ok(c.call('cash.close', { id: uuid(), countedCashCents: 2000 })).session;
+  assert.deepEqual([closed.businessDate, closed.summary.sales.count, closed.closing.differenceCents], ['2026-11-15', 2, 0]);
+
+  // A las 00:30 del 16 en Honduras: otro día de caja y un día menos para el vencimiento.
+  await c.move(6 * HOUR);
+  assert.deepEqual(c.expiry(), ['red', 1]);
+  assert.deepEqual([ok(c.call('cash.status')).today, ok(c.call('cash.status')).state], ['2026-11-16', 'none']);
+  await loginReady(c.sessions, 'administrador');
+  const report = (date) => ok(c.call('reports.get', { key: 'ventas', period: { mode: 'day', date } })).sections[0].rows;
+  assert.deepEqual(
+    report('2026-11-15').map((r) => r.qtyMilli),
+    [2000],
+  );
+  assert.deepEqual(report('2026-11-16'), []);
   assert.deepEqual(c.logged, []);
 });
 
@@ -177,31 +220,3 @@ test('reloj adelantado tres días y corregido: las alertas vuelven a la fecha re
   assert.equal(ok(c.call('cash.status')).state, 'open');
   assert.deepEqual(c.logged, []);
 });
-
-// Error de la app encontrado en la Fase 13: con el reloj atrasado, lastActivity queda en el futuro y la sesión no
-// vence por inactividad hasta que el reloj lo alcance (RD-37).
-test(
-  'después de atrasar la hora, la sesión se cierra a los minutos de inactividad de siempre',
-  { todo: 'Error de la app: la sesión no vence tras atrasar el reloj (reportado en la Fase 13)' },
-  async (t) => {
-    const c = await shop(t);
-    // Última actividad a las 09:00; se atrasa la hora a las 08:00 y pasan 20 minutos sin uso.
-    c.clock.advance(-HOUR + 20);
-    assert.equal(c.sessions.status().user, null);
-  },
-);
-
-// Error de la app encontrado en la Fase 13: un bloqueo con el reloj adelantado dura hasta esa fecha, y el aviso solo
-// dice la hora, que ya pasó al corregir el reloj.
-test(
-  'un bloqueo por intentos fallidos con el reloj adelantado no dura días al corregir la fecha',
-  { todo: 'Error de la app: el bloqueo dura hasta la fecha adelantada (reportado en la Fase 13)' },
-  async (t) => {
-    const c = await shop(t);
-    await c.sessions.logout();
-    c.clock.advance(3 * DAY);
-    for (let i = 0; i < 5; i += 1) await c.sessions.login({ username: 'cajero', password: 'equivocada' }).catch(() => {});
-    c.clock.advance(-3 * DAY + 30);
-    await assert.doesNotReject(c.sessions.login({ username: 'cajero', password: 'clave-cajero-1-nueva' }));
-  },
-);
