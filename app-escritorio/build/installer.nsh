@@ -81,6 +81,26 @@ Var pid
   !endif
 !macroend
 
+; Después de --actualizar pueden seguir vivos unos segundos procesos hijos de Electron (GPU, red) con archivos de la
+; carpeta del programa abiertos, y así no se puede borrar. Se les da 5 segundos para terminar y después se cierran.
+!macro vcCloseProgramProcesses
+  StrCpy $R4 0
+  ${Do}
+    !insertmacro FIND_PROCESS "${APP_EXECUTABLE_FILENAME}" $R5
+    ${if} $R5 != 0
+      ${Break}
+    ${endif}
+    IntOp $R4 $R4 + 1
+    ${if} $R4 > 10
+      !insertmacro KILL_PROCESS "${APP_EXECUTABLE_FILENAME}" 1
+      ${if} $R4 > 15
+        ${Break}
+      ${endif}
+    ${endif}
+    Sleep 500
+  ${Loop}
+!macroend
+
 !macro customInstall
   DetailPrint "Actualizando la base de datos de la sucursal..."
   ClearErrors
@@ -92,18 +112,29 @@ Var pid
     ${if} $vcOldSaved == "1"
       DetailPrint "Volviendo a la versión $vcOldVersion..."
       SetOutPath "$PLUGINSDIR"
-      ClearErrors
-      RMDir /r "$INSTDIR"
-      ${if} ${FileExists} "$vcOldDir\*.*"
-        RMDir /r "$vcOldDir"
-      ${endif}
-      CreateDirectory "$vcOldDir"
-      CopyFiles /SILENT "$PLUGINSDIR\programa-anterior\*.*" "$vcOldDir"
-      ${if} ${Errors}
+      !insertmacro vcCloseProgramProcesses
+      ; El antivirus puede tener abierto por un momento un archivo recién copiado: se reintenta antes de rendirse.
+      StrCpy $R3 0
+      ${Do}
+        IntOp $R3 $R3 + 1
+        ClearErrors
+        RMDir /r "$INSTDIR"
+        ${if} ${FileExists} "$vcOldDir\*.*"
+          RMDir /r "$vcOldDir"
+        ${endif}
+        CreateDirectory "$vcOldDir"
+        CopyFiles /SILENT "$PLUGINSDIR\programa-anterior\*.*" "$vcOldDir"
+        ${ifNot} ${Errors}
+          StrCpy $R2 "0"
+          ${Break}
+        ${endif}
         StrCpy $R2 "1"
-      ${else}
-        StrCpy $R2 "0"
-      ${endif}
+        ${if} $R3 >= 5
+          ${Break}
+        ${endif}
+        Sleep 2000
+        !insertmacro vcCloseProgramProcesses
+      ${Loop}
       ; El registro vuelve a la versión anterior aunque la copia falle: así su instalador no se toma como una versión vieja.
       WriteRegStr SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" DisplayVersion "$vcOldVersion"
       WriteRegStr SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" UninstallString "$vcOldUninstall"
