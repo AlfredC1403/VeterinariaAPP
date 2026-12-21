@@ -222,6 +222,68 @@ test('la sesión se cierra por inactividad sin perder lo guardado', async (t) =>
   assert.equal(api.call('session.status').value.user, null);
 });
 
+// Fase 13, reloj: lastActivity quedaba en el futuro y la sesión no vencía hasta que el reloj lo alcanzara.
+test('un cambio de hora mayor que la inactividad cierra la sesión, hacia atrás o hacia adelante', async (t) => {
+  const clock = fakeClock();
+  const { db, api, sessions } = await preparedDb(t, { clock });
+  const { password } = await loginReady(sessions, 'cajero');
+  // Alguien atrasa la hora una hora y pasan 20 minutos sin uso.
+  clock.advance(-60 + 20);
+  assert.equal(api.call('session.status').value.user, null);
+  const expired = auditRows(db).at(-1);
+  assert.equal(expired.action, 'session_expired');
+  assert.deepEqual(JSON.parse(expired.after_value), { clockBack: true });
+
+  await loginReady(sessions, 'administrador');
+  clock.advance(IDLE_MINUTES + 1);
+  assert.equal(api.call('session.status').value.user, null);
+  assert.equal(auditRows(db).at(-1).after_value, null);
+
+  // Un ajuste de pocos minutos, menor que la inactividad, no la cierra.
+  await sessions.login({ username: 'cajero', password });
+  clock.advance(-5);
+  api.call('session.touch');
+  clock.advance(IDLE_MINUTES - 1);
+  assert.equal(api.call('session.status').value.user.username, 'cajero');
+});
+
+// Fase 13, reloj: el bloqueo duraba hasta la fecha adelantada y el aviso solo decía una hora que ya había pasado.
+test('un bloqueo hecho con el reloj adelantado dura a lo sumo sus minutos al corregir la fecha', async (t) => {
+  const clock = fakeClock();
+  const { api } = await preparedDb(t, { clock });
+  clock.advance(3 * 24 * 60);
+  for (let i = 0; i < MAX_FAILED_ATTEMPTS; i += 1) await login(api, 'cajero', 'mala-clave');
+  assert.equal((await login(api, 'cajero', PASSWORDS.cajero)).code, 'locked');
+  clock.advance(-3 * 24 * 60);
+  assert.equal((await login(api, 'cajero', PASSWORDS.cajero)).code, 'locked');
+  clock.advance(LOCK_MINUTES - 1);
+  assert.equal((await login(api, 'cajero', PASSWORDS.cajero)).code, 'locked');
+  clock.advance(2);
+  assert.equal((await login(api, 'cajero', PASSWORDS.cajero)).ok, true);
+});
+
+// Revisión: descartar el bloqueo al atrasar la hora daba 5 intentos más por cada atraso.
+test('atrasar la hora después del bloqueo no lo quita', async (t) => {
+  const clock = fakeClock();
+  const { api } = await preparedDb(t, { clock });
+  for (let i = 0; i < MAX_FAILED_ATTEMPTS; i += 1) await login(api, 'cajero', 'mala-clave');
+  clock.advance(-1);
+  assert.equal((await login(api, 'cajero', PASSWORDS.cajero)).code, 'locked');
+  clock.advance(-60);
+  assert.equal((await login(api, 'cajero', 'mala-clave')).code, 'locked');
+  clock.advance(LOCK_MINUTES + 1);
+  assert.equal((await login(api, 'cajero', PASSWORDS.cajero)).ok, true);
+});
+
+test('un bloqueo con una fecha ilegible sigue vigente', async (t) => {
+  const clock = fakeClock();
+  const { db, api } = await preparedDb(t, { clock });
+  db.prepare("INSERT INTO login_attempts (username, failed_count, locked_until, updated_at) VALUES ('cajero', 0, 'x', 'x')").run();
+  assert.equal((await login(api, 'cajero', PASSWORDS.cajero)).code, 'locked');
+  clock.advance(LOCK_MINUTES + 1);
+  assert.equal((await login(api, 'cajero', PASSWORDS.cajero)).ok, true);
+});
+
 test('la clave inicial se cambia en el primer ingreso y antes no se puede hacer otra cosa', async (t) => {
   const { db, api, sessions } = await preparedDb(t);
   await login(api, 'administrador', PASSWORDS.administrador);
