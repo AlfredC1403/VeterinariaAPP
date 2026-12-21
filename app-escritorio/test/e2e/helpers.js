@@ -94,10 +94,14 @@ export function electronEnv(dataDir, extra = {}) {
 
 // Abre la app con una carpeta de datos propia de la prueba y devuelve la app y su ventana. Salvo que se pida otra cosa,
 // la computadora ya está preparada y entra el administrador. Con executablePath abre el programa empaquetado.
-export async function launchApp(dataDir, { executablePath, user = 'administrador', prepare = true, cash = true, env: extraEnv = {} } = {}) {
+// args son opciones de Chromium, por ejemplo la escala de pantalla.
+export async function launchApp(
+  dataDir,
+  { executablePath, user = 'administrador', prepare = true, cash = true, env: extraEnv = {}, args = [] } = {},
+) {
   if (prepare) await prepareDataDir(dataDir, { cash });
   const env = electronEnv(dataDir, extraEnv);
-  const app = await electron.launch(executablePath ? { executablePath, args: [], env } : { args: [APP_DIR], env });
+  const app = await electron.launch(executablePath ? { executablePath, args, env } : { args: [...args, APP_DIR], env });
   // Si la ventana no llega a mostrarse, el programa se cierra aquí: nadie más tiene cómo cerrarlo, y abierto deja la corrida
   // de pruebas esperando hasta que el CI la cancela.
   let page;
