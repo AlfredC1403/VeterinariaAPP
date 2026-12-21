@@ -1,7 +1,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { app, dialog, ipcMain, Menu, protocol, safeStorage, session, shell, utilityProcess } from 'electron';
+import { app, dialog, ipcMain, Menu, powerMonitor, protocol, safeStorage, session, shell, utilityProcess } from 'electron';
 import { openDatabase } from './db/database.js';
 import { migrate, readMigrations } from './db/migrate.js';
 import { backupDir, cloudDir, databasePath, hasDataDirOverride, resolveDataDir } from './paths.js';
@@ -11,6 +11,7 @@ import { createSessions, idleMinutesFrom } from './auth/sessions.js';
 import { createErrorLog, UNEXPECTED_MESSAGE } from './errors.js';
 import { APP_ORIGIN, APP_SCHEME, isAllowedRequest } from './security.js';
 import { createAppFileHandler } from './app-protocol.js';
+import { watchEventLoop } from './event-loop-watch.js';
 import { createMainWindow } from './window.js';
 import { createReloadLimit } from './reload-limit.js';
 import { createElectronPrinter } from './printer-electron.js';
@@ -129,6 +130,7 @@ function start() {
   let mainWindow;
   let backups = null;
   let cloudBackup = null;
+  let eventLoop = null;
 
   app.on('second-instance', () => {
     if (!mainWindow) return;
@@ -138,6 +140,9 @@ function start() {
 
   app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
+    eventLoop = watchEventLoop({ logError });
+    powerMonitor.on('suspend', () => eventLoop.pause());
+    powerMonitor.on('resume', () => eventLoop.resume());
     try {
       db = openDatabase(databasePath(dataDir));
       const migrations = readMigrations();
@@ -193,7 +198,7 @@ function start() {
         logError({ source: 'main', screen: 'ipc', error: new Error(`Pedido rechazado desde ${event.senderFrame?.url}`) });
         return { ok: false, message: UNEXPECTED_MESSAGE };
       }
-      return api.call(name, args, { screen: screenOf(event.sender) });
+      return eventLoop.track(name, () => api.call(name, args, { screen: screenOf(event.sender) }));
     });
 
     backups = scheduleDailyBackups({ db, dir: backupDir(dataDir), logError });
@@ -234,6 +239,7 @@ function start() {
       return;
     }
     backups?.stop();
+    eventLoop?.stop();
     db?.close();
   });
 }

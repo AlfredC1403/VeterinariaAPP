@@ -8,6 +8,8 @@ import { _electron as electron } from 'playwright';
 import { migrate } from '../../src/main/db/migrate.js';
 import { runSetup } from '../../src/main/auth/sessions.js';
 import { cashState, openCash } from '../../src/main/cash.js';
+import { FALLBACK_LOG } from '../../src/main/errors.js';
+import { STALL_SCREEN } from '../../src/main/event-loop-watch.js';
 
 export const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -99,9 +101,15 @@ export async function launchApp(
   dataDir,
   { executablePath, user = 'administrador', prepare = true, cash = true, env: extraEnv = {}, args = [] } = {},
 ) {
+  // Momento de cada etapa del arranque, en ms desde el inicio: si falla, dicen dónde se fue el tiempo.
+  const started = Date.now();
+  const stages = [];
+  const mark = (name) => stages.push(`${name} ${Date.now() - started} ms`);
   if (prepare) await prepareDataDir(dataDir, { cash });
+  mark('datos preparados');
   const env = electronEnv(dataDir, extraEnv);
   const app = await electron.launch(executablePath ? { executablePath, args, env } : { args: [...args, APP_DIR], env });
+  mark('programa abierto');
   // Si la ventana no llega a mostrarse, el programa se cierra aquí: nadie más tiene cómo cerrarlo, y abierto deja la corrida
   // de pruebas esperando hasta que el CI la cancela.
   let page;
@@ -119,11 +127,12 @@ export async function launchApp(
   stderr?.on('data', onStderr);
   try {
     page = await app.firstWindow();
+    mark('primera ventana');
     page.on('console', (message) => logs.push(`${message.type()}: ${message.text()}`));
     page.on('request', onRequest);
     page.on('requestfinished', onRequestFinished);
     page.on('requestfailed', onRequestFailed);
-    await page.waitForSelector('main h1');
+    await waitForHeading(page, mark);
     if (prepare && user) await signIn(page, user);
     stderr?.off('data', onStderr);
     page.off('request', onRequest);
@@ -134,11 +143,12 @@ export async function launchApp(
     return { app, page };
   } catch (error) {
     // Lo que mostraba la ventana, lo que no terminó de cargar, si el programa contesta y su log dicen dónde se detuvo.
-    const shown = page ? await windowState(app, page) : 'sin ventana';
+    mark('falla');
+    const shown = page ? await windowState(app, page, started) : 'sin ventana';
     await app.close().catch(() => {});
     const appLog = (() => {
       try {
-        return errorLog(dataDir)
+        return errorLog(dataDir, { withStalls: true })
           .slice(-5)
           .map((row) => `${row.screen}: ${row.message}`);
       } catch (logError) {
@@ -146,8 +156,10 @@ export async function launchApp(
       }
     })();
     error.message +=
+      `\nEtapas: ${stages.join(', ')}` +
       `\nVentana: ${shown}\nConsola: ${logs.slice(-10).join(' / ')}\nSin terminar de cargar: ${[...pending].join(', ')}` +
-      `\nLog de la app: ${appLog.join(' / ')}\nSalida del programa: ${mainOutput.join('').slice(-1000)}`;
+      `\nLog de la app: ${appLog.join(' / ')}\n${FALLBACK_LOG}: ${fallbackLog(dataDir).join(' / ')}` +
+      `\nSalida del programa: ${mainOutput.join('').slice(-1000)}`;
     throw error;
   }
 }
@@ -163,8 +175,37 @@ function withLimit(promise, ms, timedOut) {
   );
 }
 
-async function windowState(app, page) {
-  const [text, ipc, main] = await Promise.all([
+// Espera main h1 y, mientras tanto, pregunta cada segundo por fuera de waitForSelector si ya está en la página: si
+// apareció mucho antes de que la espera se rinda, el problema está en la espera y no en el arranque.
+async function waitForHeading(page, mark) {
+  let waiting = true;
+  const probe = (async () => {
+    let seen = false;
+    while (waiting && !seen) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      if (!waiting) return;
+      const state = await withLimit(
+        page.evaluate(() => Boolean(document.querySelector('main h1'))),
+        1000,
+        'sin respuesta',
+      );
+      if (state === true) {
+        seen = true;
+        mark('main h1 en la página (consulta aparte)');
+      }
+    }
+  })();
+  try {
+    await page.waitForSelector('main h1');
+    mark('main h1 visible');
+  } finally {
+    waiting = false;
+    await probe;
+  }
+}
+
+async function windowState(app, page, started) {
+  const [text, ipc, main, timing, windows] = await Promise.all([
     withLimit(
       page.evaluate(() => document.body?.innerText.slice(0, 300) ?? 'sin body'),
       8000,
@@ -189,8 +230,37 @@ async function windowState(app, page) {
       8000,
       'no contesta en 8 s',
     ),
+    // Tiempos de la página, en ms desde que launchApp empezó: navegación, DOMContentLoaded, load y primer dibujo.
+    withLimit(
+      page.evaluate((origin) => {
+        const at = (ms) => (ms === undefined || ms === 0 ? 'no' : `${Math.round(performance.timeOrigin + ms - origin)} ms`);
+        const nav = performance.getEntriesByType('navigation')[0];
+        const paint = performance.getEntriesByName('first-contentful-paint')[0];
+        const heading = document.querySelector('main h1');
+        return (
+          `navegación ${Math.round(performance.timeOrigin - origin)} ms, DOMContentLoaded ${at(nav?.domContentLoadedEventEnd)}, load ${at(nav?.loadEventEnd)}, ` +
+          `primer dibujo ${at(paint?.startTime)}, ${document.visibilityState}, ` +
+          `main h1 ${heading ? (heading.checkVisibility() ? 'visible' : 'oculto') : 'no está'}`
+        );
+      }, started),
+      8000,
+      'no contesta en 8 s',
+    ),
+    // Una ventana que nunca se muestra (ready-to-show no llegó) no dibuja.
+    withLimit(
+      app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()
+          .map((win) => (win.isVisible() ? 'visible' : 'oculta'))
+          .join(', '),
+      ),
+      8000,
+      'no contesta en 8 s',
+    ),
   ]);
-  return `${page.url()} | ${text} | el programa: ${ipc} | pendientes del proceso principal: ${main}`;
+  return (
+    `${page.url()} | ${text} | el programa: ${ipc} | pendientes del proceso principal: ${main}` +
+    ` | página: ${timing} | ventana: ${windows}`
+  );
 }
 
 // Llama a la API desde la ventana, como lo hace una pantalla, y falla con el mensaje si la respuesta no es ok.
@@ -248,10 +318,23 @@ export async function closeSaved(page, saved) {
   await saved.waitFor({ state: 'detached' });
 }
 
-export function errorLog(dataDir) {
+// Últimas líneas de errores.log: ahí va lo que el programa no pudo guardar en la base.
+function fallbackLog(dataDir) {
+  try {
+    return fs.readFileSync(path.join(dataDir, FALLBACK_LOG), 'utf8').trim().split('\n').slice(-5);
+  } catch (error) {
+    return [error.code === 'ENOENT' ? 'no existe' : `no se pudo leer: ${error.message}`];
+  }
+}
+
+// Sin las líneas de proceso principal detenido: con el runner cargado pueden aparecer en cualquier prueba, y las pruebas
+// que esperan un log vacío revisan errores de la app. launchApp sí las muestra cuando el arranque falla.
+export function errorLog(dataDir, { withStalls = false } = {}) {
   const db = new Database(path.join(dataDir, 'veterinaria.db'), { readonly: true });
   try {
-    return db.prepare('SELECT screen, source, message, detail FROM error_log ORDER BY id').all();
+    return db
+      .prepare('SELECT screen, source, message, detail FROM error_log WHERE ? OR screen IS NOT ? ORDER BY id')
+      .all(withStalls ? 1 : 0, STALL_SCREEN);
   } finally {
     db.close();
   }
