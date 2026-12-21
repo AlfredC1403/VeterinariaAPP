@@ -41,7 +41,7 @@ const workArea = ({ width, height }, scale) => ({
 // es la de la primera condición. Mientras estén aquí la prueba las acepta; al corregirse, la prueba falla hasta que se
 // quita la condición, para que la lista no quede vieja.
 const KNOWN = new Map();
-
+// Criterio de Moises: a 1366x768 al 100 y 125 % todo cabe; al 150 % una tabla ancha puede desplazarse de lado dentro
 // Criterio de equipos (opción recomendada a Moises): a 1366x768 al 150 % una tabla ancha puede desplazarse de lado dentro
 // de su panel, hasta 1.5 veces su ancho, si al llevarla al extremo derecho siguen a la vista el encabezado y la primera celda.
 const SCROLL_IN_PANEL = new Set(['1366x768@150']);
