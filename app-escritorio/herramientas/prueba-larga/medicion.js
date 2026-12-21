@@ -116,7 +116,8 @@ export function toCsv(samples) {
   return [CSV_COLUMNS.join(','), ...samples.map((s) => CSV_COLUMNS.map((c) => cell(s[c])).join(','))].join('\n') + '\n';
 }
 
-const number = (value, digits = 2) => (Number.isFinite(value) ? value.toFixed(digits) : 'sin dato');
+// Los conteos van sin decimales.
+const number = (value, digits = 2) => (Number.isFinite(value) ? value.toFixed(Number.isInteger(value) ? 0 : digits) : 'sin dato');
 
 export function summaryText({ samples, saleTimes, result, startedAt, endedAt }) {
   const [start, end] = [samples[0], samples.at(-1)];
@@ -130,7 +131,9 @@ export function summaryText({ samples, saleTimes, result, startedAt, endedAt }) 
     `Tiempo de venta (mediana): primer 10 % ${number(result.firstSaleMs, 0)} ms, último 10 % ${number(result.lastSaleMs, 0)} ms.`,
     '',
     'Revisiones (la memoria, por la pendiente de la segunda mitad):',
-    ...result.checks.map((c) => `  ${c.ok ? 'Bien' : 'Falla'}: ${c.label}: ${number(c.value)} ${c.unit} (límite ${c.limit})`.trimEnd()),
+    ...result.checks.map(
+      (c) => `  ${c.ok ? 'Bien' : 'Falla'}: ${c.label}: ${[number(c.value), c.unit].filter(Boolean).join(' ')} (límite ${c.limit})`,
+    ),
   ];
   return lines.join('\n') + '\n';
 }

@@ -133,7 +133,9 @@ test('toCsv y summaryText', () => {
   const result = verdict(steady, Array(10).fill(200), 0);
   const text = summaryText({ samples: steady, saleTimes: Array(10).fill(200), result, startedAt: new Date(0), endedAt: new Date(3600000) });
   assert.match(text, /^Prueba de larga duración: Pasa/);
-  assert.match(text, /Memoria JavaScript de la ventana: 4\.00 → 4\.00 MB/);
+  assert.match(text, /Memoria JavaScript de la ventana: 4 → 4 MB/);
+  assert.match(text, /Bien: Ventas que fallaron: 0 \(límite 0\)/);
+  assert.match(text, /Bien: Memoria JavaScript de la ventana: 0 MB\/h \(límite 1\)/);
   assert.match(text, /primer 10 % 200 ms, último 10 % 200 ms/);
   assert.doesNotMatch(text, /—/);
 });
