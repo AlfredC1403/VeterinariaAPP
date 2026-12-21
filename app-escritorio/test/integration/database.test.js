@@ -6,7 +6,9 @@ import path from 'node:path';
 import { once } from 'node:events';
 import { createRequire } from 'node:module';
 import { Worker } from 'node:worker_threads';
-import { openDatabase } from '../../src/main/db/database.js';
+import Database from 'better-sqlite3';
+import { BUSY_TIMEOUT_MS, openDatabase } from '../../src/main/db/database.js';
+import { createErrorLog, FALLBACK_LOG } from '../../src/main/errors.js';
 import { migrate, migrationStatus, readMigrations } from '../../src/main/db/migrate.js';
 import { readPackage } from '../../src/main/cloud-backup/changes.js';
 import { getSettings, setTheme } from '../../src/main/settings.js';
@@ -48,8 +50,8 @@ test('abre la base en WAL con synchronous=FULL y llaves foráneas, creando la ca
 });
 
 // Otra conexión, en otro hilo, toma la escritura y la suelta después de holdMs, como el proceso del respaldo en la nube
-// cuando la computadora está ocupada. held se cumple cuando ya la tiene; released() dice si ya la soltó.
-async function holdWriteLock(t, file, holdMs) {
+// cuando la computadora está ocupada. released() dice si ya la soltó; stop() termina el hilo y cierra su conexión.
+async function holdWriteLock(file, holdMs) {
   const flag = new Int32Array(new SharedArrayBuffer(4));
   const holder = new Worker(
     `const { parentPort, workerData } = require('node:worker_threads');
@@ -64,24 +66,80 @@ async function holdWriteLock(t, file, holdMs) {
     { eval: true, workerData: { file, holdMs, flag, sqlite: createRequire(import.meta.url).resolve('better-sqlite3') } },
   );
   const exited = once(holder, 'exit');
-  // Antes de borrar la carpeta: en Windows no se borra una base abierta.
-  t.after(async () => {
+  const stop = async () => {
     await holder.terminate();
     await exited;
-  });
-  await Promise.race([once(holder, 'message'), once(holder, 'error').then(([error]) => Promise.reject(error))]);
-  return { released: () => Atomics.load(flag, 0) === 1 };
+  };
+  try {
+    await Promise.race([once(holder, 'message'), once(holder, 'error').then(([error]) => Promise.reject(error))]);
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+  return { released: () => Atomics.load(flag, 0) === 1, stop };
 }
+
+// Prueba si otra conexión puede empezar a escribir en este momento, sin esperar.
+function canWrite(file) {
+  const other = new Database(file, { timeout: 0 });
+  try {
+    other.exec('BEGIN IMMEDIATE');
+    other.exec('ROLLBACK');
+    return true;
+  } catch (error) {
+    if (error.code !== 'SQLITE_BUSY') throw error;
+    return false;
+  } finally {
+    other.close();
+  }
+}
+
+test('la base espera hasta 15 segundos a que otra conexión la suelte', (t) => {
+  const db = openTemp(t, path.join(tempDir(t), 'v.db'));
+  assert.equal(db.pragma('busy_timeout', { simple: true }), BUSY_TIMEOUT_MS);
+  assert.equal(BUSY_TIMEOUT_MS, 15_000);
+});
+
+test('una transacción toma la escritura al empezar, devuelve su valor y deja .deferred y .exclusive', (t) => {
+  const file = path.join(tempDir(t), 'v.db');
+  const db = openTemp(t, file);
+  db.exec('CREATE TABLE t (x INTEGER)');
+  assert.equal(db.transaction(() => canWrite(file))(), false);
+  assert.equal(db.transaction(() => 'listo')(), 'listo');
+  assert.equal(db.transaction(() => canWrite(file)).deferred(), true);
+  assert.equal(db.transaction(() => canWrite(file)).exclusive(), false);
+  assert.equal(db.transaction(() => canWrite(file)).immediate(), false);
+});
+
+test('una transacción dentro de otra deshace solo lo suyo si falla, y la de afuera sigue', (t) => {
+  const db = openTemp(t, path.join(tempDir(t), 'v.db'));
+  db.exec('CREATE TABLE t (x INTEGER)');
+  const insert = db.prepare('INSERT INTO t VALUES (?)');
+  const inner = db.transaction(() => {
+    insert.run(2);
+    throw new Error('falla adentro');
+  });
+  db.transaction(() => {
+    insert.run(1);
+    assert.throws(inner, /falla adentro/);
+    insert.run(3);
+  })();
+  assert.deepEqual(db.prepare('SELECT x FROM t ORDER BY x').pluck().all(), [1, 3]);
+});
 
 test('una transacción que lee y después escribe espera a que otra conexión suelte la base, sin fallar', async (t) => {
   const file = path.join(tempDir(t), 'v.db');
   const db = openTemp(t, file);
   db.exec('CREATE TABLE t (x INTEGER)');
-  await holdWriteLock(t, file, 300);
-  db.transaction(() => {
-    const count = db.prepare('SELECT count(*) FROM t').pluck().get();
-    db.prepare('INSERT INTO t VALUES (?)').run(count + 10);
-  })();
+  const lock = await holdWriteLock(file, 300);
+  try {
+    db.transaction(() => {
+      const count = db.prepare('SELECT count(*) FROM t').pluck().get();
+      db.prepare('INSERT INTO t VALUES (?)').run(count + 10);
+    })();
+  } finally {
+    await lock.stop();
+  }
   assert.deepEqual(db.prepare('SELECT x FROM t ORDER BY x').pluck().all(), [1, 11]);
 });
 
@@ -89,8 +147,12 @@ test('una escritura espera a que otra conexión suelte la base aunque tarde más
   const file = path.join(tempDir(t), 'v.db');
   const db = openTemp(t, file);
   db.exec('CREATE TABLE t (x INTEGER)');
-  await holdWriteLock(t, file, 6000);
-  db.prepare('INSERT INTO t VALUES (2)').run();
+  const lock = await holdWriteLock(file, 6000);
+  try {
+    db.prepare('INSERT INTO t VALUES (2)').run();
+  } finally {
+    await lock.stop();
+  }
   assert.deepEqual(db.prepare('SELECT x FROM t ORDER BY x').pluck().all(), [1, 2]);
 });
 
@@ -99,9 +161,39 @@ test('armar un paquete del respaldo solo lee: no espera a que otra conexión ter
   const db = openTemp(t, file);
   migrate(db);
   db.exec('CREATE TABLE t (x INTEGER PRIMARY KEY)');
-  const lock = await holdWriteLock(t, file, 3000);
-  assert.equal(readPackage(db).lastChangeId, 0);
-  assert.equal(lock.released(), false);
+  const lock = await holdWriteLock(file, 3000);
+  try {
+    assert.equal(readPackage(db).lastChangeId, 0);
+    assert.equal(lock.released(), false);
+  } finally {
+    await lock.stop();
+  }
+});
+
+test('con la base ocupada, el error va a errores.log sin esperar y la base vuelve a esperar 15 segundos', async (t) => {
+  const dir = tempDir(t);
+  const file = path.join(dir, 'v.db');
+  const db = openTemp(t, file);
+  migrate(db);
+  db.exec('CREATE TABLE t (x INTEGER)');
+  const logError = createErrorLog({ getDb: () => db, dataDir: dir });
+  const lock = await holdWriteLock(file, 5000);
+  let elapsed;
+  try {
+    const start = Date.now();
+    logError({ source: 'main', screen: '#/caja', error: new Error('la caja no se pudo reabrir') });
+    elapsed = Date.now() - start;
+    assert.equal(lock.released(), false);
+  } finally {
+    await lock.stop();
+  }
+  assert.ok(elapsed < 2000, `tardó ${elapsed} ms`);
+  const line = JSON.parse(fs.readFileSync(path.join(dir, FALLBACK_LOG), 'utf8').trim());
+  assert.equal(line.message, 'la caja no se pudo reabrir');
+  assert.match(line.logError, /locked|busy/i);
+  assert.equal(db.pragma('busy_timeout', { simple: true }), BUSY_TIMEOUT_MS);
+  logError({ source: 'main', screen: '#/caja', error: new Error('ya libre') });
+  assert.equal(db.prepare('SELECT message FROM error_log').pluck().get(), 'ya libre');
 });
 
 test('las migraciones del repositorio se aplican una vez y dejan la configuración de la sucursal', (t) => {
