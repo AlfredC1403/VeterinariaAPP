@@ -1,17 +1,28 @@
-// Fase 13, dinero y cantidades: miles de operaciones al azar (ventas con fracciones, formas de venta, descuentos, pagos
-// mixtos y crédito; devoluciones, anulaciones, abonos y salidas de caja) contra un modelo propio de la prueba, que lleva
-// la cuenta aparte. Al final de cada día y al terminar, la caja, los saldos, la existencia y los reportes cuadran al
-// centavo y a la milésima con el modelo. VETCASTRO_SEMILLA repite una corrida que falló; VETCASTRO_OPERACIONES la alarga.
+// Fase 13: miles de operaciones al azar contra un modelo propio; caja, saldos, existencia y reportes cuadran al centavo
+// y a la milésima. VETCASTRO_SEMILLA repite una corrida que falló; VETCASTRO_OPERACIONES la alarga.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { loginReady, openCashToday, preparedDb } from './helpers.js';
-import { CREDIT_OVER_LIMIT } from '../../src/renderer/js/shared/credit.js';
+import { CREDIT_OVER_LIMIT, NOTHING_ON_CREDIT } from '../../src/renderer/js/shared/credit.js';
+import { DEFAULT_TIME_ZONE, formatMoney, todayLocal } from '../../src/renderer/js/shared/format.js';
 
-const SEEDS = process.env.VETCASTRO_SEMILLA ? [Number(process.env.VETCASTRO_SEMILLA)] : [1303, 2026, 77];
-const OPERATIONS = Number(process.env.VETCASTRO_OPERACIONES ?? 1200);
+function envInteger(name, fallback) {
+  const raw = process.env[name];
+  if (raw === undefined || raw === '') return fallback;
+  const value = Number(raw);
+  if (!Number.isSafeInteger(value) || value < 0) throw new Error(`${name} tiene que ser un entero de 0 o más, no "${raw}".`);
+  return value;
+}
+
+const SEED = envInteger('VETCASTRO_SEMILLA', null);
+const SEEDS = SEED === null ? [1303, 2026, 77] : [SEED];
+const OPERATIONS = envInteger('VETCASTRO_OPERACIONES', 1200);
 const OPS_PER_DAY = 150;
+// 9:00 en Tegucigalpa, en minutos UTC desde la medianoche.
+const DAY_START_MINUTES = 15 * 60;
 const METHODS = ['cash', 'transfer', 'card'];
+const EDGE = 0.1;
 
 // Generador con semilla (mulberry32): la misma semilla da la misma corrida.
 function random(seed) {
@@ -53,6 +64,22 @@ function paymentsFor(r, cents) {
 
 const cashOf = (payments) => payments.find((p) => p.method === 'cash')?.amountCents ?? 0;
 
+// Efectivo recibido: a veces de más, para que haya cambio.
+const receivedFor = (r, cash) => (cash > 0 && r.chance(0.5) ? cash + r.int(0, 50_000) : null);
+
+// Parte de cada línea en el descuento al total: el piso de la proporción, y lo que falta va de a un centavo a las
+// líneas con mayor resto; con el mismo resto, primero la de más arriba.
+function totalDiscountShares(amounts, discount) {
+  const base = BigInt(amounts.reduce((a, b) => a + b, 0));
+  if (discount === 0 || base === 0n) return amounts.map(() => 0);
+  const exact = amounts.map((a) => BigInt(discount) * BigInt(a));
+  const shares = exact.map((e) => Number(e / base));
+  const order = exact.map((e, i) => ({ rest: e % base, i })).sort((x, y) => (y.rest === x.rest ? x.i - y.i : y.rest > x.rest ? 1 : -1));
+  const missing = discount - shares.reduce((a, b) => a + b, 0);
+  for (const { i } of order.slice(0, missing)) shares[i] += 1;
+  return shares;
+}
+
 // Cuentas de una venta según el modelo: { problem } si la app tiene que rechazarla, o el detalle esperado. Como la app,
 // primero revisa la cantidad de cada línea y después los importes y descuentos.
 function expectedSale(lines, totalDiscount) {
@@ -62,13 +89,13 @@ function expectedSale(lines, totalDiscount) {
   for (const [i, l] of lines.entries()) {
     const gross = round(BigInt(l.priceCents) * BigInt(l.quantityMilli), 1000);
     if (gross === 0) return { problem: `lines.${i}.quantityMilli` };
-    let discount = 0;
-    if (l.discount?.kind === 'percent') discount = round(BigInt(gross) * BigInt(l.discount.value), 10_000);
+    let discountCents = 0;
+    if (l.discount?.kind === 'percent') discountCents = round(BigInt(gross) * BigInt(l.discount.value), 10_000);
     if (l.discount?.kind === 'amount') {
       if (l.discount.value > gross) return { problem: `lines.${i}.discount` };
-      discount = l.discount.value;
+      discountCents = l.discount.value;
     }
-    out.push({ gross, discount, after: gross - discount, base: (l.quantityMilli * l.factorMilli) / 1000 });
+    out.push({ gross, discountCents, after: gross - discountCents, base: (l.quantityMilli * l.factorMilli) / 1000 });
   }
   const base = out.reduce((s, l) => s + l.after, 0);
   let total = 0;
@@ -77,6 +104,11 @@ function expectedSale(lines, totalDiscount) {
     if (totalDiscount.value > base) return { problem: 'totalDiscount' };
     total = totalDiscount.value;
   }
+  const shares = totalDiscountShares(
+    out.map((l) => l.after),
+    total,
+  );
+  out.forEach((l, i) => Object.assign(l, { share: shares[i], net: l.after - shares[i] }));
   return { lines: out, base, totalDiscount: total, total: base - total };
 }
 
@@ -120,10 +152,11 @@ async function store(t, seed) {
   const model = {
     stock: new Map(products.map((p) => [p.id, 0])),
     balance: new Map(customers.map((c) => [c.id, 0])),
-    limit: new Map(customers.map((c) => [c.id, c.creditLimitCents])),
     drawer: 0,
+    day: 0,
     sales: [],
     payments: [],
+    withdrawals: [],
     soldCents: 0,
     refundedCents: 0,
     rejected: 0,
@@ -139,12 +172,30 @@ async function store(t, seed) {
   return { ...ctx, r, seed, call, ok, products, services, customers, model, relogin };
 }
 
-// Lo que la app rechaza no puede dejar nada guardado.
-function rejected(s, response, field, note) {
+// Lo que la app rechaza no puede dejar nada guardado. expected: { field, code, message } (message, el inicio del aviso).
+function rejected(s, response, expected, note) {
+  const why = `${note}: ${response.message} (semilla ${s.seed})`;
   assert.equal(response.ok, false, `${note}: se esperaba un rechazo (semilla ${s.seed})`);
-  if (field) assert.equal(response.field, field, `${note}: ${response.message} (semilla ${s.seed})`);
+  if (expected.field !== undefined) assert.equal(response.field, expected.field, why);
+  if (expected.code !== undefined) assert.equal(response.code, expected.code, why);
+  if (expected.message !== undefined) assert.ok(response.message.startsWith(expected.message), why);
   s.model.rejected += 1;
 }
+
+// Salida de caja que el modelo ya sabe que pasa.
+function withdraw(s, amount) {
+  const id = crypto.randomUUID();
+  s.ok('cash.withdraw', { id, amountCents: amount, reason: 'Compra de bolsas' });
+  s.model.drawer -= amount;
+  s.model.withdrawals.push({ id, amount, day: s.model.day, voided: false });
+}
+
+// Deja en la caja justo lo que va a salir, para probar la salida que la vacía.
+function emptyDrawerTo(s, cents) {
+  if (cents > 0 && cents < s.model.drawer && s.r.chance(EDGE)) withdraw(s, s.model.drawer - cents);
+}
+
+const voidMessage = (cents) => `La anulación devuelve ${formatMoney(cents)} en efectivo y pasa el efectivo`;
 
 function sale(s) {
   const { r, model } = s;
@@ -170,21 +221,31 @@ function sale(s) {
     });
   }
   for (const l of lines) {
-    if (r.chance(0.25))
-      l.discount = r.chance(0.5) ? { kind: 'percent', value: r.int(1, 10_000) } : { kind: 'amount', value: r.int(1, 5000) };
+    if (!r.chance(0.25)) continue;
+    const gross = round(BigInt(l.priceCents) * BigInt(l.quantityMilli), 1000);
+    l.discount = r.chance(0.5)
+      ? { kind: 'percent', value: r.chance(EDGE) ? 10_000 : r.int(1, 10_000) }
+      : { kind: 'amount', value: r.chance(EDGE) && gross > 0 ? gross : r.int(1, 5000) };
   }
-  const totalDiscount = r.chance(0.2)
-    ? r.chance(0.5)
-      ? { kind: 'percent', value: r.int(1, 5000) }
-      : { kind: 'amount', value: r.int(1, 20_000) }
-    : null;
+  let totalDiscount = null;
+  if (r.chance(0.2)) {
+    const { base } = expectedSale(lines, null);
+    totalDiscount = r.chance(0.5)
+      ? { kind: 'percent', value: r.chance(EDGE) ? 10_000 : r.int(1, 10_000) }
+      : { kind: 'amount', value: r.chance(EDGE) && base > 0 ? base : r.int(1, 20_000) };
+  }
   const expected = expectedSale(lines, totalDiscount);
   const total = expected.total ?? 1;
   const customer = r.chance(0.2) ? r.pick(s.customers) : null;
-  const paid = customer ? r.int(0, total - 1) : total;
+  let paid = customer ? r.int(0, total - 1) : total;
+  if (customer && r.chance(0.3)) {
+    // Lo fiado queda justo en el límite, o un centavo arriba.
+    const edge = total - (customer.creditLimitCents - model.balance.get(customer.id)) - r.int(0, 1);
+    if (edge >= 0 && edge < total) paid = edge;
+  }
   const payments = paymentsFor(r, paid);
   const cash = cashOf(payments);
-  const cashReceivedCents = cash > 0 && r.chance(0.5) ? cash + r.int(0, 50_000) : null;
+  const cashReceivedCents = receivedFor(r, cash);
   const accepted = r.chance(0.7);
   const args = {
     id: crypto.randomUUID(),
@@ -201,16 +262,18 @@ function sale(s) {
     credit: customer ? { customerId: customer.id, overLimitAccepted: accepted } : null,
   };
   const response = s.call('sales.create', args);
-  if (expected.problem) return rejected(s, response, expected.problem, 'venta que no cuadra');
+  if (expected.problem) return rejected(s, response, { field: expected.problem }, 'venta que no cuadra');
   const creditCents = total - paid;
-  if (customer && !accepted && model.balance.get(customer.id) + creditCents > model.limit.get(customer.id)) {
-    assert.equal(response.code, CREDIT_OVER_LIMIT);
-    return rejected(s, response, 'customerId', 'venta que pasa el límite');
+  if (customer && creditCents === 0) {
+    return rejected(s, response, { field: 'payments', message: NOTHING_ON_CREDIT }, 'venta en L 0.00 a crédito');
+  }
+  if (customer && !accepted && model.balance.get(customer.id) + creditCents > customer.creditLimitCents) {
+    return rejected(s, response, { field: 'customerId', code: CREDIT_OVER_LIMIT }, 'venta que pasa el límite');
   }
   assert.equal(response.ok, true, `${response.message} (semilla ${s.seed})`);
   const saved = response.value.sale;
 
-  // El detalle guardado es el del modelo, y las partes del descuento al total suman exacto y respetan la proporción.
+  // El detalle guardado es el del modelo, línea por línea, con el reparto exacto del descuento al total.
   assert.equal(saved.totalCents, expected.total);
   assert.equal(
     saved.subtotalCents,
@@ -218,24 +281,17 @@ function sale(s) {
   );
   assert.equal(
     saved.linesDiscountCents,
-    expected.lines.reduce((a, l) => a + l.discount, 0),
+    expected.lines.reduce((a, l) => a + l.discountCents, 0),
   );
   assert.equal(saved.totalDiscountCents, expected.totalDiscount);
-  assert.equal(saved.subtotalCents - saved.linesDiscountCents - saved.totalDiscountCents, saved.totalCents);
-  let shares = 0;
   for (const [i, l] of saved.lines.entries()) {
     const e = expected.lines[i];
-    assert.deepEqual([l.grossCents, l.discountCents, l.baseQtyMilli], [e.gross, e.discount, e.base]);
-    assert.equal(l.netCents, e.after - l.totalDiscountShareCents);
-    const exact = expected.base === 0 ? 0 : (expected.totalDiscount * e.after) / expected.base;
-    assert.ok(Math.abs(l.totalDiscountShareCents - exact) < 1, `parte del descuento ${l.totalDiscountShareCents} lejos de ${exact}`);
-    shares += l.totalDiscountShareCents;
+    assert.deepEqual(
+      [l.grossCents, l.discountCents, l.baseQtyMilli, l.totalDiscountShareCents, l.netCents],
+      [e.gross, e.discountCents, e.base, e.share, e.net],
+      `línea ${i} (semilla ${s.seed})`,
+    );
   }
-  assert.equal(shares, expected.totalDiscount);
-  assert.equal(
-    saved.lines.reduce((a, l) => a + l.netCents, 0),
-    saved.totalCents,
-  );
   assert.equal(saved.payments.reduce((a, p) => a + p.amountCents, 0) + (saved.credit?.creditCents ?? 0), saved.totalCents);
   assert.equal(saved.changeCents, cashReceivedCents === null ? 0 : cashReceivedCents - cash);
 
@@ -243,7 +299,7 @@ function sale(s) {
     if (lines[i].kind !== 'product') return 0;
     const id = lines[i].item.id;
     const stock = model.stock.get(id);
-    const shortfall = Math.max(0, e.base - Math.max(stock, 0));
+    const shortfall = Math.max(0, e.base - stock);
     model.stock.set(id, stock + shortfall - e.base);
     return shortfall;
   });
@@ -252,72 +308,86 @@ function sale(s) {
   model.soldCents += saved.totalCents;
   model.sales.push({
     id: saved.id,
-    lines,
+    lines: lines.map((l, i) => ({ ...l, ...expected.lines[i], returnedQty: 0, refundedCents: 0 })),
     shortfalls,
     cash,
     customerId: customer?.id ?? null,
     creditCents,
-    refunded: new Map(),
+    openCredit: creditCents,
     voided: false,
     returns: 0,
     total: saved.totalCents,
   });
 }
 
+// Lo devuelto de cada línea y lo que queda fiado de la venta, en la app igual que en el modelo.
+function checkReturned(s, target, saved) {
+  assert.deepEqual(
+    saved.lines.map((l) => [l.returnedQtyMilli, l.returnableQtyMilli]),
+    target.lines.map((l) => [l.returnedQty, l.kind === 'product' ? l.quantityMilli - l.returnedQty : 0]),
+    `devuelto por línea (semilla ${s.seed})`,
+  );
+  const openCredit = saved.credit ? saved.credit.creditCents - saved.credit.returnedCreditCents : 0;
+  assert.equal(openCredit, target.openCredit, `crédito abierto de la venta (semilla ${s.seed})`);
+}
+
 function saleReturn(s) {
   const { r, model } = s;
-  const candidates = model.sales.filter((x) => !x.voided && x.lines.some((l) => l.kind === 'product'));
+  const returnable = (l) => (l.kind === 'product' ? l.quantityMilli - l.returnedQty : 0);
+  const candidates = model.sales.filter((x) => !x.voided && x.lines.some((l) => returnable(l) > 0));
   if (candidates.length === 0) return;
   const target = r.pick(candidates);
   const saved = s.ok('sales.get', { id: target.id });
-  const open = saved.lines.filter((l) => l.returnableQtyMilli > 0);
-  if (open.length === 0) return;
+  checkReturned(s, target, saved);
+  const open = target.lines.map((line, i) => ({ line, saleLineId: saved.lines[i].id })).filter((x) => returnable(x.line) > 0);
   const chosen = open.filter(() => r.chance(0.6));
   if (chosen.length === 0) chosen.push(r.pick(open));
-  const asked = chosen.map((l) => {
-    let qty = l.returnableQtyMilli;
-    if (r.chance(0.6)) qty = l.allowsFraction ? r.int(1, l.returnableQtyMilli) : r.int(1, l.returnableQtyMilli / 1000) * 1000;
-    return { line: l, qty };
+  const asked = chosen.map((x) => {
+    const left = returnable(x.line);
+    let qty = left;
+    if (r.chance(0.6)) qty = x.line.item.allowsFraction ? r.int(1, left) : r.int(1, left / 1000) * 1000;
+    return { ...x, qty };
   });
-  const args = {
+  const tooPrecise = asked.findIndex((a) => (BigInt(a.qty) * BigInt(a.line.factorMilli)) % 1000n !== 0n);
+  const cumulative = (l, q) => round(BigInt(l.net) * BigInt(q), l.quantityMilli);
+  const refunds = asked.map((a) => cumulative(a.line, a.line.returnedQty + a.qty) - cumulative(a.line, a.line.returnedQty));
+  const refund = refunds.reduce((a, b) => a + b, 0);
+  const creditPart = target.customerId ? Math.max(0, Math.min(refund, target.openCredit, model.balance.get(target.customerId))) : 0;
+  const cashOut = refund - creditPart;
+  if (tooPrecise < 0) emptyDrawerTo(s, cashOut);
+  const response = s.call('sales.return', {
     id: crypto.randomUUID(),
     saleId: target.id,
     reason: 'Cliente devolvió',
-    lines: asked.map((a) => ({ saleLineId: a.line.id, quantityMilli: a.qty })),
-  };
-  const response = s.call('sales.return', args);
-  const tooPrecise = asked.findIndex((a) => (BigInt(a.qty) * BigInt(a.line.factorMilli)) % 1000n !== 0n);
-  if (tooPrecise >= 0) return rejected(s, response, `lines.${tooPrecise}.quantityMilli`, 'devolución con más de 3 decimales');
-  const cumulative = (l, q) => round(BigInt(l.netCents) * BigInt(q), l.qtyMilli);
-  const refund = asked.reduce(
-    (sum, a) => sum + cumulative(a.line, a.line.returnedQtyMilli + a.qty) - cumulative(a.line, a.line.returnedQtyMilli),
-    0,
-  );
-  const openCredit = saved.credit ? saved.credit.creditCents - saved.credit.returnedCreditCents : 0;
-  const creditPart = target.customerId ? Math.max(0, Math.min(refund, openCredit, model.balance.get(target.customerId))) : 0;
-  if (refund - creditPart > model.drawer) return rejected(s, response, 'lines', 'devolución sin efectivo en la caja');
+    lines: asked.map((a) => ({ saleLineId: a.saleLineId, quantityMilli: a.qty })),
+  });
+  if (tooPrecise >= 0) {
+    return rejected(s, response, { field: `lines.${tooPrecise}.quantityMilli` }, 'devolución con más de 3 decimales');
+  }
+  if (cashOut > model.drawer) {
+    const message = `La devolución entrega ${formatMoney(cashOut)} en efectivo`;
+    return rejected(s, response, { field: 'lines', message }, 'devolución sin efectivo en la caja');
+  }
   assert.equal(response.ok, true, `${response.message} (semilla ${s.seed})`);
   const after = response.value.sale;
-  assert.equal(after.returns.at(-1).refundCents, refund);
-  assert.equal(after.returns.at(-1).creditCents, creditPart);
-  // Lo devuelto de una línea completa es exactamente lo que se cobró por ella.
-  for (const l of after.lines) {
-    if (l.kind === 'product' && l.returnedQtyMilli === l.qtyMilli) {
-      const refunds = after.returns.flatMap((x) => x.lines).filter((x) => x.name === l.name);
-      if (after.lines.filter((x) => x.name === l.name).length === 1) {
-        assert.equal(
-          refunds.reduce((a, x) => a + x.refundCents, 0),
-          l.netCents,
-        );
-      }
-    }
-  }
-  for (const a of asked) {
-    const id = a.line.itemId;
+  const last = after.returns.at(-1);
+  assert.deepEqual(
+    [last.refundCents, last.creditCents, last.lines.map((l) => l.refundCents)],
+    [refund, creditPart, refunds],
+    `devolución (semilla ${s.seed})`,
+  );
+  asked.forEach((a, i) => {
+    a.line.returnedQty += a.qty;
+    a.line.refundedCents += refunds[i];
+    // Una línea devuelta completa devuelve exactamente lo que se cobró por ella.
+    if (a.line.returnedQty === a.line.quantityMilli) assert.equal(a.line.refundedCents, a.line.net, `línea completa (semilla ${s.seed})`);
+    const id = a.line.item.id;
     model.stock.set(id, model.stock.get(id) + (a.qty * a.line.factorMilli) / 1000);
-  }
+  });
+  target.openCredit -= creditPart;
+  checkReturned(s, target, after);
   if (creditPart > 0) model.balance.set(target.customerId, model.balance.get(target.customerId) - creditPart);
-  model.drawer -= refund - creditPart;
+  model.drawer -= cashOut;
   model.refundedCents += refund;
   target.returns += 1;
 }
@@ -327,13 +397,12 @@ function saleVoid(s) {
   const candidates = model.sales.filter((x) => !x.voided && x.returns === 0);
   if (candidates.length === 0) return;
   const target = r.pick(candidates);
+  emptyDrawerTo(s, target.cash);
   const response = s.call('sales.void', { id: crypto.randomUUID(), saleId: target.id, reason: 'Cobro repetido' });
-  if (target.cash > model.drawer) return rejected(s, response, null, 'anulación sin efectivo en la caja');
+  if (target.cash > model.drawer) return rejected(s, response, { message: voidMessage(target.cash) }, 'anulación sin efectivo en la caja');
   assert.equal(response.ok, true, `${response.message} (semilla ${s.seed})`);
   target.lines.forEach((l, i) => {
-    if (l.kind !== 'product') return;
-    const base = (l.quantityMilli * l.factorMilli) / 1000;
-    model.stock.set(l.item.id, model.stock.get(l.item.id) + base - target.shortfalls[i]);
+    if (l.kind === 'product') model.stock.set(l.item.id, model.stock.get(l.item.id) + l.base - target.shortfalls[i]);
   });
   if (target.customerId) model.balance.set(target.customerId, model.balance.get(target.customerId) - target.creditCents);
   model.drawer -= target.cash;
@@ -347,14 +416,24 @@ function creditPayment(s) {
   if (owing.length === 0) return;
   const customer = r.pick(owing);
   const balance = model.balance.get(customer.id);
-  const amount = r.chance(0.1) ? balance + r.int(1, 500) : r.int(1, balance);
+  let amount = r.int(1, balance);
+  if (r.chance(0.1)) amount = balance + r.int(1, 500);
+  else if (r.chance(EDGE)) amount = balance;
   const payments = paymentsFor(r, amount);
-  const response = s.call('credit.pay', { id: crypto.randomUUID(), customerId: customer.id, payments, cashReceivedCents: null });
-  if (amount > balance) return rejected(s, response, 'payments', 'abono que pasa el saldo');
+  const cash = cashOf(payments);
+  const cashReceivedCents = receivedFor(r, cash);
+  const response = s.call('credit.pay', { id: crypto.randomUUID(), customerId: customer.id, payments, cashReceivedCents });
+  if (amount > balance) return rejected(s, response, { field: 'payments', message: 'El abono pasa el saldo' }, 'abono que pasa el saldo');
   assert.equal(response.ok, true, `${response.message} (semilla ${s.seed})`);
+  const { payment } = response.value;
+  assert.deepEqual(
+    [payment.amountCents, payment.cashReceivedCents, payment.changeCents],
+    [amount, cashReceivedCents, cashReceivedCents === null ? 0 : cashReceivedCents - cash],
+    `abono (semilla ${s.seed})`,
+  );
   model.balance.set(customer.id, balance - amount);
-  model.drawer += cashOf(payments);
-  model.payments.push({ id: response.value.payment.id, customerId: customer.id, amount, cash: cashOf(payments), voided: false });
+  model.drawer += cash;
+  model.payments.push({ id: payment.id, customerId: customer.id, amount, cash, voided: false });
 }
 
 function creditPaymentVoid(s) {
@@ -362,8 +441,9 @@ function creditPaymentVoid(s) {
   const candidates = model.payments.filter((p) => !p.voided);
   if (candidates.length === 0) return;
   const target = r.pick(candidates);
+  emptyDrawerTo(s, target.cash);
   const response = s.call('credit.voidPayment', { id: crypto.randomUUID(), paymentId: target.id, reason: 'Abono repetido' });
-  if (target.cash > model.drawer) return rejected(s, response, null, 'anulación de abono sin efectivo');
+  if (target.cash > model.drawer) return rejected(s, response, { message: voidMessage(target.cash) }, 'anulación de abono sin efectivo');
   assert.equal(response.ok, true, `${response.message} (semilla ${s.seed})`);
   model.balance.set(target.customerId, model.balance.get(target.customerId) + target.amount);
   model.drawer -= target.cash;
@@ -372,11 +452,27 @@ function creditPaymentVoid(s) {
 
 function withdrawal(s) {
   const { r, model } = s;
-  const amount = r.chance(0.15) ? model.drawer + r.int(1, 1000) : r.int(1, Math.max(1, Math.floor(model.drawer / 4)));
+  let amount = r.int(1, Math.max(1, Math.floor(model.drawer / 4)));
+  if (r.chance(0.15)) amount = model.drawer + r.int(1, 1000);
+  else if (model.drawer > 0 && r.chance(EDGE)) amount = model.drawer;
+  if (amount <= model.drawer) return withdraw(s, amount);
   const response = s.call('cash.withdraw', { id: crypto.randomUUID(), amountCents: amount, reason: 'Compra de bolsas' });
-  if (amount > model.drawer) return rejected(s, response, 'amountCents', 'salida que pasa el efectivo');
+  rejected(s, response, { field: 'amountCents', message: 'La salida pasa el efectivo' }, 'salida que pasa el efectivo');
+}
+
+// Una salida se anula solo con su caja abierta: las de días anteriores se rechazan.
+function withdrawalVoid(s) {
+  const { r, model } = s;
+  const candidates = model.withdrawals.filter((w) => !w.voided);
+  if (candidates.length === 0) return;
+  const target = r.pick(candidates);
+  const response = s.call('cash.voidWithdrawal', { id: crypto.randomUUID(), withdrawalId: target.id, reason: 'Salida repetida' });
+  if (target.day !== model.day) {
+    return rejected(s, response, { message: 'La caja de esta salida ya se cerró' }, 'anulación de salida de otro día');
+  }
   assert.equal(response.ok, true, `${response.message} (semilla ${s.seed})`);
-  model.drawer -= amount;
+  model.drawer += target.amount;
+  target.voided = true;
 }
 
 // La caja, los saldos y la existencia de la app, comparados con el modelo.
@@ -392,14 +488,31 @@ function check(s, when) {
   }
 }
 
-function nextDay(s) {
-  const { model } = s;
+// Cierra con lo contado, a veces con una diferencia, y devuelve lo contado y la caja.
+function closeCash(s) {
+  const { r, model } = s;
+  const counted = Math.max(0, model.drawer + (r.chance(0.3) ? r.int(-500, 500) : 0));
+  const { session } = s.ok('cash.close', { id: crypto.randomUUID(), countedCashCents: counted });
+  assert.equal(session.closing.differenceCents, counted - model.drawer, `diferencia del cierre (semilla ${s.seed})`);
+  return { counted, sessionId: session.id };
+}
+
+async function nextDay(s) {
+  const { r, model } = s;
   check(s, 'al cerrar el día');
-  s.ok('cash.close', { id: crypto.randomUUID(), countedCashCents: model.drawer });
-  s.clock.advance(24 * 60 - (s.clock.now().getUTCHours() * 60 + s.clock.now().getUTCMinutes() - 15 * 60));
-  return s.relogin().then(() => {
-    openCashToday(s.api, model.drawer);
-  });
+  let closed = closeCash(s);
+  if (r.chance(0.3)) {
+    s.ok('cash.reopen', { id: crypto.randomUUID(), sessionId: closed.sessionId, reason: 'Conteo equivocado' });
+    check(s, 'al reabrir');
+    closed = closeCash(s);
+  }
+  const now = s.clock.now();
+  s.clock.advance(24 * 60 + DAY_START_MINUTES - (now.getUTCHours() * 60 + now.getUTCMinutes()));
+  await s.relogin();
+  // La caja de mañana abre con lo contado: la diferencia queda en el cierre.
+  openCashToday(s.api, closed.counted);
+  model.drawer = closed.counted;
+  model.day += 1;
 }
 
 const OPERATION_WEIGHTS = [
@@ -409,6 +522,7 @@ const OPERATION_WEIGHTS = [
   [creditPayment, 10],
   [creditPaymentVoid, 4],
   [withdrawal, 6],
+  [withdrawalVoid, 3],
 ];
 
 for (const seed of SEEDS) {
@@ -425,20 +539,19 @@ for (const seed of SEEDS) {
       if (i % OPS_PER_DAY === 0) await nextDay(s);
     }
     check(s, 'al final');
-    assert.ok(s.model.rejected > 0, 'la corrida tiene que probar también datos que la app rechaza');
+    if (OPERATIONS >= OPS_PER_DAY) assert.ok(s.model.rejected > 0, 'la corrida tiene que probar también datos que la app rechaza');
 
     // Los reportes del periodo completo dan lo mismo que el modelo.
-    const from = firstDay.toISOString().slice(0, 10);
-    const to = s.clock.now().toISOString().slice(0, 10);
+    const from = todayLocal(DEFAULT_TIME_ZONE, firstDay);
+    const to = todayLocal(DEFAULT_TIME_ZONE, s.clock.now());
     const report = s.ok('reports.get', { key: 'ventas', period: { mode: 'range', from, to } });
     const value = (label) => report.summary.find((x) => x.label === label).value;
+    const net = s.model.soldCents - s.model.refundedCents;
     assert.equal(value('Total vendido'), s.model.soldCents);
     assert.equal(value('Devoluciones'), s.model.refundedCents);
-    const products = report.sections.find((x) => x.key === 'products');
-    assert.equal(
-      products.rows.reduce((a, x) => a + x.netCents, 0),
-      products.totals.values.netCents,
-    );
+    assert.equal(value('Vendido menos devoluciones'), net);
+    const totals = (key) => report.sections.find((x) => x.key === key).totals.values;
+    assert.equal(totals('products').netCents + totals('services').soldCents, net);
     const owed = s.ok('reports.get', { key: 'cuentas-por-cobrar', period: { mode: 'range', from, to } });
     assert.equal(
       owed.sections[0].totals.values.closingCents,
