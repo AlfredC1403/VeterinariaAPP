@@ -238,7 +238,24 @@ test('al cobrar sale el ticket; si la impresora falla la venta queda guardada y 
   await api(page, 'printer.update', { printerName: OFF_PRINTER, ticketWidthMm: 80 });
   saved = await sellOne(page, 'P-000004');
   await saved.getByText(`La venta quedó guardada. ${PRINT_FAILED}`).waitFor();
-  await closeSaved(page, saved);
+  // Doble clic lento: el ticket sale entre los dos clics, Reimprimir se oculta, la ventana se achica y el segundo clic
+  // cae afuera. Ese clic no cierra la ventana, que todavía muestra el cambio.
+  await api(page, 'printer.update', { printerName: TEST_PRINTER, ticketWidthMm: 80 });
+  const box = await saved.getByRole('button', { name: 'Reimprimir ticket' }).boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await saved.getByText('Ticket enviado a la impresora.').waitFor();
+  assert.equal(
+    await page.evaluate(([x, y]) => document.elementFromPoint(x, y).className, [box.x + box.width / 2, box.y + box.height / 2]),
+    'modal-backdrop',
+  );
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+  assert.equal(await saved.isVisible(), true);
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Cerrar');
+  // Un clic suelto afuera la cierra y el foco vuelve a la búsqueda de Vender, como con Esc.
+  await page.mouse.click(5, 5);
+  await saved.waitFor({ state: 'detached' });
+  assert.equal(await page.evaluate(() => document.activeElement.closest('.search-box') !== null), true);
 
   // Si la impresión falla con la ventana ya cerrada, un aviso dice qué venta no imprimió.
   await api(page, 'printer.update', { printerName: TEST_PRINTER, ticketWidthMm: 80 });

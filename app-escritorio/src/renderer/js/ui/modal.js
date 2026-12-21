@@ -238,8 +238,12 @@ export function openModal({
     }
     runSubmit();
   });
+  // Solo un clic suelto cierra: el segundo de un doble clic cae afuera si la ventana se achicó con el primero.
+  // preventDefault deja el foco donde lo puso close() o donde estaba, en vez de pasarlo al body.
   backdrop.addEventListener('mousedown', (event) => {
-    if (event.target === backdrop && !dirty && !busy) close();
+    if (event.target !== backdrop) return;
+    event.preventDefault();
+    if (event.detail <= 1 && !dirty && !busy) close();
   });
 
   document.addEventListener('keydown', onKeys);
