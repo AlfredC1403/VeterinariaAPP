@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import Database from 'better-sqlite3';
 import { openFile, readHeader } from './envelope.js';
 import { applyPackage, tableCheck } from './changes.js';
+import { removeTemp } from '../backup.js';
 
 // Elige la copia base más nueva (o la pedida) y los paquetes que van después, de la misma computadora y la misma
 // versión de la base, y revisa que no falte ninguno. Los números que usan otras copias base no son huecos.
@@ -51,11 +52,13 @@ export async function restore({ files, privateKey, outFile, workDir, baseSeq = n
   const { base, packages } = restorePlan(headers, { baseSeq });
   fs.mkdirSync(workDir, { recursive: true });
   const temp = path.join(workDir, 'restaurando.db');
-  fs.rmSync(temp, { force: true });
-  await openFile({ file: base.file, outFile: temp, privateKey });
-  const db = new Database(temp);
+  // El -journal de una restauración cortada se aplicaría a la copia recién descifrada y la dañaría.
+  removeTemp(temp);
+  let db = null;
   let expected = null;
   try {
+    await openFile({ file: base.file, outFile: temp, privateKey });
+    db = new Database(temp);
     db.pragma('journal_mode = DELETE');
     db.pragma('foreign_keys = OFF');
     checkIntegrity(db);
@@ -91,8 +94,8 @@ export async function restore({ files, privateKey, outFile, workDir, baseSeq = n
     fs.renameSync(temp, outFile);
     return { base: base.header, packages: packages.map((p) => p.header), check: actual, compared: Boolean(expected) };
   } catch (error) {
-    if (db.open) db.close();
-    fs.rmSync(temp, { force: true });
+    if (db?.open) db.close();
+    removeTemp(temp);
     throw error;
   }
 }

@@ -213,6 +213,57 @@ test('si la copia base falla a medias, no deja el temporal ni su -journal en la 
   assert.deepEqual(fs.readdirSync(queue.dir), []);
 });
 
+// Un -journal con páginas de otra base, como el que deja una restauración cortada mientras escribía.
+function hotJournal(dir) {
+  const file = path.join(dir, 'otra.db');
+  const db = new Database(file);
+  db.pragma('journal_mode = DELETE');
+  db.exec('CREATE TABLE t (x)');
+  const insert = db.prepare('INSERT INTO t VALUES (?)');
+  db.transaction(() => {
+    for (let i = 0; i < 2000; i += 1) insert.run(`${'x'.repeat(100)}${i}`);
+  })();
+  // Sin sync, el encabezado del -journal cuenta todas sus páginas, como uno que quedó a medias.
+  db.pragma('synchronous = OFF');
+  db.pragma('cache_size = 10');
+  db.exec("BEGIN; UPDATE t SET x = x || 'y'");
+  const journal = fs.readFileSync(`${file}-journal`);
+  db.exec('ROLLBACK');
+  db.close();
+  return journal;
+}
+
+test('una restauración cortada no daña la siguiente: su -journal sobrante no se aplica a la copia nueva', async (t) => {
+  const { c, dir, queue, local, privateKey } = await branch(t);
+  await makeBase(local);
+  busyDay(c);
+  await makePackage(local);
+  const workDir = path.join(dir, 'trabajo');
+  fs.mkdirSync(workDir);
+  fs.writeFileSync(path.join(workDir, 'restaurando.db'), 'a medias');
+  fs.writeFileSync(path.join(workDir, 'restaurando.db-journal'), hotJournal(dir));
+
+  const out = path.join(dir, 'restaurada.db');
+  await restore({ files: files(queue), privateKey, outFile: out, workDir });
+  assert.deepEqual(businessRows(out), businessRows(c.file));
+  assert.deepEqual(fs.readdirSync(workDir), []);
+});
+
+test('si la copia base no se puede descifrar, no deja el temporal ni el -journal de una restauración cortada', async (t) => {
+  const { c, dir, queue, local, privateKey } = await branch(t);
+  const name = await makeBase(local);
+  busyDay(c);
+  await makePackage(local);
+  const bytes = fs.readFileSync(queue.file(name));
+  bytes[bytes.length - 40] ^= 0xff;
+  fs.writeFileSync(queue.file(name), bytes);
+  const workDir = path.join(dir, 'trabajo');
+  fs.mkdirSync(workDir);
+  fs.writeFileSync(path.join(workDir, 'restaurando.db-journal'), hotJournal(dir));
+  await assert.rejects(restore({ files: files(queue), privateKey, outFile: path.join(dir, 'r.db'), workDir }), /auth|decrypt/i);
+  assert.deepEqual(fs.readdirSync(workDir), []);
+});
+
 test('paquetes y copias base pedidos a la vez se arman de a uno, con números distintos', async (t) => {
   const { c, dir, queue, local, privateKey } = await branch(t);
   await makeBase(local);
