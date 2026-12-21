@@ -9,6 +9,7 @@ import { migrate } from '../../src/main/db/migrate.js';
 import { runSetup } from '../../src/main/auth/sessions.js';
 import { cashState, openCash } from '../../src/main/cash.js';
 import { FALLBACK_LOG } from '../../src/main/errors.js';
+import { SLOW_READ_SCREEN } from '../../src/main/app-protocol.js';
 import { STALL_SCREEN } from '../../src/main/event-loop-watch.js';
 
 export const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -148,7 +149,7 @@ export async function launchApp(
     await app.close().catch(() => {});
     const appLog = (() => {
       try {
-        return errorLog(dataDir, { withStalls: true })
+        return errorLog(dataDir, { withDiagnostics: true })
           .slice(-5)
           .map((row) => `${row.screen}: ${row.message}`);
       } catch (logError) {
@@ -325,16 +326,23 @@ function fallbackLog(dataDir) {
   }
 }
 
-// Sin las líneas de proceso principal detenido: con el runner cargado pueden aparecer en cualquier prueba, y las pruebas
-// que esperan un log vacío revisan errores de la app. Se imprimen con console.warn para que se vean en la salida del CI.
-export function errorLog(dataDir, { withStalls = false } = {}) {
+// Detenciones y lecturas lentas dependen de lo cargado que esté el equipo: no cuentan como error de la app.
+const DIAGNOSTIC_SCREENS = new Set([STALL_SCREEN, SLOW_READ_SCREEN]);
+// waitForLog vuelve a leer el log muchas veces: cada línea de diagnóstico se imprime una sola vez para el CI.
+const printedDiagnostics = new Set();
+
+export function errorLog(dataDir, { withDiagnostics = false } = {}) {
   const db = new Database(path.join(dataDir, 'veterinaria.db'), { readonly: true });
   try {
     const rows = db.prepare('SELECT screen, source, message, detail FROM error_log ORDER BY id').all();
-    if (withStalls) return rows;
-    const stalls = rows.filter((row) => row.screen === STALL_SCREEN);
-    for (const row of stalls) console.warn(`Detención en ${dataDir}: ${row.message}`);
-    return rows.filter((row) => row.screen !== STALL_SCREEN);
+    if (withDiagnostics) return rows;
+    rows.forEach((row, position) => {
+      const key = `${dataDir}#${position}`;
+      if (!DIAGNOSTIC_SCREENS.has(row.screen) || printedDiagnostics.has(key)) return;
+      printedDiagnostics.add(key);
+      console.warn(`Diagnóstico en ${dataDir}: ${row.message}`);
+    });
+    return rows.filter((row) => !DIAGNOSTIC_SCREENS.has(row.screen));
   } finally {
     db.close();
   }

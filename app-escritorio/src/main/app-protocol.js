@@ -11,6 +11,10 @@ export const PROBE_LIMIT_MS = 2000;
 // Con muchas lecturas trabadas a la vez basta una línea por minuto en el log.
 export const SLOW_LOG_EVERY_MS = 60_000;
 
+export const SLOW_READ_SCREEN = 'app://';
+// Un fallo del propio aviso es un error real: va con otra pantalla para que las pruebas no lo tomen por lectura lenta.
+export const SLOW_READ_FAILED_SCREEN = 'app:// aviso';
+
 // Un stat pasa por el mismo grupo de hilos que readFile: si no vuelve, el grupo está ocupado.
 export function probeThreadPool({ dir, stat = fs.promises.stat, limitMs = PROBE_LIMIT_MS, now = Date.now } = {}) {
   const started = now();
@@ -54,7 +58,7 @@ export function createAppFileHandler({
     const name = path.relative(rendererDir, file);
     logError({
       source: 'main',
-      screen: 'app://',
+      screen: SLOW_READ_SCREEN,
       error: new Error(
         `La lectura de ${name} lleva más de ${slowMs} ms. Lecturas sin terminar: ${open}. ` +
           `Grupo de hilos (${threadPoolSize}): ${pool}. Pendientes del proceso: ${pending}.`,
@@ -69,7 +73,7 @@ export function createAppFileHandler({
     const timer = setTimer(() => {
       timers.delete(timer);
       reportSlow(file).catch((error) => {
-        if (!stopped) logError({ source: 'main', screen: 'app://', error });
+        if (!stopped) logError({ source: 'main', screen: SLOW_READ_FAILED_SCREEN, error });
       });
     }, slowMs);
     timers.add(timer);
