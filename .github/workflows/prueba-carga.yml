@@ -1,7 +1,7 @@
 name: Prueba de carga
 
-# Fase 13: arma la base de 5 años y mide los tiempos en una computadora de GitHub con Windows, de 4 núcleos, parecida a
-# las de las sucursales. Tarda cerca de una hora, así que corre solo a mano, desde la pestaña Actions.
+# Fase 13: arma la base de 5 años y mide los tiempos en una computadora de GitHub con Windows. En un repositorio privado
+# tiene 2 núcleos y 7 GB; medir.js imprime el equipo. Tarda cerca de una hora, así que corre solo a mano, desde Actions.
 on:
   workflow_dispatch:
 
