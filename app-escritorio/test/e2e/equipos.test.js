@@ -40,225 +40,10 @@ const workArea = ({ width, height }, scale) => ({
 // Cada clave es pantalla | tipo | elemento, con las condiciones (pantalla@escala) en que pasa; la medida del comentario
 // es la de la primera condición. Mientras estén aquí la prueba las acepta; al corregirse, la prueba falla hasta que se
 // quita la condición, para que la lista no quede vieja.
-const KNOWN = new Map([
-  // Hallazgo pendiente: la tabla no entra en su panel y pide barra horizontal (794px de contenido en 740px).
-  [
-    '#/auditoria (administrador) | contenido que necesita desplazarse hacia los lados | div.table-wrap "Registros de la auditoría, del más nuevo"',
-    ['1366x768@125', '1366x768@150'],
-  ],
-  // Hallazgo pendiente: la tabla no entra en su panel y pide barra horizontal (615px de contenido en 524px).
-  [
-    '#/caja (cajero) | contenido que necesita desplazarse hacia los lados | div.table-wrap "Cajas de cada díaDíaAbrióEstadoEsperadoC"',
-    ['1366x768@150'],
-  ],
-  // Hallazgo pendiente: la tabla no entra en su panel y pide barra horizontal (619px de contenido en 509px).
-  [
-    '#/caja (cajero) | contenido que necesita desplazarse hacia los lados | div.table-wrap "Salidas para gastosHoraMotivoRegistróMon"',
-    ['1366x768@150'],
-  ],
-  // Hallazgo pendiente: se sale de la ventana y la página se desplaza hacia los lados (llega a 910px con la ventana de 895px).
-  ['#/caja (cajero) | desborde horizontal de la ventana | section.panel "Cuadre del efectivoCuadre del efectivoFo"', ['1366x768@150']],
-  // Hallazgo pendiente: se sale de la ventana y la página se desplaza hacia los lados (llega a 910px con la ventana de 895px).
-  [
-    '#/caja (cajero) | desborde horizontal de la ventana | section.panel "Por método de pagoVentas y abonos por mé"',
-    ['1366x768@150', '1920x1080@150'],
-  ],
-  // Hallazgo pendiente: se sale de la ventana y la página se desplaza hacia los lados (llega a 928px con la ventana de 895px).
-  ['#/caja (cajero) | desborde horizontal de la ventana | table "Cajas de cada díaDíaAbrióEstadoEsperadoC"', ['1366x768@150']],
-  // Hallazgo pendiente: se sale de la ventana y la página se desplaza hacia los lados (llega a 933px con la ventana de 895px).
-  ['#/caja (cajero) | desborde horizontal de la ventana | table "Salidas para gastosHoraMotivoRegistróMon"', ['1366x768@150']],
-  // Hallazgo pendiente: la tabla no entra en su panel y pide barra horizontal (619px de contenido en 509px).
-  [
-    '#/caja/:id (cajero) | contenido que necesita desplazarse hacia los lados | div.table-wrap "Salidas para gastosHoraMotivoRegistróMon"',
-    ['1366x768@150'],
-  ],
-  // Hallazgo pendiente: se sale de la ventana y la página se desplaza hacia los lados (llega a 911px con la ventana de 895px).
-  ['#/caja/:id (cajero) | desborde horizontal de la ventana | section.panel "Cuadre del efectivoCuadre del efectivoFo"', ['1366x768@150']],
-  // Hallazgo pendiente: se sale de la ventana y la página se desplaza hacia los lados (llega a 911px con la ventana de 895px).
-  [
-    '#/caja/:id (cajero) | desborde horizontal de la ventana | section.panel "Por método de pagoVentas y abonos por mé"',
-    ['1366x768@150', '1920x1080@150'],
-  ],
-  // Hallazgo pendiente: se sale de la ventana y la página se desplaza hacia los lados (llega a 933px con la ventana de 895px).
-  ['#/caja/:id (cajero) | desborde horizontal de la ventana | table "Salidas para gastosHoraMotivoRegistróMon"', ['1366x768@150']],
-  // Hallazgo pendiente: la tabla no entra en su panel y pide barra horizontal (1208px de contenido en 1014px).
-  [
-    '#/clientes (cajero) | contenido que necesita desplazarse hacia los lados | div.table-wrap "Clientes con créditoClienteIdentidadTelé"',
-    ['1366x768@100', '1366x768@125', '1920x1080@125', '1366x768@150', '1920x1080@150'],
-  ],
-  // Hallazgo pendiente: la tabla no entra en su panel y pide barra horizontal (1018px de contenido en 979px).
-  [
-    '#/clientes/:id (cajero) | contenido que necesita desplazarse hacia los lados | div.table-wrap "Historial de María Fernanda de los Ángel"',
-    ['1366x768@100', '1366x768@125', '1366x768@150', '1920x1080@150'],
-  ],
-  // Hallazgo pendiente: el monto se corta sin puntos suspensivos (texto de 280pxx42px en 288pxx191px).
-  ['#/inicio (cajero) | texto cortado | span.stat-value "L1,001,271,604.00"', ['1920x1080@100', '1366x768@125', '1920x1080@125']],
-  // Hallazgo pendiente: el texto pasa el borde de su caja y se monta sobre lo de al lado (texto de 250px en una caja de 240px).
-  [
-    '#/inicio (cajero) | texto que se sale de su caja | span.stat-value "L1,001,271,604.00"',
-    ['1366x768@100', '1920x1080@100', '1366x768@125', '1920x1080@125', '1366x768@150', '1920x1080@150'],
-  ],
-  // Hallazgo pendiente: la tabla no entra en su panel y pide barra horizontal (1042px de contenido en 1014px).
-  [
-    '#/inventario (cajero) | contenido que necesita desplazarse hacia los lados | div.table-wrap "Existencias de la sucursalCódigoProducto"',
-    ['1366x768@100', '1366x768@125', '1366x768@150', '1920x1080@150'],
-  ],
-  // Hallazgo pendiente: la tabla no entra en su panel y pide barra horizontal (1463px de contenido en 964px).
-  [
-    '#/inventario/:id (cajero) | contenido que necesita desplazarse hacia los lados | div.table-wrap "Historial del productoFechaOperaciónCant"',
-    ['1366x768@100', '1920x1080@100', '1366x768@125', '1920x1080@125', '1366x768@150', '1920x1080@150'],
-  ],
-  // Hallazgo pendiente: la tabla no entra en su panel y pide barra horizontal (588px de contenido en 509px).
-  [
-    '#/inventario/:id (cajero) | contenido que necesita desplazarse hacia los lados | div.table-wrap "Lotes con existenciaVencimientoEntróExis"',
-    ['1366x768@150'],
-  ],
-  // Hallazgo pendiente: la tabla no entra en su panel y pide barra horizontal (814px de contenido en 706px).
-  [
-    '#/inventario/:id (cajero) | contenido que necesita desplazarse hacia los lados | div.table-wrap "Unidades de ventaSe vende porEquivale aP"',
-    ['1366x768@125', '1366x768@150'],
-  ],
-  // Hallazgo pendiente: la tabla no entra en su panel y pide barra horizontal (761px de contenido en 740px).
-  [
-    '#/productos (cajero) | contenido que necesita desplazarse hacia los lados | div.table-wrap "Productos de la sucursalCódigoProductoCa"',
-    ['1366x768@125', '1366x768@150'],
-  ],
-  // Hallazgo pendiente: la tabla no entra en su panel y pide barra horizontal (1463px de contenido en 964px).
-  [
-    '#/productos/:id (cajero) | contenido que necesita desplazarse hacia los lados | div.table-wrap "Historial del productoFechaOperaciónCant"',
-    ['1366x768@100', '1920x1080@100', '1366x768@125', '1920x1080@125', '1366x768@150', '1920x1080@150'],
-  ],
-  // Hallazgo pendiente: la tabla no entra en su panel y pide barra horizontal (588px de contenido en 509px).
-  [
-    '#/productos/:id (cajero) | contenido que necesita desplazarse hacia los lados | div.table-wrap "Lotes con existenciaVencimientoEntróExis"',
-    ['1366x768@150'],
-  ],
-  // Hallazgo pendiente: la tabla no entra en su panel y pide barra horizontal (814px de contenido en 706px).
-  [
-    '#/productos/:id (cajero) | contenido que necesita desplazarse hacia los lados | div.table-wrap "Unidades de ventaSe vende porEquivale aP"',
-    ['1366x768@125', '1366x768@150'],
-  ],
-  // Hallazgo pendiente: la tabla no entra en su panel y pide barra horizontal (558px de contenido en 524px).
-  [
-    '#/reportes/cierre-de-caja (cajero) | contenido que necesita desplazarse hacia los lados | div.table-wrap "CajasDíaEsperadoContadoVentasAbonosaaaa-"',
-    ['1366x768@150'],
-  ],
-  // Hallazgo pendiente: la tabla no entra en su panel y pide barra horizontal (595px de contenido en 509px).
-  [
-    '#/reportes/cierre-de-caja (cajero) | contenido que necesita desplazarse hacia los lados | div.table-wrap "Por método de pagoMétodoVentasAbonosVent"',
-    ['1366x768@150'],
-  ],
-  // Hallazgo pendiente: la tabla no entra en su panel y pide barra horizontal (601px de contenido en 509px).
-  [
-    '#/reportes/cuentas-por-cobrar (cajero) | contenido que necesita desplazarse hacia los lados | div.table-wrap "Saldo de cada clienteClienteSaldo al fin"',
-    ['1366x768@150'],
-  ],
-  // Hallazgo pendiente: la tabla no entra en su panel y pide barra horizontal (631px de contenido en 509px).
-  [
-    '#/reportes/ganancia (cajero) | contenido que necesita desplazarse hacia los lados | div.table-wrap "ProductosProductoVendidoCostoGananciaAli"',
-    ['1366x768@150'],
-  ],
-  // Hallazgo pendiente: la tabla no entra en su panel y pide barra horizontal (844px de contenido en 690px).
-  [
-    '#/reportes/inventario (cajero) | contenido que necesita desplazarse hacia los lados | div.table-wrap "ExistenciasProductoCategoríaExistenciaVa"',
-    ['1366x768@125', '1366x768@150'],
-  ],
-  // Hallazgo pendiente: la tabla no entra en su panel y pide barra horizontal (686px de contenido en 509px).
-  [
-    '#/reportes/mas-vendidos (cajero) | contenido que necesita desplazarse hacia los lados | div.table-wrap "Más vendidosPuestoProducto o servicioCan"',
-    ['1366x768@150'],
-  ],
-  // Hallazgo pendiente: la tabla no entra en su panel y pide barra horizontal (854px de contenido en 690px).
-  [
-    '#/reportes/mas-vendidos (cajero) | contenido que necesita desplazarse hacia los lados | div.table-wrap "Sin movimientoProductoCategoríaExistenci"',
-    ['1366x768@125', '1366x768@150'],
-  ],
-  // Hallazgo pendiente: la tabla no entra en su panel y pide barra horizontal (734px de contenido en 690px).
-  [
-    '#/reportes/perdidas-y-ajustes (cajero) | contenido que necesita desplazarse hacia los lados | div.table-wrap "AjustesFecha y horaProductoMotivoCantida"',
-    ['1366x768@125', '1366x768@150'],
-  ],
-  // Hallazgo pendiente: la tabla no entra en su panel y pide barra horizontal (795px de contenido en 690px).
-  [
-    '#/reportes/por-vencer (cajero) | contenido que necesita desplazarse hacia los lados | div.table-wrap "LotesProductoVencePlazoEstadoExistenciaV"',
-    ['1366x768@125', '1366x768@150'],
-  ],
-  // Hallazgo pendiente: la tabla no entra en su panel y pide barra horizontal (590px de contenido en 509px).
-  [
-    '#/reportes/salidas-de-caja (cajero) | contenido que necesita desplazarse hacia los lados | div.table-wrap "Salidas para gastosDíaHoraMotivoRegistró"',
-    ['1366x768@150'],
-  ],
-  // Hallazgo pendiente: la tabla no entra en su panel y pide barra horizontal (596px de contenido en 509px).
-  [
-    '#/reportes/ventas (cajero) | contenido que necesita desplazarse hacia los lados | div.table-wrap "ProductosProductoVendidoDevueltoNetoAlim"',
-    ['1366x768@150'],
-  ],
-  // Hallazgo pendiente: la tabla no entra en su panel y pide barra horizontal (619px de contenido en 558px).
-  [
-    '#/servicios (cajero) | contenido que necesita desplazarse hacia los lados | div.table-wrap "Servicios de la sucursalCódigoServicioPr"',
-    ['1366x768@150'],
-  ],
-  // Hallazgo pendiente: la tabla no entra en su panel y pide barra horizontal (803px de contenido en 740px).
-  [
-    '#/usuarios (administrador) | contenido que necesita desplazarse hacia los lados | div.table-wrap "Usuarios de la sucursalNombre y usuarioP"',
-    ['1366x768@125', '1366x768@150'],
-  ],
-  // Hallazgo pendiente: el encabezado fijo de la tabla tapa los controles de la fila (en su centro (773px,217px) está th "Acciones").
-  ['#/vender (cajero) | control tapado | button.btn.btn-small "Descuento a Alimento balanceado premium "', ['1366x768@150']],
-  // Hallazgo pendiente: el encabezado fijo de la tabla tapa los controles de la fila (en su centro (773px,217px) está th "Acciones").
-  ['#/vender (cajero) | control tapado | button.btn.btn-small "Descuento a Consulta Alimento balanceado"', ['1366x768@150']],
-  // Hallazgo pendiente: el encabezado fijo de la tabla tapa los controles de la fila (en su centro (773px,217px) está th "Acciones").
-  ['#/vender (cajero) | control tapado | button.btn.btn-small "Quitar Alimento balanceado premium para "', ['1366x768@150']],
-  // Hallazgo pendiente: el encabezado fijo de la tabla tapa los controles de la fila (en su centro (773px,217px) está th "Acciones").
-  ['#/vender (cajero) | control tapado | button.btn.btn-small "Quitar Consulta Alimento balanceado prem"', ['1366x768@150']],
-  // Hallazgo pendiente: el encabezado fijo de la tabla tapa los controles de la fila (en su centro (406px,217px) está th "Cantidad y unidad").
-  ['#/vender (cajero) | control tapado | button.select-trigger "Unidad de Alimento balanceado premium pa"', ['1366x768@150']],
-  // Hallazgo pendiente: el encabezado fijo de la tabla tapa los controles de la fila (en su centro (370px,217px) está th "Cantidad y unidad").
-  ['#/vender (cajero) | control tapado | input.input "Cantidad de Alimento balanceado premium "', ['1366x768@150']],
-  // Hallazgo pendiente: el encabezado fijo de la tabla tapa los controles de la fila (en su centro (370px,217px) está th "Cantidad y unidad").
-  ['#/vender (cajero) | control tapado | input.input "Cantidad de Consulta Alimento balanceado"', ['1366x768@150']],
-  // Hallazgo pendiente: el encabezado fijo de la tabla tapa los controles de la fila (en su centro (550px,217px) está th.num "Precio").
-  ['#/vender (cajero) | control tapado | input.input "Precio de Consulta Alimento balanceado p"', ['1366x768@150']],
-  // Hallazgo pendiente: se sale de la ventana y la página se desplaza hacia los lados (llega a 1391px con la ventana de 1351px).
-  ['#/vender (cajero) | desborde horizontal de la ventana | strong.num "L 1,000,037,037.00"', ['1366x768@100', '1920x1080@125']],
-  // Hallazgo pendiente: el texto pasa el borde de su caja y se monta sobre lo de al lado (texto de 136px en una caja de 96px).
-  [
-    '#/vender (cajero) | texto que se sale de su caja | p.field-hint "Sugerido L 12,345.67"',
-    ['1366x768@100', '1920x1080@100', '1366x768@125', '1920x1080@125', '1366x768@150', '1920x1080@150'],
-  ],
-  // Hallazgo pendiente: el texto pasa el borde de su caja y se monta sobre lo de al lado (texto de 12px en una caja de 0px).
-  ['#/vender (cajero) | texto que se sale de su caja | span.muted.small "ALIMENTO-PREMIUM-001"', ['1366x768@150']],
-  // Hallazgo pendiente: el texto pasa el borde de su caja y se monta sobre lo de al lado (texto de 12px en una caja de 0px).
-  ['#/vender (cajero) | texto que se sale de su caja | span.muted.small "ALIMENTO-PREMIUM-003"', ['1366x768@150']],
-  // Hallazgo pendiente: el texto pasa el borde de su caja y se monta sobre lo de al lado (texto de 12px en una caja de 0px).
-  ['#/vender (cajero) | texto que se sale de su caja | span.muted.small "ALIMENTO-PREMIUM-004"', ['1366x768@150']],
-  // Hallazgo pendiente: el texto pasa el borde de su caja y se monta sobre lo de al lado (texto de 10px en una caja de 0px).
-  ['#/vender (cajero) | texto que se sale de su caja | span.muted.small "SERVICIO-ESPECIA-002"', ['1366x768@150']],
-  // Hallazgo pendiente: el texto pasa el borde de su caja y se monta sobre lo de al lado (texto de 131px en una caja de 96px).
-  [
-    '#/vender (cajero) | texto que se sale de su caja | strong.num "L 999,999,999.99"',
-    ['1366x768@100', '1920x1080@100', '1366x768@125', '1920x1080@125', '1366x768@150', '1920x1080@150'],
-  ],
-  // Hallazgo pendiente: el texto pasa el borde de su caja y se monta sobre lo de al lado (texto de 9px en una caja de 5px).
-  ['#/vender (cajero) | texto que se sale de su caja | th "Producto o servicio"', ['1366x768@150']],
-  // Hallazgo pendiente: la tabla no entra en su panel y pide barra horizontal (616px de contenido en 558px).
-  [
-    '#/ventas (cajero) | contenido que necesita desplazarse hacia los lados | div.table-wrap "Ventas registradasNúmeroFecha y horaAten"',
-    ['1366x768@150'],
-  ],
-  // Hallazgo pendiente: la tabla no entra en su panel y pide barra horizontal (906px de contenido en 895px).
-  [
-    '#/ventas/:id (cajero) ventana Registrar devolución | contenido que necesita desplazarse hacia los lados | div.table-wrap "Productos que se pueden devolverProducto"',
-    ['1366x768@100', '1366x768@125', '1366x768@150', '1920x1080@150'],
-  ],
-  // Hallazgo pendiente: la tabla no entra en su panel y pide barra horizontal (731px de contenido en 706px).
-  [
-    '#/ventas/:id (cajero) | contenido que necesita desplazarse hacia los lados | div.table-wrap "Líneas de la venta P-000001Producto o se"',
-    ['1366x768@125', '1366x768@150'],
-  ],
-  // Hallazgo pendiente: el mínimo de 1024x640 de la ventana no cabe; una parte queda fuera de la pantalla (mínimo 1024x640, área de trabajo 1092x566).
-  ['ventana | tamaño mínimo más grande que la pantalla | BrowserWindow', ['1366x768@125', '1366x768@150']],
-]);
+const KNOWN = new Map();
+
+// Criterio de equipos (opción recomendada a Moises): a 1366x768 al 150 % una tabla ancha puede desplazarse de lado dentro de su panel.
+const SCROLL_IN_PANEL = new Set(['1366x768@150']);
 
 // Revisa en la ventana que nada se salga ni se encime. Devuelve una lista de { type, element, measure }.
 // Con un modal abierto solo se revisa el modal: lo de atrás queda tapado a propósito.
@@ -282,7 +67,7 @@ function layoutProblems() {
     if (s.visibility === 'hidden' || Number(s.opacity) === 0) return false;
     return !el.closest('.visually-hidden, [aria-hidden="true"]');
   };
-  const add = (type, el, measure) => problems.push({ type, element: describe(el), measure });
+  const add = (type, el, measure, extra = {}) => problems.push({ type, element: describe(el), measure, ...extra });
 
   // 1. El documento no se desplaza hacia los lados: se informa el elemento que se sale de su contenedor.
   // Con un modal abierto ya se informó con la pantalla de atrás.
@@ -301,7 +86,16 @@ function layoutProblems() {
   for (const el of root.querySelectorAll('*')) {
     const s = getComputedStyle(el);
     if (!['auto', 'scroll'].includes(s.overflowX) || el.scrollWidth <= el.clientWidth + 1 || !visible(el)) continue;
-    add('contenido que necesita desplazarse hacia los lados', el, `${px(el.scrollWidth)} de contenido en ${px(el.clientWidth)}`);
+    // Una tabla que se desplaza dentro de su panel deja a la vista su encabezado fijo y su primera columna entera.
+    const head = el.matches('.table-wrap') ? el.querySelector('thead th') : null;
+    const panelScroll =
+      !!head &&
+      getComputedStyle(head).position === 'sticky' &&
+      head.getBoundingClientRect().left >= el.getBoundingClientRect().left - 1 &&
+      head.getBoundingClientRect().right <= el.getBoundingClientRect().left + el.clientWidth + 1;
+    add('contenido que necesita desplazarse hacia los lados', el, `${px(el.scrollWidth)} de contenido en ${px(el.clientWidth)}`, {
+      panelScroll,
+    });
   }
 
   // 3. Texto cortado: un contenedor que esconde lo que sobra, sin los tres puntos puestos a propósito.
@@ -347,8 +141,10 @@ function layoutProblems() {
   // 4. Cada botón y campo visible se puede traer a la vista y no queda tapado por otro elemento.
   const INTERACTIVE =
     'button, a[href], input:not([type="hidden"]), textarea, [role="button"], [role="combobox"], [role="checkbox"], [role="radio"], [role="switch"], [tabindex]:not([tabindex="-1"])';
+  // Se guardan también las que están al inicio: traer un control a la vista desplaza su tabla, y la revisión siguiente
+  // tiene que verla como la deja la pantalla.
   const scrolls = [...document.querySelectorAll('*')]
-    .filter((el) => el.scrollTop || el.scrollLeft)
+    .filter((el) => el.scrollTop || el.scrollLeft || el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight)
     .map((el) => [el, el.scrollTop, el.scrollLeft]);
   const pageScroll = [scrollX, scrollY];
   // Hasta 8 px fuera se aceptan: un enlace puede agrandar su área con un margen negativo. Un área que se desplaza por
@@ -466,6 +262,7 @@ test(
             await fitWindow(app, page, workArea(screenSize, scale));
             const check = async (where) => {
               for (const p of await page.evaluate(layoutProblems)) {
+                if (p.panelScroll && SCROLL_IN_PANEL.has(condition)) continue;
                 const key = `${where} | ${p.type} | ${p.element}`;
                 record(key, condition, p.measure);
                 if (!KNOWN.get(key)?.includes(condition)) files.set(`${key} ${condition}`, await capture(page, `${where}-${condition}`));
