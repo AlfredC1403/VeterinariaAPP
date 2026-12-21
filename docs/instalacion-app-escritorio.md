@@ -82,6 +82,8 @@ Si los cambios a la base no se pueden aplicar, el instalador no deja nada a medi
 - El instalador vuelve a dejar la versión anterior, que abre con los mismos datos.
 - Muestra el aviso **No se pudo actualizar la base de datos de la sucursal**.
 
+Volver a dejar la versión anterior puede tardar hasta un minuto. Mientras el instalador muestra **Volviendo a la versión** o **Reintentando volver a la versión**, no cierres el instalador ni apagues la computadora.
+
 La sucursal puede seguir trabajando con la versión anterior. El detalle del problema queda en `%APPDATA%\Veterinaria Castro\datos\errores.log`. Lleva ese archivo y `antes-de-actualizar.db` para revisarlos.
 
 Si tampoco se puede volver a dejar la versión anterior, el aviso dice **tampoco se pudo volver a dejar la versión** con el número de esa versión. La base queda como estaba. Ejecuta el instalador de esa versión, como en la sección 2: la aplicación abre con los mismos datos.
