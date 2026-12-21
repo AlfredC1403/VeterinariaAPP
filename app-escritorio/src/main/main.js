@@ -13,6 +13,7 @@ import { APP_ORIGIN, APP_SCHEME, isAllowedRequest } from './security.js';
 import { createAppFileHandler } from './app-protocol.js';
 import { watchEventLoop } from './event-loop-watch.js';
 import { afterFirstLoad } from './after-load.js';
+import { settleWithin } from './shutdown.js';
 import { createMainWindow } from './window.js';
 import { createReloadLimit } from './reload-limit.js';
 import { createElectronPrinter } from './printer-electron.js';
@@ -235,20 +236,21 @@ function start() {
   });
 
   app.on('window-all-closed', () => app.quit());
-  // Antes de salir espera a que el proceso del respaldo termine su vuelta y cierre su conexión (hasta 10 s; después lo
-  // cierra a la fuerza). Luego cierra la base de este proceso.
-  let cloudStopped = false;
+  // Antes de cerrar la base espera la copia diaria en curso y la vuelta del respaldo (este la corta a los 10 s).
+  // Un segundo will-quit durante la espera no vuelve a detener las tareas ni crea otro tope.
+  let stopping = null;
+  let tasksStopped = false;
   app.on('will-quit', (event) => {
     dailyBackupStart?.cancel();
-    if (cloudBackup && !cloudStopped) {
+    if (!tasksStopped && (cloudBackup || backups)) {
       event.preventDefault();
-      cloudBackup.stop().finally(() => {
-        cloudStopped = true;
-        app.quit();
+      stopping ??= settleWithin([cloudBackup?.stop(), backups?.stop()]).finally(() => {
+        tasksStopped = true;
+        // Si las tareas ya habían terminado, esto corre dentro del mismo will-quit y Electron ignora ahí un app.quit().
+        setImmediate(() => app.quit());
       });
       return;
     }
-    backups?.stop();
     eventLoop?.stop();
     appFiles?.stop();
     db?.close();
