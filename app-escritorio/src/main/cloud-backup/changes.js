@@ -54,7 +54,7 @@ export function pendingChanges(db) {
 // viaja como borrada. Lee todo dentro de una transacción para que filas y totales sean del mismo momento.
 // Devuelve el contenido y lastChangeId, para borrar del registro solo lo que entró en el paquete.
 export function readPackage(db) {
-  return db.transaction(() => {
+  const read = db.transaction(() => {
     const lastChangeId = db.prepare('SELECT max(id) FROM cloud_backup_changes').pluck().get() ?? 0;
     const touched = db
       .prepare(
@@ -79,7 +79,9 @@ export function readPackage(db) {
     }
     const tables = Object.fromEntries([...infos].map(([table, info]) => [table, info]));
     return { lastChangeId, payload: { schemaVersion: schemaVersion(db), tables, operations, check: tableCheck(db) } };
-  })();
+  });
+  // Solo lee: deferred, para no frenar las ventas mientras arma un paquete grande.
+  return read.deferred();
 }
 
 export function forgetChanges(db, lastChangeId) {

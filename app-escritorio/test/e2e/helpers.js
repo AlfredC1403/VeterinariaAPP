@@ -106,17 +106,45 @@ export async function launchApp(
   // de pruebas esperando hasta que el CI la cancela.
   let page;
   const logs = [];
+  const mainOutput = [];
+  const pending = new Set();
+  app.process().stderr?.on('data', (chunk) => mainOutput.push(String(chunk)));
   try {
     page = await app.firstWindow();
     page.on('console', (message) => logs.push(`${message.type()}: ${message.text()}`));
+    page.on('request', (request) => pending.add(request.url()));
+    page.on('requestfinished', (request) => pending.delete(request.url()));
+    page.on('requestfailed', (request) => {
+      pending.delete(request.url());
+      logs.push(`falló ${request.url()}: ${request.failure()?.errorText}`);
+    });
     await page.waitForSelector('main h1');
     if (prepare && user) await signIn(page, user);
     return { app, page };
   } catch (error) {
-    // Lo que mostraba la ventana ayuda a saber por qué no llegó a la pantalla esperada.
-    const shown = await page?.evaluate(() => `${location.href} | ${document.body?.innerText.slice(0, 300)}`).catch(() => '');
+    // Lo que mostraba la ventana, lo que no terminó de cargar, si el programa contesta y su log dicen dónde se detuvo.
+    const shown = await page
+      ?.evaluate(async () => {
+        const ipc = await Promise.race([
+          window.api.call('setup.status').then(() => 'contesta'),
+          new Promise((resolve) => setTimeout(() => resolve('no contesta en 5 s'), 5000)),
+        ]);
+        return `${location.href} | ${document.body?.innerText.slice(0, 300)} | el programa ${ipc}`;
+      })
+      .catch(() => '');
     await app.close().catch(() => {});
-    error.message += `\nVentana: ${shown}\nConsola: ${logs.slice(-10).join(' / ')}`;
+    const appLog = (() => {
+      try {
+        return errorLog(dataDir)
+          .slice(-5)
+          .map((row) => `${row.screen}: ${row.message}`);
+      } catch (logError) {
+        return [`sin log: ${logError.message}`];
+      }
+    })();
+    error.message +=
+      `\nVentana: ${shown}\nConsola: ${logs.slice(-10).join(' / ')}\nSin terminar de cargar: ${[...pending].join(', ')}` +
+      `\nLog de la app: ${appLog.join(' / ')}\nSalida del programa: ${mainOutput.join('').slice(-1000)}`;
     throw error;
   }
 }

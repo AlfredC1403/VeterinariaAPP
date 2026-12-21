@@ -3,8 +3,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { once } from 'node:events';
+import { createRequire } from 'node:module';
+import { Worker } from 'node:worker_threads';
 import { openDatabase } from '../../src/main/db/database.js';
 import { migrate, migrationStatus, readMigrations } from '../../src/main/db/migrate.js';
+import { readPackage } from '../../src/main/cloud-backup/changes.js';
 import { getSettings, setTheme } from '../../src/main/settings.js';
 import { createApi } from '../../src/main/api.js';
 import { createSessions } from '../../src/main/auth/sessions.js';
@@ -41,6 +45,63 @@ test('abre la base en WAL con synchronous=FULL y llaves foráneas, creando la ca
   assert.equal(db.pragma('synchronous', { simple: true }), 2);
   assert.equal(db.pragma('foreign_keys', { simple: true }), 1);
   assert.ok(fs.existsSync(file));
+});
+
+// Otra conexión, en otro hilo, toma la escritura y la suelta después de holdMs, como el proceso del respaldo en la nube
+// cuando la computadora está ocupada. held se cumple cuando ya la tiene; released() dice si ya la soltó.
+async function holdWriteLock(t, file, holdMs) {
+  const flag = new Int32Array(new SharedArrayBuffer(4));
+  const holder = new Worker(
+    `const { parentPort, workerData } = require('node:worker_threads');
+     const db = new (require(workerData.sqlite))(workerData.file);
+     db.exec('BEGIN IMMEDIATE');
+     db.prepare('INSERT INTO t VALUES (1)').run();
+     parentPort.postMessage('held');
+     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, workerData.holdMs);
+     Atomics.store(workerData.flag, 0, 1);
+     db.exec('COMMIT');
+     db.close();`,
+    { eval: true, workerData: { file, holdMs, flag, sqlite: createRequire(import.meta.url).resolve('better-sqlite3') } },
+  );
+  const exited = once(holder, 'exit');
+  // Antes de borrar la carpeta: en Windows no se borra una base abierta.
+  t.after(async () => {
+    await holder.terminate();
+    await exited;
+  });
+  await Promise.race([once(holder, 'message'), once(holder, 'error').then(([error]) => Promise.reject(error))]);
+  return { released: () => Atomics.load(flag, 0) === 1 };
+}
+
+test('una transacción que lee y después escribe espera a que otra conexión suelte la base, sin fallar', async (t) => {
+  const file = path.join(tempDir(t), 'v.db');
+  const db = openTemp(t, file);
+  db.exec('CREATE TABLE t (x INTEGER)');
+  await holdWriteLock(t, file, 300);
+  db.transaction(() => {
+    const count = db.prepare('SELECT count(*) FROM t').pluck().get();
+    db.prepare('INSERT INTO t VALUES (?)').run(count + 10);
+  })();
+  assert.deepEqual(db.prepare('SELECT x FROM t ORDER BY x').pluck().all(), [1, 11]);
+});
+
+test('una escritura espera a que otra conexión suelte la base aunque tarde más de 5 segundos', async (t) => {
+  const file = path.join(tempDir(t), 'v.db');
+  const db = openTemp(t, file);
+  db.exec('CREATE TABLE t (x INTEGER)');
+  await holdWriteLock(t, file, 6000);
+  db.prepare('INSERT INTO t VALUES (2)').run();
+  assert.deepEqual(db.prepare('SELECT x FROM t ORDER BY x').pluck().all(), [1, 2]);
+});
+
+test('armar un paquete del respaldo solo lee: no espera a que otra conexión termine de escribir', async (t) => {
+  const file = path.join(tempDir(t), 'v.db');
+  const db = openTemp(t, file);
+  migrate(db);
+  db.exec('CREATE TABLE t (x INTEGER PRIMARY KEY)');
+  const lock = await holdWriteLock(t, file, 3000);
+  assert.equal(readPackage(db).lastChangeId, 0);
+  assert.equal(lock.released(), false);
 });
 
 test('las migraciones del repositorio se aplican una vez y dejan la configuración de la sucursal', (t) => {

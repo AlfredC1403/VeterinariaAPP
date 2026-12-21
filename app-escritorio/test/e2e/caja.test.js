@@ -216,21 +216,25 @@ test('Recibir abono sin caja pide abrirla y Registrar devolución con la caja ce
   const db = new Database(path.join(dataDir, 'veterinaria.db'));
   const cashier = { ...db.prepare("SELECT id, username, role FROM users WHERE role = 'cajero'").get(), active: true };
   const yesterday = { now: () => new Date(Date.now() - 24 * 60 * 60 * 1000) };
-  openCash(db, cashier, { id: crypto.randomUUID(), openingFundCents: 0 }, yesterday);
-  const { sale } = registerSale(
-    db,
-    cashier,
-    {
-      id: crypto.randomUUID(),
-      lines: [{ itemId: product.id, saleUnitId: null, quantityMilli: 2000, priceCents: 10000, discount: null }],
-      totalDiscount: null,
-      payments: [],
-      cashReceivedCents: null,
-      credit: { customerId: customer.id, overLimitAccepted: false },
-    },
-    yesterday,
-  );
-  closeCash(db, cashier, { id: crypto.randomUUID(), countedCashCents: 0, note: null }, yesterday);
+  // En una sola transacción: la app, ya abierta, no llega a ver la caja de ayer abierta y no pide cerrarla.
+  const { sale } = db.transaction(() => {
+    openCash(db, cashier, { id: crypto.randomUUID(), openingFundCents: 0 }, yesterday);
+    const registered = registerSale(
+      db,
+      cashier,
+      {
+        id: crypto.randomUUID(),
+        lines: [{ itemId: product.id, saleUnitId: null, quantityMilli: 2000, priceCents: 10000, discount: null }],
+        totalDiscount: null,
+        payments: [],
+        cashReceivedCents: null,
+        credit: { customerId: customer.id, overLimitAccepted: false },
+      },
+      yesterday,
+    );
+    closeCash(db, cashier, { id: crypto.randomUUID(), countedCashCents: 0, note: null }, yesterday);
+    return registered;
+  })();
   db.close();
 
   await goTo(page, '#/clientes');
