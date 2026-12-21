@@ -576,10 +576,12 @@ export function listSales(db, args = {}) {
     LEFT JOIN sale_credits sc ON sc.sale_id = s.id LEFT JOIN customers c ON c.id = sc.customer_id
     LEFT JOIN (SELECT sale_id, sum(refund_cents) AS refund, count(*) AS n FROM sale_returns GROUP BY sale_id) r ON r.sale_id = s.id
     WHERE ${where.join(' AND ')}`;
+  // Los totales solo unen sale_voids: el WHERE usa solo s y las demás uniones son de 1 a 1, no cambian el conteo.
   const totals = db
     .prepare(
       `SELECT count(*) AS count, coalesce(sum(CASE WHEN v.id IS NULL THEN 1 END), 0) AS active,
-         coalesce(sum(CASE WHEN v.id IS NULL THEN s.total_cents END), 0) AS sold ${from}`,
+         coalesce(sum(CASE WHEN v.id IS NULL THEN s.total_cents END), 0) AS sold
+       FROM sales s LEFT JOIN sale_voids v ON v.sale_id = s.id WHERE ${where.join(' AND ')}`,
     )
     .get(...params);
   const info = pageInfo({ total: totals.count, page: args.page, pageSize: args.pageSize });
