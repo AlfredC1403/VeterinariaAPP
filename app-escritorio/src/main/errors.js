@@ -4,6 +4,9 @@ import { UNEXPECTED_MESSAGE } from '../renderer/js/shared/messages.js';
 
 const MAX_TEXT = 4000;
 export const FALLBACK_LOG = 'errores.log';
+// Con la base ocupada por otra conexión, el error va a errores.log en vez de esperar busy_timeout: la pantalla ya
+// esperó a la operación que falló y no debe esperar otra vez para ver el mensaje.
+export const ERROR_LOG_BUSY_TIMEOUT_MS = 250;
 
 // Error cuyo mensaje es para la persona que usa la app: explica qué pasó y qué hacer (RD-22).
 // code le dice a la pantalla qué hacer (por ejemplo, volver a iniciar sesión) y field, junto a qué campo va el mensaje.
@@ -32,14 +35,20 @@ export function createErrorLog({ getDb, dataDir, now = () => new Date() }) {
     try {
       const db = getDb();
       if (!db) throw new Error('La base no está abierta');
-      db.prepare('INSERT INTO error_log (occurred_at, user_id, screen, source, message, detail) VALUES (?, ?, ?, ?, ?, ?)').run(
-        occurredAt,
-        userId,
-        clip(screen),
-        source,
-        message,
-        detail,
-      );
+      const busyTimeout = db.pragma('busy_timeout', { simple: true });
+      db.pragma(`busy_timeout = ${Math.min(busyTimeout, ERROR_LOG_BUSY_TIMEOUT_MS)}`);
+      try {
+        db.prepare('INSERT INTO error_log (occurred_at, user_id, screen, source, message, detail) VALUES (?, ?, ?, ?, ?, ?)').run(
+          occurredAt,
+          userId,
+          clip(screen),
+          source,
+          message,
+          detail,
+        );
+      } finally {
+        db.pragma(`busy_timeout = ${busyTimeout}`);
+      }
     } catch (dbError) {
       const line = JSON.stringify({ occurredAt, source, screen, message, detail, logError: dbError.message });
       try {

@@ -106,19 +106,85 @@ export async function launchApp(
   // de pruebas esperando hasta que el CI la cancela.
   let page;
   const logs = [];
+  const mainOutput = [];
+  const pending = new Set();
+  const stderr = app.process().stderr;
+  const onStderr = (chunk) => mainOutput.push(String(chunk));
+  const onRequest = (request) => pending.add(request.url());
+  const onRequestFinished = (request) => pending.delete(request.url());
+  const onRequestFailed = (request) => {
+    pending.delete(request.url());
+    logs.push(`falló ${request.url()}: ${request.failure()?.errorText}`);
+  };
+  stderr?.on('data', onStderr);
   try {
     page = await app.firstWindow();
     page.on('console', (message) => logs.push(`${message.type()}: ${message.text()}`));
+    page.on('request', onRequest);
+    page.on('requestfinished', onRequestFinished);
+    page.on('requestfailed', onRequestFailed);
     await page.waitForSelector('main h1');
     if (prepare && user) await signIn(page, user);
+    stderr?.off('data', onStderr);
+    page.off('request', onRequest);
+    page.off('requestfinished', onRequestFinished);
+    page.off('requestfailed', onRequestFailed);
+    mainOutput.length = 0;
+    pending.clear();
     return { app, page };
   } catch (error) {
-    // Lo que mostraba la ventana ayuda a saber por qué no llegó a la pantalla esperada.
-    const shown = await page?.evaluate(() => `${location.href} | ${document.body?.innerText.slice(0, 300)}`).catch(() => '');
+    // Lo que mostraba la ventana, lo que no terminó de cargar, si el programa contesta y su log dicen dónde se detuvo.
+    const shown = page ? await windowState(page) : 'sin ventana';
     await app.close().catch(() => {});
-    error.message += `\nVentana: ${shown}\nConsola: ${logs.slice(-10).join(' / ')}`;
+    const appLog = (() => {
+      try {
+        return errorLog(dataDir)
+          .slice(-5)
+          .map((row) => `${row.screen}: ${row.message}`);
+      } catch (logError) {
+        return [`sin log: ${logError.message}`];
+      }
+    })();
+    error.message +=
+      `\nVentana: ${shown}\nConsola: ${logs.slice(-10).join(' / ')}\nSin terminar de cargar: ${[...pending].join(', ')}` +
+      `\nLog de la app: ${appLog.join(' / ')}\nSalida del programa: ${mainOutput.join('').slice(-1000)}`;
     throw error;
   }
+}
+
+// Con la ventana congelada page.evaluate no vuelve nunca: cada lectura tiene su límite desde este lado.
+function withLimit(promise, ms, timedOut) {
+  let timer;
+  const limit = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(timedOut), ms);
+  });
+  return Promise.race([promise.catch((error) => `no se pudo leer: ${error.message.split('\n')[0]}`), limit]).finally(() =>
+    clearTimeout(timer),
+  );
+}
+
+async function windowState(page) {
+  const [text, ipc] = await Promise.all([
+    withLimit(
+      page.evaluate(() => document.body?.innerText.slice(0, 300) ?? 'sin body'),
+      8000,
+      'la ventana no contesta en 8 s',
+    ),
+    withLimit(
+      page.evaluate(async () => {
+        if (typeof window.api?.call !== 'function') return 'sin window.api';
+        try {
+          await window.api.call('setup.status');
+          return 'contesta';
+        } catch (error) {
+          return `falla: ${error.message}`;
+        }
+      }),
+      8000,
+      'no contesta en 8 s',
+    ),
+  ]);
+  return `${page.url()} | ${text} | el programa: ${ipc}`;
 }
 
 // Llama a la API desde la ventana, como lo hace una pantalla, y falla con el mensaje si la respuesta no es ok.

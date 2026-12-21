@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import path from 'node:path';
-import Database from 'better-sqlite3';
 import { closeCash, openCash, registerWithdrawal } from '../../src/main/cash.js';
+import { openDatabase } from '../../src/main/db/database.js';
 import { registerSale } from '../../src/main/sales.js';
 import { api, auditLog, closeSaved, fakeApiResponses, goTo, launchTemp, readDb, signIn, signOut, waitForScreen } from './helpers.js';
 
@@ -212,25 +212,30 @@ test('Recibir abono sin caja pide abrirla y Registrar devolución con la caja ce
   const { page, dataDir } = await launchTemp(t, { user: 'cajero', cash: false });
   const product = await catalog(page);
   const customer = await api(page, 'customers.create', { name: 'Juan Pérez', identity: null, phone: null, creditLimitCents: 100000 });
-  // La deuda viene de una venta a crédito de ayer, con su caja ya cerrada: hoy la caja está sin abrir.
-  const db = new Database(path.join(dataDir, 'veterinaria.db'));
+  // La deuda viene de una venta a crédito de ayer, con su caja ya cerrada: hoy la caja está sin abrir. La app está
+  // abierta: openDatabase empieza con BEGIN IMMEDIATE y espera si la app escribe en ese momento.
+  const db = openDatabase(path.join(dataDir, 'veterinaria.db'));
   const cashier = { ...db.prepare("SELECT id, username, role FROM users WHERE role = 'cajero'").get(), active: true };
   const yesterday = { now: () => new Date(Date.now() - 24 * 60 * 60 * 1000) };
-  openCash(db, cashier, { id: crypto.randomUUID(), openingFundCents: 0 }, yesterday);
-  const { sale } = registerSale(
-    db,
-    cashier,
-    {
-      id: crypto.randomUUID(),
-      lines: [{ itemId: product.id, saleUnitId: null, quantityMilli: 2000, priceCents: 10000, discount: null }],
-      totalDiscount: null,
-      payments: [],
-      cashReceivedCents: null,
-      credit: { customerId: customer.id, overLimitAccepted: false },
-    },
-    yesterday,
-  );
-  closeCash(db, cashier, { id: crypto.randomUUID(), countedCashCents: 0, note: null }, yesterday);
+  // En una sola transacción: la app, ya abierta, no llega a ver la caja de ayer abierta y no pide cerrarla.
+  const { sale } = db.transaction(() => {
+    openCash(db, cashier, { id: crypto.randomUUID(), openingFundCents: 0 }, yesterday);
+    const registered = registerSale(
+      db,
+      cashier,
+      {
+        id: crypto.randomUUID(),
+        lines: [{ itemId: product.id, saleUnitId: null, quantityMilli: 2000, priceCents: 10000, discount: null }],
+        totalDiscount: null,
+        payments: [],
+        cashReceivedCents: null,
+        credit: { customerId: customer.id, overLimitAccepted: false },
+      },
+      yesterday,
+    );
+    closeCash(db, cashier, { id: crypto.randomUUID(), countedCashCents: 0, note: null }, yesterday);
+    return registered;
+  })();
   db.close();
 
   await goTo(page, '#/clientes');
