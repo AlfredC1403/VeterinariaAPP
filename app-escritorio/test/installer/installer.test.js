@@ -103,22 +103,25 @@ function runAsync(file, args, env) {
   });
 }
 
-// Mientras el instalador actualiza, arranca desde la carpeta del programa nuevo un proceso que la deja ocupada, como un
-// proceso hijo de Electron que sigue vivo después de --actualizar. Espera a que la versión anterior se quite y a que
-// estén todos los archivos nuevos, para no arrancarlo a medio copiar.
+// Mientras el instalador actualiza, deja ocupada la carpeta del programa nuevo con un proceso sin fin, como un hijo de
+// Electron que sigue vivo después de --actualizar. Solo arranca con todos los archivos nuevos copiados.
 async function holdNewProgram(dir, installing) {
   const unpacked = path.join(APP_DIR, 'dist', 'win-unpacked');
   const files = fs.readdirSync(unpacked).filter((name) => fs.statSync(path.join(unpacked, name)).isFile());
+  // app.asar cambia de tamaño entre versiones: no arranca en la 0.11.0 restaurada, que tiene los mismos .exe y .dll.
+  files.push(path.join('resources', 'app.asar'));
   const sizeOf = (file) => fs.statSync(file, { throwIfNoEntry: false })?.size;
   const exe = path.join(dir, 'Veterinaria Castro.exe');
   while (sizeOf(exe) !== undefined) {
     if (installing.done) return null;
     await sleep(20);
   }
-  while (!installing.done) {
+  for (let attempts = 0; attempts < 20 && !installing.done; ) {
     await sleep(20);
+    if (installing.done) break;
     if (!files.every((name) => sizeOf(path.join(dir, name)) === sizeOf(path.join(unpacked, name)))) continue;
-    const holder = spawn(exe, ['-e', 'setTimeout(() => {}, 120_000)'], {
+    attempts += 1;
+    const holder = spawn(exe, ['-e', 'setInterval(() => {}, 60_000)'], {
       env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
       stdio: 'ignore',
     });
@@ -149,7 +152,9 @@ test(
     const dataDir = path.join(root, 'datos');
     const copies = path.join(root, 'copias-datos');
     const previous = previousBuild(root);
+    let held = null;
     t.after(() => {
+      held?.holder.kill();
       const info = installed();
       if (info) uninstall(info, dataDir);
       previous.remove();
@@ -218,12 +223,16 @@ test(
     // Con un proceso vivo en la carpeta del programa nuevo, el instalador lo cierra para poder volver a la anterior.
     const installing = { done: false };
     const holding = holdNewProgram(info.dir, installing);
-    const installerExit = await runAsync(NEW_INSTALLER, ['/S'], envFor(otherData));
-    installing.done = true;
-    const held = await holding;
+    let installerExit;
+    try {
+      installerExit = await runAsync(NEW_INSTALLER, ['/S'], envFor(otherData));
+    } finally {
+      installing.done = true;
+      held = await holding;
+    }
     assert.ok(held, 'el proceso que ocupa la carpeta del programa alcanzó a arrancar');
     const closed = await Promise.race([held.exited, sleep(1000).then(() => false)]);
-    if (!closed) held.holder.kill();
+    held.holder.kill();
     assert.equal(closed, true, 'el instalador cerró ese proceso');
     assert.equal(installerExit, EXIT.rolledBack);
     info = installed();

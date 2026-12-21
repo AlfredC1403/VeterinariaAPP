@@ -81,24 +81,12 @@ Var pid
   !endif
 !macroend
 
-; Después de --actualizar pueden seguir vivos unos segundos procesos hijos de Electron (GPU, red) con archivos de la
-; carpeta del programa abiertos, y así no se puede borrar. Se les da 5 segundos para terminar y después se cierran.
-!macro vcCloseProgramProcesses
-  StrCpy $R4 0
-  ${Do}
-    !insertmacro FIND_PROCESS "${APP_EXECUTABLE_FILENAME}" $R5
-    ${if} $R5 != 0
-      ${Break}
-    ${endif}
-    IntOp $R4 $R4 + 1
-    ${if} $R4 > 10
-      !insertmacro KILL_PROCESS "${APP_EXECUTABLE_FILENAME}" 1
-      ${if} $R4 > 15
-        ${Break}
-      ${endif}
-    ${endif}
-    Sleep 500
-  ${Loop}
+; Después de --actualizar pueden quedar procesos hijos de Electron con archivos de la carpeta abiertos. Una sola llamada a
+; PowerShell les da _GRACE segundos y cierra a la fuerza los que siguen; sin PowerShell no cierra nada.
+!macro vcCloseProgramProcesses _GRACE _TIMEOUT
+  ${WordReplace} "$INSTDIR\" "'" "''" "+" $R6
+  nsExec::Exec /TIMEOUT=${_TIMEOUT} `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "$$d = '$R6'; function Get-Held { Get-CimInstance Win32_Process | ? { $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$d, [StringComparison]::OrdinalIgnoreCase) } }; $$p = @(Get-Held); if ($$p.Count -gt 0 -and ${_GRACE} -gt 0) { Get-Process -Id $$p.ProcessId -ErrorAction SilentlyContinue | Wait-Process -Timeout ${_GRACE} -ErrorAction SilentlyContinue; $$p = @(Get-Held) }; $$p | % { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }"`
+  Pop $R6
 !macroend
 
 !macro customInstall
@@ -112,8 +100,10 @@ Var pid
     ${if} $vcOldSaved == "1"
       DetailPrint "Volviendo a la versión $vcOldVersion..."
       SetOutPath "$PLUGINSDIR"
-      !insertmacro vcCloseProgramProcesses
-      ; El antivirus puede tener abierto por un momento un archivo recién copiado: se reintenta antes de rendirse.
+      DetailPrint "Cerrando ${PRODUCT_NAME} para volver a la versión anterior..."
+      !insertmacro vcCloseProgramProcesses 5 15000
+      ; El antivirus puede tener abierto por un momento un archivo recién copiado: se reintenta, en menos de un minuto
+      ; en el peor caso, porque cada llamada a PowerShell tiene tope.
       StrCpy $R3 0
       ${Do}
         IntOp $R3 $R3 + 1
@@ -132,8 +122,9 @@ Var pid
         ${if} $R3 >= 5
           ${Break}
         ${endif}
-        Sleep 2000
-        !insertmacro vcCloseProgramProcesses
+        Sleep 1500
+        DetailPrint "Reintentando volver a la versión $vcOldVersion..."
+        !insertmacro vcCloseProgramProcesses 0 8000
       ${Loop}
       ; El registro vuelve a la versión anterior aunque la copia falle: así su instalador no se toma como una versión vieja.
       WriteRegStr SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" DisplayVersion "$vcOldVersion"
