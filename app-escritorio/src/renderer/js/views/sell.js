@@ -132,7 +132,8 @@ function clearServerError(line, ...fields) {
 }
 
 // Descuento por porcentaje o monto, de una línea o del total. onApply(null) lo quita.
-function openDiscount({ title, base, current, onApply }) {
+// onClose da el foco a algo que siga en la venta: aplicar el descuento vuelve a dibujar las líneas.
+function openDiscount({ title, base, current, onApply, onClose }) {
   let kind = current?.kind ?? 'percent';
   const value = textInput({
     inputmode: 'decimal',
@@ -158,8 +159,8 @@ function openDiscount({ title, base, current, onApply }) {
           type: 'button',
           class: 'btn btn-small',
           onclick: () => {
-            modal.close();
             onApply(null);
+            modal.close();
             toast('Descuento quitado.');
           },
         },
@@ -171,6 +172,7 @@ function openDiscount({ title, base, current, onApply }) {
     size: 'sm',
     submitLabel: 'Aplicar descuento',
     body: h('div', { class: 'stack' }, kinds.el, valueField.el, remove),
+    onClose,
     onSubmit: () => {
       let discount;
       if (kind === 'percent') {
@@ -469,6 +471,7 @@ export function renderSell(main) {
         sale.totalError = '';
         paint();
       },
+      onClose: () => totalDiscountButton.focus(),
     });
   }
 

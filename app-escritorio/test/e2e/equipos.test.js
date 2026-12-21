@@ -42,7 +42,8 @@ const workArea = ({ width, height }, scale) => ({
 // quita la condición, para que la lista no quede vieja.
 const KNOWN = new Map();
 
-// Criterio de equipos (opción recomendada a Moises): a 1366x768 al 150 % una tabla ancha puede desplazarse de lado dentro de su panel.
+// Criterio de equipos (opción recomendada a Moises): a 1366x768 al 150 % una tabla ancha puede desplazarse de lado dentro
+// de su panel, hasta 1.5 veces su ancho, si al llevarla al extremo derecho siguen a la vista el encabezado y la primera celda.
 const SCROLL_IN_PANEL = new Set(['1366x768@150']);
 
 // Revisa en la ventana que nada se salga ni se encime. Devuelve una lista de { type, element, measure }.
@@ -65,9 +66,31 @@ function layoutProblems() {
     if (!el.getClientRects().length) return false;
     const s = getComputedStyle(el);
     if (s.visibility === 'hidden' || Number(s.opacity) === 0) return false;
-    return !el.closest('.visually-hidden, [aria-hidden="true"]');
+    // El texto con aria-hidden se ve igual, como el nombre de la clínica junto al logo: solo cuenta lo escondido a la vista.
+    return !el.closest('.visually-hidden');
   };
   const add = (type, el, measure, extra = {}) => problems.push({ type, element: describe(el), measure, ...extra });
+  // Lleva la tabla al extremo derecho: el encabezado y la primera celda de la primera fila tienen que seguir a la vista,
+  // encima de las demás celdas y con fondo propio. Más de 1.5 veces el ancho del panel ya no se lee así.
+  const panelScrollKeepsFirstColumn = (wrap) => {
+    const cells = [wrap.querySelector('thead th'), wrap.querySelector('tbody tr td, tbody tr th')];
+    if (cells.includes(null) || wrap.scrollWidth > wrap.clientWidth * 1.5) return false;
+    const before = [wrap.scrollLeft, wrap.scrollTop, scrollX, scrollY];
+    const ok = cells.every((cell) => {
+      cell.scrollIntoView({ block: 'center' });
+      wrap.scrollLeft = wrap.scrollWidth;
+      const box = wrap.getBoundingClientRect();
+      const r = cell.getBoundingClientRect();
+      // Una fila alta no entra entera: se mira el medio de la parte que se ve.
+      const y = (Math.max(r.top, box.top, 0) + Math.min(r.bottom, box.bottom, innerHeight)) / 2;
+      const hit = document.elementFromPoint(r.left + r.width / 2, y);
+      const opaque = !/rgba\(.*, 0\)|transparent/.test(getComputedStyle(cell).backgroundColor);
+      return wrap.scrollLeft > 0 && r.left >= box.left - 1 && r.right <= box.left + wrap.clientWidth + 1 && cell.contains(hit) && opaque;
+    });
+    wrap.scrollTo(before[0], before[1]);
+    scrollTo(before[2], before[3]);
+    return ok;
+  };
 
   // 1. El documento no se desplaza hacia los lados: se informa el elemento que se sale de su contenedor.
   // Con un modal abierto ya se informó con la pantalla de atrás.
@@ -86,15 +109,8 @@ function layoutProblems() {
   for (const el of root.querySelectorAll('*')) {
     const s = getComputedStyle(el);
     if (!['auto', 'scroll'].includes(s.overflowX) || el.scrollWidth <= el.clientWidth + 1 || !visible(el)) continue;
-    // Una tabla que se desplaza dentro de su panel deja a la vista su encabezado fijo y su primera columna entera.
-    const head = el.matches('.table-wrap') ? el.querySelector('thead th') : null;
-    const panelScroll =
-      !!head &&
-      getComputedStyle(head).position === 'sticky' &&
-      head.getBoundingClientRect().left >= el.getBoundingClientRect().left - 1 &&
-      head.getBoundingClientRect().right <= el.getBoundingClientRect().left + el.clientWidth + 1;
     add('contenido que necesita desplazarse hacia los lados', el, `${px(el.scrollWidth)} de contenido en ${px(el.clientWidth)}`, {
-      panelScroll,
+      panelScroll: el.matches('.table-wrap') && panelScrollKeepsFirstColumn(el),
     });
   }
 
@@ -126,6 +142,16 @@ function layoutProblems() {
     }
     for (let a = el; a && a !== document.documentElement; a = a.parentElement) {
       const as = getComputedStyle(a);
+      // Lo que sobresale arriba o a la izquierda de un área que se desplaza no se alcanza con su barra.
+      if (a !== el && [as.overflowX, as.overflowY].some((o) => ['auto', 'scroll'].includes(o))) {
+        const r = a.getBoundingClientRect();
+        const start = { top: r.top + a.clientTop - a.scrollTop, left: r.left + a.clientLeft - a.scrollLeft };
+        if (text.top < start.top - 1 || text.left < start.left - 1) {
+          add('texto cortado', el, `texto de ${px(text.width)}x${px(text.height)} que empieza antes del inicio de ${describe(a)}`);
+          break;
+        }
+        continue;
+      }
       if (!clipping(as)) continue;
       const r = a.getBoundingClientRect();
       if (r.width <= 2 || r.height <= 2) break;
@@ -233,6 +259,8 @@ test(
     // found: clave → condición → medida.
     const found = new Map();
     const files = new Map();
+    // Tablas que se desplazan dentro de su panel según el criterio: van al informe de la prueba.
+    const accepted = new Set();
     for (const scale of SCALES) {
       const { app, page } = await launchApp(dataDir, { user: 'cajero', args: [`--force-device-scale-factor=${scale}`] });
       try {
@@ -262,7 +290,10 @@ test(
             await fitWindow(app, page, workArea(screenSize, scale));
             const check = async (where) => {
               for (const p of await page.evaluate(layoutProblems)) {
-                if (p.panelScroll && SCROLL_IN_PANEL.has(condition)) continue;
+                if (p.panelScroll && SCROLL_IN_PANEL.has(condition)) {
+                  accepted.add(`${where} ${condition}: ${p.element}, ${p.measure}`);
+                  continue;
+                }
                 const key = `${where} | ${p.type} | ${p.element}`;
                 record(key, condition, p.measure);
                 if (!KNOWN.get(key)?.includes(condition)) files.set(`${key} ${condition}`, await capture(page, `${where}-${condition}`));
@@ -290,6 +321,7 @@ test(
         await app.close();
       }
     }
+    for (const line of accepted) t.diagnostic(`tabla que se desplaza en su panel: ${line}`);
     const fixed = [];
     for (const [key, conditions] of KNOWN) {
       for (const condition of conditions) if (!found.get(key)?.has(condition)) fixed.push(`${key} ${condition}`);

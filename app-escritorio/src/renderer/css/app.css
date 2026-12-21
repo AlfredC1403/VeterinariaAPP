@@ -155,7 +155,9 @@ h3 {
   border-right: var(--border-width) solid var(--color-border);
   scrollbar-color: var(--color-scrollbar) var(--color-surface);
 }
+/* flex: none: con el menú desplazándose, la marca no se encoge por debajo de su texto. */
 .sidebar-brand {
+  flex: none;
   display: flex;
   align-items: center;
   min-height: var(--topbar-height);
@@ -1179,10 +1181,14 @@ main:focus-visible {
   border-top: var(--border-width) solid var(--color-border);
 }
 
-/* Tabla: crece hasta un alto fijo y se desplaza adentro, con el encabezado siempre a la vista (RD-19). */
-
+/* Tabla: crece hasta un alto fijo y se desplaza adentro, con el encabezado siempre a la vista (RD-19). position: relative
+   deja adentro los textos para el lector de pantalla; si no, la página entera se desplaza de lado con ellos. */
 .table-wrap {
+  position: relative;
+  container-type: inline-size;
   overflow: auto;
+  /* Lo que se trae a la vista al desplazar de lado queda a la derecha de la primera columna fija (ui/table-scroll.js). */
+  scroll-padding-inline-start: var(--sticky-column-width, 0px);
   max-height: var(--table-max-height);
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-lg);
@@ -1203,7 +1209,7 @@ td {
 thead th {
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: var(--z-table-head);
   background: var(--color-panel);
   color: var(--color-ink-muted);
   font-size: var(--font-size-label);
@@ -1216,15 +1222,23 @@ thead th {
 tbody tr:hover {
   background: var(--color-row-hover);
 }
-/* Cada tabla se mide a sí misma, sin importar el menú ni la escala de Windows: con poco ancho las celdas se juntan y las
-   columnas secundarias se esconden. Lo que esconden sigue a la vista en el detalle del registro. position: relative
-   deja dentro de la tabla los textos para el lector de pantalla de las columnas que se desplazan de lado; si no, la
-   página entera se desplaza con ellos. */
-.table-wrap {
-  position: relative;
-  container-type: inline-size;
+/* La primera columna queda fija al desplazar la tabla de lado: se sigue leyendo de qué registro es cada dato. */
+.table-wrap th:first-child,
+.table-wrap td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: var(--z-table-column);
+  background: var(--color-surface);
 }
-/* Dato de una columna escondida que pasa a otra celda de la fila. */
+.table-wrap thead th:first-child {
+  z-index: var(--z-table-corner);
+  background: var(--color-panel);
+}
+.table-wrap tbody tr:hover > :first-child {
+  background: var(--color-row-hover);
+}
+/* Cada tabla se mide a sí misma (container-type), sin importar el menú ni la escala de Windows: con poco ancho las
+   columnas secundarias se esconden y .only-narrow pasa su dato a otra celda de la fila. */
 .table-wrap .only-narrow {
   display: none;
 }
@@ -1563,8 +1577,8 @@ tbody tr:hover {
 .filters .select-wide {
   width: var(--filter-select-wide-width);
 }
-/* Con tres botones o más, apilados uno por línea, cada fila ocupaba tres alturas: van dos por línea; desde 80rem, todos.
-   Con uno o dos, o en una fila compacta, con poco ancho bajan de línea antes que ensanchar la tabla. */
+/* Con tres botones o más van dos por línea, y desde 80rem todos en una. Con uno o dos, o en una fila compacta, con poco
+   ancho bajan de línea antes que ensanchar la tabla. */
 .row-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1881,6 +1895,13 @@ tr.is-voided td:not(:last-child) {
 .sale-find {
   grid-area: find;
 }
+/* Los avisos van abajo a la izquierda: la línea recién agregada se acomoda arriba de ellos y no queda tapada. */
+.sale-grid {
+  padding-bottom: var(--toast-reserve);
+}
+.sale-lines tbody tr {
+  scroll-margin-bottom: var(--toast-reserve);
+}
 .sale-lines-panel {
   grid-area: lines;
 }
@@ -1942,11 +1963,16 @@ tr.is-voided td:not(:last-child) {
 .sale-search {
   max-width: none;
 }
-/* Anchos fijos: el nombre toma lo que queda y se parte en líneas. Más angosta que su mínimo, la tabla se desplaza de
-   lado dentro del panel antes que aplastar el nombre. */
+/* Anchos fijos: el nombre toma lo que queda y se parte en líneas. Más angosta que --sale-lines-min (38rem), la tabla
+   se desplaza de lado dentro del panel, con el nombre fijo y más ancho. */
 .sale-lines {
   table-layout: fixed;
   min-width: var(--sale-lines-min);
+}
+@container (max-width: 38rem) {
+  .sale-lines {
+    min-width: var(--sale-lines-scroll-min);
+  }
 }
 /* Un importe muy largo baja la L a otra línea, y "Sugerido" queda debajo del precio, sin salirse de la columna. */
 .sale-lines .num,
@@ -1995,11 +2021,16 @@ tr.is-voided td:not(:last-child) {
   width: var(--sale-price-width);
   text-align: right;
 }
+/* Una cifra larga, como "-L 100,004,166.66 (10 %)", baja entera debajo de su nombre, alineada a la derecha. */
 .sale-row {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: var(--space-3);
+  gap: 0 var(--space-3);
   margin: 0;
+}
+.sale-row > .num {
+  margin-left: auto;
 }
 /* Con un total muy largo, la cifra baja debajo de su nombre y se achica hasta caber. */
 .sale-total {

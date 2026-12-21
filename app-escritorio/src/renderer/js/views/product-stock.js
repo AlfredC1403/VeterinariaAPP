@@ -287,7 +287,7 @@ function operationText(row, unitName) {
   return OPERATION_LABELS[row.kind] ?? row.kind;
 }
 
-// En el historial la unidad se dice una vez arriba de la tabla: repetida en cada celda, la tabla no cabía.
+// La unidad va una vez arriba de la tabla del historial, no en cada celda.
 const lotsText = (row) => row.lots.map((l) => `${lotName(l.expiresOn)}: ${formatQuantity(l.qtyMilli)}`).join(', ');
 
 // Historial del producto, del más reciente al más antiguo, con su propia paginación (RD-18).

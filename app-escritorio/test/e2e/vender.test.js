@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { api, apiCalls, fakeApiResponses, launchTemp, readDb, signIn, signOut, waitForScreen } from './helpers.js';
+import { fitWindow } from './recorrido.js';
 
 async function catalog(page) {
   const category = await api(page, 'categories.create', { name: 'Medicinas' });
@@ -377,6 +378,8 @@ test('Vender: avisos de la capa de datos en su línea, descuentos que ya no cabe
   assert.equal(await focused(page), 'Descuento a Meloxicam 15 mg');
   await page.keyboard.press('Enter');
   await discount.getByRole('button', { name: 'Quitar el descuento' }).click();
+  // La línea se dibujó de nuevo: el foco queda en su botón Descuento, no se pierde.
+  assert.equal(await focused(page), 'Descuento a Meloxicam 15 mg');
 
   // El descuento al total que ya no cabe se avisa encima de Cobrar y el resumen lo sigue mostrando.
   await page.getByRole('textbox', { name: 'Cantidad de Meloxicam 15 mg' }).fill('3');
@@ -386,6 +389,8 @@ test('Vender: avisos de la capa de datos en su línea, descuentos que ya no cabe
   await total.getByLabel('Monto (L)').fill('8');
   await page.keyboard.press('Enter');
   await total.waitFor({ state: 'detached' });
+  // Se abrió desde la cantidad, que se dibujó de nuevo: el foco va al botón que abre el descuento al total.
+  assert.equal(await focused(page), 'Cambiar descuento al total (F6)');
   await page.getByRole('textbox', { name: 'Cantidad de Meloxicam 15 mg' }).fill('2');
   await page.locator('.sale-problem', { hasText: 'El descuento no puede pasar del total. Escribir un monto menor.' }).waitFor();
   await page.locator('.sale-row', { hasText: 'Descuento al total' }).getByText('-L 8.00').waitFor();
@@ -570,4 +575,29 @@ test('Issue 71: si la ventana se cierra con el panel abierto, el panel también 
   await page.locator('.help-panel').waitFor({ state: 'detached' });
   await checkout.waitFor({ state: 'detached' });
   assert.notEqual(await page.evaluate(() => document.activeElement.tagName), 'BODY');
+});
+
+test('Vender con la ventana chica: el descuento al total desde la búsqueda deja el foco ahí y el aviso no tapa la línea agregada', async (t) => {
+  const { app, page } = await launchTemp(t);
+  await catalog(page);
+  await signOut(page, 'Administrador');
+  await signIn(page, 'cajero');
+  // La ventana mínima: 1366x768 con la escala de Windows al 150 %.
+  await fitWindow(app, page, { width: 900, height: 460 });
+  await page.getByRole('link', { name: 'Vender' }).click();
+  await waitForScreen(page, '#/vender', 'Vender');
+  for (const code of ['MED-001', 'ALI-001', 'SRV-001']) {
+    await addByKeyboard(page, code);
+    const toast = page.locator('.toast', { hasText: 'Agregado a la venta' });
+    await toast.waitFor();
+    const [line, notice] = await Promise.all([page.locator('main tbody tr').last().boundingBox(), toast.boundingBox()]);
+    assert.ok(line.y + line.height <= notice.y, `${code}: la línea llega a ${line.y + line.height} y el aviso empieza en ${notice.y}`);
+  }
+  await page.keyboard.press('F2');
+  await page.keyboard.press('F6');
+  const total = page.getByRole('dialog', { name: 'Descuento al total' });
+  await total.getByLabel('Porcentaje').fill('10');
+  await page.keyboard.press('Enter');
+  await total.waitFor({ state: 'detached' });
+  assert.equal(await page.evaluate(() => document.activeElement.closest('.search-box') !== null), true);
 });

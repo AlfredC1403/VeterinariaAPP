@@ -40,8 +40,9 @@ const LIST_KEY = 'clientes';
 const TYPING_MARGIN = 10;
 const LIMIT_EMPTY = 'Ingresar el límite de crédito.';
 // Con poco ancho la lista esconde el teléfono y el límite, que están en el detalle del cliente.
-const LIST_HEAD_CLASSES = { Teléfono: 'col-hide-medium', Límite: 'num col-hide-narrow', Debe: 'num' };
-const HISTORY_HEAD_CLASSES = { Registró: 'col-hide-narrow', Monto: 'num', Saldo: 'num' };
+const HIDE = { phone: 'col-hide-medium', limit: 'col-hide-narrow', registeredBy: 'col-hide-narrow' };
+const LIST_HEAD_CLASSES = { Teléfono: HIDE.phone, Límite: `num ${HIDE.limit}`, Debe: 'num' };
+const HISTORY_HEAD_CLASSES = { Registró: HIDE.registeredBy, Monto: 'num', Saldo: 'num' };
 
 function customerDefs(customer = null) {
   return [
@@ -271,8 +272,8 @@ export function renderCustomers(main, { user }) {
               {},
               h('td', { class: 'cell-name' }, h('a', { href: `#/clientes/${c.id}` }, c.name)),
               h('td', { class: 'nowrap' }, c.identity ?? ''),
-              h('td', { class: 'nowrap col-hide-medium' }, c.phone ?? ''),
-              h('td', { class: 'num nowrap col-hide-narrow' }, formatMoney(c.creditLimitCents)),
+              h('td', { class: `nowrap ${HIDE.phone}` }, c.phone ?? ''),
+              h('td', { class: `num nowrap ${HIDE.limit}` }, formatMoney(c.creditLimitCents)),
               h(
                 'td',
                 { class: 'num nowrap' },
@@ -423,7 +424,7 @@ export function renderCustomer(main, { user, id }) {
         h('td', {}, MOVEMENT_LABELS[r.kind], h('span', { class: 'cell-note nowrap' }, movementLink(r))),
         // Con poco ancho, quién registró pasa de su columna a una línea debajo del detalle.
         h('td', { class: 'cell-wrap' }, movementDetail(r), h('span', { class: 'cell-note only-narrow' }, `Registró ${r.userName}`)),
-        h('td', { class: 'col-hide-narrow' }, r.userName),
+        h('td', { class: HIDE.registeredBy }, r.userName),
         h('td', { class: 'num nowrap' }, formatSignedMoney(r.amountCents)),
         h('td', { class: 'num nowrap' }, balanceText(r.balanceAfterCents)),
         voidable

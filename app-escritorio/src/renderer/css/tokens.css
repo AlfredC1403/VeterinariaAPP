@@ -211,6 +211,8 @@
   --modal-md: 40rem;
   --modal-lg: 60rem;
   --help-panel-width: 32rem;
+  /* Cortes por ancho de tabla, escritos en app.css porque @container no acepta var(): 62rem y 50rem esconden columnas
+     (.col-hide-medium, .col-hide-narrow) y 38rem ensancha el nombre en las líneas de la venta. */
 
   --sidebar-width: 16rem;
   --topbar-height: 4rem;
@@ -236,6 +238,10 @@
   --shadow-sidebar: 0 20px 35px -8px rgb(51 51 51 / 16%);
   /* El botón principal se despega un poco del fondo, en el rojo de la marca. */
   --btn-primary-shadow: 0 4px 12px rgb(139 40 33 / 18%);
+  /* En una tabla, la primera columna fija va sobre las celdas, el encabezado sobre ella y la esquina sobre ambos. */
+  --z-table-column: 1;
+  --z-table-head: 2;
+  --z-table-corner: 3;
   --z-topbar: 20;
   --z-drawer-overlay: 34;
   --z-drawer: 35;
@@ -339,13 +345,16 @@
 
   /* Medidas de las pantallas de los bocetos. */
   --sale-side-width: 17rem;
-  /* Columnas de las líneas de la venta: un importe de L 999,999,999.99 cabe en su columna (la L puede bajar de línea) y
-     la tabla cabe sin desplazarse de lado desde 1024 de ancho. Más angosta que su mínimo, se desplaza dentro de su
-     panel con el nombre del producto a la vista. */
+  /* Columnas de las líneas de la venta: L 999,999,999.99 cabe en la suya y la tabla entera desde 1024 de ancho. Más
+     angosta, se desplaza en su panel con el nombre fijo y más ancho (corte de 38rem en app.css, .sale-lines). */
+  --sale-col-name-min: 6rem;
+  --sale-col-name-scroll: 12rem;
   --sale-col-qty: 8.5rem;
   --sale-col-money: 8.5rem;
   --sale-col-actions: 6.5rem;
-  --sale-lines-min: 38rem;
+  --sale-lines-other: calc(var(--sale-col-qty) + 2 * var(--sale-col-money) + var(--sale-col-actions));
+  --sale-lines-min: calc(var(--sale-col-name-min) + var(--sale-lines-other));
+  --sale-lines-scroll-min: calc(var(--sale-col-name-scroll) + var(--sale-lines-other));
   --sale-qty-width: 5.5rem;
   --sale-price-width: 100%;
   /* Cobrar más alto que los demás botones: es la acción que cierra cada venta. */
@@ -361,7 +370,7 @@
   --sketch-bar-gap: var(--space-3);
   /* Botón Quitar del pago, bajado a la altura de los campos de su fila. */
   --pay-remove-offset: var(--catalog-add-offset);
-  /* Alto de dos avisos apilados en el celular (uno de una línea y otro de dos), con su margen. */
+  /* Alto de dos avisos apilados (uno de una línea y otro de tres), con su margen: Vender lo deja libre abajo. */
   --toast-reserve: 9.5rem;
 
   /* Inicio */

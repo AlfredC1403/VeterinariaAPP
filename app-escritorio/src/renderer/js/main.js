@@ -8,6 +8,7 @@ import { endTour } from './ui/tour.js';
 import { openFormModal } from './ui/form.js';
 import { toast } from './ui/toast.js';
 import { onAttentionChanged } from './ui/attention.js';
+import { watchStickyColumns } from './ui/table-scroll.js';
 import { renderHome } from './views/home.js';
 import { closeHelpPanel, openHelpPanel, renderHelpIndex, renderHelpPage } from './views/help.js';
 import { isGuide } from './help/pages.js';
@@ -640,6 +641,7 @@ async function start() {
 }
 
 installErrorHandlers();
+watchStickyColumns(document.body);
 darkQuery.addEventListener('change', applyTheme);
 window.addEventListener('hashchange', () => {
   if (!user) renderSignedOut();
