@@ -17,7 +17,13 @@ export default [
     languageOptions: { globals: { ...globals.browser } },
   },
   {
-    files: ['test/e2e/**/*.js', 'test/packaged/**/*.js', 'test/printer/**/*.js', 'test/installer/**/*.js'],
+    files: [
+      'test/e2e/**/*.js',
+      'test/packaged/**/*.js',
+      'test/printer/**/*.js',
+      'test/installer/**/*.js',
+      'herramientas/prueba-larga/**/*.js',
+    ],
     languageOptions: { globals: { ...globals.browser, ...globals.node } },
   },
   {
