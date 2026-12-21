@@ -1,6 +1,7 @@
 // Ventana Cobrar: uno o varios métodos que suman el total o, a crédito, lo que se paga en el momento y el cliente que
 // debe el resto (plan, Fases 5 y 6).
 import { h } from '../ui/dom.js';
+import { fitMoney } from '../ui/fit-money.js';
 import { field } from '../ui/field.js';
 import { createCheckbox } from '../ui/checkbox.js';
 import { createSearchBox } from '../ui/search-box.js';
@@ -156,7 +157,12 @@ export function openCheckout({ total, send, done, fail, isLineError }) {
     body: h(
       'div',
       { class: 'stack' },
-      h('p', { class: 'sale-total checkout-total' }, h('span', {}, 'Total a cobrar'), h('strong', { class: 'num' }, formatMoney(total))),
+      h(
+        'p',
+        { class: 'sale-total checkout-total fit-money-box' },
+        h('span', {}, 'Total a cobrar'),
+        fitMoney(h('strong', { class: 'num' }, formatMoney(total))),
+      ),
       credit.el,
       creditPanel,
       h('div', {}, paymentsTitle, paymentsHint, editor.el),

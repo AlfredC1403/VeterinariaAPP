@@ -74,6 +74,7 @@ export const HELP_PAGES = [
       'Usar el menú de la izquierda para ir a cada sección. Las secciones van agrupadas: General para el trabajo del día y los reportes, Inventario para existencias y entradas de mercadería, Catálogo para lo que se vende y Administración para usuarios, auditoría y configuración. La sección abierta queda marcada en rojo con una raya a la izquierda.',
       'El nombre de la sucursal está en la franja de arriba, junto al menú, dentro de un recuadro con el ícono de una tienda. Si el nombre es largo, ocupa dos líneas.',
       'Las pantallas se acomodan al tamaño de la ventana y a la escala de Windows (100 %, 125 % o 150 %). Con poco ancho, en las tablas la hora pasa debajo de la fecha y algunas columnas secundarias se esconden; su dato sigue en la página del registro. En una pantalla de 1366x768 con la escala al 150 %, una tabla ancha se desplaza de lado dentro de su panel, con el encabezado y la primera columna a la vista.',
+      'Un monto muy grande, como el de Vendido hoy o el total de la venta, se ve con la letra más chica para que quepa entero.',
       'Hacer clic en Modo oscuro, el botón de la luna arriba a la derecha, para cambiar a colores oscuros. El botón queda marcado mientras el modo oscuro está activo. Otro clic vuelve a los colores claros. La computadora recuerda la elección al cerrar y volver a abrir.',
       'Hasta que se elige un modo, la aplicación usa el claro o el oscuro según cómo esté Windows.',
     ],

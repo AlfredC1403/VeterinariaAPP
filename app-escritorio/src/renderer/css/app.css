@@ -1257,6 +1257,14 @@ tbody tr:hover {
 .user-login {
   overflow-wrap: anywhere;
 }
+/* Monto que se achica según su largo y el ancho de su recuadro, sin pasar de --fit-max, el tamaño de su diseño
+   (ui/fit-money.js). */
+.fit-money-box {
+  container-type: inline-size;
+}
+.fit-money {
+  --fit-size: min(var(--fit-max), calc(100cqi / (var(--money-chars, 0) * var(--money-char-width))));
+}
 /* La hora baja a la línea siguiente antes que ensanchar la tabla (ui/cells.js). */
 .cell-datetime {
   white-space: normal;
@@ -1986,8 +1994,10 @@ tr.is-voided td:not(:last-child) {
   gap: var(--space-3);
   margin: 0;
 }
+/* Con un total muy largo, la cifra baja debajo de su nombre y se achica hasta caber. */
 .sale-total {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
   gap: var(--space-3);
@@ -1998,8 +2008,9 @@ tr.is-voided td:not(:last-child) {
   font-weight: var(--font-weight-bold);
 }
 .sale-total strong {
+  --fit-max: var(--total-font-size);
   color: var(--color-primary);
-  font-size: var(--total-font-size);
+  font-size: var(--fit-size, var(--fit-max));
   font-weight: var(--font-weight-black);
 }
 .checkout-total {
@@ -2190,9 +2201,10 @@ kbd {
   background: var(--stat-hero-ring);
 }
 .stat-value {
+  --fit-max: var(--font-size-stat);
   margin: var(--space-5) 0 var(--space-2);
   font-family: var(--font-family-display);
-  font-size: var(--font-size-stat);
+  font-size: var(--fit-size, var(--fit-max));
   font-weight: var(--font-weight-semibold);
   letter-spacing: var(--letter-spacing-number);
   line-height: 1;
