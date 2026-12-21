@@ -1,14 +1,14 @@
 import crypto from 'node:crypto';
-import { loginReady, openCashToday, PASSWORDS, preparedDb } from './helpers.js';
+import Database from 'better-sqlite3';
+import { createApi } from '../../src/main/api.js';
+import { createSessions } from '../../src/main/auth/sessions.js';
+import { ok } from './cloud-helpers.js';
+import { fakeClock, loginReady, openCashToday, PASSWORDS, preparedDb } from './helpers.js';
 
-export const uuid = () => crypto.randomUUID();
 export const SUPERADMIN = 'moises';
 export const PENDING = { username: 'cajero.nuevo', password: 'clave-inicial-1' };
-
-export function ok(response) {
-  if (!response.ok) throw new Error(`${response.code}: ${response.message}`);
-  return response.value;
-}
+const uuid = () => crypto.randomUUID();
+const PRINTER = 'Térmica de mostrador';
 
 // Todas las tablas de la base, fila por fila, para comprobar que un pedido rechazado no dejó nada escrito.
 export function dump(db) {
@@ -20,7 +20,7 @@ export function dump(db) {
 // salida de efectivo. Deja un cajero con la clave inicial sin cambiar y la sesión cerrada.
 export async function securityShop(t) {
   const ctx = await preparedDb(t);
-  const { api, sessions, clock } = ctx;
+  const { api, sessions } = ctx;
   const call = (name, args) => ok(api.call(name, args));
   const admin = await loginReady(sessions, 'administrador');
   openCashToday(api);
@@ -86,7 +86,6 @@ export async function securityShop(t) {
   sessions.logout();
   return {
     ...ctx,
-    clock,
     passwords: { administrador: admin.password, cajero: cajero.password, [SUPERADMIN]: PASSWORDS.superadmin },
     branch,
     ids: {
@@ -112,31 +111,71 @@ export async function securityShop(t) {
   };
 }
 
+// Impresora, diálogo para guardar y respaldo externo simulados: con ellos, las funciones que los usan responden bien
+// cuando el permiso alcanza, y un rechazo solo puede venir del permiso.
+const fakePrinter = () => ({ list: async () => [{ name: PRINTER, isDefault: true }], print: async () => {} });
+const fakeReportFiles = () => ({ chooseSavePath: async () => null, renderPdf: async () => Buffer.from('%PDF-1.4') });
+const fakeCloud = () => ({
+  requestPackage: () => {},
+  status: () => ({ connected: false }),
+  connect: async () => ({ connected: true }),
+  cancelConnect: () => ({ cancelled: true }),
+  setRateLimit: () => ({ saved: true }),
+  uploadNow: () => ({ requested: true }),
+});
+
+// Copia de la sucursal en memoria, con su propia sesión y su reloj: cada pedido de prueba empieza del mismo estado.
+export function cloneShop(c) {
+  const db = new Database(c.db.serialize());
+  db.pragma('foreign_keys = ON');
+  const clock = fakeClock(c.clock.now().toISOString());
+  const sessions = createSessions({ db, now: clock.now });
+  const logged = [];
+  const api = createApi({
+    db,
+    version: '0.1.0',
+    logError: (entry) => logged.push(entry),
+    sessions,
+    printer: fakePrinter(),
+    reportFiles: fakeReportFiles(),
+    cloudBackup: fakeCloud(),
+    now: clock.now,
+  });
+  return { ...c, db, clock, sessions, api, logged };
+}
+
 const PRODUCT = { allowsFraction: false, tracksExpiry: false, costCents: 100 };
+const closeCash = (call) => call('cash.close', { id: uuid(), countedCashCents: 0 });
 
 // Pedidos válidos de cada función que cambia algo: con ellos, un rechazo se debe al permiso y no a los datos.
-// before(call, clock) deja la sucursal lista para el pedido (por ejemplo, la caja cerrada para reabrirla).
-export function samples({ ids, branch }) {
-  const id = uuid();
-  const closeCash = (call) => call('cash.close', { id: uuid(), countedCashCents: 0 });
+// before(call, clock), asíncrona, deja la sucursal lista para el pedido (por ejemplo, la caja cerrada para reabrirla).
+function writeRequests({ ids, branch }) {
+  const sale = () => ({
+    id: uuid(),
+    lines: [{ itemId: ids.product, saleUnitId: null, quantityMilli: 1000, priceCents: 250, discount: null }],
+    totalDiscount: null,
+    payments: [{ method: 'cash', amountCents: 250 }],
+    cashReceivedCents: null,
+  });
+  const entry = () => ({ id: uuid(), itemId: ids.product, quantityMilli: 1000, unitCostCents: 100, expiresOn: null });
   return {
-    'settings.setTheme': { args: { theme: 'dark' } },
-    'settings.update': { args: { ...branch, expiryWarningDays: 60 } },
-    'settings.setTestMode': { args: { testMode: false } },
-    'users.create': { args: { fullName: 'Ana López', username: 'ana', role: 'cajero', password: 'clave-ana-12' } },
-    'users.update': { args: { id: ids.pendingCashier, fullName: 'Cajero dos', username: 'cajero.nuevo', role: 'cajero' } },
-    'users.setActive': { args: { id: ids.pendingCashier, active: false } },
-    'users.resetPassword': { args: { id: ids.cashier, password: 'temporal-123' } },
-    'categories.create': { args: { name: 'Vacunas' } },
-    'categories.rename': { args: { id: ids.spareCategory, name: 'Alimento' } },
-    'categories.setActive': { args: { id: ids.spareCategory, active: false } },
-    'units.create': { args: { name: 'caja' } },
-    'units.rename': { args: { id: ids.spareUnit, name: 'libras' } },
-    'units.setActive': { args: { id: ids.spareUnit, active: false } },
-    'products.create': {
+    'settings.setTheme': () => ({ args: { theme: 'dark' } }),
+    'settings.update': () => ({ args: { ...branch, expiryWarningDays: 60 } }),
+    'settings.setTestMode': () => ({ args: { testMode: false } }),
+    'users.create': () => ({ args: { fullName: 'Ana López', username: 'ana', role: 'cajero', password: 'clave-ana-12' } }),
+    'users.update': () => ({ args: { id: ids.pendingCashier, fullName: 'Cajero dos', username: 'cajero.nuevo', role: 'cajero' } }),
+    'users.setActive': () => ({ args: { id: ids.pendingCashier, active: false } }),
+    'users.resetPassword': () => ({ args: { id: ids.cashier, password: 'temporal-123' } }),
+    'categories.create': () => ({ args: { name: 'Vacunas' } }),
+    'categories.rename': () => ({ args: { id: ids.spareCategory, name: 'Alimento' } }),
+    'categories.setActive': () => ({ args: { id: ids.spareCategory, active: false } }),
+    'units.create': () => ({ args: { name: 'caja' } }),
+    'units.rename': () => ({ args: { id: ids.spareUnit, name: 'libras' } }),
+    'units.setActive': () => ({ args: { id: ids.spareUnit, active: false } }),
+    'products.create': () => ({
       args: { ...PRODUCT, code: 'MED-003', name: 'Amoxicilina', categoryId: ids.category, unitId: ids.unit, priceCents: 200 },
-    },
-    'products.update': {
+    }),
+    'products.update': () => ({
       args: {
         ...PRODUCT,
         id: ids.product,
@@ -146,49 +185,80 @@ export function samples({ ids, branch }) {
         unitId: ids.unit,
         priceCents: 260,
       },
-    },
-    'products.setActive': { args: { id: ids.product, active: false } },
-    'saleUnits.create': { args: { itemId: ids.product, name: 'Caja de 20', factorMilli: 20000, priceCents: 4500 } },
-    'saleUnits.update': { args: { id: ids.saleUnit, name: 'Caja de 10 pastillas', factorMilli: 10000, priceCents: 2400 } },
-    'saleUnits.setActive': { args: { id: ids.saleUnit, active: false } },
-    'services.create': { args: { code: 'SER-002', name: 'Vacunación', priceCents: 15000 } },
-    'services.update': { args: { id: ids.service, code: 'SER-001', name: 'Consulta general', priceCents: 35000 } },
-    'services.setActive': { args: { id: ids.service, active: false } },
-    'inventory.entry': { args: { id, itemId: ids.product, quantityMilli: 1000, unitCostCents: 100, expiresOn: null } },
-    'inventory.entries': { args: { lines: [{ id, itemId: ids.product, quantityMilli: 1000, unitCostCents: 100, expiresOn: null }] } },
-    'inventory.adjust': { args: { id, itemId: ids.product, quantityMilli: 1000, direction: 'out', reason: 'damaged' } },
-    'inventory.void': { args: { id, operationId: ids.operation, reason: 'Se registró dos veces' } },
-    'sales.create': {
+    }),
+    'products.setActive': () => ({ args: { id: ids.product, active: false } }),
+    'saleUnits.create': () => ({ args: { itemId: ids.product, name: 'Caja de 20', factorMilli: 20000, priceCents: 4500 } }),
+    'saleUnits.update': () => ({ args: { id: ids.saleUnit, name: 'Caja de 10 pastillas', factorMilli: 10000, priceCents: 2400 } }),
+    'saleUnits.setActive': () => ({ args: { id: ids.saleUnit, active: false } }),
+    'services.create': () => ({ args: { code: 'SER-002', name: 'Vacunación', priceCents: 15000 } }),
+    'services.update': () => ({ args: { id: ids.service, code: 'SER-001', name: 'Consulta general', priceCents: 35000 } }),
+    'services.setActive': () => ({ args: { id: ids.service, active: false } }),
+    'inventory.entry': () => ({ args: entry() }),
+    'inventory.entries': () => ({ args: { lines: [entry(), entry()] } }),
+    'inventory.adjust': () => ({ args: { id: uuid(), itemId: ids.product, quantityMilli: 1000, direction: 'out', reason: 'damaged' } }),
+    'inventory.void': () => ({ args: { id: uuid(), operationId: ids.operation, reason: 'Se registró dos veces' } }),
+    'sales.create': () => ({ args: sale() }),
+    'sales.void': () => ({ args: { id: uuid(), saleId: ids.saleToVoid, reason: 'Se marcó de más' } }),
+    'sales.return': () => ({
       args: {
-        id,
-        lines: [{ itemId: ids.product, saleUnitId: null, quantityMilli: 1000, priceCents: 250, discount: null }],
-        totalDiscount: null,
-        payments: [{ method: 'cash', amountCents: 250 }],
-        cashReceivedCents: null,
+        id: uuid(),
+        saleId: ids.saleToReturn,
+        reason: 'No le sirvió',
+        lines: [{ saleLineId: ids.saleLineToReturn, quantityMilli: 1000 }],
       },
-    },
-    'sales.void': { args: { id, saleId: ids.saleToVoid, reason: 'Se marcó de más' } },
-    'sales.return': {
-      args: { id, saleId: ids.saleToReturn, reason: 'No le sirvió', lines: [{ saleLineId: ids.saleLineToReturn, quantityMilli: 1000 }] },
-    },
-    'customers.create': { args: { name: 'Ana Martínez', creditLimitCents: 100000 } },
-    'customers.update': { args: { id: ids.customer, name: 'Juan Pérez López', creditLimitCents: 500000 } },
-    'customers.setActive': { args: { id: ids.customer, active: false } },
-    'credit.pay': { args: { id, customerId: ids.customer, payments: [{ method: 'cash', amountCents: 100 }] } },
-    'credit.voidPayment': { args: { id, paymentId: ids.payment, reason: 'Era de otro cliente' } },
+    }),
+    'customers.create': () => ({ args: { name: 'Ana Martínez', creditLimitCents: 100000 } }),
+    'customers.update': () => ({ args: { id: ids.customer, name: 'Juan Pérez López', creditLimitCents: 500000 } }),
+    'customers.setActive': () => ({ args: { id: ids.customer, active: false } }),
+    'credit.pay': () => ({ args: { id: uuid(), customerId: ids.customer, payments: [{ method: 'cash', amountCents: 100 }] } }),
+    'credit.voidPayment': () => ({ args: { id: uuid(), paymentId: ids.payment, reason: 'Era de otro cliente' } }),
     // La caja de hoy ya está abierta: se cierra y se abre la del día siguiente.
-    'cash.open': {
-      args: { id, openingFundCents: 0 },
-      before: (call, clock) => {
-        closeCash(call);
+    'cash.open': () => ({
+      args: { id: uuid(), openingFundCents: 0 },
+      before: async (call, clock) => {
+        await closeCash(call);
         clock.advance(24 * 60);
       },
-    },
-    'cash.withdraw': { args: { id, amountCents: 100, reason: 'Agua' } },
-    'cash.voidWithdrawal': { args: { id, withdrawalId: ids.withdrawal, reason: 'Era otro monto' } },
-    'cash.close': { args: { id, countedCashCents: 0 } },
-    'cash.reopen': { args: { id, sessionId: ids.cashSession, reason: 'Se volvió a contar' }, before: closeCash },
-    'printer.update': { args: { printerName: null, ticketWidthMm: 58 } },
-    'tickets.print': { args: { saleId: ids.saleToVoid, whenConfigured: true } },
+    }),
+    'cash.withdraw': () => ({ args: { id: uuid(), amountCents: 100, reason: 'Agua' } }),
+    'cash.voidWithdrawal': () => ({ args: { id: uuid(), withdrawalId: ids.withdrawal, reason: 'Era otro monto' } }),
+    'cash.close': () => ({ args: { id: uuid(), countedCashCents: 0 } }),
+    'cash.reopen': () => ({ args: { id: uuid(), sessionId: ids.cashSession, reason: 'Se volvió a contar' }, before: closeCash }),
+    'printer.update': () => ({ args: { printerName: PRINTER, ticketWidthMm: 58 } }),
   };
+}
+
+// Pedidos válidos de las consultas y de las funciones que no guardan nada en la base.
+function readRequests({ ids }) {
+  const today = { mode: 'day', date: '2026-11-15' };
+  return {
+    'products.get': { id: ids.product },
+    'inventory.get': { id: ids.product },
+    'inventory.kardex': { itemId: ids.product },
+    'sales.get': { id: ids.saleToVoid },
+    'customers.get': { id: ids.customer },
+    'customers.history': { customerId: ids.customer },
+    'credit.payment': { id: ids.payment },
+    'cash.get': { id: ids.cashSession },
+    'reports.get': { key: 'ventas', period: today },
+    'reports.download': { key: 'ventas', format: 'xlsx', period: today },
+    'tickets.print': { saleId: ids.saleToVoid, whenConfigured: true },
+    'cloud.connect': { clientId: 'cliente', clientSecret: 'secreto', publicKeyPem: 'clave' },
+    'cloud.setRateLimit': { kbPerSecond: 100 },
+  };
+}
+
+// Nombres de las funciones que guardan algo cuando se aceptan.
+export function writeNames(shop) {
+  return new Set(Object.keys(writeRequests(shop)));
+}
+
+// Pedido válido para la función: datos nuevos en cada llamada, para que ningún id se repita entre pedidos.
+export function request(shop, name) {
+  const write = writeRequests(shop)[name];
+  if (write) return write();
+  const args = readRequests(shop)[name] ?? {};
+  // El ticket de prueba necesita una impresora elegida.
+  if (name === 'printer.test') return { args, before: (call) => call('printer.update', { printerName: PRINTER, ticketWidthMm: 58 }) };
+  return { args };
 }

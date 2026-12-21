@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { generateKeyPair, loadPrivateKey, openFile, readHeader, sealFile } from '../../src/main/cloud-backup/envelope.js';
+import { generateKeyPair, loadPrivateKey, MAGIC, openFile, readHeader, sealFile, TAG_BYTES } from '../../src/main/cloud-backup/envelope.js';
 import { PASSPHRASE, tempDir, testKeys } from './cloud-helpers.js';
 import { securityShop } from './security-fixture.js';
 
@@ -71,26 +71,32 @@ test('un byte cambiado en cualquier parte del archivo, o el archivo cortado, hac
     return copy;
   };
   const flip = (offset) => tampered((b) => (b[offset] ^= 0x01));
+  // Partes del archivo según el formato: MAGIC, largo del encabezado, encabezado JSON, contenido y etiqueta GCM.
+  const headerStart = bodyStart - json.length;
+  const tagStart = original.length - TAG_BYTES;
+  assert.ok(original.subarray(0, MAGIC.length).equals(MAGIC));
+  assert.equal(original.readUInt32BE(MAGIC.length), json.length);
   // El número de copia del encabezado (7 a 8): el JSON sigue válido, pero va autenticado con el contenido.
-  const seqAt = 8 + json.indexOf('"seq":7') + '"seq":'.length;
+  const seqAt = headerStart + json.indexOf('"seq":7') + '"seq":'.length;
   const cases = {
     'número de copia en el encabezado': tampered((b) => (b[seqAt] = '8'.charCodeAt(0))),
     'primer byte del contenido': flip(bodyStart),
-    'byte del medio': flip(Math.floor((bodyStart + original.length) / 2)),
-    'último byte del contenido': flip(original.length - 17),
-    'etiqueta de autenticación': flip(original.length - 1),
+    'byte del medio': flip(Math.floor((bodyStart + tagStart) / 2)),
+    'último byte del contenido': flip(tagStart - 1),
+    'primer byte de la etiqueta': flip(tagStart),
+    'último byte de la etiqueta': flip(original.length - 1),
   };
   for (const copy of Object.values(cases)) await assertNotOpened(copy, dir, privateKey, /está dañado|no se abre con esta clave/);
   const wrapped = Buffer.from(JSON.parse(json).wrappedKey, 'base64');
   wrapped[0] ^= 0x01;
   const header = Buffer.from(JSON.stringify({ ...JSON.parse(json), wrappedKey: wrapped.toString('base64') }));
-  const length = Buffer.alloc(4);
+  const length = Buffer.alloc(headerStart - MAGIC.length);
   length.writeUInt32BE(header.length);
   const badKey = path.join(dir, 'clave-alterada.vcr');
-  fs.writeFileSync(badKey, Buffer.concat([original.subarray(0, 4), length, header, original.subarray(bodyStart)]));
+  fs.writeFileSync(badKey, Buffer.concat([MAGIC, length, header, original.subarray(bodyStart)]));
   await assertNotOpened(badKey, dir, privateKey, /no se abre con esta clave privada/);
 
   const cut = path.join(dir, 'cortado.vcr');
-  fs.writeFileSync(cut, original.subarray(0, original.length - 100));
+  fs.writeFileSync(cut, original.subarray(0, tagStart - TAG_BYTES));
   await assertNotOpened(cut, dir, privateKey, /está dañado|incompleto/);
 });

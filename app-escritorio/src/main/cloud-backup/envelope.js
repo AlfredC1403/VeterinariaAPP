@@ -9,8 +9,8 @@ import { fsyncPath, renameWithRetry } from '../backup.js';
 // Formato de cada archivo que sube el respaldo: MAGIC, largo del encabezado (uint32), encabezado JSON en claro,
 // contenido comprimido y cifrado con AES-256-GCM, y la etiqueta GCM de 16 bytes al final.
 // El encabezado va autenticado como AAD: no se puede cambiar sin que falle el descifrado.
-const MAGIC = Buffer.from('VCR1');
-const TAG_BYTES = 16;
+export const MAGIC = Buffer.from('VCR1');
+export const TAG_BYTES = 16;
 const MAX_HEADER_BYTES = 64 * 1024;
 const FORMAT = 1;
 
