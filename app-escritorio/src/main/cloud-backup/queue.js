@@ -5,6 +5,8 @@ import path from 'node:path';
 // Cada archivo lleva un número único; una copia base y un paquete nunca comparten número.
 const ITEM = /^(base|paquete)-(\d{6,})\.vcr$/;
 const UPLOAD_SUFFIX = '.subida.json';
+// El temporal de la copia base es una base SQLite: un corte a mitad de db.backup deja también su -journal.
+const TEMP = /\.tmp(-journal|-wal|-shm)?$/;
 
 export function itemName(kind, seq) {
   return `${kind}-${String(seq).padStart(6, '0')}.vcr`;
@@ -36,7 +38,7 @@ export function createQueue(dir) {
     },
     // Un corte a mitad de armar un archivo deja un .tmp que ya no sirve.
     removeTemps() {
-      for (const name of fs.readdirSync(dir)) if (name.endsWith('.tmp')) fs.rmSync(file(name), { force: true });
+      for (const name of fs.readdirSync(dir)) if (TEMP.test(name)) fs.rmSync(file(name), { force: true });
     },
     readUpload(name) {
       try {
