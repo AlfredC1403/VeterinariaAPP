@@ -265,7 +265,7 @@ test('la auditoría no se cambia ni se borra con UPDATE o DELETE escritos a mano
     'DELETE FROM audit_log WHERE id = 1',
     "INSERT INTO audit_log (id, occurred_at, action) VALUES (1, 'x', 'login') ON CONFLICT (id) DO UPDATE SET action = 'logout'",
   ]) {
-    assert.throws(() => c.db.prepare(sql).run(), /La auditoría no se puede (cambiar|borrar)/, sql);
+    assert.throws(() => c.db.prepare(sql).run(), /La auditoría no se puede (cambiar|borrar|reemplazar)/, sql);
   }
   assert.deepEqual(dump(c.db).audit_log, before);
 });
