@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { api, closeSaved, goTo, launchTemp, readDb, waitForScreen } from './helpers.js';
 
-// Lo que esta prueba no repite: el proceso que muere a mitad del guardado está en test/integration/sales-interrupted.test.js,
+// Lo que esta prueba no repite: el proceso que muere a mitad del guardado está en test/integration/power-cut.test.js,
 // los avisos de cada pantalla en vender.test.js y ventas.test.js, y el doble Enter al cobrar en vender.test.js.
 
 // Existencia de cada lote como suma de sus movimientos (RD-28), del que vence antes al último.
