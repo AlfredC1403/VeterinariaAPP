@@ -1,5 +1,6 @@
 -- Las tablas que no se borran (RD-27, RD-33) tampoco aceptan un REPLACE escrito a mano: SQLite borra la fila en
 -- conflicto sin disparar el BEFORE DELETE. Un INSERT que choca con una fila que ya existe se rechaza antes.
+-- El RAISE(ABORT) también hace fallar un INSERT OR IGNORE: el choque da error, no se ignora en silencio.
 
 CREATE TRIGGER audit_log_no_replace BEFORE INSERT ON audit_log
 WHEN EXISTS (
@@ -94,6 +95,17 @@ WHEN EXISTS (
   SELECT 1 FROM customers
   WHERE id = NEW.id
     OR identity_key = NEW.identity_key
+)
+BEGIN
+  SELECT RAISE(ABORT, 'Los clientes no se pueden reemplazar');
+END;
+
+-- Un cliente sí se edita, así que no tiene disparador contra el UPDATE; un UPDATE OR REPLACE que choca borraría a otro.
+CREATE TRIGGER customers_no_replace_on_update BEFORE UPDATE ON customers
+WHEN EXISTS (
+  SELECT 1 FROM customers
+  WHERE id IS NOT OLD.id
+    AND (id = NEW.id OR identity_key = NEW.identity_key)
 )
 BEGIN
   SELECT RAISE(ABORT, 'Los clientes no se pueden reemplazar');
