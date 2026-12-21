@@ -12,6 +12,7 @@ import { createErrorLog, UNEXPECTED_MESSAGE } from './errors.js';
 import { APP_ORIGIN, APP_SCHEME, isAllowedRequest } from './security.js';
 import { createAppFileHandler } from './app-protocol.js';
 import { watchEventLoop } from './event-loop-watch.js';
+import { afterFirstLoad } from './after-load.js';
 import { createMainWindow } from './window.js';
 import { createReloadLimit } from './reload-limit.js';
 import { createElectronPrinter } from './printer-electron.js';
@@ -131,6 +132,7 @@ function startCloudBackup() {
 function start() {
   let mainWindow;
   let backups = null;
+  let dailyBackupStart = null;
   let cloudBackup = null;
   let eventLoop = null;
 
@@ -205,9 +207,12 @@ function start() {
       return eventLoop.track(name, () => api.call(name, args, { screen: screenOf(event.sender) }));
     });
 
-    backups = scheduleDailyBackups({ db, dir: backupDir(dataDir), logError });
-
     mainWindow = createMainWindow({ title: TITLE });
+    // En el CI de Windows, las ventanas en blanco coincidieron con la copia diaria corriendo al arrancar (pasos
+    // síncronos, fsync y disco ocupado); por eso empieza después de la primera carga.
+    dailyBackupStart = afterFirstLoad(mainWindow.webContents, () => {
+      backups = scheduleDailyBackups({ db, dir: backupDir(dataDir), logError });
+    });
     mainWindow.on('closed', () => {
       mainWindow = null;
       printer.close?.();
@@ -234,6 +239,7 @@ function start() {
   // cierra a la fuerza). Luego cierra la base de este proceso.
   let cloudStopped = false;
   app.on('will-quit', (event) => {
+    dailyBackupStart?.cancel();
     if (cloudBackup && !cloudStopped) {
       event.preventDefault();
       cloudBackup.stop().finally(() => {
