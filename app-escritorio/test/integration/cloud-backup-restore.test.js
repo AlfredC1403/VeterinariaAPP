@@ -194,6 +194,25 @@ test('si falla anotar un archivo ya sellado, se quita de la cola y su número sa
   assert.deepEqual(businessRows(out), businessRows(c.file));
 });
 
+test('si la copia base falla a medias, no deja el temporal ni su -journal en la cola', async (t) => {
+  const { c, queue, local } = await branch(t);
+  // db.backup que se corta después de escribir el temporal y su -journal.
+  const db = new Proxy(c.db, {
+    get(target, prop) {
+      if (prop === 'backup')
+        return async (dest) => {
+          fs.writeFileSync(dest, 'a medias');
+          fs.writeFileSync(`${dest}-journal`, 'a medias');
+          throw new Error('sin espacio');
+        };
+      const value = Reflect.get(target, prop);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+  await assert.rejects(makeBase({ ...local, db }), /sin espacio/);
+  assert.deepEqual(fs.readdirSync(queue.dir), []);
+});
+
 test('paquetes y copias base pedidos a la vez se arman de a uno, con números distintos', async (t) => {
   const { c, dir, queue, local, privateKey } = await branch(t);
   await makeBase(local);
