@@ -19,8 +19,9 @@ test(
     await prepareCatalog(page);
     const run = await soak({ app, page, durationMs: DURATION_MS, saleEveryMs: 1000, sampleEveryMs: 10000, visitEverySales: 10 });
     assert.equal(run.aborted, null);
-    assert.equal(run.failedSales, 0);
+    assert.deepEqual(run.failures, []);
     assert.ok(run.saleTimes.length >= 50, `Solo hubo ${run.saleTimes.length} ventas`);
+    assert.ok(run.visitTimes.length >= 3, `Solo hubo ${run.visitTimes.length} recorridos de pantallas`);
 
     const settled = run.samples.filter((s) => s.elapsedHours * 60 >= WARMUP_MINUTES);
     assert.ok(settled.length >= 6, `Solo hubo ${settled.length} muestras después del calentamiento`);
@@ -73,4 +74,26 @@ test('larga duración: si pasa la medianoche, cierra la caja de ayer, abre la de
     { counted: 50000, expected: 50000 },
   ]);
   assert.equal(readDb(dataDir, 'SELECT count(*) AS n FROM cash_sessions')[0].n, 2);
+});
+
+test('larga duración: al interrumpirla termina la venta en curso y devuelve lo medido, sin ventas fallidas', async (t) => {
+  const { app, page } = await launchTemp(t, { user: 'cajero' });
+  await prepareCatalog(page);
+  const stop = new AbortController();
+  setTimeout(() => stop.abort(), 4000);
+  const started = Date.now();
+  const run = await soak({
+    app,
+    page,
+    durationMs: 60000,
+    saleEveryMs: 1000,
+    sampleEveryMs: 1000,
+    visitEverySales: 100,
+    signal: stop.signal,
+  });
+  assert.ok(Date.now() - started < 15000, 'La prueba siguió después de la interrupción');
+  assert.ok(run.saleTimes.length >= 1);
+  assert.ok(run.samples.length >= 1);
+  assert.deepEqual(run.failures, []);
+  assert.equal(run.aborted, null);
 });

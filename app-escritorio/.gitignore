@@ -6,5 +6,4 @@ dist
 cuenta-*.json
 dist-version-vieja
 # Resultados de herramientas/prueba-larga cuando se corre sin --salida.
-prueba-larga-*.csv
-prueba-larga-*.txt
+/herramientas/prueba-larga/resultados/

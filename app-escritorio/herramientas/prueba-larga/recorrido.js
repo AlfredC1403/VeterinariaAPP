@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { api, goTo, waitForScreen } from '../../test/e2e/helpers.js';
 import { median } from './medicion.js';
 
@@ -113,11 +114,12 @@ async function takeSample(app, cdp) {
     process.getBuiltinModule('vm').runInNewContext('gc')();
     const rendererPid = BrowserWindow.getAllWindows()[0]?.webContents.getOSProcessId();
     const metrics = electronApp.getAppMetrics();
+    // En Windows el working set sube y baja cuando el sistema recorta páginas; privateBytes sigue lo que la app reserva.
+    const kb = (m) => (process.platform === 'win32' ? m.memory.privateBytes : m.memory.workingSetSize);
     return {
       memory: process.memoryUsage(),
       resources: process.getActiveResourcesInfo().length,
-      // workingSetSize viene en KB.
-      totalKb: metrics.reduce((sum, m) => sum + m.memory.workingSetSize, 0),
+      totalKb: metrics.reduce((sum, m) => sum + kb(m), 0),
       rendererKb: metrics.find((m) => m.pid === rendererPid)?.memory.workingSetSize ?? 0,
     };
   });
@@ -126,7 +128,7 @@ async function takeSample(app, cdp) {
     rendererWorkingSetMb: main.rendererKb / 1024,
     mainHeapMb: main.memory.heapUsed / MB,
     mainRssMb: main.memory.rss / MB,
-    totalWorkingSetMb: main.totalKb / 1024,
+    totalMemoryMb: main.totalKb / 1024,
     domNodes: dom.nodes,
     jsListeners: dom.jsEventListeners,
     documents: dom.documents,
@@ -134,9 +136,15 @@ async function takeSample(app, cdp) {
   };
 }
 
-// Vende cada saleEveryMs hasta durationMs, recorre las pantallas cada visitEverySales ventas y toma una muestra cada
-// sampleEveryMs, siempre en Vender con la venta vacía para que los nodos se comparen entre sí. Con cinco ventas
-// seguidas que fallan se detiene y lo dice en aborted.
+// Con Ctrl+C la app también recibe la señal y la venta falla antes de que llegue el aviso a este proceso.
+async function stopRequested(signal) {
+  if (!signal) return false;
+  await sleep(200);
+  return signal.aborted;
+}
+
+// Vende cada saleEveryMs hasta durationMs o hasta que se aborta signal, y recorre las pantallas cada visitEverySales ventas.
+// Mide solo después de una venta cobrada, con Vender vacía. Con cinco fallas seguidas se detiene y lo dice en aborted.
 export async function soak({
   app,
   page,
@@ -144,56 +152,57 @@ export async function soak({
   saleEveryMs,
   sampleEveryMs,
   visitEverySales,
+  signal,
   onSample = () => {},
   onError = () => {},
 }) {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('HeapProfiler.enable');
-  const samples = [];
-  const saleTimes = [];
-  let failedSales = 0;
+  const run = { samples: [], saleTimes: [], visitTimes: [], failures: [], aborted: null };
   let consecutiveFailures = 0;
-  let visitMs = null;
-  let aborted = null;
   let pendingTimes = [];
   const started = Date.now();
   let nextSample = started;
   await openSell(page);
-  while (Date.now() - started < durationMs) {
+  while (Date.now() - started < durationMs && !signal?.aborted) {
     const saleStarted = Date.now();
+    let sold = false;
     try {
       await ensureCashOpen(page);
-      const time = await sellOnce(page, PRODUCTS[saleTimes.length % PRODUCTS.length]);
-      saleTimes.push(time);
+      const time = await sellOnce(page, PRODUCTS[run.saleTimes.length % PRODUCTS.length]);
+      run.saleTimes.push(time);
       pendingTimes.push(time);
       consecutiveFailures = 0;
-      if (saleTimes.length % visitEverySales === 0) visitMs = await visitScreens(page);
+      sold = true;
+      if (run.saleTimes.length % visitEverySales === 0) run.visitTimes.push(await visitScreens(page));
     } catch (error) {
-      failedSales += 1;
+      if (await stopRequested(signal)) break;
+      const message = error.message.split('\n')[0];
+      run.failures.push({ at: new Date(), message });
       consecutiveFailures += 1;
       onError(error);
       if (consecutiveFailures >= 5) {
-        aborted = `Cinco ventas seguidas fallaron. La última: ${error.message.split('\n')[0]}`;
+        run.aborted = `Cinco ventas seguidas fallaron. La última: ${message}`;
         break;
       }
       await recover(page).catch(() => {});
     }
-    if (Date.now() >= nextSample) {
+    if (sold && Date.now() >= nextSample) {
       const sample = {
-        minute: samples.length,
+        minute: run.samples.length,
         elapsedHours: (Date.now() - started) / 3600000,
-        sales: saleTimes.length,
+        sales: run.saleTimes.length,
         ...(await takeSample(app, cdp)),
         medianSaleMs: pendingTimes.length ? median(pendingTimes) : null,
-        visitMs,
+        visitMs: run.visitTimes.at(-1) ?? null,
       };
-      samples.push(sample);
-      onSample(sample, samples);
+      run.samples.push(sample);
+      onSample(sample, run.samples);
       pendingTimes = [];
       nextSample = Date.now() + sampleEveryMs;
     }
     const wait = saleEveryMs - (Date.now() - saleStarted);
-    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    if (wait > 0) await sleep(wait, undefined, { signal }).catch(() => {});
   }
-  return { samples, saleTimes, failedSales, aborted };
+  return run;
 }

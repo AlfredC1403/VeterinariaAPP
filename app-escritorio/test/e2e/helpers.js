@@ -14,25 +14,29 @@ import { STALL_SCREEN } from '../../src/main/event-loop-watch.js';
 
 export const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-// La carpeta de datos va dentro de una carpeta propia de la prueba, que también guarda la carpeta de copias de al lado.
+// La carpeta de datos va dentro de una carpeta propia, que también guarda la carpeta de copias de al lado. remove()
+// reintenta porque en Windows un archivo recién cerrado por la app sigue bloqueado un momento.
+export function makeTempRoot(prefix = 'vetcastro-e2e-') {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  const dataDir = path.join(root, 'datos');
+  fs.mkdirSync(dataDir);
+  return { root, dataDir, remove: () => fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) };
+}
+
 export function tempDataDir(t) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vetcastro-e2e-'));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const dir = path.join(root, 'datos');
-  fs.mkdirSync(dir);
-  return dir;
+  const { dataDir, remove } = makeTempRoot();
+  t.after(remove);
+  return dataDir;
 }
 
 // Abre la app con datos propios. La app se cierra antes de borrar la carpeta: en Windows no se borra un archivo abierto.
 // seed(db) deja datos en la base ya preparada antes de abrir la app, por ejemplo la caja de ayer.
 export async function launchTemp(t, { seed, ...options } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vetcastro-e2e-'));
-  const dataDir = path.join(root, 'datos');
-  fs.mkdirSync(dataDir);
+  const { dataDir, remove } = makeTempRoot();
   let app;
   t.after(async () => {
     await app?.close().catch(() => {});
-    fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    remove();
   });
   if (seed) {
     await prepareDataDir(dataDir, { cash: options.cash ?? true });
