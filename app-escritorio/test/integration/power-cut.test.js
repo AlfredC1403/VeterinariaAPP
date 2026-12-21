@@ -122,9 +122,8 @@ function oldShopTemplate() {
 async function runChild(dir, operation, stopAt) {
   const operationFile = path.join(dir, 'operacion.json');
   fs.writeFileSync(operationFile, JSON.stringify(operation));
-  // Sin NODE_V8_COVERAGE: un proceso matado mientras escribe su cobertura deja un JSON cortado y la cobertura falla.
-  const env = { ...process.env };
-  delete env.NODE_V8_COVERAGE;
+  // Un proceso matado mientras escribe su cobertura deja un JSON cortado. Vacía y no borrada: node la vuelve a poner.
+  const env = { ...process.env, NODE_V8_COVERAGE: '' };
   const child = spawn(process.execPath, [CHILD, dir, operationFile, String(stopAt)], { stdio: ['ignore', 'pipe', 'inherit'], env });
   let out = '';
   child.stdout.setEncoding('utf8');
