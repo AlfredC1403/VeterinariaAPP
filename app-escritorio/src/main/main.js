@@ -1,8 +1,7 @@
-import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { app, dialog, ipcMain, Menu, protocol, safeStorage, session, shell, utilityProcess } from 'electron';
+import { app, dialog, ipcMain, Menu, powerMonitor, protocol, safeStorage, session, shell, utilityProcess } from 'electron';
 import { openDatabase } from './db/database.js';
 import { migrate, readMigrations } from './db/migrate.js';
 import { backupDir, cloudDir, databasePath, hasDataDirOverride, resolveDataDir } from './paths.js';
@@ -10,7 +9,9 @@ import { backupBeforeMigrating, preUpdateFailure, scheduleDailyBackups } from '.
 import { createApi } from './api.js';
 import { createSessions, idleMinutesFrom } from './auth/sessions.js';
 import { createErrorLog, UNEXPECTED_MESSAGE } from './errors.js';
-import { APP_ORIGIN, APP_SCHEME, CONTENT_SECURITY_POLICY, contentType, isAllowedRequest, resolveAppFile } from './security.js';
+import { APP_ORIGIN, APP_SCHEME, isAllowedRequest } from './security.js';
+import { createAppFileHandler } from './app-protocol.js';
+import { watchEventLoop } from './event-loop-watch.js';
 import { createMainWindow } from './window.js';
 import { createReloadLimit } from './reload-limit.js';
 import { createElectronPrinter } from './printer-electron.js';
@@ -34,6 +35,7 @@ const dataDir = resolveDataDir({ userDataDir: app.getPath('userData') });
 if (hasDataDirOverride()) app.setPath('userData', path.join(dataDir, 'electron'));
 
 let db = null;
+let appFiles = null;
 // Antes de abrir la base, o si deja de responder, los errores van a errores.log en la carpeta de datos.
 const logError = createErrorLog({ getDb: () => db, dataDir });
 process.on('uncaughtException', (error) => logError({ source: 'main', error }));
@@ -75,14 +77,8 @@ function lockDownSession() {
   session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
 
-  protocol.handle(APP_SCHEME, async (request) => {
-    const file = resolveAppFile(RENDERER_DIR, request.url);
-    const body = file ? await fs.promises.readFile(file).catch(() => null) : null;
-    if (!body) return new Response('No encontrado', { status: 404 });
-    return new Response(body, {
-      headers: { 'content-type': contentType(file), 'content-security-policy': CONTENT_SECURITY_POLICY },
-    });
-  });
+  appFiles = createAppFileHandler({ rendererDir: RENDERER_DIR, logError });
+  protocol.handle(APP_SCHEME, appFiles);
 }
 
 // Respaldo externo silencioso (plan, sección 5), en un proceso aparte con prioridad baja de CPU. La cuenta se descifra
@@ -136,6 +132,7 @@ function start() {
   let mainWindow;
   let backups = null;
   let cloudBackup = null;
+  let eventLoop = null;
 
   app.on('second-instance', () => {
     if (!mainWindow) return;
@@ -173,6 +170,11 @@ function start() {
       return;
     }
 
+    // Empieza después de migrar: la copia previa y la migración detienen el proceso a propósito en cada actualización.
+    eventLoop = watchEventLoop({ logError });
+    powerMonitor.on('suspend', () => eventLoop.pause());
+    powerMonitor.on('resume', () => eventLoop.resume());
+
     lockDownSession();
 
     const printersDir = testPrintersDir();
@@ -200,7 +202,7 @@ function start() {
         logError({ source: 'main', screen: 'ipc', error: new Error(`Pedido rechazado desde ${event.senderFrame?.url}`) });
         return { ok: false, message: UNEXPECTED_MESSAGE };
       }
-      return api.call(name, args, { screen: screenOf(event.sender) });
+      return eventLoop.track(name, () => api.call(name, args, { screen: screenOf(event.sender) }));
     });
 
     backups = scheduleDailyBackups({ db, dir: backupDir(dataDir), logError });
@@ -241,6 +243,8 @@ function start() {
       return;
     }
     backups?.stop();
+    eventLoop?.stop();
+    appFiles?.stop();
     db?.close();
   });
 }
