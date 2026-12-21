@@ -58,10 +58,11 @@ export function createSessions({ db, now = () => new Date(), idleMinutes = IDLE_
     return until;
   }
 
-  // Cierra la sesión si pasó el tiempo sin uso. Devuelve el usuario activo o null.
+  // Cierra la sesión si pasó el tiempo sin uso. Devuelve el usuario activo o null. Un cambio de hora de la computadora
+  // mayor que ese tiempo, hacia adelante o hacia atrás, también la cierra: no se puede saber cuánto tiempo pasó.
   function expireIfIdle() {
     if (!current) return null;
-    if (now().getTime() - current.lastActivity > idleMinutes * 60_000) {
+    if (Math.abs(now().getTime() - current.lastActivity) > idleMinutes * 60_000) {
       const user = current.user;
       current = null;
       recordAudit(db, { actor: user, action: 'session_expired', entity: 'user', entityId: user.id, at: now() });
@@ -90,7 +91,9 @@ export function createSessions({ db, now = () => new Date(), idleMinutes = IDLE_
       });
 
     const state = attempts(key);
-    if (state.locked_until && state.locked_until > now().toISOString()) {
+    // Un bloqueo que termina más allá de LOCK_MINUTES se hizo con el reloj adelantado: al corregir la hora ya no vale.
+    const lockLeft = state.locked_until ? new Date(state.locked_until).getTime() - now().getTime() : 0;
+    if (lockLeft > 0 && lockLeft <= LOCK_MINUTES * 60_000) {
       audit('login_locked');
       throw new UserError(lockedMessage(state.locked_until), { code: 'locked' });
     }
