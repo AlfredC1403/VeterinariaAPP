@@ -134,7 +134,7 @@ export async function launchApp(
     return { app, page };
   } catch (error) {
     // Lo que mostraba la ventana, lo que no terminó de cargar, si el programa contesta y su log dicen dónde se detuvo.
-    const shown = page ? await windowState(page) : 'sin ventana';
+    const shown = page ? await windowState(app, page) : 'sin ventana';
     await app.close().catch(() => {});
     const appLog = (() => {
       try {
@@ -163,8 +163,8 @@ function withLimit(promise, ms, timedOut) {
   );
 }
 
-async function windowState(page) {
-  const [text, ipc] = await Promise.all([
+async function windowState(app, page) {
+  const [text, ipc, main] = await Promise.all([
     withLimit(
       page.evaluate(() => document.body?.innerText.slice(0, 300) ?? 'sin body'),
       8000,
@@ -183,8 +183,14 @@ async function windowState(page) {
       8000,
       'no contesta en 8 s',
     ),
+    // Qué tiene pendiente el proceso principal: muchas FSReqPromise sin terminar apuntan al grupo de hilos de Node.
+    withLimit(
+      app.evaluate(() => process.getActiveResourcesInfo().join(', ')),
+      8000,
+      'no contesta en 8 s',
+    ),
   ]);
-  return `${page.url()} | ${text} | el programa: ${ipc}`;
+  return `${page.url()} | ${text} | el programa: ${ipc} | pendientes del proceso principal: ${main}`;
 }
 
 // Llama a la API desde la ventana, como lo hace una pantalla, y falla con el mensaje si la respuesta no es ok.

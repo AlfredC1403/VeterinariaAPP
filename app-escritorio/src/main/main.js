@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +9,8 @@ import { backupBeforeMigrating, preUpdateFailure, scheduleDailyBackups } from '.
 import { createApi } from './api.js';
 import { createSessions, idleMinutesFrom } from './auth/sessions.js';
 import { createErrorLog, UNEXPECTED_MESSAGE } from './errors.js';
-import { APP_ORIGIN, APP_SCHEME, CONTENT_SECURITY_POLICY, contentType, isAllowedRequest, resolveAppFile } from './security.js';
+import { APP_ORIGIN, APP_SCHEME, isAllowedRequest } from './security.js';
+import { createAppFileHandler } from './app-protocol.js';
 import { createMainWindow } from './window.js';
 import { createReloadLimit } from './reload-limit.js';
 import { createElectronPrinter } from './printer-electron.js';
@@ -75,14 +75,7 @@ function lockDownSession() {
   session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
 
-  protocol.handle(APP_SCHEME, async (request) => {
-    const file = resolveAppFile(RENDERER_DIR, request.url);
-    const body = file ? await fs.promises.readFile(file).catch(() => null) : null;
-    if (!body) return new Response('No encontrado', { status: 404 });
-    return new Response(body, {
-      headers: { 'content-type': contentType(file), 'content-security-policy': CONTENT_SECURITY_POLICY },
-    });
-  });
+  protocol.handle(APP_SCHEME, createAppFileHandler({ rendererDir: RENDERER_DIR, logError }));
 }
 
 // Respaldo externo silencioso (plan, sección 5), en un proceso aparte con prioridad baja de CPU. La cuenta se descifra
