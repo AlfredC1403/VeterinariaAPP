@@ -9,8 +9,9 @@ export function createMainWindow({ title }) {
   const win = new BrowserWindow({
     width: 1366,
     height: 768,
-    minWidth: 1024,
-    minHeight: 640,
+    // El mínimo cabe en una pantalla de 1366x768 con la escala de Windows al 150 %, con la barra de tareas a la vista.
+    minWidth: 900,
+    minHeight: 460,
     title,
     show: false,
     autoHideMenuBar: true,

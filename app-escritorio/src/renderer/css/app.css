@@ -106,7 +106,7 @@ h3 {
 
 /* Marco del diseño Terracota: menú blanco con secciones, encabezado blanco con la sucursal en una cápsula y tarjetas
    blancas con borde fino. El rojo de la marca queda para la pantalla actual y la acción principal. La ventana nunca baja
-   de 1024 px de ancho, así que el menú siempre está a la vista. */
+   de 900 px de ancho, así que el menú siempre está a la vista. */
 
 .skip-link {
   position: absolute;
