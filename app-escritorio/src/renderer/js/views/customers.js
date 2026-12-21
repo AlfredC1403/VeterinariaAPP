@@ -1,5 +1,6 @@
 // Clientes con crédito: la lista con lo que debe cada uno, la página del cliente con su historial, y los abonos (plan, Fase 6).
 import { h } from '../ui/dom.js';
+import { dateTimeCell } from '../ui/cells.js';
 import { textInput } from '../ui/list-filters.js';
 import { createListScreen } from '../ui/list-screen.js';
 import { createSelect } from '../ui/select.js';
@@ -11,7 +12,7 @@ import { toast } from '../ui/toast.js';
 import { keepRowFocus, rowActions, rowButton, runRowAction } from '../ui/row-actions.js';
 import { ApiError, call } from '../api.js';
 import { reportError } from '../errors.js';
-import { formatDateTime, formatMoney, formatSignedMoney } from '../shared/format.js';
+import { formatMoney, formatSignedMoney } from '../shared/format.js';
 import { centsToPlain, parseMoney } from '../shared/money.js';
 import { cleanText, moneyTextProblem } from '../shared/items.js';
 import { can } from '../shared/permissions.js';
@@ -38,6 +39,10 @@ const LIST_KEY = 'clientes';
 // Los espacios de más no cuentan y se quitan al guardar: el campo deja escribir un poco más que el máximo.
 const TYPING_MARGIN = 10;
 const LIMIT_EMPTY = 'Ingresar el límite de crédito.';
+// Con poco ancho la lista esconde el teléfono y el límite, que están en el detalle del cliente.
+const HIDE = { phone: 'col-hide-medium', limit: 'col-hide-narrow', registeredBy: 'col-hide-narrow' };
+const LIST_HEAD_CLASSES = { Teléfono: HIDE.phone, Límite: `num ${HIDE.limit}`, Debe: 'num' };
+const HISTORY_HEAD_CLASSES = { Registró: HIDE.registeredBy, Monto: 'num', Saldo: 'num' };
 
 function customerDefs(customer = null) {
   return [
@@ -255,7 +260,7 @@ export function renderCustomers(main, { user }) {
           h(
             'tr',
             {},
-            headers.map((t) => h('th', { scope: 'col', class: ['Límite', 'Debe'].includes(t) ? 'num' : null }, t)),
+            headers.map((t) => h('th', { scope: 'col', class: LIST_HEAD_CLASSES[t] ?? null }, t)),
           ),
         ),
         h(
@@ -267,8 +272,8 @@ export function renderCustomers(main, { user }) {
               {},
               h('td', { class: 'cell-name' }, h('a', { href: `#/clientes/${c.id}` }, c.name)),
               h('td', { class: 'nowrap' }, c.identity ?? ''),
-              h('td', { class: 'nowrap' }, c.phone ?? ''),
-              h('td', { class: 'num nowrap' }, formatMoney(c.creditLimitCents)),
+              h('td', { class: `nowrap ${HIDE.phone}` }, c.phone ?? ''),
+              h('td', { class: `num nowrap ${HIDE.limit}` }, formatMoney(c.creditLimitCents)),
               h(
                 'td',
                 { class: 'num nowrap' },
@@ -414,11 +419,12 @@ export function renderCustomer(main, { user, id }) {
       h(
         'tr',
         {},
-        h('td', { class: 'nowrap' }, formatDateTime(r.createdAt)),
-        h('td', {}, MOVEMENT_LABELS[r.kind]),
-        h('td', { class: 'nowrap' }, movementLink(r)),
-        h('td', { class: 'cell-wrap' }, movementDetail(r)),
-        h('td', {}, r.userName),
+        dateTimeCell(r.createdAt),
+        // El número va debajo del movimiento: una columna menos deja el monto y el saldo a la vista con poco ancho.
+        h('td', {}, MOVEMENT_LABELS[r.kind], h('span', { class: 'cell-note nowrap' }, movementLink(r))),
+        // Con poco ancho, quién registró pasa de su columna a una línea debajo del detalle.
+        h('td', { class: 'cell-wrap' }, movementDetail(r), h('span', { class: 'cell-note only-narrow' }, `Registró ${r.userName}`)),
+        h('td', { class: HIDE.registeredBy }, r.userName),
         h('td', { class: 'num nowrap' }, formatSignedMoney(r.amountCents)),
         h('td', { class: 'num nowrap' }, balanceText(r.balanceAfterCents)),
         voidable
@@ -447,9 +453,7 @@ export function renderCustomer(main, { user, id }) {
           : null,
       ),
     );
-    const headers = ['Fecha y hora', 'Movimiento', 'Número', 'Detalle', 'Registró', 'Monto', 'Saldo', voidable ? 'Acciones' : null].filter(
-      Boolean,
-    );
+    const headers = ['Fecha y hora', 'Movimiento', 'Detalle', 'Registró', 'Monto', 'Saldo', voidable ? 'Acciones' : null].filter(Boolean);
     holder.replaceChildren(
       h(
         'div',
@@ -503,7 +507,7 @@ export function renderCustomer(main, { user, id }) {
                     h(
                       'tr',
                       {},
-                      headers.map((t) => h('th', { scope: 'col', class: ['Monto', 'Saldo'].includes(t) ? 'num' : null }, t)),
+                      headers.map((t) => h('th', { scope: 'col', class: HISTORY_HEAD_CLASSES[t] ?? null }, t)),
                     ),
                   ),
                   h('tbody', {}, rows),

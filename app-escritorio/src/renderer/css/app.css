@@ -106,7 +106,7 @@ h3 {
 
 /* Marco del diseño Terracota: menú blanco con secciones, encabezado blanco con la sucursal en una cápsula y tarjetas
    blancas con borde fino. El rojo de la marca queda para la pantalla actual y la acción principal. La ventana nunca baja
-   de 1024 px de ancho, así que el menú siempre está a la vista. */
+   de 900 px de ancho, así que el menú siempre está a la vista. */
 
 .skip-link {
   position: absolute;
@@ -155,7 +155,9 @@ h3 {
   border-right: var(--border-width) solid var(--color-border);
   scrollbar-color: var(--color-scrollbar) var(--color-surface);
 }
+/* flex: none: con el menú desplazándose, la marca no se encoge por debajo de su texto. */
 .sidebar-brand {
+  flex: none;
   display: flex;
   align-items: center;
   min-height: var(--topbar-height);
@@ -1179,10 +1181,14 @@ main:focus-visible {
   border-top: var(--border-width) solid var(--color-border);
 }
 
-/* Tabla: crece hasta un alto fijo y se desplaza adentro, con el encabezado siempre a la vista (RD-19). */
-
+/* Tabla: crece hasta un alto fijo y se desplaza adentro, con el encabezado siempre a la vista (RD-19). position: relative
+   deja adentro los textos para el lector de pantalla; si no, la página entera se desplaza de lado con ellos. */
 .table-wrap {
+  position: relative;
+  container-type: inline-size;
   overflow: auto;
+  /* Lo que se trae a la vista al desplazar de lado queda a la derecha de la primera columna fija (ui/table-scroll.js). */
+  scroll-padding-inline-start: var(--sticky-column-width, 0px);
   max-height: var(--table-max-height);
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-lg);
@@ -1203,7 +1209,7 @@ td {
 thead th {
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: var(--z-table-head);
   background: var(--color-panel);
   color: var(--color-ink-muted);
   font-size: var(--font-size-label);
@@ -1215,6 +1221,67 @@ thead th {
 }
 tbody tr:hover {
   background: var(--color-row-hover);
+}
+/* La primera columna queda fija al desplazar la tabla de lado: se sigue leyendo de qué registro es cada dato. */
+.table-wrap th:first-child,
+.table-wrap td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: var(--z-table-column);
+  background: var(--color-surface);
+}
+.table-wrap thead th:first-child {
+  z-index: var(--z-table-corner);
+  background: var(--color-panel);
+}
+.table-wrap tbody tr:hover > :first-child {
+  background: var(--color-row-hover);
+}
+/* Cada tabla se mide a sí misma (container-type), sin importar el menú ni la escala de Windows: con poco ancho las
+   columnas secundarias se esconden y .only-narrow pasa su dato a otra celda de la fila. */
+.table-wrap .only-narrow {
+  display: none;
+}
+@container (max-width: 62rem) {
+  .col-hide-medium {
+    display: none;
+  }
+}
+@container (max-width: 50rem) {
+  .col-hide-narrow {
+    display: none;
+  }
+  .table-wrap .only-narrow {
+    display: block;
+  }
+  th,
+  td {
+    padding-inline: var(--space-2);
+  }
+  th:first-child,
+  td:first-child {
+    padding-left: var(--space-3);
+  }
+  th:last-child,
+  td:last-child {
+    padding-right: var(--space-3);
+  }
+}
+/* Un usuario de 40 letras sin espacios se parte en cualquier letra antes que ensanchar la tabla de Usuarios. */
+.user-login {
+  overflow-wrap: anywhere;
+}
+/* Monto que se achica según su largo y el ancho de su recuadro, sin pasar de --fit-max, el tamaño de su diseño
+   (ui/fit-money.js). */
+.fit-money-box {
+  container-type: inline-size;
+}
+.fit-money {
+  --fit-size: min(var(--fit-max), calc(100cqi / (var(--money-chars, 0) * var(--money-char-width))));
+}
+/* La hora baja a la línea siguiente antes que ensanchar la tabla (ui/cells.js). */
+.cell-datetime {
+  white-space: normal;
 }
 
 .pagination {
@@ -1510,21 +1577,20 @@ tbody tr:hover {
 .filters .select-wide {
   width: var(--filter-select-wide-width);
 }
-/* Apiladas una por línea, cada fila ocupaba tres alturas. Con la ventana mínima entran dos por línea; desde 80rem, todas. */
+/* Con tres botones o más van dos por línea, y desde 80rem todos en una. Con uno o dos, o en una fila compacta, con poco
+   ancho bajan de línea antes que ensanchar la tabla. */
 .row-actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+}
+.row-actions:not(.row-actions-compact):has(> :nth-child(3)) {
   min-width: var(--row-actions-min);
 }
 @media (min-width: 80rem) {
-  .row-actions {
+  .row-actions:not(.row-actions-compact) {
     flex-wrap: nowrap;
   }
-}
-/* Filas de dos botones (catálogos y servicios): con poco ancho bajan de línea antes que ensanchar la tabla. */
-.row-actions-compact {
-  min-width: 0;
 }
 /* Cuatro filtros: con la ventana mínima van dos y dos, para que ninguno quede solo en otra línea; desde 80rem, todos. */
 .filters-labeled {
@@ -1829,6 +1895,13 @@ tr.is-voided td:not(:last-child) {
 .sale-find {
   grid-area: find;
 }
+/* Los avisos van abajo a la izquierda: la línea recién agregada se acomoda arriba de ellos y no queda tapada. */
+.sale-grid {
+  padding-bottom: var(--toast-reserve);
+}
+.sale-lines tbody tr {
+  scroll-margin-bottom: var(--toast-reserve);
+}
 .sale-lines-panel {
   grid-area: lines;
 }
@@ -1890,9 +1963,21 @@ tr.is-voided td:not(:last-child) {
 .sale-search {
   max-width: none;
 }
-/* Anchos fijos: el nombre toma lo que queda y se parte en líneas, así la tabla no se desplaza de lado. */
+/* Anchos fijos: el nombre toma lo que queda y se parte en líneas. Más angosta que --sale-lines-min (38rem), la tabla
+   se desplaza de lado dentro del panel, con el nombre fijo y más ancho. */
 .sale-lines {
   table-layout: fixed;
+  min-width: var(--sale-lines-min);
+}
+@container (max-width: 38rem) {
+  .sale-lines {
+    min-width: var(--sale-lines-scroll-min);
+  }
+}
+/* Un importe muy largo baja la L a otra línea, y "Sugerido" queda debajo del precio, sin salirse de la columna. */
+.sale-lines .num,
+.sale-lines .field-hint {
+  white-space: normal;
 }
 .sale-col-qty {
   width: var(--sale-col-qty);
@@ -1936,14 +2021,21 @@ tr.is-voided td:not(:last-child) {
   width: var(--sale-price-width);
   text-align: right;
 }
+/* Una cifra larga, como "-L 100,004,166.66 (10 %)", baja entera debajo de su nombre, alineada a la derecha. */
 .sale-row {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: var(--space-3);
+  gap: 0 var(--space-3);
   margin: 0;
 }
+.sale-row > .num {
+  margin-left: auto;
+}
+/* Con un total muy largo, la cifra baja debajo de su nombre y se achica hasta caber. */
 .sale-total {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
   gap: var(--space-3);
@@ -1954,8 +2046,9 @@ tr.is-voided td:not(:last-child) {
   font-weight: var(--font-weight-bold);
 }
 .sale-total strong {
+  --fit-max: var(--total-font-size);
   color: var(--color-primary);
-  font-size: var(--total-font-size);
+  font-size: var(--fit-size, var(--fit-max));
   font-weight: var(--font-weight-black);
 }
 .checkout-total {
@@ -2146,9 +2239,10 @@ kbd {
   background: var(--stat-hero-ring);
 }
 .stat-value {
+  --fit-max: var(--font-size-stat);
   margin: var(--space-5) 0 var(--space-2);
   font-family: var(--font-family-display);
-  font-size: var(--font-size-stat);
+  font-size: var(--fit-size, var(--fit-max));
   font-weight: var(--font-weight-semibold);
   letter-spacing: var(--letter-spacing-number);
   line-height: 1;
@@ -2196,19 +2290,16 @@ kbd {
   text-decoration: line-through;
 }
 
-/* Caja: el cuadre y los métodos lado a lado en pantallas anchas; en una tableta van uno debajo del otro. */
+/* Caja: el cuadre y los métodos lado a lado solo si cada panel tiene el ancho de las cuatro cifras de la tabla de
+   métodos; con menos ancho van uno debajo del otro, sin desplazarse de lado. */
 .cash-grid {
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--cash-col-min)), 1fr));
   gap: var(--space-4);
   align-items: start;
 }
 .wide-panels .cash-grid .panel + .panel {
   margin-top: 0;
-}
-@media (min-width: 80rem) {
-  .cash-grid {
-    grid-template-columns: 1fr 1fr;
-  }
 }
 .cash-table tbody th {
   font-weight: var(--font-weight-regular);

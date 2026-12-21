@@ -41,7 +41,8 @@ test('Clientes con crédito: lista y límite vacíos, venta que pasó el límite
   await form.getByLabel('Límite de crédito (L)').fill('1,000');
   await form.getByRole('button', { name: 'Crear cliente' }).click();
   await page.locator('.toast', { hasText: 'Cliente creado.' }).waitFor();
-  await page.locator('tbody tr', { hasText: 'Juan Pérez' }).getByText('L 1,000.00').waitFor();
+  // Con la ventana angosta (pantalla de 1024 de ancho, como en el CI de Windows) la columna Límite se esconde, pero sigue en la fila.
+  await page.locator('tbody tr', { hasText: 'Juan Pérez' }).getByText('L 1,000.00').waitFor({ state: 'attached' });
   const [customer] = readDb(dataDir, 'SELECT id FROM customers');
 
   // Debe L 700 y una venta de L 400 a crédito pasó el límite.

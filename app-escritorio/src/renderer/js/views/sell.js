@@ -9,6 +9,7 @@ import { confirmDialog, openModal } from '../ui/modal.js';
 import { emptyState } from '../ui/states.js';
 import { dismissToast, toast } from '../ui/toast.js';
 import { attentionChanged } from '../ui/attention.js';
+import { fitMoney } from '../ui/fit-money.js';
 import { call } from '../api.js';
 import { formatMoney, formatQuantityWithUnit, quantityToPlain, todayLocal } from '../shared/format.js';
 import { centsToPlain, parseMoney } from '../shared/money.js';
@@ -131,7 +132,8 @@ function clearServerError(line, ...fields) {
 }
 
 // Descuento por porcentaje o monto, de una línea o del total. onApply(null) lo quita.
-function openDiscount({ title, base, current, onApply }) {
+// onClose da el foco a algo que siga en la venta: aplicar el descuento vuelve a dibujar las líneas.
+function openDiscount({ title, base, current, onApply, onClose }) {
   let kind = current?.kind ?? 'percent';
   const value = textInput({
     inputmode: 'decimal',
@@ -157,8 +159,8 @@ function openDiscount({ title, base, current, onApply }) {
           type: 'button',
           class: 'btn btn-small',
           onclick: () => {
-            modal.close();
             onApply(null);
+            modal.close();
             toast('Descuento quitado.');
           },
         },
@@ -170,6 +172,7 @@ function openDiscount({ title, base, current, onApply }) {
     size: 'sm',
     submitLabel: 'Aplicar descuento',
     body: h('div', { class: 'stack' }, kinds.el, valueField.el, remove),
+    onClose,
     onSubmit: () => {
       let discount;
       if (kind === 'percent') {
@@ -303,9 +306,9 @@ function showSaved(sale, onClose) {
       sale.cashReceivedCents !== null
         ? h(
             'p',
-            { class: 'sale-total checkout-total' },
+            { class: 'sale-total checkout-total fit-money-box' },
             h('span', {}, 'Cambio'),
-            h('strong', { class: 'num' }, formatMoney(sale.changeCents)),
+            fitMoney(h('strong', { class: 'num' }, formatMoney(sale.changeCents))),
           )
         : null,
       ticketStatus,
@@ -468,6 +471,7 @@ export function renderSell(main) {
         sale.totalError = '';
         paint();
       },
+      onClose: () => totalDiscountButton.focus(),
     });
   }
 
@@ -527,7 +531,7 @@ export function renderSell(main) {
         'div',
         { class: 'sale-cell' },
         ref.price,
-        h('p', { class: 'field-hint' }, `Sugerido ${formatMoney(line.item.priceCents)}`),
+        h('p', { class: 'field-hint' }, 'Sugerido ', h('span', { class: 'nowrap' }, formatMoney(line.item.priceCents))),
         ref.priceError,
       );
     }
@@ -620,7 +624,12 @@ export function renderSell(main) {
       row('Subtotal', base ? formatMoney(base.subtotal) : ''),
       row('Descuentos de las líneas', base?.linesDiscount ? `-${formatMoney(base.linesDiscount)}` : formatMoney(0)),
       row('Descuento al total', totalDiscountText(sale.totalDiscount, s ? s.totalDiscount : null)),
-      h('p', { class: 'sale-total' }, h('span', {}, 'Total'), h('strong', { class: 'num' }, s ? formatMoney(s.total) : '')),
+      h(
+        'p',
+        { class: 'sale-total fit-money-box' },
+        h('span', {}, 'Total'),
+        fitMoney(h('strong', { class: 'num' }, s ? formatMoney(s.total) : '')),
+      ),
     );
     const empty = !sale.lines.length;
     for (const button of [charge, totalDiscountButton, clear]) button.disabled = empty;

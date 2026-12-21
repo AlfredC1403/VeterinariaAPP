@@ -1,5 +1,6 @@
 // Existencia, lotes, ajuste e historial (kardex) de un producto, dentro de su página (plan, Fase 4).
 import { h } from '../ui/dom.js';
+import { dateTimeCell } from '../ui/cells.js';
 import { textInput } from '../ui/list-filters.js';
 import { createSelect } from '../ui/select.js';
 import { createRadioGroup } from '../ui/radio.js';
@@ -41,7 +42,7 @@ function lotsTable(stock) {
       {},
       h('td', {}, lot.expiresOn ? expiryChip(lot.expiryStatus, lot.expiresOn, lot.daysLeft) : expiryChip('none')),
       h('td', { class: 'nowrap' }, formatDate(lot.createdAt)),
-      h('td', { class: 'num nowrap' }, formatQuantityWithUnit(lot.stockMilli, stock.unitName)),
+      h('td', { class: 'num cell-wrap' }, formatQuantityWithUnit(lot.stockMilli, stock.unitName)),
     ),
   );
   return h(
@@ -286,8 +287,8 @@ function operationText(row, unitName) {
   return OPERATION_LABELS[row.kind] ?? row.kind;
 }
 
-const lotsText = (row, unitName) =>
-  row.lots.map((l) => `${lotName(l.expiresOn)}: ${formatQuantityWithUnit(l.qtyMilli, unitName)}`).join(', ');
+// La unidad va una vez arriba de la tabla del historial, no en cada celda.
+const lotsText = (row) => row.lots.map((l) => `${lotName(l.expiresOn)}: ${formatQuantity(l.qtyMilli)}`).join(', ');
 
 // Historial del producto, del más reciente al más antiguo, con su propia paginación (RD-18).
 export function createHistory({ user, itemId, unitName, active, onVoided }) {
@@ -328,11 +329,11 @@ export function createHistory({ user, itemId, unitName, active, onVoided }) {
       return h(
         'tr',
         { class: row.voided ? 'is-voided' : null },
-        h('td', { class: 'nowrap' }, formatDateTime(row.createdAt)),
+        dateTimeCell(row.createdAt),
         h('td', {}, detail),
-        h('td', { class: 'num nowrap' }, formatQuantityWithUnit(row.qtyMilli, unitName)),
-        h('td', {}, lotsText(row, unitName)),
-        h('td', { class: 'num nowrap' }, formatQuantityWithUnit(row.balanceMilli, unitName)),
+        h('td', { class: 'num' }, formatQuantity(row.qtyMilli)),
+        h('td', {}, lotsText(row)),
+        h('td', { class: 'num' }, formatQuantity(row.balanceMilli)),
         h('td', {}, row.userName),
         voidAllowed
           ? h(
@@ -362,7 +363,7 @@ export function createHistory({ user, itemId, unitName, active, onVoided }) {
         h(
           'table',
           {},
-          h('caption', { class: 'visually-hidden' }, 'Historial del producto'),
+          h('caption', { class: 'visually-hidden' }, `Historial del producto, en ${pluralUnit(unitName)}`),
           h(
             'thead',
             {},
@@ -387,6 +388,7 @@ export function createHistory({ user, itemId, unitName, active, onVoided }) {
       'p',
       { class: 'muted small' },
       'Cada entrada, ajuste y anulación, con el saldo después de cada uno. Nada se borra: un error se corrige anulando.',
+      ` Cantidades, lotes y saldo en ${pluralUnit(unitName)}.`,
     ),
     results,
   );

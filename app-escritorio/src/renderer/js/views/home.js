@@ -1,5 +1,6 @@
 import { h } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
+import { fitMoney } from '../ui/fit-money.js';
 import { attentionChanged } from '../ui/attention.js';
 import { errorState, loadingState } from '../ui/states.js';
 import { ApiError, call } from '../api.js';
@@ -13,21 +14,21 @@ import { clockBehindMessage, differenceText } from '../shared/cash.js';
 // formatMoney: hoy puede quedar en negativo si se devuelve una venta de otro día.
 function bigMoney(cents) {
   const { sign, amount } = splitMoney(cents);
-  return [sign, h('small', {}, 'L'), amount];
+  return fitMoney(h('span', { class: 'stat-value' }, sign, h('small', {}, 'L'), amount));
 }
 
 // Vendido hoy: ventas no anuladas de hoy menos lo devuelto hoy. Abre Ventas registradas.
 function soldTile(summary) {
   return h(
     'a',
-    { class: 'stat-tile is-hero', href: '#/ventas' },
+    { class: 'stat-tile is-hero fit-money-box', href: '#/ventas' },
     h(
       'span',
       { class: 'stat-head' },
       h('span', { class: 'tile-icon', 'aria-hidden': 'true' }, icon('receipt')),
       h('span', { class: 'stat-label' }, 'Vendido hoy'),
     ),
-    h('span', { class: 'stat-value' }, bigMoney(summary.soldCents)),
+    bigMoney(summary.soldCents),
     h(
       'span',
       { class: 'stat-note' },
@@ -56,14 +57,14 @@ function cashTile(status) {
   const [value, note] = content;
   return h(
     'a',
-    { class: 'stat-tile is-plain', href: '#/caja' },
+    { class: 'stat-tile is-plain fit-money-box', href: '#/caja' },
     h(
       'span',
       { class: 'stat-head' },
       h('span', { class: 'tile-icon', 'aria-hidden': 'true' }, icon('cash')),
       h('span', { class: 'stat-label' }, 'Caja de hoy'),
     ),
-    Array.isArray(value) ? h('span', { class: 'stat-value' }, value) : value,
+    value,
     h('span', { class: 'stat-note' }, note),
   );
 }

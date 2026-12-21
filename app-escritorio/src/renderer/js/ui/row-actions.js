@@ -7,7 +7,7 @@ import { showError } from '../errors.js';
 let pendingFocus = null;
 
 // Botones en la fila y no un menú: un desplegable dentro de la tabla, que se desplaza, quedaría cortado.
-// compact, para filas de dos botones: con poco ancho se apilan en vez de ensanchar la tabla.
+// compact: aunque tenga tres botones, con poco ancho se apilan en vez de ensanchar la tabla.
 export function rowActions(rowId, buttons, { compact = false } = {}) {
   return h('div', { class: `row-actions${compact ? ' row-actions-compact' : ''}`, 'data-row-id': String(rowId) }, buttons);
 }

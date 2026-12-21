@@ -9,6 +9,7 @@ import {
   formatFileSize,
   formatMillimeters,
   formatDateTime,
+  dateTimeParts,
   formatMoney,
   formatQuantity,
   formatQuantityWithUnit,
@@ -152,6 +153,13 @@ test('fechas aaaa-mm-dd en la hora local de la sucursal', () => {
   assert.equal(formatTime(''), '');
   assert.equal(formatDateTime(undefined), '');
   assert.equal(todayLocal('America/Tegucigalpa', new Date(instant)), '2026-11-09');
+});
+
+test('dateTimeParts separa la fecha y la hora locales; una fecha sin hora queda sola', () => {
+  assert.deepEqual(dateTimeParts('2026-11-10T02:30:00Z', 'America/Tegucigalpa'), ['2026-11-09', '20:30']);
+  assert.deepEqual(dateTimeParts('2027-01-05'), ['2027-01-05']);
+  assert.deepEqual(dateTimeParts(null), ['']);
+  assert.equal(dateTimeParts('2026-11-16T05:59:00Z').join(' '), formatDateTime('2026-11-16T05:59:00Z'));
 });
 
 test('formatQuantityWithUnit pone en plural las unidades que agrega el administrador', () => {

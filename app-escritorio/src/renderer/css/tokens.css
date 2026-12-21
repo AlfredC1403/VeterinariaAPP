@@ -211,6 +211,8 @@
   --modal-md: 40rem;
   --modal-lg: 60rem;
   --help-panel-width: 32rem;
+  /* Cortes por ancho de tabla, escritos en app.css porque @container no acepta var(): 62rem y 50rem esconden columnas
+     (.col-hide-medium, .col-hide-narrow) y 38rem ensancha el nombre en las líneas de la venta. */
 
   --sidebar-width: 16rem;
   --topbar-height: 4rem;
@@ -236,6 +238,10 @@
   --shadow-sidebar: 0 20px 35px -8px rgb(51 51 51 / 16%);
   /* El botón principal se despega un poco del fondo, en el rojo de la marca. */
   --btn-primary-shadow: 0 4px 12px rgb(139 40 33 / 18%);
+  /* En una tabla, la primera columna fija va sobre las celdas, el encabezado sobre ella y la esquina sobre ambos. */
+  --z-table-column: 1;
+  --z-table-head: 2;
+  --z-table-corner: 3;
   --z-topbar: 20;
   --z-drawer-overlay: 34;
   --z-drawer: 35;
@@ -297,6 +303,9 @@
   --font-size-display: 1.375rem;
   --font-size-stat: clamp(1.7rem, 2.2vw, 2.1rem);
   --font-size-stat-text: clamp(1.5rem, 1.9vw, 1.8rem);
+  /* Ancho medio de cada letra de un monto grande, en proporción a la letra: con él, un monto largo como
+     L 1,001,271,604.00 se achica hasta que cabe en su recuadro (ui/fit-money.js). */
+  --money-char-width: 0.6;
   /* La L de lempiras junto a una cifra grande, en proporción a la cifra. */
   --stat-currency-scale: 0.42em;
   --font-size-gauge: 2.75rem;
@@ -336,10 +345,16 @@
 
   /* Medidas de las pantallas de los bocetos. */
   --sale-side-width: 17rem;
-  /* Columnas de las líneas de la venta: con estas, la tabla cabe en 1024 y en 1366 de ancho sin desplazarse de lado. */
-  --sale-col-qty: 11rem;
-  --sale-col-money: 7rem;
+  /* Columnas de las líneas de la venta: L 999,999,999.99 cabe en la suya y la tabla entera desde 1024 de ancho. Más
+     angosta, se desplaza en su panel con el nombre fijo y más ancho (corte de 38rem en app.css, .sale-lines). */
+  --sale-col-name-min: 6rem;
+  --sale-col-name-scroll: 12rem;
+  --sale-col-qty: 8.5rem;
+  --sale-col-money: 8.5rem;
   --sale-col-actions: 6.5rem;
+  --sale-lines-other: calc(var(--sale-col-qty) + 2 * var(--sale-col-money) + var(--sale-col-actions));
+  --sale-lines-min: calc(var(--sale-col-name-min) + var(--sale-lines-other));
+  --sale-lines-scroll-min: calc(var(--sale-col-name-scroll) + var(--sale-lines-other));
   --sale-qty-width: 5.5rem;
   --sale-price-width: 100%;
   /* Cobrar más alto que los demás botones: es la acción que cierra cada venta. */
@@ -350,11 +365,12 @@
   --ticket-width: 19rem;
   --ticket-font-size: var(--font-size-sm);
   --total-font-size: var(--font-size-xxl);
-  --cash-col-min: 20rem;
+  /* Ancho de cada panel de Caja para ir lado a lado: la tabla de métodos con montos de L 999,999,999.99. */
+  --cash-col-min: 36rem;
   --sketch-bar-gap: var(--space-3);
   /* Botón Quitar del pago, bajado a la altura de los campos de su fila. */
   --pay-remove-offset: var(--catalog-add-offset);
-  /* Alto de dos avisos apilados en el celular (uno de una línea y otro de dos), con su margen. */
+  /* Alto de dos avisos apilados (uno de una línea y otro de tres), con su margen: Vender lo deja libre abajo. */
   --toast-reserve: 9.5rem;
 
   /* Inicio */

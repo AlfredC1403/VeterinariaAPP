@@ -121,7 +121,9 @@ test('Fase 4 de punta a punta: tres lotes, una salida que toma dos, la anulació
     await stock.getByText('15 pastillas').first().waitFor();
     const history = page.locator('section', { has: page.getByRole('heading', { name: 'Historial' }) });
     const adjustRow = history.locator('tbody tr', { hasText: 'Ajuste: Conteo' });
-    assert.match((await adjustRow.textContent()).replace(/\s+/g, ' '), /2099-01-01: \S*10 pastillas, 2099-03-01: \S*5 pastillas/);
+    // La unidad se dice una vez arriba de la tabla, no en cada celda.
+    await history.getByText('Cantidades, lotes y saldo en pastillas.', { exact: false }).waitFor();
+    assert.match((await adjustRow.textContent()).replace(/\s+/g, ' '), /2099-01-01: \S*10, 2099-03-01: \S*5(?!\d)/);
     assert.deepEqual(lotQuantities(dataDir, meloxicam.id), [0, 5000, 10000]);
 
     // Al anular el ajuste, cada lote recupera lo que salió de él.

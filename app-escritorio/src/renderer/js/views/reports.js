@@ -89,7 +89,9 @@ function defaultPeriod(today) {
 
 function reportTable(s) {
   const numeric = (c) => NUMERIC_TYPES.has(c.type);
-  const cellClass = (c) => (numeric(c) ? 'num nowrap' : NOWRAP_TEXT.has(c.key) || c.type === 'date' ? 'nowrap' : null);
+  // Una cantidad lleva el nombre de su unidad, que puede ser largo: se parte en dos líneas antes que ensanchar la tabla.
+  const cellClass = (c) =>
+    c.type === 'quantity' ? 'num cell-wrap' : numeric(c) ? 'num nowrap' : NOWRAP_TEXT.has(c.key) || c.type === 'date' ? 'nowrap' : null;
   const totals = s.totals
     ? h(
         'tfoot',

@@ -225,7 +225,7 @@ export function renderProducts(main, { user }) {
       h(
         'tr',
         {},
-        h('td', { class: 'nowrap' }, p.code),
+        h('td', {}, p.code),
         h('td', {}, h('a', { href: `#/productos/${p.id}` }, p.name)),
         h('td', {}, p.categoryName),
         h('td', {}, priceSummary(p)),

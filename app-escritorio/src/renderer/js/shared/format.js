@@ -161,9 +161,15 @@ export function formatTime(value, timeZone = DEFAULT_TIME_ZONE) {
 }
 
 export function formatDateTime(value, timeZone = DEFAULT_TIME_ZONE) {
+  return dateTimeParts(value, timeZone).join(' ');
+}
+
+// Fecha y hora por separado, para una celda en que la hora puede bajar de línea sin partir la fecha. Sin hora, solo la
+// fecha.
+export function dateTimeParts(value, timeZone = DEFAULT_TIME_ZONE) {
   const date = formatDate(value, timeZone);
   const time = formatTime(value, timeZone);
-  return time ? `${date} ${time}` : date;
+  return time ? [date, time] : [date];
 }
 
 export function todayLocal(timeZone = DEFAULT_TIME_ZONE, now = new Date()) {
