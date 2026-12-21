@@ -46,7 +46,7 @@ function removeSidecars(file) {
   for (const suffix of SIDECAR_SUFFIXES) fs.rmSync(`${file}${suffix}`, { force: true });
 }
 
-function removeTemp(temp) {
+export function removeTemp(temp) {
   fs.rmSync(temp, { force: true });
   removeSidecars(temp);
 }

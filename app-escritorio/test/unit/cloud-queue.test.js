@@ -26,7 +26,7 @@ test('la cola sigue igual al volver a abrirla, del más viejo al más nuevo y si
   const queue = createQueue(dir);
   for (const name of [itemName('paquete', 10), itemName('base', 2), itemName('paquete', 3)]) fs.writeFileSync(queue.file(name), 'x');
   fs.writeFileSync(queue.file(`${itemName('paquete', 11)}.tmp`), 'a medias');
-  // Lo que deja un corte a mitad de db.backup en la copia base (test/integration/power-cut.test.js).
+  // Lo que deja un corte a mitad de db.backup en la copia base.
   const baseTemp = `${itemName('base', 12)}.0b6f3c1e-7d2a-4f1b-9c3e-5a8d2e4f6b7c.db.tmp`;
   for (const suffix of ['', '-journal', '-wal', '-shm']) fs.writeFileSync(queue.file(`${baseTemp}${suffix}`), 'a medias');
   queue.writeUpload(itemName('base', 2), { session: 'https://subida/1', offset: 262144 });

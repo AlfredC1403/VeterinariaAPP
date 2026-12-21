@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { removeTemp } from '../backup.js';
 import { forgetChanges, pendingChanges, readPackage, schemaVersion } from './changes.js';
 import { itemName } from './queue.js';
 import { sealFile } from './envelope.js';
@@ -126,7 +127,7 @@ async function buildBase({ db, queue, publicKeyPem, now = new Date() }) {
     await db.backup(temp);
     await sealFile({ source: temp, file: queue.file(name), meta: meta(db, 'base', seq, now), publicKeyPem });
   } finally {
-    fs.rmSync(temp, { force: true });
+    removeTemp(temp);
   }
   stamp(queue, name, now);
   recordOrDrop(queue, name, () =>
