@@ -45,15 +45,21 @@ async function errorFrom(response, context) {
   return new CloudError('unexpected', message, { status });
 }
 
+const STALE_CONNECTION = new Set(['ECONNRESET', 'UND_ERR_SOCKET', 'EPIPE']);
+
 export function createDrive({ account, fetch = globalThis.fetch, endpoints = GOOGLE, now = () => Date.now(), signal = null }) {
   let token = null;
 
-  async function send(url, options, context) {
+  // Una conexión cerrada se repite una vez: la consulta pudo llegar, pero repetirla no cambia nada (a lo sumo deja una sesión de subida que caduca sola).
+  // No se repiten crear una carpeta (quedaría duplicada) ni un bloque de la subida (el uploader pregunta hasta dónde llegó).
+  async function send(url, options, context, { retryStale = true } = {}) {
     try {
       return await fetch(url, { ...options, signal });
     } catch (error) {
       if (error?.name === 'AbortError') throw error;
-      throw new CloudError('network', `${context}: ${error?.cause?.code ?? error?.message ?? error}`);
+      const code = error?.cause?.code;
+      if (retryStale && STALE_CONNECTION.has(code)) return send(url, options, context, { retryStale: false });
+      throw new CloudError('network', `${context}: ${code ?? error?.message ?? error}`);
     }
   }
 
@@ -77,11 +83,13 @@ export function createDrive({ account, fetch = globalThis.fetch, endpoints = GOO
   }
 
   // Con 401 renueva el permiso una vez y repite.
-  async function request(url, { method = 'GET', headers = {}, body, context }, retried = false) {
-    const response = await send(url, { method, body, headers: { ...headers, authorization: `Bearer ${await accessToken()}` } }, context);
+  async function request(url, { method = 'GET', headers = {}, body, context, retryStale = true }, retried = false) {
+    const response = await send(url, { method, body, headers: { ...headers, authorization: `Bearer ${await accessToken()}` } }, context, {
+      retryStale,
+    });
     if (response.status === 401 && !retried) {
       token = null;
-      return request(url, { method, headers, body, context }, true);
+      return request(url, { method, headers, body, context, retryStale }, true);
     }
     return response;
   }
@@ -122,6 +130,7 @@ export function createDrive({ account, fetch = globalThis.fetch, endpoints = GOO
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ name, mimeType: FOLDER, ...(parentId ? { parents: [parentId] } : {}) }),
         context: 'crear la carpeta',
+        retryStale: false,
       });
       return created.id;
     },
@@ -194,6 +203,7 @@ export function createDrive({ account, fetch = globalThis.fetch, endpoints = GOO
         headers: { 'content-range': `bytes ${offset}-${offset + chunk.length - 1}/${size}`, 'content-length': String(chunk.length) },
         body: chunk,
         context: 'subir un bloque',
+        retryStale: false,
       });
       return uploadResult(response, 'subir un bloque');
     },
