@@ -43,6 +43,7 @@ const FIELDS = {
   active: { label: 'Activo', show: yesNo },
   locked: { label: 'Bloqueado', show: yesNo },
   mustChangePassword: { label: 'Falta elegir su clave', show: yesNo },
+  clockBack: { label: 'Se atrasó la hora de la computadora', always: true, show: yesNo },
   branchName: { label: 'Nombre de la sucursal' },
   expiryWarningDays: { label: 'Alerta amarilla', show: (v) => `${formatDays(v)} antes` },
   expiryUrgentDays: { label: 'Alerta roja', show: (v) => `${formatDays(v)} antes` },

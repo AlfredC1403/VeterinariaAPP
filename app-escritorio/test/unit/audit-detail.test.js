@@ -16,6 +16,7 @@ const row = (extra) => ({
 
 test('el detalle dice a quién afectó y qué cambió, sin nombres técnicos', () => {
   assert.equal(auditDetail(row({})), '');
+  assert.equal(auditDetail(row({ action: 'session_expired', after: { clockBack: true } })), 'Se atrasó la hora de la computadora: sí');
   assert.equal(auditDetail(row({ userName: null, typedUsername: 'nadie' })), 'Usuario escrito: nadie');
   assert.equal(auditDetail(row({ targetId: 1, targetName: 'Ana' })), '', 'la propia persona no se repite');
   assert.equal(

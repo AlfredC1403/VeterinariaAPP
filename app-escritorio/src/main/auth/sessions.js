@@ -18,6 +18,16 @@ export function idleMinutesFrom(env = process.env) {
 export const MAX_FAILED_ATTEMPTS = 5;
 export const LOCK_MINUTES = 15;
 
+// Fin del bloqueo que vale en este momento, o null si no hay. Un fin más allá de LOCK_MINUTES se hizo con la hora
+// adelantada y se acorta a LOCK_MINUTES desde ahora; una fecha ilegible cuenta como bloqueo recién hecho.
+export function activeLockUntil(lockedUntil, now) {
+  if (!lockedUntil) return null;
+  const left = new Date(lockedUntil).getTime() - now.getTime();
+  if (left <= 0) return null;
+  if (left <= LOCK_MINUTES * 60_000) return lockedUntil;
+  return new Date(now.getTime() + LOCK_MINUTES * 60_000).toISOString();
+}
+
 export const INVALID_LOGIN = 'Usuario o clave incorrectos.';
 export const LOGIN_REQUIRED = 'Iniciar sesión para seguir.';
 export { SESSION_EXPIRED };
@@ -62,10 +72,13 @@ export function createSessions({ db, now = () => new Date(), idleMinutes = IDLE_
   // mayor que ese tiempo, hacia adelante o hacia atrás, también la cierra: no se puede saber cuánto tiempo pasó.
   function expireIfIdle() {
     if (!current) return null;
-    if (Math.abs(now().getTime() - current.lastActivity) > idleMinutes * 60_000) {
+    const elapsed = now().getTime() - current.lastActivity;
+    if (Math.abs(elapsed) > idleMinutes * 60_000) {
       const user = current.user;
       current = null;
-      recordAudit(db, { actor: user, action: 'session_expired', entity: 'user', entityId: user.id, at: now() });
+      // Un salto hacia adelante no se distingue de la falta de uso; uno hacia atrás sí, y queda anotado.
+      const after = elapsed < 0 ? { clockBack: true } : null;
+      recordAudit(db, { actor: user, action: 'session_expired', entity: 'user', entityId: user.id, after, at: now() });
       return null;
     }
     return current.user;
@@ -91,11 +104,12 @@ export function createSessions({ db, now = () => new Date(), idleMinutes = IDLE_
       });
 
     const state = attempts(key);
-    // Un bloqueo que termina más allá de LOCK_MINUTES se hizo con el reloj adelantado: al corregir la hora ya no vale.
-    const lockLeft = state.locked_until ? new Date(state.locked_until).getTime() - now().getTime() : 0;
-    if (lockLeft > 0 && lockLeft <= LOCK_MINUTES * 60_000) {
+    const lockedUntil = activeLockUntil(state.locked_until, now());
+    if (lockedUntil) {
+      // El fin acortado se guarda: si no, cada intento lo correría otros LOCK_MINUTES.
+      if (lockedUntil !== state.locked_until) saveAttempts(key, state.failed_count, lockedUntil);
       audit('login_locked');
-      throw new UserError(lockedMessage(state.locked_until), { code: 'locked' });
+      throw new UserError(lockedMessage(lockedUntil), { code: 'locked' });
     }
     // Los intentos se cuentan antes de revisar la clave: varios a la vez no pasan del límite.
     if (state.failed_count >= MAX_FAILED_ATTEMPTS) {

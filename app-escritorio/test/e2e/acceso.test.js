@@ -232,6 +232,38 @@ test('con una ventana abierta, la sesión se cierra cerca del límite y de una v
   }
 });
 
+// Revisión: con la hora atrasada la pantalla no consultaba a la capa de datos y quedaba con el usuario.
+test('atrasar la hora más que la inactividad cierra la sesión en pantalla aunque se siga usando', async (t) => {
+  const dataDir = tempDataDir(t);
+  const { app, page } = await launchApp(dataDir, { user: 'cajero', env: { VETCASTRO_IDLE_MINUTES: '0.1' } });
+  try {
+    const hourBack = 60 * 60_000;
+    await app.evaluate((_, offset) => {
+      const RealDate = Date;
+      globalThis.Date = class extends RealDate {
+        constructor(...args) {
+          super(...(args.length ? args : [RealDate.now() + offset]));
+        }
+        static now() {
+          return RealDate.now() + offset;
+        }
+      };
+    }, -hourBack);
+    await page.evaluate((offset) => {
+      const realNow = Date.now.bind(Date);
+      Date.now = () => realNow() + offset;
+    }, -hourBack);
+    for (let i = 0; i < 20 && (await page.locator('main h1').textContent()) !== 'Iniciar sesión'; i += 1) {
+      await page.mouse.move(100 + (i % 2) * 50, 200);
+      await page.waitForTimeout(250);
+    }
+    assert.equal(await page.locator('main h1').textContent(), 'Iniciar sesión');
+    assert.match(await page.locator('.login .form-error').textContent(), /La sesión se cerró por falta de uso/);
+  } finally {
+    await app.close();
+  }
+});
+
 test('si entra otra persona después de una sesión vencida, se abre Inicio y no la pantalla de la anterior', async (t) => {
   const dataDir = tempDataDir(t);
   const { app, page } = await launchApp(dataDir, { user: 'administrador', env: { VETCASTRO_IDLE_MINUTES: '0.05' } });

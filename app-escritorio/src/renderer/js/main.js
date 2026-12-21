@@ -315,7 +315,10 @@ const idle = {
   },
   async check() {
     if (this.checking) return;
-    if (Date.now() - this.lastActivity < this.minutes * 60_000) {
+    const now = Date.now();
+    // Con la hora atrasada la última revisión queda en el futuro y el uso no avisa a la capa de datos: se le pregunta.
+    const clockBack = now < this.lastTouch;
+    if (!clockBack && now - this.lastActivity < this.minutes * 60_000) {
       if (this.lastActivity > this.lastTouch) this.touch();
       return;
     }
@@ -324,6 +327,7 @@ const idle = {
     try {
       const status = await call('session.status');
       if (status.user?.id !== user?.id) showFor(status, { expired: true });
+      else if (clockBack) this.lastTouch = now;
     } catch (error) {
       showError(error);
     } finally {

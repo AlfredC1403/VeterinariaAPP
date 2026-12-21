@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { auditRows, fakeClock, loginReady, PASSWORDS, preparedDb } from './helpers.js';
-import { MAX_FAILED_ATTEMPTS } from '../../src/main/auth/sessions.js';
+import { LOCK_MINUTES, MAX_FAILED_ATTEMPTS } from '../../src/main/auth/sessions.js';
 import { createUser, setUserActive, updateUser } from '../../src/main/users.js';
 
 async function asAdmin(t, options) {
@@ -156,6 +156,22 @@ test('restablecer la clave desbloquea, obliga a cambiarla y no deja la clave en 
   assert.equal(api.call('users.list', {}).value.rows.find((r) => r.username === 'cajero').lockedUntil, null);
   const login = await api.call('session.login', { username: 'cajero', password: 'temporal-123' });
   assert.equal(login.value.user.mustChangePassword, true);
+});
+
+// Revisión: la lista y la auditoría comparaban locked_until con la hora y no seguían el criterio del inicio de sesión.
+test('la lista y la auditoría ven el bloqueo como el inicio de sesión cuando cambió la hora', async (t) => {
+  const clock = fakeClock();
+  const { db, api } = await asAdmin(t, { clock });
+  const lockedUntil = () => api.call('users.list', {}).value.rows.find((r) => r.username === 'cajero').lockedUntil;
+  clock.advance(3 * 24 * 60);
+  for (let i = 0; i < MAX_FAILED_ATTEMPTS; i += 1) await api.call('session.login', { username: 'cajero', password: 'mala-clave' });
+  clock.advance(-3 * 24 * 60);
+  assert.equal(lockedUntil(), new Date(clock.now().getTime() + LOCK_MINUTES * 60_000).toISOString());
+
+  db.prepare("UPDATE login_attempts SET locked_until = 'x' WHERE username = 'cajero'").run();
+  assert.ok(lockedUntil());
+  await api.call('users.resetPassword', { id: idOf(db, 'cajero'), password: 'temporal-123' });
+  assert.deepEqual(JSON.parse(lastAudit(db).before_value), { locked: true, mustChangePassword: true });
 });
 
 test('cambiar el nombre de usuario lleva el bloqueo con él', async (t) => {

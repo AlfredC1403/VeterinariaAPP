@@ -1,6 +1,7 @@
 import { UserError } from './errors.js';
 import { recordAudit } from './audit.js';
 import { hashPassword } from './auth/password.js';
+import { activeLockUntil } from './auth/sessions.js';
 import { passwordProblem } from '../renderer/js/shared/passwords.js';
 import { checkFullName, checkUsername, userFromRow, VISIBLE_ROLES } from './auth/users-data.js';
 import { pageInfo } from '../renderer/js/shared/pagination.js';
@@ -72,9 +73,9 @@ export function listUsers(db, args = {}, { now = () => new Date() } = {}) {
         WHERE ${whereSql} ORDER BY u.active DESC, u.full_name COLLATE NOCASE, u.id LIMIT ? OFFSET ?`,
     )
     .all(...params, info.pageSize, info.offset);
-  const nowIso = now().toISOString();
+  const at = now();
   return {
-    rows: rows.map((row) => ({ ...userFromRow(row), lockedUntil: row.locked_until > nowIso ? row.locked_until : null })),
+    rows: rows.map((row) => ({ ...userFromRow(row), lockedUntil: activeLockUntil(row.locked_until, at) })),
     total: info.total,
     page: info.page,
     pageSize: info.pageSize,
@@ -213,7 +214,7 @@ export async function resetPassword(db, actor, args = {}, { now = () => new Date
       action: 'password_reset',
       entity: 'user',
       entityId: user.id,
-      before: { locked: Boolean(lockedUntil && lockedUntil > at.toISOString()), mustChangePassword: user.mustChangePassword },
+      before: { locked: activeLockUntil(lockedUntil, at) !== null, mustChangePassword: user.mustChangePassword },
       after: { locked: false, mustChangePassword: true },
       at,
     });
