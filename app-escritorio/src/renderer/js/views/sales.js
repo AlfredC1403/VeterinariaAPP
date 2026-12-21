@@ -1,6 +1,7 @@
 // Ventas registradas: la lista del día con búsqueda por número y fecha (RD-18, RD-19), el detalle de cada venta, su
 // anulación y sus devoluciones parciales.
 import { h } from '../ui/dom.js';
+import { dateTimeCell } from '../ui/cells.js';
 import { field } from '../ui/field.js';
 import { textInput } from '../ui/list-filters.js';
 import { createDatePicker } from '../ui/datepicker.js';
@@ -134,7 +135,7 @@ export function renderSales(main, { user }) {
         'tr',
         {},
         h('td', { class: 'nowrap' }, h('a', { href: `#/ventas/${s.id}` }, s.code)),
-        h('td', { class: 'nowrap' }, formatDateTime(s.createdAt)),
+        dateTimeCell(s.createdAt),
         h('td', {}, s.userName),
         h('td', {}, saleStatusChip(s.status, s.creditCents)),
         // Lo devuelto va debajo del total, no en su propia columna: así el total cabe a 1024 px sin desplazar.
@@ -531,8 +532,8 @@ async function openReturn(sale, done) {
                 'tr',
                 {},
                 h('td', {}, row.line.name),
-                h('td', { class: 'num nowrap' }, formatQuantityWithUnit(row.line.qtyMilli, row.line.unitName)),
-                h('td', { class: 'num nowrap' }, formatQuantityWithUnit(row.line.returnableQtyMilli, row.line.unitName)),
+                h('td', { class: 'num cell-wrap' }, formatQuantityWithUnit(row.line.qtyMilli, row.line.unitName)),
+                h('td', { class: 'num cell-wrap' }, formatQuantityWithUnit(row.line.returnableQtyMilli, row.line.unitName)),
                 h('td', {}, h('div', { class: 'sale-cell sale-qty' }, row.input, row.error)),
                 h('td', { class: 'num nowrap' }, row.refund),
               ),

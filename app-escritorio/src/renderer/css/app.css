@@ -1216,6 +1216,51 @@ thead th {
 tbody tr:hover {
   background: var(--color-row-hover);
 }
+/* Cada tabla se mide a sí misma, sin importar el menú ni la escala de Windows: con poco ancho las celdas se juntan y las
+   columnas secundarias se esconden. Lo que esconden sigue a la vista en el detalle del registro. position: relative
+   deja dentro de la tabla los textos para el lector de pantalla de las columnas que se desplazan de lado; si no, la
+   página entera se desplaza con ellos. */
+.table-wrap {
+  position: relative;
+  container-type: inline-size;
+}
+/* Dato de una columna escondida que pasa a otra celda de la fila. */
+.table-wrap .only-narrow {
+  display: none;
+}
+@container (max-width: 62rem) {
+  .col-hide-medium {
+    display: none;
+  }
+}
+@container (max-width: 50rem) {
+  .col-hide-narrow {
+    display: none;
+  }
+  .table-wrap .only-narrow {
+    display: block;
+  }
+  th,
+  td {
+    padding-inline: var(--space-2);
+  }
+  th:first-child,
+  td:first-child {
+    padding-left: var(--space-3);
+  }
+  th:last-child,
+  td:last-child {
+    padding-right: var(--space-3);
+  }
+}
+/* Un usuario de 40 letras sin espacios se parte en cualquier letra antes que ensanchar la tabla de Usuarios. */
+.user-login {
+  overflow-wrap: anywhere;
+}
+/* La hora baja a la línea siguiente antes que ensanchar la tabla (ui/cells.js). */
+.cell-datetime {
+  white-space: normal;
+}
 
 .pagination {
   display: flex;
@@ -1510,21 +1555,20 @@ tbody tr:hover {
 .filters .select-wide {
   width: var(--filter-select-wide-width);
 }
-/* Apiladas una por línea, cada fila ocupaba tres alturas. Con la ventana mínima entran dos por línea; desde 80rem, todas. */
+/* Con tres botones o más, apilados uno por línea, cada fila ocupaba tres alturas: van dos por línea; desde 80rem, todos.
+   Con uno o dos, o en una fila compacta, con poco ancho bajan de línea antes que ensanchar la tabla. */
 .row-actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+}
+.row-actions:not(.row-actions-compact):has(> :nth-child(3)) {
   min-width: var(--row-actions-min);
 }
 @media (min-width: 80rem) {
-  .row-actions {
+  .row-actions:not(.row-actions-compact) {
     flex-wrap: nowrap;
   }
-}
-/* Filas de dos botones (catálogos y servicios): con poco ancho bajan de línea antes que ensanchar la tabla. */
-.row-actions-compact {
-  min-width: 0;
 }
 /* Cuatro filtros: con la ventana mínima van dos y dos, para que ninguno quede solo en otra línea; desde 80rem, todos. */
 .filters-labeled {

@@ -1,4 +1,5 @@
 import { h } from '../ui/dom.js';
+import { dateTimeCell } from '../ui/cells.js';
 import { createSelect } from '../ui/select.js';
 import { createDatePicker } from '../ui/datepicker.js';
 import { field } from '../ui/field.js';
@@ -6,7 +7,6 @@ import { pagination } from '../ui/pagination.js';
 import { emptyState, errorState, loadingState } from '../ui/states.js';
 import { ApiError, call } from '../api.js';
 import { reportError } from '../errors.js';
-import { formatDateTime } from '../shared/format.js';
 import { listMemory } from '../shared/pagination.js';
 import { auditDetail } from '../shared/audit-detail.js';
 
@@ -142,7 +142,7 @@ export function renderAudit(main) {
       h(
         'tr',
         {},
-        h('td', { class: 'nowrap' }, formatDateTime(r.occurredAt)),
+        dateTimeCell(r.occurredAt),
         h('td', { class: 'cell-label' }, r.userName ?? 'Sin usuario'),
         h('td', { class: 'cell-label' }, r.actionLabel),
         h('td', {}, auditDetail(r)),

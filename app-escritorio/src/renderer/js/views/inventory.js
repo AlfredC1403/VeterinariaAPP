@@ -95,7 +95,7 @@ export function renderInventory(main, { user }) {
       h(
         'tr',
         {},
-        h('td', { class: 'nowrap' }, p.code),
+        h('td', {}, p.code),
         h(
           'td',
           {},
@@ -103,7 +103,7 @@ export function renderInventory(main, { user }) {
           p.active ? null : h('span', { class: 'muted small' }, ' (desactivado)'),
         ),
         h('td', {}, p.categoryName),
-        h('td', { class: 'num nowrap' }, formatQuantityWithUnit(p.stockMilli, p.unitName)),
+        h('td', { class: 'num cell-wrap' }, formatQuantityWithUnit(p.stockMilli, p.unitName)),
         h('td', {}, alertChips(p)),
       ),
     );

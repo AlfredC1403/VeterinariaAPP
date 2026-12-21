@@ -73,6 +73,7 @@ export const HELP_PAGES = [
       'En el menú, junto a Inventario, un número dice cuántos productos tienen alguna alerta. Un producto con dos alertas cuenta una vez. Sin alertas, no hay número. Se pone al día al cambiar de pantalla y al guardar una entrada, un ajuste, una anulación o la configuración.',
       'Usar el menú de la izquierda para ir a cada sección. Las secciones van agrupadas: General para el trabajo del día y los reportes, Inventario para existencias y entradas de mercadería, Catálogo para lo que se vende y Administración para usuarios, auditoría y configuración. La sección abierta queda marcada en rojo con una raya a la izquierda.',
       'El nombre de la sucursal está en la franja de arriba, junto al menú, dentro de un recuadro con el ícono de una tienda. Si el nombre es largo, ocupa dos líneas.',
+      'Las pantallas se acomodan al tamaño de la ventana y a la escala de Windows (100 %, 125 % o 150 %). Con poco ancho, en las tablas la hora pasa debajo de la fecha y algunas columnas secundarias se esconden; su dato sigue en la página del registro. En una pantalla de 1366x768 con la escala al 150 %, una tabla ancha se desplaza de lado dentro de su panel, con el encabezado y la primera columna a la vista.',
       'Hacer clic en Modo oscuro, el botón de la luna arriba a la derecha, para cambiar a colores oscuros. El botón queda marcado mientras el modo oscuro está activo. Otro clic vuelve a los colores claros. La computadora recuerda la elección al cerrar y volver a abrir.',
       'Hasta que se elige un modo, la aplicación usa el claro o el oscuro según cómo esté Windows.',
     ],
@@ -395,7 +396,8 @@ export const HELP_PAGES = [
       'Cambiar abre la ventana Cambiar datos del cliente, con los mismos datos, para corregirlos o para subir o bajar el límite. La auditoría guarda el valor anterior y el nuevo.',
       'Desactivar pide confirmación. El cliente desactivado ya no compra a crédito, pero conserva su historial y puede seguir abonando. Activar lo devuelve.',
       'Recibir abono aparece en los clientes que deben. Ver la página Recibir un abono.',
-      'Hacer clic en el nombre abre la página del cliente, con su saldo, su límite y el historial de compras a crédito y abonos.',
+      'Hacer clic en el nombre abre la página del cliente, con su saldo, su límite y el historial de compras a crédito y abonos. En el historial, el número de la venta o del abono va debajo del movimiento.',
+      'Con la ventana angosta, la lista esconde Teléfono y Límite, que están en la página del cliente. En el historial del cliente, quién registró cada movimiento pasa debajo del detalle.',
     ],
     fields: [
       'Nombre: obligatorio, hasta 80 caracteres.',
@@ -984,7 +986,7 @@ export const HELP_PAGES = [
     steps: [
       'Abrir el producto desde Inventario o desde Productos. El panel Existencia dice cuánto hay, su alerta y los lotes con existencia, primero el que vence antes. Entró dice el día en que llegó cada lote, porque dos entradas pueden vencer el mismo día.',
       'Desde el panel, Registrar mercadería abre la entrada con el producto elegido, y Ajustar inventario corrige la existencia.',
-      'El historial va del más reciente al más antiguo, con la cantidad, los lotes que tocó, el saldo después de cada operación y quién la hizo. Tiene su propia paginación.',
+      'El historial va del más reciente al más antiguo, con la cantidad, los lotes que tocó, el saldo después de cada operación y quién la hizo. Cantidades, lotes y saldo van en la unidad del producto, que se dice una vez arriba de la tabla. Tiene su propia paginación.',
       'Para anular una entrada o un ajuste, hacer clic en Anular en su fila, escribir el motivo, hacer clic en Anular y confirmar. Lo que movió vuelve a sus lotes y la fila queda tachada con el motivo.',
       'Si de un lote ya salió lo que entró, la fila no tiene Anular: corregir con un ajuste. Una anulación tampoco se anula.',
       'El cajero y el administrador anulan.',
