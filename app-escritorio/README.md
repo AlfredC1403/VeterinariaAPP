@@ -73,6 +73,7 @@ src/main/db/     apertura de la base y migraciones (migrations/NNN_nombre.sql). 
 src/preload/     puente entre la pantalla y el proceso principal
 src/renderer/    pantalla: HTML, CSS (tokens.css tiene todos los colores y medidas), JavaScript, fuentes e imágenes
 test/            pruebas unitarias, de integración, de punta a punta y del programa empaquetado
+herramientas/    respaldo en la nube y prueba de larga duración (guía en herramientas/prueba-larga/README.md)
 ```
 
 La app guarda copias de la base en la carpeta `copias`, junto a la carpeta de datos. Con `VETCASTRO_DATA_DIR`, la carpeta se llama `copias-<nombre de la carpeta de datos>`. Por ejemplo, con `C:\prueba\datos` las copias van a `C:\prueba\copias-datos`:

@@ -1,0 +1,39 @@
+name: Prueba de larga duración
+
+# Fase 13: la app abierta horas con ventas por teclado en una computadora de GitHub con Windows.
+# GitHub corta un job a las 6 horas, así que aquí se corre hasta 5.5; la de 12 horas va en una computadora propia.
+on:
+  workflow_dispatch:
+    inputs:
+      horas:
+        description: Horas de prueba, como mucho 5.5
+        default: "5.5"
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 355
+    defaults:
+      run:
+        working-directory: app-escritorio
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app-escritorio/package-lock.json
+      # better-sqlite3 trae sus binarios precompilados: sin scripts, npm no intenta compilarlo en Windows.
+      - run: npm ci --ignore-scripts
+      - run: node node_modules/electron/install.js
+      - run: node herramientas/prueba-larga/correr.js --horas "${{ inputs.horas }}" --salida "${{ runner.temp }}/larga"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: prueba-larga
+          path: ${{ runner.temp }}/larga
+          if-no-files-found: ignore
+          retention-days: 30
