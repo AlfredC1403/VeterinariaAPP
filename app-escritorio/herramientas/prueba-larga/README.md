@@ -38,6 +38,14 @@ Abre la app con una base de datos temporal y hace una venta solo con el teclado 
 xvfb-run -a node herramientas/prueba-larga/correr.js --horas 12
 ```
 
+## Ejecución en GitHub
+
+GitHub corta cada job a las 6 horas, así que ahí la prueba dura como mucho 5.5 horas. La de 12 horas se corre en una computadora propia.
+
+1. En el repositorio, abre **Actions** y elige **Prueba de larga duración**.
+2. Haz clic en **Run workflow**, deja `5.5` en las horas o escribe menos, y confirma.
+3. Al terminar, el CSV y el resumen quedan en el artefacto `prueba-larga` de esa ejecución.
+
 ## Opciones
 
 | Opción         | Qué es                                                                       | Por defecto                            |
