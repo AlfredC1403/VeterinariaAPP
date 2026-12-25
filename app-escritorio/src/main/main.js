@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, dialog, ipcMain, Menu, powerMonitor, protocol, safeStorage, session, shell, utilityProcess } from 'electron';
 import { openDatabase } from './db/database.js';
-import { startBackgroundCheckpoints } from './db/checkpoints.js';
+import { CHECKPOINT_SCREEN, startBackgroundCheckpoints } from './db/checkpoints.js';
 import { migrate, readMigrations } from './db/migrate.js';
 import { backupDir, cloudDir, databasePath, hasDataDirOverride, resolveDataDir } from './paths.js';
 import { backupBeforeMigrating, preUpdateFailure, scheduleDailyBackups } from './backup.js';
@@ -179,7 +179,7 @@ function start() {
       checkpoints = startBackgroundCheckpoints({ db, file: databasePath(dataDir), logError });
     } catch (error) {
       // Sin el hilo, la base sigue con el checkpoint automático dentro de las escrituras.
-      logError({ source: 'main', screen: 'checkpoint de la base', error });
+      logError({ source: 'main', screen: CHECKPOINT_SCREEN, error });
     }
 
     // Empieza después de migrar: la copia previa y la migración detienen el proceso a propósito en cada actualización.

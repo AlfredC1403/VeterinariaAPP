@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { openDatabase } from '../../src/main/db/database.js';
-import { AUTOCHECKPOINT_PAGES, startBackgroundCheckpoints } from '../../src/main/db/checkpoints.js';
+import { startBackgroundCheckpoints } from '../../src/main/db/checkpoints.js';
 
 // Unas 1500 páginas de 4 KB en el WAL: pasa el límite del checkpoint automático.
 const ROWS = 1500;
@@ -16,11 +16,15 @@ function setup(t) {
   const db = openDatabase(file);
   db.exec('CREATE TABLE filler (id INTEGER PRIMARY KEY, data BLOB)');
   db.pragma('wal_checkpoint(TRUNCATE)');
-  t.after(() => {
+  const env = { dir, file, db, checkpoints: null };
+  env.start = (options) => (env.checkpoints = startBackgroundCheckpoints({ db, file, ...options }));
+  t.after(async () => {
+    // Si una comprobación falla antes de detener el hilo, se detiene aquí; si no, el proceso de pruebas no termina.
+    await env.checkpoints?.stop();
     if (db.open) db.close();
     fs.rmSync(dir, { recursive: true, force: true });
   });
-  return { dir, file, db };
+  return env;
 }
 
 function write(db, count) {
@@ -49,23 +53,32 @@ test('sin el hilo, una escritura que pasa las 1000 páginas hace el checkpoint e
 });
 
 test('con el hilo, ninguna escritura hace el checkpoint', async (t) => {
-  const { dir, file, db } = setup(t);
-  const checkpoints = startBackgroundCheckpoints({ db, file, intervalMs: 3_600_000 });
+  const { dir, file, db, start } = setup(t);
+  const previous = db.pragma('wal_autocheckpoint', { simple: true });
+  const checkpoints = start({ intervalMs: 3_600_000 });
   write(db, ROWS);
   assert.equal(rowsInMainFile(dir, file), 0);
   await checkpoints.stop();
-  assert.equal(db.pragma('wal_autocheckpoint', { simple: true }), AUTOCHECKPOINT_PAGES);
+  assert.equal(db.pragma('wal_autocheckpoint', { simple: true }), previous);
 });
 
 test('el hilo pasa el WAL al archivo principal y la base sigue igual', async (t) => {
-  const { dir, file, db } = setup(t);
+  const { dir, file, db, start } = setup(t);
   const logged = [];
-  const checkpoints = startBackgroundCheckpoints({ db, file, intervalMs: 50, logError: (e) => logged.push(e) });
+  const checkpoints = start({ intervalMs: 50, logError: (e) => logged.push(e) });
   write(db, ROWS);
+  // La copia hecha mientras el hilo escribe puede salir a medias: solo sirve para esperar. La cuenta final va sin el hilo.
+  const passed = () => {
+    try {
+      return rowsInMainFile(dir, file) === ROWS;
+    } catch {
+      return false;
+    }
+  };
   const deadline = Date.now() + 10_000;
-  while (rowsInMainFile(dir, file) < ROWS && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50));
-  assert.equal(rowsInMainFile(dir, file), ROWS);
+  while (!passed() && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50));
   await checkpoints.stop();
+  assert.equal(rowsInMainFile(dir, file), ROWS);
   write(db, 1);
   assert.equal(db.prepare('SELECT count(*) FROM filler').pluck().get(), ROWS + 1);
   assert.equal(db.pragma('integrity_check', { simple: true }), 'ok');
