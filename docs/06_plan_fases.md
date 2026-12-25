@@ -517,6 +517,24 @@ Cada falla encontrada se corrige con su PR, su prueba que la reproduce (RD-08) y
 
 Ayudas: se corrigen las páginas que cambien por las correcciones.
 
+**Estado:** terminada (PRs 87 a 110). Las pruebas automáticas de la tabla corren en el CI de Windows y de Linux y pasaron dos veces seguidas en `main` con todas incluidas. Resultado por fila:
+
+| Tipo | Dónde | Resultado |
+|---|---|---|
+| Carga | `herramientas/prueba-carga/`, workflow "Prueba de carga" en Windows (4 núcleos, 16 GB) | 46 de 46 mediciones dentro del límite, dos corridas seguidas. El peor cobro era de 1,111 ms: el checkpoint del WAL corría dentro de la venta y en Windows tarda de 0.9 a 1.9 s. Con el checkpoint en un hilo aparte (PR 110), el peor cobro bajó a 156 y 87 ms, con mediana de 10 a 14 ms. |
+| Larga duración | `herramientas/prueba-larga/`, workflow "Prueba de larga duración" en Windows | Ventas sin fallas y sin lentitud al final (el último 10 % tarda 1.16 veces lo que el segundo). La memoria de JavaScript y los elementos de la pantalla quedan fijos. La memoria de la ventana sube unos 12 KB por venta al agregar líneas, unos 4 MB en un día de 300 ventas, frente a los 200 MB que usa la app. Viene de cómo Chromium dibuja la línea de la venta, no de datos que la app guarde, y Moises decidió aceptarla y anotarla (2026-12-25); se vuelve a medir en la prueba de 12 horas. GitHub corta cada job a las 6 horas, así que en GitHub se corre hasta 5.5 horas; la de 12 horas se corre en la computadora de la sucursal al instalar. |
+| Respaldo y red | `test/integration/cloud-backup-network.test.js`, `cloud-backup-offline.test.js` | 100 días sin internet a 256 Kbps, red intermitente, permiso vencido o quitado a mitad, cuenta llena y archivo dañado: restauración idéntica y la venta no espera. |
+| Sin internet nunca | `test/integration/cloud-backup-offline.test.js` | Un mes sin cuenta y 40 días con la cuenta y sin red: ninguna respuesta falla y nada aparece en pantalla. |
+| Cortes de luz | `test/integration/power-cut.test.js` | Unos 130 puntos: la base abre, pasa `integrity_check` y no queda nada a medias. |
+| Reloj | `test/integration/clock.test.js` | Hora atrasada, adelantada y cruce de la medianoche UTC: alertas y cierre por fecha local, registros por hora UTC. La sesión y el bloqueo ya no dependen del reloj (PR 89). |
+| Dinero y cantidades | `test/integration/money-random.test.js` | Miles de combinaciones al azar cuadran al centavo y a la milésima. |
+| Instalador | `test/installer/installer.test.js` en el CI de Windows | Toda la batería de la Fase 12 en verde; la vuelta a la versión anterior funciona aunque queden procesos abiertos (PR 98). |
+| Equipos | `test/e2e/equipos.test.js` | Sin cortes a 1366x768 al 100 y 125 %, criterio elegido por Moises; a 150 % una tabla ancha puede desplazarse de lado dentro de su panel (PR 100). |
+| Teclado y contraste | `test/e2e/teclado-contraste.test.js` | Todas las pantallas alcanzables con teclado, foco visible y contraste AA. |
+| Seguridad | `test/integration/security-matrix.test.js`, `backup-encryption.test.js`, `repo-secrets.test.js`, `test/e2e/seguridad.test.js` | Sin hallazgos abiertos; el reemplazo de filas con `INSERT OR REPLACE` se cerró con la migración `015_no_replace` (PR 91). |
+
+**Pendiente para la computadora de la sucursal, al instalar:** la prueba de 12 horas, Windows 10 y 11 reales (el CI usa Windows Server) y un corte de energía real, que matar el proceso no imita. Las etapas extra de `launchApp` en `test/e2e/helpers.js` (PR 99) se quitan cuando se confirme la causa de la ventana en blanco al arrancar; desde que la copia diaria espera a que cargue la ventana (PR 104) no volvió a aparecer.
+
 ### Fase 14. Manual completo con capturas (1 semana)
 
 **Objetivo:** reemplazar cada `[Captura pendiente: ...]` por su captura (RD-12, RD-13), ya con la versión final.
