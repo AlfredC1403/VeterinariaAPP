@@ -1,7 +1,7 @@
 name: Prueba de carga
 
-# Fase 13: arma la base de 5 años y mide los tiempos en una computadora de GitHub con Windows. En un repositorio privado
-# tiene 2 núcleos y 7 GB; medir.js imprime el equipo. Tarda cerca de una hora, así que corre solo a mano, desde Actions.
+# Fase 13: arma la base de 5 años y mide los tiempos en una computadora de GitHub con Windows (2 núcleos si el repositorio
+# es privado, 4 si es público; medir.js imprime el equipo). La primera vez tarda casi 2 horas: corre solo a mano, desde Actions.
 on:
   workflow_dispatch:
 
@@ -11,7 +11,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     defaults:
       run:
         working-directory: app-escritorio
@@ -24,5 +24,17 @@ jobs:
           cache-dependency-path: app-escritorio/package-lock.json
       # better-sqlite3 trae sus binarios precompilados: sin scripts, npm no intenta compilarlo en Windows.
       - run: npm ci --ignore-scripts
-      - run: node herramientas/prueba-carga/generar.js --base "${{ runner.temp }}/carga/5anos.db"
+      # Armar la base tarda casi 2 horas: queda en la caché mientras no cambien las herramientas ni el código de la app que usan.
+      - id: base
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/carga
+          key: carga-${{ hashFiles('app-escritorio/herramientas/prueba-carga/generar.js', 'app-escritorio/herramientas/prueba-carga/comun.js', 'app-escritorio/src/main/**', 'app-escritorio/src/renderer/js/shared/**') }}
+      - if: steps.base.outputs.cache-hit != 'true'
+        run: node herramientas/prueba-carga/generar.js --base "${{ runner.temp }}/carga/5anos.db"
+      - if: steps.base.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/carga
+          key: ${{ steps.base.outputs.cache-primary-key }}
       - run: node herramientas/prueba-carga/medir.js --base "${{ runner.temp }}/carga/5anos.db"
