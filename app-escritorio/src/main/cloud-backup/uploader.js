@@ -4,7 +4,7 @@ import { CloudError } from './drive.js';
 import { fileDigest } from './envelope.js';
 
 // La API reanudable pide bloques múltiplos de 256 KiB.
-const CHUNK_BYTES = 256 * 1024;
+export const CHUNK_BYTES = 256 * 1024;
 
 const defaultSleep = (ms, signal) =>
   new Promise((resolve, reject) => {

@@ -1,5 +1,7 @@
 import crypto from 'node:crypto';
 import http from 'node:http';
+import { setTimeout as wait } from 'node:timers/promises';
+import { CHUNK_BYTES } from '../../src/main/cloud-backup/uploader.js';
 
 const FOLDER = 'application/vnd.google-apps.folder';
 
@@ -17,6 +19,10 @@ export async function startFakeDrive(t) {
     // Corta la conexión cuando una subida llega a este total de bytes recibidos (una vez).
     cutAt: null,
     received: 0,
+    // Daños que la nube le hace a las próximas subidas, uno por archivo: 'byte' cambia un byte, 'short' pierde el último.
+    damage: [],
+    // Espera antes de aceptar cada bloque, como una red lenta.
+    chunkDelayMs: 0,
     nextId: 1,
     authCodes: new Set(),
     holdConsent: false,
@@ -48,12 +54,21 @@ export async function startFakeDrive(t) {
     return true;
   }
 
+  function damaged(data) {
+    const kind = drive.damage.shift();
+    if (kind === 'short') return data.subarray(0, -1);
+    if (kind !== 'byte') return data;
+    const copy = Buffer.from(data);
+    copy[copy.length >> 1] ^= 0xff;
+    return copy;
+  }
+
   function finish(session) {
     const file = {
       id: id(),
       name: session.name,
       parents: session.parents,
-      data: Buffer.concat(session.chunks),
+      data: damaged(Buffer.concat(session.chunks)),
       mimeType: 'application/octet-stream',
       trashed: false,
       createdTime: new Date().toISOString(),
@@ -116,10 +131,11 @@ export async function startFakeDrive(t) {
         return have() ? send(res, 308, undefined, { range: `bytes=0-${have() - 1}` }) : send(res, 308);
       }
       const [, start] = /bytes (\d+)-(\d+)\/(\d+)/.exec(range).map(Number);
+      if (drive.chunkDelayMs) await wait(drive.chunkDelayMs);
       if (start !== have()) return send(res, 400, { error: 'offset' });
       if (cut) {
         // La nube guarda lo que llegó en bloques completos de 256 KiB y se corta la conexión.
-        const keep = Math.floor((drive.cutAt - drive.received) / 262144) * 262144;
+        const keep = Math.floor((drive.cutAt - drive.received) / CHUNK_BYTES) * CHUNK_BYTES;
         if (keep > 0) session.chunks.push(body.subarray(0, keep));
         drive.received += keep;
         drive.cutAt = null;

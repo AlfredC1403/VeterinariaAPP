@@ -3,11 +3,8 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { busyDay, businessRows, fileShop, ok, sell, tempDir, testKeys } from './cloud-helpers.js';
-import { fakeClock } from './helpers.js';
-import { startFakeDrive } from './fake-drive.js';
-import { createAccountStore } from '../../src/main/cloud-backup/account.js';
-import { createCloudBackup, LOG_SCREEN, ROOT_FOLDER } from '../../src/main/cloud-backup/service.js';
+import { assertSameRows, busyDay, cloudShop, connectArgs, downloadFolder, ok, restoreFromCloud, sell, testKeys } from './cloud-helpers.js';
+import { LOG_SCREEN, ROOT_FOLDER } from '../../src/main/cloud-backup/service.js';
 import { itemName } from '../../src/main/cloud-backup/queue.js';
 import { readState } from '../../src/main/cloud-backup/local.js';
 import { restore } from '../../src/main/cloud-backup/restore.js';
@@ -23,77 +20,6 @@ import {
 } from '../../src/renderer/js/shared/cloud.js';
 
 const DAY = 86_400_000;
-const identity = { protect: (text) => Buffer.from(text), unprotect: (bytes) => bytes.toString() };
-
-// Sucursal con la nube de mentira. El reloj es virtual: sleep lo adelanta en vez de esperar, así se mide la
-// velocidad de subida sin que la prueba tarde.
-async function setup(t, { connect = true, protection = identity, realTime = false } = {}) {
-  // Se registra antes que la base para que el respaldo se detenga antes de cerrarla.
-  const services = [];
-  t.after(() => Promise.all(services.map((service) => service.stop())));
-  const dir = tempDir();
-  const clock = fakeClock();
-  const c = await fileShop(t, dir, { clock });
-  const drive = await startFakeDrive(t);
-  const accounts = protection ? createAccountStore({ dir: path.join(dir, 'cuenta'), ...protection }) : null;
-  const sleeps = [];
-  const logged = [];
-  const build = () =>
-    createCloudBackup({
-      db: c.db,
-      queueDir: path.join(dir, 'cola'),
-      accounts,
-      logError: (entry) => {
-        logged.push(entry);
-        c.db
-          .prepare('INSERT INTO error_log (occurred_at, screen, source, message) VALUES (?, ?, ?, ?)')
-          .run(clock.now().toISOString(), entry.screen, entry.source, String(entry.error?.message ?? entry.error));
-      },
-      endpoints: drive.endpoints,
-      openExternal: (url) => drive.consent(url),
-      now: realTime ? () => new Date() : clock.now,
-      sleep: realTime
-        ? undefined
-        : async (ms) => {
-            sleeps.push(ms);
-            clock.advance(ms / 60_000);
-          },
-      pauseMs: 5000,
-    });
-  const make = () => {
-    const service = build();
-    services.push(service);
-    return service;
-  };
-  const service = make();
-  if (connect) {
-    await service.connect(connectArgs());
-    await service.tick();
-  }
-  return { c, dir, clock, drive, accounts, service, make, sleeps, logged };
-}
-
-const connectArgs = (extra = {}) => ({
-  clientId: 'cliente.apps',
-  clientSecret: 'secreto',
-  publicKeyPem: testKeys().publicKeyPem,
-  ...extra,
-});
-
-// Descarga la carpeta de la sucursal y restaura, como haría Moises.
-async function restoreFromCloud(ctx) {
-  const folder = ctx.drive.folder('Principal');
-  const out = path.join(ctx.dir, 'descarga');
-  fs.mkdirSync(out, { recursive: true });
-  for (const f of ctx.drive.files.values()) {
-    if (f.parents.includes(folder.id) && !f.trashed) fs.writeFileSync(path.join(out, f.name), f.data);
-  }
-  const files = fs.readdirSync(out).map((name) => path.join(out, name));
-  const db = path.join(ctx.dir, 'restaurada.db');
-  fs.rmSync(db, { force: true });
-  await restore({ files, privateKey: testKeys().privateKey, outFile: db, workDir: path.join(ctx.dir, 'trabajo') });
-  return db;
-}
 
 // Un cambio sin pasar por la sesión, que se cierra sola cuando el reloj de la prueba avanza días.
 function addCustomer(ctx, n) {
@@ -111,7 +37,7 @@ function addQueueFile(ctx, name, bytes) {
 }
 
 test('al conectar la cuenta sube una copia base a la carpeta de la sucursal y después los paquetes', async (t) => {
-  const ctx = await setup(t);
+  const ctx = await cloudShop(t);
   await ctx.service.tick();
   const root = ctx.drive.folder(ROOT_FOLDER);
   const folder = ctx.drive.folder('Principal');
@@ -128,12 +54,12 @@ test('al conectar la cuenta sube una copia base a la carpeta de la sucursal y de
   assert.equal(status.queueCount, 0);
   assert.equal(status.confirmedName, itemName('paquete', 2));
   assert.equal(status.connected, true);
-  assert.deepEqual(businessRows(await restoreFromCloud(ctx)), businessRows(ctx.c.file));
+  assertSameRows(await restoreFromCloud(ctx), ctx.c.file);
   assert.deepEqual(ctx.logged, []);
 });
 
 test('el cierre de caja pide un paquete de cambios', async (t) => {
-  const ctx = await setup(t);
+  const ctx = await cloudShop(t);
   await ctx.service.tick();
   sell(ctx.c);
   const api = (await import('../../src/main/api.js')).createApi({
@@ -152,7 +78,7 @@ test('el cierre de caja pide un paquete de cambios', async (t) => {
 });
 
 test('si se corta la red a mitad de una subida, lo de la nube sigue completo y el archivo se retoma donde quedó', async (t) => {
-  const ctx = await setup(t);
+  const ctx = await cloudShop(t);
   await ctx.service.tick();
   const folder = ctx.drive.folder('Principal');
   const data = addQueueFile(ctx, itemName('paquete', 900), 1_000_000);
@@ -176,7 +102,7 @@ test('si se corta la red a mitad de una subida, lo de la nube sigue completo y e
 });
 
 test('si la nube ya no acepta retomar, el archivo se sube de nuevo desde el principio', async (t) => {
-  const ctx = await setup(t);
+  const ctx = await cloudShop(t);
   await ctx.service.tick();
   const data = addQueueFile(ctx, itemName('paquete', 900), 700_000);
   ctx.drive.cutAt = ctx.drive.received + 300_000;
@@ -189,7 +115,7 @@ test('si la nube ya no acepta retomar, el archivo se sube de nuevo desde el prin
 });
 
 test('si el archivo ya estaba en la nube no se sube otra vez; si hay otro con el mismo nombre, no se toca', async (t) => {
-  const ctx = await setup(t);
+  const ctx = await cloudShop(t);
   await ctx.service.tick();
   const folder = ctx.drive.folder('Principal');
   // Subió pero se perdió la confirmación (por ejemplo, se apagó la computadora justo al terminar).
@@ -221,7 +147,7 @@ test('si el archivo ya estaba en la nube no se sube otra vez; si hay otro con el
 });
 
 test('50 días sin internet: al volver sube en orden, de a uno, sin pasar el límite y lo restaurado es idéntico', async (t) => {
-  const ctx = await setup(t);
+  const ctx = await cloudShop(t);
   await ctx.service.tick();
   ctx.drive.down = true;
   const start = ctx.clock.now().getTime();
@@ -262,11 +188,11 @@ test('50 días sin internet: al volver sube en orden, de a uno, sin pasar el lí
   const waited = ctx.sleeps.reduce((sum, ms) => sum + ms, 0) / 1000;
   assert.ok(bytes / waited <= 100 * 1024, `${bytes} bytes en ${waited} s`);
   assert.ok(ctx.sleeps.filter((ms) => ms === 5000).length >= queued.length - 1, 'pausa entre archivos');
-  assert.deepEqual(businessRows(await restoreFromCloud(ctx)), businessRows(ctx.c.file));
+  assertSameRows(await restoreFromCloud(ctx), ctx.c.file);
 });
 
 test('con el límite bajo, cada bloque espera lo suyo y el promedio no pasa del límite', async (t) => {
-  const ctx = await setup(t);
+  const ctx = await cloudShop(t);
   await ctx.service.tick();
   ok({ ok: true, value: ctx.service.setRateLimit({ rateLimitKbps: 50 }) });
   addQueueFile(ctx, itemName('paquete', 900), 1_048_576);
@@ -278,7 +204,7 @@ test('con el límite bajo, cada bloque espera lo suyo y el promedio no pasa del 
 });
 
 test('una venta mientras sube tarda lo mismo que sin subida', async (t) => {
-  const ctx = await setup(t, { realTime: true });
+  const ctx = await cloudShop(t, { realTime: true });
   await ctx.service.tick();
   ok({ ok: true, value: ctx.service.setRateLimit({ rateLimitKbps: 1000 }) });
   const time = () => {
@@ -303,7 +229,7 @@ test('una venta mientras sube tarda lo mismo que sin subida', async (t) => {
 });
 
 test('si se apaga la computadora con archivos en cola, al encender la cola sigue y se sube', async (t) => {
-  const ctx = await setup(t);
+  const ctx = await cloudShop(t);
   await ctx.service.tick();
   ctx.drive.down = true;
   for (let i = 0; i < 3; i += 1) {
@@ -328,7 +254,7 @@ test('si se apaga la computadora con archivos en cola, al encender la cola sigue
 });
 
 test('permiso vencido, cuenta llena y carpeta borrada a mano: solo líneas en el log, una por día', async (t) => {
-  const ctx = await setup(t);
+  const ctx = await cloudShop(t);
   await ctx.service.tick();
 
   ctx.drive.revoked = true;
@@ -369,11 +295,11 @@ test('permiso vencido, cuenta llena y carpeta borrada a mano: solo líneas en el
   assert.match(names[0], /^base-/);
   assert.equal(ctx.service.status().queueCount, 0);
   assert.ok(ctx.logged.every((entry) => entry.screen === LOG_SCREEN && entry.source === 'main'));
-  assert.deepEqual(businessRows(await restoreFromCloud(ctx)), businessRows(ctx.c.file));
+  assertSameRows(await restoreFromCloud(ctx), ctx.c.file);
 });
 
 test('con más de dos copias base, las viejas y sus paquetes van a la papelera; quedan las dos últimas completas', async (t) => {
-  const ctx = await setup(t);
+  const ctx = await cloudShop(t);
   for (let month = 0; month < 3; month += 1) {
     await ctx.service.tick();
     addCustomer(ctx, month + 1);
@@ -388,11 +314,11 @@ test('con más de dos copias base, las viejas y sus paquetes van a la papelera; 
   // Cuatro copias base (la primera y una por mes): quedan las dos últimas y el paquete entre ellas.
   assert.deepEqual(trashed.sort(), ['base-000001.vcr', 'base-000003.vcr', 'paquete-000002.vcr', 'paquete-000004.vcr']);
   assert.deepEqual(kept, ['base-000005.vcr', 'base-000007.vcr', 'paquete-000006.vcr']);
-  assert.deepEqual(businessRows(await restoreFromCloud(ctx)), businessRows(ctx.c.file));
+  assertSameRows(await restoreFromCloud(ctx), ctx.c.file);
 });
 
 test('sin cuenta configurada no arma nada, no usa la red y vacía el registro de cambios', async (t) => {
-  const ctx = await setup(t, { connect: false });
+  const ctx = await cloudShop(t, { connect: false });
   busyDay(ctx.c);
   await ctx.service.tick();
   assert.equal(ctx.drive.requests.length, 0);
@@ -403,7 +329,7 @@ test('sin cuenta configurada no arma nada, no usa la red y vacía el registro de
 });
 
 test('conectar la cuenta revisa cada campo y no guarda nada si Google no da el permiso', async (t) => {
-  const ctx = await setup(t, { connect: false });
+  const ctx = await cloudShop(t, { connect: false });
   const fails = async (args, message, field) => {
     await assert.rejects(ctx.service.connect(args), (error) => error.message === message && error.field === field);
   };
@@ -420,13 +346,13 @@ test('conectar la cuenta revisa cada campo y no guarda nada si Google no da el p
   assert.equal(ctx.accounts.load(), null);
   assert.equal(ctx.logged.length, 1);
 
-  const noProtection = await setup(t, { connect: false, protection: null });
+  const noProtection = await cloudShop(t, { connect: false, protection: null });
   await assert.rejects(noProtection.service.connect(connectArgs()), { message: CLOUD_NO_PROTECTION });
   assert.equal(noProtection.service.status().protection, false);
 });
 
 test('el límite de velocidad acepta de 10 a 10000 KB por segundo', async (t) => {
-  const ctx = await setup(t, { connect: false });
+  const ctx = await cloudShop(t, { connect: false });
   assert.throws(() => ctx.service.setRateLimit({ rateLimitKbps: 9 }), { message: CLOUD_RATE_MIN });
   assert.throws(() => ctx.service.setRateLimit({ rateLimitKbps: 10001 }), { message: CLOUD_RATE_MAX });
   assert.throws(() => ctx.service.setRateLimit({ rateLimitKbps: 12.5 }), { field: 'rateLimitKbps' });
@@ -440,23 +366,14 @@ test('la cuenta queda cifrada en el disco: el permiso no se lee en claro', async
     protect: (text) => Buffer.from(text).map((b) => b ^ 0x5a),
     unprotect: (bytes) => Buffer.from(bytes.map((b) => b ^ 0x5a)).toString(),
   };
-  const ctx = await setup(t, { protection: xor });
+  const ctx = await cloudShop(t, { protection: xor });
   const raw = fs.readFileSync(path.join(ctx.dir, 'cuenta', 'cuenta.bin')).toString('latin1');
   assert.ok(!raw.includes('permiso-1') && !raw.includes('secreto'));
   assert.equal(ctx.accounts.load().refreshToken, 'permiso-1');
 });
 
-// Lo que hay en la carpeta de la sucursal, bajado como haría Moises, para restaurar con la clave que se pida.
-function downloadFolder(ctx, folder = ctx.drive.folder('Principal')) {
-  const out = path.join(ctx.dir, `descarga-${crypto.randomUUID()}`);
-  fs.mkdirSync(out);
-  for (const f of ctx.drive.files.values())
-    if (f.parents.includes(folder.id) && !f.trashed) fs.writeFileSync(path.join(out, f.name), f.data);
-  return fs.readdirSync(out).map((name) => path.join(out, name));
-}
-
 test('después de mucho tiempo sin internet, la limpieza no deja como repuesto una copia base que no se restaura', async (t) => {
-  const ctx = await setup(t);
+  const ctx = await cloudShop(t);
   const day = async (n) => {
     ctx.clock.advance(24 * 60);
     addCustomer(ctx, n);
@@ -486,12 +403,12 @@ test('después de mucho tiempo sin internet, la limpieza no deja como repuesto u
       workDir: path.join(ctx.dir, 'w'),
       baseSeq: seq,
     });
-    assert.deepEqual(businessRows(out), businessRows(ctx.c.file));
+    assertSameRows(out, ctx.c.file);
   }
 });
 
 test('con otra clave pública y ventas recientes, la copia base sale en la vuelta siguiente y nada mezcla las dos claves', async (t) => {
-  const ctx = await setup(t);
+  const ctx = await cloudShop(t);
   sell(ctx.c);
   ctx.drive.down = true;
   ctx.service.requestPackage();
@@ -515,13 +432,13 @@ test('con otra clave pública y ventas recientes, la copia base sale en la vuelt
   assert.deepEqual(names, ['base-000001.vcr', 'base-000003.vcr', 'paquete-000004.vcr']);
   const out = path.join(ctx.dir, 'nueva.db');
   await restore({ files: downloadFolder(ctx), privateKey: other.privateKey, outFile: out, workDir: path.join(ctx.dir, 'w') });
-  assert.deepEqual(businessRows(out), businessRows(ctx.c.file));
+  assertSameRows(out, ctx.c.file);
   // Volver a conectar con la misma clave no pide otra copia base.
   assert.equal((await ctx.service.connect(connectArgs({ publicKeyPem: other.publicKey }))).baseNext, false);
 });
 
 test('carpeta borrada a mano con ventas recientes: nada sube a la carpeta nueva antes de su copia base', async (t) => {
-  const ctx = await setup(t);
+  const ctx = await cloudShop(t);
   sell(ctx.c);
   ctx.drive.down = true;
   ctx.service.requestPackage();
@@ -544,11 +461,11 @@ test('carpeta borrada a mano con ventas recientes: nada sube a la carpeta nueva 
   const names = ctx.drive.filesIn(ctx.drive.folder('Principal').id);
   assert.match(names[0], /^base-/);
   assert.equal(names.length, 2);
-  assert.deepEqual(businessRows(await restoreFromCloud(ctx)), businessRows(ctx.c.file));
+  assertSameRows(await restoreFromCloud(ctx), ctx.c.file);
 });
 
 test('el último problema dice su tipo y se quita cuando el siguiente archivo se confirma', async (t) => {
-  const ctx = await setup(t);
+  const ctx = await cloudShop(t);
   ctx.drive.down = true;
   sell(ctx.c);
   ctx.service.requestPackage();
@@ -566,7 +483,7 @@ test('el último problema dice su tipo y se quita cuando el siguiente archivo se
 });
 
 test('conectar sin internet lo dice enseguida, sin abrir el navegador', async (t) => {
-  const ctx = await setup(t, { connect: false });
+  const ctx = await cloudShop(t, { connect: false });
   let opened = false;
   ctx.drive.consent = async () => {
     opened = true;
@@ -579,7 +496,7 @@ test('conectar sin internet lo dice enseguida, sin abrir el navegador', async (t
 });
 
 test('cancelar la conexión deja de esperar el permiso y no cambia la cuenta guardada', async (t) => {
-  const ctx = await setup(t);
+  const ctx = await cloudShop(t);
   const before = ctx.accounts.load();
   let opened;
   ctx.drive.consent = async (url) => {
@@ -603,7 +520,7 @@ test('una cuenta guardada que ya no se descifra cuenta como sin cuenta y se pued
       return bytes.toString();
     },
   };
-  const ctx = await setup(t, { protection: fragile });
+  const ctx = await cloudShop(t, { protection: fragile });
   broken = true;
   for (let i = 0; i < 3; i += 1) {
     sell(ctx.c);
