@@ -53,8 +53,12 @@ test('generar.js arma la base con todas las operaciones y medir.js da la tabla c
 
   const measured = run('medir.js', ['--base', file, '--veces', '2', '--base-chica']);
   assert.equal(measured.code, 0, measured.err);
-  assert.match(measured.out, /\| Buscar producto \| [\d.,]+ ms \| 1,000 ms \| Pasa \|/);
-  assert.match(measured.out, /\| Reporte Ventas, un año \| [\d.,]+ ms \| 10,000 ms \| Pasa \|/);
+  assert.match(measured.out, /\| Buscar producto \| [\d.,]+ ms \| [\d.,]+ ms \| 1,000 ms \| Pasa \|/);
+  assert.match(measured.out, /^Copia escrita al disco en [\d.,]+ ms$/m);
+  const toMs = (text) => Number(text.replace(/,/g, ''));
+  for (const [, worst, median] of measured.out.matchAll(/^\| [^|]+ \| ([\d.,]+) ms \| ([\d.,]+) ms \|/gm))
+    assert.ok(toMs(median) <= toMs(worst), `mediana ${median} mayor que el peor tiempo ${worst}`);
+  assert.match(measured.out, /\| Reporte Ventas, un año \| [\d.,]+ ms \| [\d.,]+ ms \| 10,000 ms \| Pasa \|/);
   const reportRows = REPORTS.reduce((n, r) => n + (r.periodic ? 2 : 1), 0);
   assert.equal(measured.out.match(/^\| Reporte /gm).length, reportRows);
   assert.equal(measured.out.match(/^\| Excel .* \| Pasa \|$/gm).length, REPORTS.length);

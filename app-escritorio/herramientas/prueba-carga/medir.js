@@ -19,6 +19,9 @@ const LIMITS = { sale: 1000, monthReport: 3000, yearReport: 10_000 };
 // Tamaño mínimo de la base del plan. --base-chica mide una más chica, como la de la prueba de integración.
 const PLAN_SIZE = { sales: 300_000, products: 500, customers: 300 };
 const PAGE_SIZE = 25;
+// El WAL hace checkpoint cada 1000 páginas, unas 25 ventas: con 60 la medición del cobro incluye al menos dos, como
+// pasa en la sucursal.
+const MIN_SALES = 60;
 
 const count = (db, sql) => db.prepare(sql).pluck().get();
 const n = (value) => value.toLocaleString('en-US');
@@ -47,16 +50,19 @@ async function measureAll(db, dir, times, smallAllowed) {
   call('cash.open', { id: crypto.randomUUID(), openingFundCents: 100_000 });
 
   const rows = [];
-  // Peor tiempo de varias repeticiones, en milisegundos.
+  // Peor tiempo y mediana de varias repeticiones, en milisegundos.
   async function measure(name, limit, run, repeat = times) {
-    let worst = 0;
+    const took = [];
     for (let i = 0; i < repeat; i++) {
       const start = process.hrtime.bigint();
       await run(i);
-      worst = Math.max(worst, Number(process.hrtime.bigint() - start) / 1e6);
+      took.push(Number(process.hrtime.bigint() - start) / 1e6);
       time += 1000;
     }
-    rows.push({ name, worst, limit });
+    took.sort((a, b) => a - b);
+    const mid = took.length / 2;
+    const median = took.length % 2 ? took[Math.floor(mid)] : (took[mid - 1] + took[mid]) / 2;
+    rows.push({ name, worst: took.at(-1), median, limit });
   }
   const lastPage = (total) => Math.max(1, Math.ceil(total / PAGE_SIZE));
 
@@ -64,19 +70,24 @@ async function measureAll(db, dir, times, smallAllowed) {
   await measure('Buscar producto', LIMITS.sale, (i) => call('sales.search', { search: words[i % words.length] }));
 
   const sellable = call('sales.search', { search: 'P-0' }).rows.filter((r) => r.kind === 'product');
-  await measure('Cobrar una venta de 3 productos', LIMITS.sale, (i) => {
-    const lines = [0, 1, 2].map((k) => {
-      const p = sellable[(i * 3 + k) % sellable.length];
-      return { itemId: p.id, saleUnitId: null, quantityMilli: 1000, priceCents: p.priceCents, discount: null };
-    });
-    call('sales.create', {
-      id: crypto.randomUUID(),
-      lines,
-      totalDiscount: null,
-      payments: [{ method: 'cash', amountCents: saleTotal(lines) }],
-      cashReceivedCents: null,
-    });
-  });
+  await measure(
+    'Cobrar una venta de 3 productos',
+    LIMITS.sale,
+    (i) => {
+      const lines = [0, 1, 2].map((k) => {
+        const p = sellable[(i * 3 + k) % sellable.length];
+        return { itemId: p.id, saleUnitId: null, quantityMilli: 1000, priceCents: p.priceCents, discount: null };
+      });
+      call('sales.create', {
+        id: crypto.randomUUID(),
+        lines,
+        totalDiscount: null,
+        payments: [{ method: 'cash', amountCents: saleTotal(lines) }],
+        cashReceivedCents: null,
+      });
+    },
+    Math.max(times, MIN_SALES),
+  );
   await measure('Inicio: vendido hoy, caja y alertas', LIMITS.sale, () => {
     call('sales.summary');
     call('cash.status');
@@ -148,13 +159,25 @@ async function measureAll(db, dir, times, smallAllowed) {
   return rows;
 }
 
+// Devuelve los milisegundos que tardó: en Windows ese tiempo muestra cuánto quedaba de la copia sin escribir.
+function flushToDisk(file) {
+  const fd = fs.openSync(file, 'r+');
+  const start = process.hrtime.bigint();
+  try {
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+  return Number(process.hrtime.bigint() - start) / 1e6;
+}
+
 // Filas de cada tabla antes de medir: cobrar una venta agrega filas a la copia.
 function baseSize(db) {
   const tables = ['sales', 'sale_lines', 'inventory_movements', 'customers', 'items', 'audit_log'];
   return tables.map((t) => `${t} ${n(count(db, `SELECT count(*) FROM ${t}`))}`).join(', ');
 }
 
-function print(size, rows) {
+function print(size, flushMs, rows) {
   const lines = [];
   const out = (line) => {
     console.log(line);
@@ -165,10 +188,12 @@ function print(size, rows) {
   out(
     `Equipo: ${os.cpus()[0]?.model ?? 'sin dato'}, ${os.cpus().length} núcleos, ${Math.round(os.totalmem() / 2 ** 30)} GB, ${os.platform()}`,
   );
+  out(`Copia escrita al disco en ${ms(flushMs)}`);
   out('');
-  out('| Qué se mide | Peor tiempo | Límite | Resultado |');
-  out('|---|---|---|---|');
-  for (const r of rows) out(`| ${r.name} | ${ms(r.worst)} | ${ms(r.limit)} | ${r.worst <= r.limit ? 'Pasa' : 'NO PASA'} |`);
+  out('| Qué se mide | Peor tiempo | Mediana | Límite | Resultado |');
+  out('|---|---|---|---|---|');
+  for (const r of rows)
+    out(`| ${r.name} | ${ms(r.worst)} | ${ms(r.median)} | ${ms(r.limit)} | ${r.worst <= r.limit ? 'Pasa' : 'NO PASA'} |`);
   // En GitHub Actions la tabla queda también en el resumen de la corrida.
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join('\n')}\n`);
 }
@@ -185,10 +210,12 @@ await runTool(USAGE, async () => {
   try {
     const file = path.join(dir, 'base.db');
     fs.copyFileSync(values.base, file);
+    // Sin esto, el primer fsync de la base (un checkpoint al cobrar) escribe al disco la copia entera recién hecha.
+    const flushMs = flushToDisk(file);
     db = openDatabase(file);
     const size = baseSize(db);
     const rows = await measureAll(db, dir, values.veces, values['base-chica']);
-    print(size, rows);
+    print(size, flushMs, rows);
     process.exitCode = rows.every((r) => r.worst <= r.limit) ? 0 : 1;
   } finally {
     db?.close();
