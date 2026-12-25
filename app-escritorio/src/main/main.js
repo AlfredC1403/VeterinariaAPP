@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, dialog, ipcMain, Menu, powerMonitor, protocol, safeStorage, session, shell, utilityProcess } from 'electron';
 import { openDatabase } from './db/database.js';
+import { startBackgroundCheckpoints } from './db/checkpoints.js';
 import { migrate, readMigrations } from './db/migrate.js';
 import { backupDir, cloudDir, databasePath, hasDataDirOverride, resolveDataDir } from './paths.js';
 import { backupBeforeMigrating, preUpdateFailure, scheduleDailyBackups } from './backup.js';
@@ -136,6 +137,7 @@ function start() {
   let dailyBackupStart = null;
   let cloudBackup = null;
   let eventLoop = null;
+  let checkpoints = null;
 
   app.on('second-instance', () => {
     if (!mainWindow) return;
@@ -171,6 +173,13 @@ function start() {
       );
       app.exit(1);
       return;
+    }
+
+    try {
+      checkpoints = startBackgroundCheckpoints({ db, file: databasePath(dataDir), logError });
+    } catch (error) {
+      // Sin el hilo, la base sigue con el checkpoint automático dentro de las escrituras.
+      logError({ source: 'main', screen: 'checkpoint de la base', error });
     }
 
     // Empieza después de migrar: la copia previa y la migración detienen el proceso a propósito en cada actualización.
@@ -242,9 +251,9 @@ function start() {
   let tasksStopped = false;
   app.on('will-quit', (event) => {
     dailyBackupStart?.cancel();
-    if (!tasksStopped && (cloudBackup || backups)) {
+    if (!tasksStopped && (cloudBackup || backups || checkpoints)) {
       event.preventDefault();
-      stopping ??= settleWithin([cloudBackup?.stop(), backups?.stop()]).finally(() => {
+      stopping ??= settleWithin([cloudBackup?.stop(), backups?.stop(), checkpoints?.stop()]).finally(() => {
         tasksStopped = true;
         // Si las tareas ya habían terminado, esto corre dentro del mismo will-quit y Electron ignora ahí un app.quit().
         setImmediate(() => app.quit());

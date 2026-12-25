@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { openDatabase } from '../../src/main/db/database.js';
+import { startBackgroundCheckpoints } from '../../src/main/db/checkpoints.js';
 import { downloadReport } from '../../src/main/report-download.js';
 import { REPORTS } from '../../src/renderer/js/shared/reports.js';
 import { DEFAULT_TIME_ZONE, formatDate, todayLocal } from '../../src/renderer/js/shared/format.js';
@@ -207,17 +208,21 @@ await runTool(USAGE, async () => {
   // Se mide sobre una copia: la base generada queda igual para la próxima corrida.
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vetcastro-carga-'));
   let db;
+  let checkpoints;
   try {
     const file = path.join(dir, 'base.db');
     fs.copyFileSync(values.base, file);
     // Sin esto, el primer fsync de la base (un checkpoint al cobrar) escribe al disco la copia entera recién hecha.
     const flushMs = flushToDisk(file);
     db = openDatabase(file);
+    // Como en el programa: el checkpoint del WAL corre en su hilo y no dentro de un cobro.
+    checkpoints = startBackgroundCheckpoints({ db, file, logError: (entry) => console.error(entry) });
     const size = baseSize(db);
     const rows = await measureAll(db, dir, values.veces, values['base-chica']);
     print(size, flushMs, rows);
     process.exitCode = rows.every((r) => r.worst <= r.limit) ? 0 : 1;
   } finally {
+    await checkpoints?.stop();
     db?.close();
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
