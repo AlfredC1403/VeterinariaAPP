@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { launchApp, tempDataDir, waitForHash, waitForLog } from './helpers.js';
+import path from 'node:path';
+import Database from 'better-sqlite3';
+import { errorLog, launchApp, prepareDataDir, tempDataDir, waitForHash, waitForLog } from './helpers.js';
+import { SLOW_READ_FAILED_SCREEN, SLOW_READ_SCREEN } from '../../src/main/app-protocol.js';
+import { STALL_SCREEN } from '../../src/main/event-loop-watch.js';
 
 test('un error inesperado muestra un mensaje simple, va al log y la app sigue', async (t) => {
   const dataDir = tempDataDir(t);
@@ -61,4 +65,25 @@ test('si la pantalla se cae, vuelve a cargar sola y queda en el log', async (t) 
   } finally {
     await app.close();
   }
+});
+
+test('errorLog deja fuera las lecturas lentas y las detenciones del proceso, salvo que se pidan', async (t) => {
+  const dataDir = tempDataDir(t);
+  await prepareDataDir(dataDir);
+  const db = new Database(path.join(dataDir, 'veterinaria.db'));
+  const insert = db.prepare("INSERT INTO error_log (occurred_at, screen, source, message) VALUES ('2026-12-21T00:00:00Z', ?, 'main', ?)");
+  insert.run(SLOW_READ_SCREEN, 'La lectura de index.html lleva más de 5000 ms.');
+  insert.run(STALL_SCREEN, 'El proceso principal estuvo detenido 3000 ms.');
+  insert.run(SLOW_READ_FAILED_SCREEN, 'sin stat');
+  insert.run('Inicio', 'Algo falló');
+  db.close();
+  const warn = t.mock.method(console, 'warn', () => {});
+
+  assert.deepEqual(
+    errorLog(dataDir).map((row) => row.message),
+    ['sin stat', 'Algo falló'],
+  );
+  errorLog(dataDir);
+  assert.equal(warn.mock.callCount(), 2, 'cada diagnóstico se imprime una sola vez');
+  assert.equal(errorLog(dataDir, { withDiagnostics: true }).length, 4);
 });

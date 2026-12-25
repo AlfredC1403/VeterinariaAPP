@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { createAppFileHandler, probeThreadPool } from '../../src/main/app-protocol.js';
+import { SLOW_READ_FAILED_SCREEN, SLOW_READ_SCREEN, createAppFileHandler, probeThreadPool } from '../../src/main/app-protocol.js';
 
 const ROOT = path.resolve('renderer-de-prueba');
 
@@ -110,7 +110,7 @@ test('una lectura que pasa del límite se anota con las lecturas abiertas, el gr
   timers.fire();
   await flush();
   assert.equal(logs.length, 1, 'una línea por minuto aunque haya varias lecturas trabadas');
-  assert.equal(logs[0].screen, 'app://');
+  assert.equal(logs[0].screen, SLOW_READ_SCREEN);
   assert.equal(
     logs[0].error.message,
     `La lectura de ${path.join('js', 'shared', 'text.js')} lleva más de 5000 ms. Lecturas sin terminar: 2. ` +
@@ -142,8 +142,8 @@ test('si la comprobación falla, el error también va al log', async () => {
   timers.fire();
   await flush();
   assert.deepEqual(
-    logs.map((entry) => entry.error.message),
-    ['sin stat'],
+    logs.map((entry) => [entry.screen, entry.error.message]),
+    [[SLOW_READ_FAILED_SCREEN, 'sin stat']],
   );
 });
 
