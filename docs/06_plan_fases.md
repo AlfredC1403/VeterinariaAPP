@@ -502,7 +502,7 @@ Ayudas: ninguna para el cliente; la instalación la hace Moises. Solo la guía t
 | Tipo | Qué se prueba | Criterio |
 |---|---|---|
 | Carga | Base de 5 años: 360,000 ventas, 500 productos, 300 clientes con crédito. Búsqueda, venta, inventario y cada reporte, en una computadora como las de la sucursal. | Buscar y cobrar en menos de 1 segundo; reportes de un mes en menos de 3 segundos; de un año en menos de 10. |
-| Larga duración | La app abierta 12 horas con ventas automáticas cada pocos segundos. | Sin crecimiento de memoria sostenido ni lentitud al final. |
+| Larga duración | `herramientas/prueba-larga/`, workflow "Prueba de larga duración" en Windows | Corrida de 5.5 horas en `main` con el PR 110 (2026-12-25): 3,957 ventas, ninguna falla, la venta del último 10 % tarda 0.99 veces lo que la del segundo y el recorrido de pantallas 1.02 veces. La memoria de JavaScript y los elementos de la pantalla quedan fijos. La memoria de todos los procesos sube 20.3 MB cada 1000 ventas (límite 14), unos 6 MB en un día de 300 ventas, frente a los 270 MB que usa la app: viene de cómo Chromium dibuja la línea de la venta, no de datos que la app guarde, y Moises decidió aceptarla y anotarla (2026-12-25). Por eso la herramienta marca "No pasa" solo en esa medición. GitHub corta cada job a las 6 horas; la prueba de 12 horas se corre en la computadora de la sucursal al instalar y ahí se vuelve a medir la memoria. |
 | Respaldo y red | 50 y 100 días sin internet, red intermitente, cortes durante la subida, token vencido, cuenta llena, internet lento (256 Kbps). | Nada perdido en la nube; restauración idéntica; la venta nunca espera; nada visible en pantalla. |
 | Sin internet nunca | Una instalación que jamás se conecta, durante un mes simulado de uso. | Todo funciona y se ve igual; ningún error en pantalla. |
 | Cortes de luz | Matar el proceso en 50 puntos distintos de venta, abono, cierre, copia diaria, paquete de respaldo y migración de la base al actualizar. Hecho en `app-escritorio/test/integration/power-cut.test.js` (unos 130 puntos, también la copia base del respaldo). Matar el proceso no comprueba que lo escrito llegue al disco: eso solo lo prueba un corte de energía real en una máquina virtual. | La base siempre abre, pasa `integrity_check` y no tiene operaciones a medias. |
@@ -516,6 +516,24 @@ Ayudas: ninguna para el cliente; la instalación la hace Moises. Solo la guía t
 Cada falla encontrada se corrige con su PR, su prueba que la reproduce (RD-08) y las cuatro revisiones. La fase termina cuando todas las pruebas de la tabla pasan dos veces seguidas.
 
 Ayudas: se corrigen las páginas que cambien por las correcciones.
+
+**Estado:** terminada (PRs 87 a 110). Las pruebas automáticas de la tabla corren en el CI de Windows y de Linux y pasaron dos veces seguidas en `main` con todas incluidas. Resultado por fila:
+
+| Tipo | Dónde | Resultado |
+|---|---|---|
+| Carga | `herramientas/prueba-carga/`, workflow "Prueba de carga" en Windows (4 núcleos, 16 GB) | 46 de 46 mediciones dentro del límite, dos corridas seguidas. El peor cobro era de 1,111 ms: el checkpoint del WAL corría dentro de la venta y en Windows tarda de 0.9 a 1.9 s. Con el checkpoint en un hilo aparte (PR 110), el peor cobro bajó a 156 y 87 ms, con mediana de 10 a 14 ms. |
+| Larga duración | `herramientas/prueba-larga/`, workflow "Prueba de larga duración" en Windows | Ventas sin fallas y sin lentitud al final (el último 10 % tarda 1.16 veces lo que el segundo). La memoria de JavaScript y los elementos de la pantalla quedan fijos. La memoria de la ventana sube unos 12 KB por venta al agregar líneas, unos 4 MB en un día de 300 ventas, frente a los 200 MB que usa la app. Viene de cómo Chromium dibuja la línea de la venta, no de datos que la app guarde, y Moises decidió aceptarla y anotarla (2026-12-25); se vuelve a medir en la prueba de 12 horas. GitHub corta cada job a las 6 horas, así que en GitHub se corre hasta 5.5 horas; la de 12 horas se corre en la computadora de la sucursal al instalar. |
+| Respaldo y red | `test/integration/cloud-backup-network.test.js`, `cloud-backup-offline.test.js` | 100 días sin internet a 256 Kbps, red intermitente, permiso vencido o quitado a mitad, cuenta llena y archivo dañado: restauración idéntica y la venta no espera. |
+| Sin internet nunca | `test/integration/cloud-backup-offline.test.js` | Un mes sin cuenta y 40 días con la cuenta y sin red: ninguna respuesta falla y nada aparece en pantalla. |
+| Cortes de luz | `test/integration/power-cut.test.js` | Unos 130 puntos: la base abre, pasa `integrity_check` y no queda nada a medias. |
+| Reloj | `test/integration/clock.test.js` | Hora atrasada, adelantada y cruce de la medianoche UTC: alertas y cierre por fecha local, registros por hora UTC. La sesión y el bloqueo ya no dependen del reloj (PR 89). |
+| Dinero y cantidades | `test/integration/money-random.test.js` | Miles de combinaciones al azar cuadran al centavo y a la milésima. |
+| Instalador | `test/installer/installer.test.js` en el CI de Windows | Toda la batería de la Fase 12 en verde; la vuelta a la versión anterior funciona aunque queden procesos abiertos (PR 98). |
+| Equipos | `test/e2e/equipos.test.js` | Sin cortes a 1366x768 al 100 y 125 %, criterio elegido por Moises; a 150 % una tabla ancha puede desplazarse de lado dentro de su panel (PR 100). |
+| Teclado y contraste | `test/e2e/teclado-contraste.test.js` | Todas las pantallas alcanzables con teclado, foco visible y contraste AA. |
+| Seguridad | `test/integration/security-matrix.test.js`, `backup-encryption.test.js`, `repo-secrets.test.js`, `test/e2e/seguridad.test.js` | Sin hallazgos abiertos; el reemplazo de filas con `INSERT OR REPLACE` se cerró con la migración `015_no_replace` (PR 91). |
+
+**Pendiente para la computadora de la sucursal, al instalar:** la prueba de 12 horas, Windows 10 y 11 reales (el CI usa Windows Server) y un corte de energía real, que matar el proceso no imita. Las etapas extra de `launchApp` en `test/e2e/helpers.js` (PR 99) se quitan cuando se confirme la causa de la ventana en blanco al arrancar; desde que la copia diaria espera a que cargue la ventana (PR 104) no volvió a aparecer.
 
 ### Fase 14. Manual completo con capturas (1 semana)
 
