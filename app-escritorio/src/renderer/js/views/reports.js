@@ -336,14 +336,17 @@ export function renderReport(main, { key }) {
       h('div', {}, title, h('p', { class: 'muted' }, def.description), asOf),
       h('div', { class: 'report-downloads', role: 'group', 'aria-label': 'Descargar el reporte' }, downloadButtons),
     ),
-    def.periodic
-      ? h(
-          'div',
-          { class: 'report-period' },
-          modes.el,
-          h('div', { class: 'report-period-fields' }, ...Object.values(fields).map((f) => f.el)),
-        )
-      : null,
+    // replaceChildren escribiría un null como el texto "null".
+    ...(def.periodic
+      ? [
+          h(
+            'div',
+            { class: 'report-period' },
+            modes.el,
+            h('div', { class: 'report-period-fields' }, ...Object.values(fields).map((f) => f.el)),
+          ),
+        ]
+      : []),
     results,
   );
   showModeFields();

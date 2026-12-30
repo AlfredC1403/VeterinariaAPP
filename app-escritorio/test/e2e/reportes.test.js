@@ -155,10 +155,25 @@ test('el cajero abre varios reportes, cambia el periodo, pagina y abre la ayuda 
   await waitForScreen(page, '#/reportes/inventario', 'Inventario');
   await panel(page, 'Existencias').locator('tbody tr').first().waitFor();
   assert.equal(await page.getByRole('radiogroup').count(), 0);
+  // Sin periodo no queda el texto "null" entre el encabezado y el reporte.
+  assert.deepEqual(
+    await page.evaluate(() => [...document.querySelector('main').childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent)),
+    [],
+  );
   assert.match(await page.locator('main .page-head p[aria-live]').textContent(), new RegExp(`^Al ${today} \\d{2}:\\d{2}$`));
   assert.equal(await summaryValue(page, 'Valor de la mercadería'), 'L 63.00');
   await page.keyboard.press('F1');
   await waitForScreen(page, '#/ayuda/reporte-inventario', 'Ayuda: Inventario');
+
+  // Por acabarse tampoco pide periodo ni deja el texto "null".
+  await goTo(page, '#/reportes/por-acabarse');
+  await waitForScreen(page, '#/reportes/por-acabarse', 'Por acabarse');
+  await page.locator('main .page-head p[aria-live]').waitFor();
+  assert.equal(await page.getByRole('radiogroup').count(), 0);
+  assert.deepEqual(
+    await page.evaluate(() => [...document.querySelector('main').childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent)),
+    [],
+  );
 
   // Una dirección que no es un reporte lo dice y abre la ayuda de Reportes.
   await goTo(page, '#/reportes/no-existe');
