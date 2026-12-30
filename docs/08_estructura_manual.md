@@ -17,7 +17,7 @@ El manual va dentro del instalador y se abre sin internet. No incluye videos, ve
 Cada página de pantalla tiene estas secciones, en este orden. Una sección vacía no se muestra.
 
 1. Para qué sirve: una o dos frases.
-2. Captura de la pantalla. Hasta la Fase 14 va una marca de texto (RD-13), por ejemplo `[Captura pendiente: Pantalla de venta con dos productos y un servicio agregados]`.
+2. Captura de la pantalla, en `app-escritorio/src/renderer/img/manual/<clave>.png`. El campo `capture` de la página describe qué muestra y es el texto alternativo de la imagen. Las genera `app-escritorio/herramientas/manual/capturas.js` con datos de demostración (Fase 14); hasta esa fase iba una marca de texto (RD-13). En el panel de ayuda que abre F1 con una ventana abierta, más angosto, la captura va al final, después de los mensajes.
 3. Pasos: lista numerada, una acción por paso.
 4. Campos obligatorios.
 5. Mensajes que pueden aparecer: el texto exacto que muestra la app y, si no lo dice el mensaje, cómo corregirlo.
@@ -65,7 +65,7 @@ Cada fase escribe o actualiza la página de las pantallas que toca, en el mismo 
 | Hacer un ajuste de inventario | Inventario, detalle del producto, ajuste |
 | Cerrar la caja | Caja, salidas para gastos, cierre |
 
-El texto de cada guía se escribe con la fase de su pantalla principal. Las capturas son de la Fase 14.
+El texto de cada guía se escribe con la fase de su pantalla principal. Las capturas son de la Fase 14. Si una pantalla cambia, su captura se regenera en el mismo PR con `node herramientas/manual/capturas.js --solo <clave>`.
 
 ## Recorridos guiados
 

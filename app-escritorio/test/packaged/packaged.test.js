@@ -52,6 +52,14 @@ test('el programa empaquetado abre, guarda, conserva los datos al volver a abrir
     await page.evaluate(() => document.fonts.ready);
     assert.ok(await page.evaluate(() => [...document.fonts].some((f) => f.family === 'Inter' && f.status === 'loaded')));
     assert.ok(await page.locator('.brand-logo').evaluate((img) => img.complete && img.naturalWidth > 0), 'logo visible');
+    // Las capturas del manual van dentro del paquete.
+    await page.evaluate(() => (location.hash = '#/ayuda/vender'));
+    await page.waitForFunction(() => {
+      const img = document.querySelector('main img.help-capture');
+      return img?.complete && img.naturalWidth > 0;
+    });
+    await page.evaluate(() => (location.hash = '#/inicio'));
+    await page.waitForFunction(() => document.querySelector('main h1')?.textContent === 'Inicio');
 
     const toggle = page.getByRole('button', { name: 'Modo oscuro' });
     theme = (await toggle.getAttribute('aria-pressed')) === 'true' ? 'light' : 'dark';

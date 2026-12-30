@@ -39,13 +39,17 @@ export async function runTool(usage, run) {
 }
 
 // La API de la app sobre db, con el reloj now. call lanza el mensaje de la app si la operación no se hizo.
-export function openApi(db, now) {
+export function openApi(db, now, version = 'carga') {
   const sessions = createSessions({ db, now, idleMinutes: 10 ** 9 });
-  const api = createApi({ db, version: 'carga', logError: (entry) => console.error(entry), sessions, now });
-  const call = (name, args) => {
-    const response = api.call(name, args);
+  const api = createApi({ db, version, logError: (entry) => console.error(entry), sessions, now });
+  const check = (name, response) => {
     if (!response.ok) throw new Error(`${name}: ${response.message}`);
     return response.value;
+  };
+  // Las operaciones que calculan el hash de una clave, como users.create, responden con una promesa.
+  const call = (name, args) => {
+    const response = api.call(name, args);
+    return response instanceof Promise ? response.then((r) => check(name, r)) : check(name, response);
   };
   return { sessions, call };
 }

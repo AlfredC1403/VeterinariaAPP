@@ -1,5 +1,6 @@
 import { h, uid } from '../ui/dom.js';
 import { HELP_GUIDES, HELP_PAGES, helpPage, isGuide } from '../help/pages.js';
+import { manualImageSrc } from '../help/images.js';
 import { pageRefs, searchHelp } from '../shared/help-search.js';
 import { tourOf } from '../help/tours.js';
 import { canTakeTour } from '../shared/tour.js';
@@ -42,10 +43,13 @@ function tourStart(key, user) {
 
 // Lo que dice una página de ayuda, igual en la pantalla de ayuda y en el panel. En el panel, el título del panel es el h2.
 function helpContent(key, page, user, heading = 'h2') {
+  const capture = h('img', { class: 'help-capture', src: manualImageSrc(key), alt: page.capture });
+  // En el panel, angosto, una captura larga dejaría los pasos muy abajo: va al final.
+  const inPanel = heading === 'h3';
   return [
     h('p', {}, page.purpose),
     tourStart(key, user),
-    h('p', { class: 'capture-mark' }, `[Captura pendiente: ${page.capture}]`),
+    inPanel ? null : capture,
     section(
       'Pantallas que recorre',
       page.screens?.map((screen) => h('a', { href: `#/ayuda/${screen.key}` }, screen.title)),
@@ -55,6 +59,7 @@ function helpContent(key, page, user, heading = 'h2') {
     section('Pasos', page.steps, 'ol', heading),
     section('Campos obligatorios', page.fields, 'ul', heading),
     section('Mensajes que pueden aparecer', page.messages, 'ul', heading),
+    inPanel ? capture : null,
   ].filter(Boolean);
 }
 

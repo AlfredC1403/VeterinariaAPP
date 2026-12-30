@@ -1,9 +1,12 @@
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { normalizeText } from '../../src/renderer/js/shared/text.js';
 import { pageRefs, searchHelp } from '../../src/renderer/js/shared/help-search.js';
 import { HELP_GUIDES, HELP_PAGES, helpPage, isGuide } from '../../src/renderer/js/help/pages.js';
+import { MANUAL_IMAGE_DIR, manualImageFile, manualImageSrc } from '../../src/renderer/js/help/images.js';
 
 test('compara textos sin mayúsculas ni tildes', () => {
   assert.equal(normalizeText('VACÚNA Ñandú'), 'vacuna nandu');
@@ -191,4 +194,35 @@ test('la caja tiene sus páginas, con mensajes, y la guía del cierre', () => {
     ['guia-cerrar-la-caja'],
   );
   assert.doesNotMatch(helpPage('inicio').purpose, /próxima versión/);
+});
+
+// Fase 14: cada página tiene su captura dentro de la app y ninguna quedó con la marca de captura pendiente.
+const RENDERER = fileURLToPath(new URL('../../src/renderer/', import.meta.url));
+const filesUnder = (dir) =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+    entry.isDirectory() ? filesUnder(path.join(dir, entry.name)) : [path.join(dir, entry.name)],
+  );
+
+test('no queda ninguna marca [Captura pendiente en la app', () => {
+  const marked = filesUnder(RENDERER)
+    .filter((file) => /\.(js|html|css)$/.test(file))
+    .filter((file) => readFileSync(file, 'utf8').includes('[Captura pendiente'));
+  assert.deepEqual(marked, []);
+});
+
+test('cada página y guía tiene su captura PNG, y no sobra ninguna', () => {
+  const pages = [...HELP_PAGES, ...HELP_GUIDES];
+  const dir = path.join(RENDERER, MANUAL_IMAGE_DIR);
+  for (const page of pages) {
+    const file = path.join(RENDERER, manualImageSrc(page.key));
+    assert.ok(existsSync(file), `falta la captura de ${page.key}`);
+    // Firma de un PNG: el archivo es una imagen y no quedó vacío.
+    assert.deepEqual([...readFileSync(file).subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10], page.key);
+  }
+  assert.deepEqual(readdirSync(dir).sort(), pages.map((p) => manualImageFile(p.key)).sort());
+});
+
+test('el script de capturas tiene una escena por cada página y guía', async () => {
+  const { SCENES } = await import('../../herramientas/manual/escenas.js');
+  assert.deepEqual(SCENES.map((s) => s.key).sort(), [...HELP_PAGES, ...HELP_GUIDES].map((p) => p.key).sort());
 });

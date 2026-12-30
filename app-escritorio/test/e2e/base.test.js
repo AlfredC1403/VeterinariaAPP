@@ -81,7 +81,7 @@ test('el botón Ayuda y F1 abren la página de la pantalla, Volver regresa y el 
   try {
     await page.getByRole('button', { name: 'Ayuda' }).click();
     await waitForScreen(page, '#/ayuda/inicio', 'Ayuda: Inicio');
-    assert.match(await page.locator('.capture-mark').textContent(), /^\[Captura pendiente: /);
+    assert.equal(await page.locator('img.help-capture').getAttribute('src'), 'img/manual/inicio.png');
     // El foco pasa al contenido nuevo.
     assert.equal(await page.evaluate(() => document.activeElement?.id), 'main');
     await page.getByRole('button', { name: 'Volver' }).click();
