@@ -126,13 +126,6 @@ export function renderHome(main) {
       h('p', { class: 'muted small' }, 'Productos activos de esta sucursal. Cada recuadro abre el inventario con esa alerta.'),
       alerts,
     ),
-    h(
-      'section',
-      { class: 'panel', 'aria-labelledby': 'home-status' },
-      h('h2', { id: 'home-status' }, 'Base de la aplicación lista'),
-      h('p', {}, 'Los datos se guardan en esta computadora y la aplicación funciona sin internet.'),
-      h('p', { class: 'muted' }, 'Los reportes se agregan en una próxima versión.'),
-    ),
   );
   load();
   loadTile(soldSlot, () => call('sales.summary', {}), soldTile);
