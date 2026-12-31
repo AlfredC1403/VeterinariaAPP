@@ -8,7 +8,7 @@ Sistema de ventas e inventario para una veterinaria con 3 sucursales.
 - Ticket opcional en impresora térmica, 11 reportes con descarga en PDF y Excel, y manual de ayuda dentro de la app.
 - Uso interno: no emite factura fiscal.
 
-**Estado:** Fase 12 del plan terminada (instalador que instala y actualiza la aplicación de escritorio, en `app-escritorio/`, versión 1.0.0). Sigue la Fase 13, pruebas extensas y correcciones. Ya funciona la web temporal de inventario (`inventario-temporal/`).
+**Estado:** Fase 14 del plan terminada (manual con una captura de cada pantalla, dentro de la aplicación de escritorio en `app-escritorio/`, versión 1.0.0). Sigue la Fase 15, migración desde la web temporal. Ya funciona la web temporal de inventario (`inventario-temporal/`).
 
 ## App de escritorio (`app-escritorio/`)
 
