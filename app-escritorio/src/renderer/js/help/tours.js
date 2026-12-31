@@ -278,7 +278,7 @@ export const TOURS = {
       {
         ...ENTRY,
         target: field('Vencimiento'),
-        text: 'Si el producto vence, escribir la fecha del lote, la del empaque.',
+        text: 'Si el producto vence, escribir la fecha del lote que trae el empaque.',
       },
       {
         ...ENTRY,
