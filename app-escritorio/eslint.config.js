@@ -23,6 +23,7 @@ export default [
       'test/printer/**/*.js',
       'test/installer/**/*.js',
       'herramientas/prueba-larga/**/*.js',
+      'herramientas/manual/**/*.js',
     ],
     languageOptions: { globals: { ...globals.browser, ...globals.node } },
   },

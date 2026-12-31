@@ -18,6 +18,7 @@ Lo nuevo en esta versión:
 
 - La pantalla Iniciar sesión muestra la versión instalada, debajo de Ayuda para entrar.
 - Las actualizaciones llegan con un instalador. Antes de actualizar, guarda una copia de los datos. Si algo sale mal, la versión anterior sigue funcionando con los mismos datos.
+- La Ayuda muestra una imagen de cada pantalla, con datos de ejemplo, en cada página y en cada guía. Se ve sin internet.
 
 ## Versión 0.11.0
 

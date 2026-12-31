@@ -636,13 +636,14 @@ main:focus-visible {
   gap: var(--space-2);
 }
 
-/* Marca de texto donde irá una captura (RD-13): se ve como un recuadro punteado para que no se confunda con el texto. */
-.capture-mark {
-  padding: var(--space-3);
-  border: var(--border-width-strong) dashed var(--color-line);
+/* Captura de la pantalla en la ayuda (Fase 14): a lo ancho del texto, con el borde de los paneles para separarla del fondo. */
+.help-capture {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-top: var(--space-4);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-sm);
-  color: var(--color-ink-muted);
-  font-size: var(--font-size-sm);
 }
 
 /* Avisos: abajo a la izquierda, lejos de los botones principales de cada pantalla, que van a la derecha (RD-17). */

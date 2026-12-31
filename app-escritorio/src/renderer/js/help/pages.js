@@ -764,7 +764,7 @@ export const HELP_PAGES = [
     key: 'reporte-descuentos-y-devoluciones',
     title: 'Descuentos y devoluciones',
     purpose: 'Muestra los descuentos dados y quién los dio, las devoluciones con su motivo y los servicios que se cobraron a otro precio.',
-    capture: 'Reporte Descuentos y devoluciones de un día, con sus tres tablas',
+    capture: 'Reporte Descuentos y devoluciones de un mes, con sus tres tablas',
     steps: [
       'Abrir Reportes y hacer clic en Descuentos y devoluciones. Elegir el periodo; ver la página Reportes.',
       'La tabla Descuentos tiene una fila por descuento: a una línea, con el producto o servicio, o al total de la venta. Debajo del número de la venta van la fecha y quién lo dio, que es quien cobró la venta. Debajo del descuento va el porcentaje, si fue un porcentaje.',
@@ -874,7 +874,7 @@ export const HELP_PAGES = [
     title: 'Inventario',
     purpose:
       'Muestra cuánto hay de cada producto en la sucursal y sus alertas: lo vencido, lo que vence pronto y lo que se está acabando. La existencia no se escribe a mano: es la suma de las entradas, los ajustes y las anulaciones.',
-    capture: 'Lista de inventario con la columna Alertas y el filtro Alerta abierto',
+    capture: 'Lista de inventario con el filtro Alerta abierto en Con alguna alerta y la columna Alertas',
     steps: [
       'Hacer clic en Inventario, en el grupo Inventario del menú de la izquierda. Arriba dice la fecha de las existencias.',
       'Para buscar, escribir parte del nombre o del código. Categoría deja solo una categoría y Alerta deja solo los productos con esa alerta. La lista muestra los productos activos; en Mostrar se eligen Desactivados o Todos.',
@@ -1434,7 +1434,7 @@ export const HELP_GUIDES = [
     key: 'guia-registrar-mercaderia',
     title: 'Registrar mercadería',
     purpose: 'Desde que llega el pedido hasta que la mercadería queda en el inventario, con el costo y el vencimiento de cada lote.',
-    capture: 'Entrada de mercadería con un producto recién creado en una línea',
+    capture: 'Entrada de mercadería con el producto recién creado en la primera línea, con cantidad, costo y vencimiento',
     screens: [
       { key: 'registrar-mercaderia', title: 'Entrada de mercadería' },
       { key: 'historial-de-un-producto', title: 'Página del producto, para revisar o anular' },
