@@ -11,10 +11,15 @@ import { openDatabase } from '../../src/main/db/database.js';
 import { migrate } from '../../src/main/db/migrate.js';
 import { runSetup } from '../../src/main/auth/sessions.js';
 
+// Las bases se cierran antes de borrar la carpeta: Windows no borra un archivo abierto.
 function tempFile(t, name) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vetcastro-manual-prueba-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
-  return path.join(dir, name);
+  const open = [];
+  t.after(() => {
+    for (const db of open) db.close();
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  });
+  return { file: path.join(dir, name), keep: (db) => (open.push(db), db) };
 }
 
 // Honduras está en UTC-6 todo el año.
@@ -34,16 +39,15 @@ test('los reportes por mes usan el mes de hace 15 días', () => {
 });
 
 test('seedDemo no arma la base fuera del horario', async (t) => {
-  await assert.rejects(seedDemo(tempFile(t, 'demo.db'), { now: honduras('2027-01-05', '06:00') }), /desde las 9:00/);
+  await assert.rejects(seedDemo(tempFile(t, 'demo.db').file, { now: honduras('2027-01-05', '06:00') }), /desde las 9:00/);
 });
 
 test('la base de demostración: domingos cerrados, salida anulada arriba del mes, nada después de now', async (t) => {
-  const file = tempFile(t, 'demo.db');
+  const { file, keep } = tempFile(t, 'demo.db');
   const now = honduras('2027-01-05', '15:00');
   const ids = await seedDemo(file, { now });
   assert.ok(ids.mixedSale.id);
-  const db = new Database(file, { readonly: true });
-  t.after(() => db.close());
+  const db = keep(new Database(file, { readonly: true }));
   const all = (sql) => db.prepare(sql).all();
 
   const days = all('SELECT business_date FROM cash_sessions ORDER BY business_date').map((r) => r.business_date);
@@ -78,8 +82,8 @@ test('la base de demostración: domingos cerrados, salida anulada arriba del mes
 });
 
 test('openApi responde al momento o con una promesa, y lanza el mensaje de la app', async (t) => {
-  const db = openDatabase(tempFile(t, 'api.db'));
-  t.after(() => db.close());
+  const temp = tempFile(t, 'api.db');
+  const db = temp.keep(openDatabase(temp.file));
   migrate(db);
   const now = () => new Date('2027-01-05T21:00:00Z');
   await runSetup(
