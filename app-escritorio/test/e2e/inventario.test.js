@@ -193,6 +193,8 @@ test('Inicio dice qué productos requieren atención, el menú cuenta cada uno u
     await waitForScreen(page, '#/inicio', 'Inicio');
     const panel = page.locator('section', { has: page.getByRole('heading', { name: 'Requiere atención' }) });
     await panel.locator('.alert-item').first().waitFor();
+    // El único h2 de Inicio es Requiere atención: ya no está el aviso de la Fase 1 que decía que los reportes llegaban después.
+    assert.deepEqual(await page.locator('main h2').allTextContents(), ['Requiere atención']);
     const items = (await panel.locator('.alert-item').allTextContents()).map((t) => t.replace(/\s+/g, ' ').trim());
     assert.deepEqual(items, [
       '0 productos con lotes vencidos',
