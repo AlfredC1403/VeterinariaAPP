@@ -81,7 +81,7 @@ export const HELP_PAGES = [
     fields: [],
     messages: [
       '"Algo falló en esta pantalla. Se puede seguir trabajando; si se repite, avisar al administrador." Aparece abajo, en cualquier pantalla. Lo ya guardado no se pierde: cerrar el aviso y seguir trabajando.',
-      'La pantalla "No se pudo abrir esta pantalla" aparece en lugar de la que se pidió y dice "Lo que ya estaba guardado no se perdió. Intentar de nuevo; si se repite, avisar al administrador." Intentar de nuevo la vuelve a cargar y Volver a Inicio regresa al principio.',
+      '"No se pudo abrir esta pantalla." Aparece en lugar de la pantalla que se pidió y dice "Lo que ya estaba guardado no se perdió. Intentar de nuevo; si se repite, avisar al administrador." Intentar de nuevo la vuelve a cargar y Volver a Inicio regresa al principio.',
       '"No se pudo cargar la información." Aparece en lugar de una lista. Intentar de nuevo la vuelve a pedir. Si se repite, avisar al administrador.',
       '"No se pudo completar la acción. Lo que ya estaba guardado no se perdió. Intentar de nuevo y, si se repite, avisar al administrador." Aparece al guardar o al pedir algo que no se pudo hacer.',
       '"No se pudo abrir la base de datos de la sucursal. Volver a abrir el programa; si sigue igual, avisar al administrador." Aparece al abrir el programa, que se cierra.',
