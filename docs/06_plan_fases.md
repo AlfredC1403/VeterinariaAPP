@@ -548,6 +548,21 @@ Incluye:
 
 Pruebas integrales: una prueba que falla si queda alguna marca `[Captura pendiente`; otra que comprueba que cada imagen referenciada existe y se ve con la red bloqueada; recorrido del índice completo.
 
+**Estado:** terminada (PRs 112 a 116). Las 54 capturas (47 páginas y 7 guías) están en `app-escritorio/src/renderer/img/manual/` y van dentro del instalador. El texto de cada marca quedó como texto alternativo de su imagen.
+
+| Punto | Dónde | Resultado |
+|---|---|---|
+| Datos de demostración | `herramientas/manual/datos-demo.js` | 35 días de ventas, créditos, abonos, devoluciones, anulaciones, salidas, ajustes y cierres, más la caja de hoy. Productos de veterinaria y del campo, clientes inventados con teléfonos 9900-01xx. Crea el superadmin, pero ninguna captura lo muestra: entran el administrador o el cajero, y Usuarios no lo lista. |
+| Script de capturas | `herramientas/manual/capturas.js` | Las 54 capturas en menos de dos minutos, a 1366x768 y escala 100 %; `--solo <clave>` regenera una. Se corre entre las 9:00 y las 23:30 de Honduras, porque arma la caja del día. |
+| Sin internet | `app://` con `img-src 'self' data:` | Las imágenes salen del archivo de la app; el programa empaquetado abre una página de ayuda con su imagen. |
+| Redacción | `src/renderer/js/help/pages.js`, `src/renderer/js/help/tours.js` (PR 115) | Unos 93 textos revisados con `antislop-copywriting`: citas iguales a la app, frases partidas y relleno quitado. |
+
+Pruebas: `test/unit/help.test.js` falla si queda una marca `[Captura pendiente` y comprueba que cada página y guía tiene su PNG y que no sobran; `test/e2e/fase14.test.js` recorre el índice completo con la red bloqueada y revisa que cada imagen cargue, también en el panel de F1 y antes de entrar; `test/integration/manual-demo.test.js` cubre los datos de demostración. Corren en el CI de Windows y de Linux.
+
+Correcciones encontradas al tomar las capturas: Inicio todavía decía que los reportes llegaban en una próxima versión (PR 112) y tres reportes sin periodo mostraban el texto "null" bajo el título (PR 114).
+
+Se deja así: con el modo oscuro, las capturas se ven en modo claro. El manual se lee igual.
+
 ### Fase 15. Migración desde la web temporal (1 semana)
 
 **Objetivo:** que cada sucursal arranque con el inventario que lleva en la web temporal el día de la instalación. Va al final, con la app ya terminada (decisión 13).
